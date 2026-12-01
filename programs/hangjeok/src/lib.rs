@@ -440,6 +440,9 @@ pub mod hangjeok {
         let now = Clock::get()?.unix_timestamp;
         let v = &mut ctx.accounts.vessel;
         require!(as_of <= now && as_of >= v.screened_as_of, HjError::ScreeningStale);
+        // 정족수로 확정된 심사는 같은 기준일의 다른 값으로 덮어쓸 수 없다. 새 심사는 기준일이 더 뒤여야 한다.
+        let same = v.sanction_listed == listed && v.list_hash == list_hash && v.screened_as_of == as_of && v.flag_tier == flag_tier;
+        require!(!enough(v.screen_votes, cfg) || same || as_of > v.screened_as_of, HjError::ScreeningStale);
         if v.screen_votes == 0
             || v.sanction_listed != listed
             || v.list_hash != list_hash
@@ -498,6 +501,11 @@ pub mod hangjeok {
         let now = Clock::get()?.unix_timestamp;
         let pc = &mut ctx.accounts.port_call;
         require!(departure >= pc.arrival && departure <= now, HjError::BadDeparture);
+        // 정족수로 확정된 출항은 다른 시각을 넣어 되돌릴 수 없다(한 곳이 "아직 정박 중"으로 만들지 못한다).
+        require!(
+            !(pc.departure != 0 && enough(pc.departure_votes, cfg)) || pc.departure == departure,
+            HjError::BadDeparture
+        );
         if pc.departure != departure {
             pc.departure = departure;
             pc.departure_votes = bit;
@@ -908,8 +916,10 @@ pub mod hangjeok {
         let a = ctx.accounts;
         require!(a.note.advance > 0, HjError::BadStatus);
         require!(a.note.status == ST_ADVANCED || a.note.status == ST_OVERDUE, HjError::BadStatus);
-        let total = a.note.repaid.checked_add(amount).ok_or(HjError::MathOverflow)?;
-        require!(total <= a.note.face, HjError::Overpayment);
+        // 남은 액면까지만 받는다. 누가 먼저 조금 넣어 두어도 선주의 송금이 실패하지 않고, 넘는 돈은 빠져나가지 않는다.
+        let amount = amount.min(a.note.face - a.note.repaid);
+        require!(amount > 0, HjError::Overpayment);
+        let total = a.note.repaid + amount;
 
         token_interface::transfer_checked(
             CpiContext::new(

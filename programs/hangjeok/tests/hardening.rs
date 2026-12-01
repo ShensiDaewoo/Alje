@@ -46,11 +46,10 @@ async fn a_token_payment_cannot_close_a_note() {
 
     // 감액 합의로 닫는 것은 관리자만 할 수 있다
     assert_err(e.settle_short_by(&s, 1, IMO, &s_token).await, HjError::Unauthorized);
-    // 액면보다 많이 넣을 수도 없다
+    // 선주는 그 1단위를 모른 채 액면 전액을 보낸다: 실패하지 않고, 남은 액면만큼만 빠져나간다
     let (owner, owner_token) = e.wallet(20_000 * USDC).await;
-    assert_err(e.repay(&owner, &owner_token, &s_token, 1, IMO, 10_000 * USDC).await, HjError::Overpayment);
-    // 나머지를 채우는 순간에만 닫히고, 그때 워터폴이 한 번 돈다
-    e.repay(&owner, &owner_token, &s_token, 1, IMO, 10_000 * USDC - 1).await.unwrap();
+    e.repay(&owner, &owner_token, &s_token, 1, IMO, 10_000 * USDC).await.unwrap();
+    assert_eq!(e.balance(owner_token).await, 10_000 * USDC + 1);
     let n = e.note(1).await;
     assert_eq!((n.status, n.repaid, n.fee_periods), (ST_REPAID, 10_000 * USDC, 1));
     assert_eq!(e.balance(s_token).await, (7_500 + 10_000 - 7_500 - 180 - 100) * USDC);
@@ -59,6 +58,26 @@ async fn a_token_payment_cannot_close_a_note() {
     assert_books(&mut e, 0).await;
     // 닫힌 채권에는 더 넣을 수 없다
     assert_err(e.repay(&owner, &owner_token, &s_token, 1, IMO, 1).await, HjError::BadStatus);
+}
+
+#[tokio::test]
+async fn one_attestor_cannot_undo_what_two_confirmed() {
+    let mut e = Env::new().await;
+    let arrival = e.vessel_in_port(IMO).await;
+    let (s, _) = e.supplier().await;
+    // 출항이 두 곳의 서명으로 확정됐다
+    let departure = e.now - 3_600;
+    e.depart(0, IMO, arrival, departure).await.unwrap();
+    e.depart(1, IMO, arrival, departure).await.unwrap();
+    // 한 곳이 다른 시각을 넣어 "아직 정박 중"으로 되돌리려 한다
+    let now = e.now;
+    assert_err(e.depart(2, IMO, arrival, now).await, HjError::BadDeparture);
+    assert_err(e.register(&s, 1, IMO, arrival, USDC, now - 60, now + 60 * DAY).await, HjError::OutsidePortCall);
+    // 유효한 심사를 한 곳이 같은 기준일의 다른 값으로 지우려 한다
+    let as_of = e.vessel(IMO).await.screened_as_of;
+    let a2 = e.att[2].insecure_clone();
+    assert_err(e.screen_by(&a2, IMO, true, as_of).await, HjError::ScreeningStale);
+    assert_eq!(e.vessel(IMO).await.screen_votes.count_ones(), 2);
 }
 
 #[tokio::test]
