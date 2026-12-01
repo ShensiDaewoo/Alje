@@ -96,13 +96,13 @@ pub fn fp(n: u8) -> [u8; 32] { [n; 32] }
 
 pub fn default_params() -> Params {
     Params {
-        min_tenor_days: 7,
-        max_tenor_days: 180,
-        grace_days: 5,
-        writeoff_days: 90,
-        screening_max_age_days: 30,
-        max_stay_days: 14,
-        register_window_days: 14,
+        min_tenor_secs: 7 * 86_400,
+        max_tenor_secs: 180 * 86_400,
+        grace_secs: 5 * 86_400,
+        writeoff_secs: 90 * 86_400,
+        screening_max_age_secs: 30 * 86_400,
+        max_stay_secs: 14 * 86_400,
+        register_window_secs: 14 * 86_400,
         protocol_fee_share_bps: 3_000,
         reserve_bps: 100,
         vessel_cap_bps: 10_000,
@@ -137,8 +137,17 @@ pub fn assert_err(r: TxResult, e: hangjeok::errors::HjError) {
 impl Env {
     /// 프로그램과 시험용 달러 토큰만 준비한다.
     pub async fn bare() -> Self {
-        let mut pt = ProgramTest::new("hangjeok", hangjeok::ID, processor!(entry));
-        pt.prefer_bpf(false);
+        // HANGJEOK_SBF=1이면 target/deploy/hangjeok.so(실제 바이트코드)를 가상머신에서 돌린다.
+        // 없으면 네이티브로 실행한다(Solana 도구 없이 cargo test만으로 돈다).
+        let pt = if std::env::var("HANGJEOK_SBF").is_ok() {
+            let mut pt = ProgramTest::new("hangjeok", hangjeok::ID, None);
+            pt.prefer_bpf(true);
+            pt
+        } else {
+            let mut pt = ProgramTest::new("hangjeok", hangjeok::ID, processor!(entry));
+            pt.prefer_bpf(false);
+            pt
+        };
         let ctx = pt.start_with_context().await;
         solana_sysvar_v3::program_stubs::set_syscall_stubs(Box::new(Bridge));
         let admin = Keypair::new();

@@ -23,19 +23,19 @@ pub const ST_CANCELLED: u8 = 6;
 
 #[derive(AnchorSerialize, AnchorDeserialize, Clone, Copy, InitSpace, Debug)]
 pub struct Params {
-    /// 납품일부터 만기까지 허용 범위(일)
-    pub min_tenor_days: u16,
-    pub max_tenor_days: u16,
-    /// 만기 뒤 연체로 보기 전 유예(일)
-    pub grace_days: u16,
-    /// 만기 뒤 상각까지(일)
-    pub writeoff_days: u16,
-    /// 제재 심사 유효 기간(일)
-    pub screening_max_age_days: u16,
-    /// 출항 증명이 아직 없을 때 인정하는 최대 정박 기간(일)
-    pub max_stay_days: u16,
-    /// 납품 뒤 등록할 수 있는 기간(일)
-    pub register_window_days: u16,
+    /// 납품일부터 만기까지 허용 범위(초). 기간은 모두 초 단위라 데모에서는 짧게, 운영에서는 일 단위로 둔다
+    pub min_tenor_secs: u32,
+    pub max_tenor_secs: u32,
+    /// 만기 뒤 연체로 보기 전 유예(초)
+    pub grace_secs: u32,
+    /// 만기 뒤 상각까지(초)
+    pub writeoff_secs: u32,
+    /// 제재 심사 유효 기간(초)
+    pub screening_max_age_secs: u32,
+    /// 출항 증명이 아직 없을 때 인정하는 최대 정박 기간(초)
+    pub max_stay_secs: u32,
+    /// 납품 뒤 등록할 수 있는 기간(초)
+    pub register_window_secs: u32,
     /// 수수료 중 운영 몫(bps)
     pub protocol_fee_share_bps: u16,
     /// 상환 때 준비금으로 떼는 비율(액면 기준 bps)

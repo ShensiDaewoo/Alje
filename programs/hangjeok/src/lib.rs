@@ -41,10 +41,6 @@ fn enough(votes: u8, cfg: &Config) -> bool {
     votes.count_ones() >= cfg.threshold as u32
 }
 
-fn days(n: u16) -> i64 {
-    n as i64 * DAY
-}
-
 fn refresh_score(v: &mut Vessel) {
     v.score = logic::score(&logic::History {
         on_time: v.on_time,
@@ -58,7 +54,7 @@ fn refresh_score(v: &mut Vessel) {
 fn require_screened(v: &Vessel, cfg: &Config, now: i64) -> Result<()> {
     require!(enough(v.screen_votes, cfg), HjError::ScreeningStale);
     require!(
-        now - v.screened_as_of <= days(cfg.params.screening_max_age_days),
+        now - v.screened_as_of <= cfg.params.screening_max_age_secs as i64,
         HjError::ScreeningStale
     );
     require!(!v.sanction_listed, HjError::VesselSanctioned);
@@ -70,8 +66,10 @@ fn record_settlement(v: &mut Vessel, was_overdue: bool, now: i64, due: i64, grac
     if was_overdue {
         v.overdue_open = v.overdue_open.saturating_sub(1);
     }
-    let days_late = if now > due + grace { ((now - due) / DAY) as u32 } else { 0 };
-    if days_late > 0 {
+    // 유예를 넘겼으면 지연이다. 지연 일수는 올림 없이 세되 최소 1일로 적는다.
+    let is_late = now > due + grace;
+    let days_late = if is_late { (((now - due) / DAY) as u32).max(1) } else { 0 };
+    if is_late {
         v.late = v.late.saturating_add(1);
         v.total_days_late = v.total_days_late.saturating_add(days_late);
     } else {
@@ -103,9 +101,9 @@ pub mod hangjeok {
             HjError::BadParams
         );
         require!(
-            params.min_tenor_days > 0
-                && params.min_tenor_days <= params.max_tenor_days
-                && params.writeoff_days > params.grace_days
+            params.min_tenor_secs > 0
+                && params.min_tenor_secs <= params.max_tenor_secs
+                && params.writeoff_secs > params.grace_secs
                 && params.protocol_fee_share_bps <= 10_000
                 && params.reserve_bps <= 2_000
                 && params.vessel_cap_bps > 0
@@ -327,14 +325,14 @@ pub mod hangjeok {
         require!(pc.imo == v.imo, HjError::AccountMismatch);
         require!(enough(pc.arrival_votes, cfg), HjError::PortCallUnattested);
         let departed = pc.departure != 0 && enough(pc.departure_votes, cfg);
-        let window_end = if departed { pc.departure } else { pc.arrival + days(p.max_stay_days) };
+        let window_end = if departed { pc.departure } else { pc.arrival + p.max_stay_secs as i64 };
         require!(delivery_ts >= pc.arrival && delivery_ts <= window_end, HjError::OutsidePortCall);
         require!(
-            delivery_ts <= now && now - delivery_ts <= days(p.register_window_days),
+            delivery_ts <= now && now - delivery_ts <= p.register_window_secs as i64,
             HjError::BadDeliveryTime
         );
         let tenor = due_ts - delivery_ts;
-        require!(tenor >= days(p.min_tenor_days) && tenor <= days(p.max_tenor_days), HjError::BadTenor);
+        require!(tenor >= p.min_tenor_secs as i64 && tenor <= p.max_tenor_secs as i64, HjError::BadTenor);
 
         let n = &mut ctx.accounts.note;
         n.fingerprint = fingerprint;
@@ -371,7 +369,7 @@ pub mod hangjeok {
         );
         let departed = pc.departure != 0 && enough(pc.departure_votes, cfg);
         require!(!departed, HjError::VesselDeparted);
-        require!(now <= pc.arrival + days(cfg.params.max_stay_days), HjError::VesselDeparted);
+        require!(now <= pc.arrival + cfg.params.max_stay_secs as i64, HjError::VesselDeparted);
         n.evidence = EVIDENCE_MASTER;
         emit!(NoteEvidence { fingerprint: n.fingerprint, evidence: n.evidence });
         Ok(())
@@ -403,7 +401,7 @@ pub mod hangjeok {
             n.status == ST_OVERDUE,
             now,
             n.due_ts,
-            days(cfg.params.grace_days),
+            cfg.params.grace_secs as i64,
             amount < n.face,
         );
         n.repaid = amount;
@@ -419,7 +417,7 @@ pub mod hangjeok {
         let now = Clock::get()?.unix_timestamp;
         let n = &mut ctx.accounts.note;
         require!(n.status == ST_REGISTERED || n.status == ST_ADVANCED, HjError::BadStatus);
-        require!(now > n.due_ts + days(cfg.params.grace_days), HjError::NotYetDue);
+        require!(now > n.due_ts + cfg.params.grace_secs as i64, HjError::NotYetDue);
         n.prev_status = n.status;
         n.status = ST_OVERDUE;
         let v = &mut ctx.accounts.vessel;
@@ -707,7 +705,7 @@ pub mod hangjeok {
         cfg.senior_loss_total = cfg.senior_loss_total.saturating_add(senior_loss);
         let v = &mut ctx.accounts.vessel;
         v.outstanding = v.outstanding.saturating_sub(advance);
-        let days_late = record_settlement(v, was_overdue, now, due, days(p.grace_days), amount < face);
+        let days_late = record_settlement(v, was_overdue, now, due, p.grace_secs as i64, amount < face);
         let n = &mut ctx.accounts.note;
         n.repaid = amount;
         n.settled_ts = now;
@@ -723,7 +721,7 @@ pub mod hangjeok {
         let bump = ctx.accounts.config.bump;
         let n = &ctx.accounts.note;
         require!(n.status == ST_OVERDUE, HjError::BadStatus);
-        require!(now > n.due_ts + days(p.writeoff_days), HjError::NotYetDue);
+        require!(now > n.due_ts + p.writeoff_secs as i64, HjError::NotYetDue);
         let loss = n.advance;
         let (from_reserve, senior_loss) = logic::cover_loss(loss, ctx.accounts.reserve_vault.amount);
         if from_reserve > 0 {
