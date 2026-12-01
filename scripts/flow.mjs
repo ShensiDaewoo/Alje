@@ -2,10 +2,16 @@
 //
 //   node flow.mjs [RPC 주소]        기본값 http://127.0.0.1:8899
 //
+// 로컬 검증기에서는 SOL을 스스로 받는다. 그 밖의 클러스터(개발망 등)에서는 수도꼭지가 닫혀 있으므로
+// PAYER_KEYPAIR=<SOL이 든 키 파일>을 줘야 한다. 전체 흐름에 약 0.5 SOL이 든다.
+// 설정 계정은 프로그램당 하나라서, 처음 실행 때 만든 관리자·검증자 키와 시험용 달러 민트를
+// runs/state-<클러스터>.json에 저장해 두고 다음 실행에서 다시 쓴다(이 파일은 저장소에 넣지 않는다).
+// 선박 번호와 채권 지문은 실행마다 새로 뽑으므로 몇 번이든 다시 돌릴 수 있다.
+//
 // 프로그램은 미리 배포돼 있어야 한다. 시간을 건너뛸 수 없으므로 기간 설정을 초 단위로 짧게 잡는다
 // (만기 25초, 유예 5초, 상각 15초). 실행 기록은 runs/ 아래 JSON으로 남는다.
-import { createHash } from 'node:crypto';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { createHash, randomBytes, randomInt } from 'node:crypto';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
@@ -22,6 +28,11 @@ const PROGRAM_ID = new PublicKey('BvgX3pdT45NXarWoRuEomSrrheWHjq5h8bVoAWcbVD2t')
 const TOKEN = TOKEN_2022_PROGRAM_ID;
 const USDC = 1_000_000n;
 const conn = new Connection(RPC, 'confirmed');
+const LOCAL = /127\.0\.0\.1|localhost/.test(RPC);
+const CLUSTER = LOCAL ? 'local' : RPC.includes('devnet') ? 'devnet' : 'other';
+const RUNS = join(HERE, '..', 'runs');
+const STATE_FILE = join(RUNS, `state-${CLUSTER}.json`);
+const loadKey = (path) => Keypair.fromSecretKey(Uint8Array.from(JSON.parse(readFileSync(path, 'utf8'))));
 
 // ───────────── 인코딩 ─────────────
 const disc = (name) => createHash('sha256').update(`global:${name}`).digest().subarray(0, 8);
@@ -50,7 +61,7 @@ const ix = (name, keys, ...data) =>
   new TransactionInstruction({ programId: PROGRAM_ID, keys, data: Buffer.concat([disc(name), ...data]) });
 
 // ───────────── 실행 기록 ─────────────
-const record = { rpc: RPC, program: PROGRAM_ID.toBase58(), startedAt: new Date().toISOString(), steps: [], checks: [] };
+const record = { rpc: RPC, cluster: CLUSTER, program: PROGRAM_ID.toBase58(), startedAt: new Date().toISOString(), steps: [], checks: [] };
 let stepNo = 0;
 
 async function send(label, ixs, signers, { expectError } = {}) {
@@ -112,7 +123,8 @@ async function readCall(imo, arrival) {
 }
 async function readConfig() {
   const d = (await conn.getAccountInfo(CONFIG, 'confirmed')).data;
-  return { outstandingPrincipal: d.readBigUInt64LE(338), seniorLossTotal: d.readBigUInt64LE(346), noteCount: d.readBigUInt64LE(354) };
+  return { admin: new PublicKey(d.subarray(8, 40)), mint: new PublicKey(d.subarray(142, 174)),
+    outstandingPrincipal: d.readBigUInt64LE(338), seniorLossTotal: d.readBigUInt64LE(346), noteCount: d.readBigUInt64LE(354) };
 }
 
 // ───────────── 명령 ─────────────
@@ -159,10 +171,15 @@ const I = {
 };
 
 // ───────────── 시나리오 ─────────────
-const GOOD = 9074729;   // 제때 갚는 배
-const LISTED = 9321483; // 제재 명단에 오른 배
-const BAD = 9000015;    // 갚지 않는 배
-const fp = (n) => Buffer.alloc(32, n);
+// 실행마다 새 선박 번호(체크섬이 맞는 가상의 IMO)와 새 지문을 쓴다. 실제 선박을 가리키지 않는다.
+function randomImo() {
+  const d = [9, ...Array.from({ length: 5 }, () => randomInt(10))];
+  const check = d.reduce((a, x, i) => a + x * (7 - i), 0) % 10;
+  return Number(d.join('') + check);
+}
+const [GOOD, LISTED, BAD] = (() => { const s = new Set(); while (s.size < 3) s.add(randomImo()); return [...s]; })();
+const FPS = Array.from({ length: 5 }, () => randomBytes(32));
+const fp = (n) => FPS[n];
 const LIST_HASH = createHash('sha256').update('demo sanctions list 2026-12-02').digest();
 const P = { minTenor: 20, maxTenor: 3600, grace: 5, writeoff: 15, screeningMaxAge: 3600, maxStay: 3600, registerWindow: 3600,
   protocolFeeShareBps: 3000, reserveBps: 100, vesselCapBps: 3000, docOnlyHaircutBps: 1000 };
@@ -172,25 +189,66 @@ async function main() {
   const info = await conn.getAccountInfo(PROGRAM_ID);
   if (!info?.executable) throw new Error('프로그램이 배포돼 있지 않다');
 
-  const payer = Keypair.generate();
-  const [admin, a0, a1, a2, investor, supplier, owner, master, stranger] = Array.from({ length: 9 }, () => Keypair.generate());
-  const fund = async (kp, sol) => {
-    const sig = await conn.requestAirdrop(kp.publicKey, sol * LAMPORTS_PER_SOL);
+  mkdirSync(RUNS, { recursive: true });
+  let payer;
+  if (process.env.PAYER_KEYPAIR) {
+    payer = loadKey(process.env.PAYER_KEYPAIR);
+  } else if (LOCAL) {
+    payer = Keypair.generate();
+    const sig = await conn.requestAirdrop(payer.publicKey, 20 * LAMPORTS_PER_SOL);
     await conn.confirmTransaction(sig, 'confirmed');
-  };
-  console.log('\n[0] 준비');
-  await fund(payer, 20);
-  await send('참여자 지갑에 수수료용 SOL 배분', [admin, a0, a1, a2, investor, supplier, owner, master, stranger].map((k) =>
-    SystemProgram.transfer({ fromPubkey: payer.publicKey, toPubkey: k.publicKey, lamports: 1 * LAMPORTS_PER_SOL })), [payer]);
+  } else {
+    throw new Error('이 클러스터에서는 PAYER_KEYPAIR=<SOL이 든 키 파일>이 필요하다');
+  }
+  const solBefore = await conn.getBalance(payer.publicKey);
+  if (solBefore < 0.6 * LAMPORTS_PER_SOL) throw new Error(`수수료 지갑 잔액이 부족하다: ${solBefore / LAMPORTS_PER_SOL} SOL (0.6 이상 필요)`);
 
-  const mint = await createMint(conn, payer, admin.publicKey, null, 6, undefined, { commitment: 'confirmed' }, TOKEN);
+  // 설정 계정은 프로그램당 하나다. 이미 있으면 저장해 둔 키로 이어서 쓴다.
+  const configExists = (await conn.getAccountInfo(CONFIG, 'confirmed')) !== null;
+  let admin, a0, a1, a2, mint;
+  if (configExists) {
+    if (!existsSync(STATE_FILE)) throw new Error(`설정 계정이 이미 있는데 ${STATE_FILE}이 없다. 처음 실행한 쪽의 상태 파일이 필요하다`);
+    const st = JSON.parse(readFileSync(STATE_FILE, 'utf8'));
+    [admin, a0, a1, a2] = [st.admin, ...st.attestors].map((k) => Keypair.fromSecretKey(Uint8Array.from(k)));
+    mint = new PublicKey(st.mint);
+    const cfg = await readConfig();
+    if (!cfg.admin.equals(admin.publicKey) || !cfg.mint.equals(mint)) throw new Error('상태 파일이 체인의 설정 계정과 맞지 않는다');
+  } else {
+    [admin, a0, a1, a2] = Array.from({ length: 4 }, () => Keypair.generate());
+  }
+  const [investor, supplier, owner, master, stranger] = Array.from({ length: 5 }, () => Keypair.generate());
+
+  console.log('\n[0] 준비');
+  const sol = (kp, amount) => SystemProgram.transfer({ fromPubkey: payer.publicKey, toPubkey: kp.publicKey, lamports: Math.round(amount * LAMPORTS_PER_SOL) });
+  await send('참여자 지갑에 수수료용 SOL 배분', [
+    sol(admin, configExists ? 0.02 : 0.08), ...[a0, a1, a2].map((k) => sol(k, 0.02)),
+    ...[investor, supplier, owner, master, stranger].map((k) => sol(k, 0.02)),
+  ], [payer]);
+
+  if (!configExists) {
+    mint = await createMint(conn, payer, admin.publicKey, null, 6, undefined, { commitment: 'confirmed' }, TOKEN);
+    writeFileSync(STATE_FILE, JSON.stringify({
+      note: '시험용 키. 저장소에 넣지 않는다.',
+      admin: [...admin.secretKey], attestors: [a0, a1, a2].map((k) => [...k.secretKey]), mint: mint.toBase58(),
+    }));
+  }
   const tokenAcc = (ownerKp, m = mint) => createAccount(conn, payer, m, ownerKp.publicKey, Keypair.generate(), { commitment: 'confirmed' }, TOKEN);
   const give = (to, amount) => mintTo(conn, payer, mint, to, admin, amount, [], { commitment: 'confirmed' }, TOKEN);
   record.accounts = { mint: mint.toBase58(), config: CONFIG.toBase58(), vault: VAULT.toBase58(), reserve: RESERVE.toBase58(), fee: FEE.toBase58(), shareMint: SHARE.toBase58() };
+  record.vessels = { good: GOOD, listed: LISTED, bad: BAD };
 
   console.log('\n[1] 풀 만들기');
-  await send('설정: 검증자 3곳 중 2곳 합의, 선박 한도 30%', [I.initialize(admin.publicKey, mint, [a0, a1, a2].map((k) => k.publicKey), P)], [admin]);
-  await send('금고 3개와 선순위 지분 토큰(Token-2022, 기본 동결)', [I.initPool(admin.publicKey, mint)], [admin]);
+  if (!configExists) {
+    await send('설정: 검증자 3곳 중 2곳 합의, 선박 한도 30%', [I.initialize(admin.publicKey, mint, [a0, a1, a2].map((k) => k.publicKey), P)], [admin]);
+    await send('금고 3개와 선순위 지분 토큰(Token-2022, 기본 동결)', [I.initPool(admin.publicKey, mint)], [admin]);
+  } else {
+    console.log('  · 설정과 금고는 이전 실행에서 만든 것을 그대로 쓴다');
+  }
+  // 이전 실행이 남긴 잔액을 기준으로 삼는다(깨끗이 끝난 실행 뒤에는 금고·준비금이 0이다).
+  const base = { vault: await bal(VAULT), reserve: await bal(RESERVE), fee: await bal(FEE), loss: (await readConfig()).seniorLossTotal,
+    supply: (await getMint(conn, SHARE, 'confirmed', TOKEN)).supply };
+  if (base.supply !== 0n || base.vault !== 0n) throw new Error('이전 실행의 선순위 예치가 남아 있다. 금액 확인이 맞지 않으므로 중단한다');
+  record.base = Object.fromEntries(Object.entries(base).map(([k, x]) => [k, String(x)]));
   await send('회원 등록: 투자자, 공급업체', [I.registerMember(admin.publicKey, investor.publicKey, 2), I.registerMember(admin.publicKey, supplier.publicKey, 1)], [admin]);
   const invToken = await tokenAcc(investor);
   const invShare = await tokenAcc(investor, SHARE);
@@ -230,8 +288,8 @@ async function main() {
   check('공급업체가 받은 선지급(85%)', await bal(supToken), 8_500n * USDC);
   await send('선주가 만기 전에 전액 상환', [I.repay(owner.publicKey, GOOD, fp(1), mint, ownerToken, supToken, 10_000n * USDC)], [owner]);
   check('공급업체 합계(8,500 + 1,220)', await bal(supToken), 9_720n * USDC);
-  check('수수료 금고(운영 몫 54)', await bal(FEE), 54n * USDC);
-  check('준비금(선납 10,000 + 적립 100)', await bal(RESERVE), 10_100n * USDC);
+  check('수수료 금고(운영 몫 54)', (await bal(FEE)) - base.fee, 54n * USDC);
+  check('준비금(선납 10,000 + 적립 100)', (await bal(RESERVE)) - base.reserve, 10_100n * USDC);
   check('금고(원금 + 선순위 수익 126)', await bal(VAULT), 100_126n * USDC);
   let v = await readVessel(GOOD);
   check('선박 이력: 정상 상환 1건, 점수', `${v.onTime}건 ${v.score}점`, '1건 540점');
@@ -274,8 +332,12 @@ async function main() {
 
   await waitUntil(due3 + P.writeoff, '상각 기한이 지나기를 기다린다');
   await send('상각(누구나 호출 가능)', [I.writeOff(BAD, fp(3), mint)], [payer]);
-  check('준비금이 먼저 손실을 받는다(10,100 → 0)', await bal(RESERVE), 0n);
-  check('나머지 4,900은 선순위 손실', (await readConfig()).seniorLossTotal, 4_900n * USDC);
+  // 손실 15,000은 준비금이 먼저 받고, 모자란 만큼만 선순위로 간다.
+  const reserveBefore = base.reserve + 10_100n * USDC;
+  const fromReserve = reserveBefore < 15_000n * USDC ? reserveBefore : 15_000n * USDC;
+  const seniorLoss = 15_000n * USDC - fromReserve;
+  check('준비금이 먼저 손실을 받는다', await bal(RESERVE), reserveBefore - fromReserve);
+  check('준비금으로 모자란 만큼만 선순위 손실', (await readConfig()).seniorLossTotal - base.loss, seniorLoss);
   v = await readVessel(BAD);
   check('선박 이력: 부도 1건, 점수', `${v.defaults}건 ${v.score}점`, '1건 200점');
 
@@ -288,17 +350,20 @@ async function main() {
   console.log('\n[5] 투자자 인출');
   const shares = await bal(invShare);
   await send('지분 전량 소각', [I.pool('withdraw', investor.publicKey, mint, invToken, invShare, shares)], [investor]);
-  check('투자자 회수액(100,000 + 126 − 4,900)', await bal(invToken), 95_226n * USDC);
+  check('투자자 회수액(100,000 + 수익 126 − 선순위 손실)', await bal(invToken), 100_126n * USDC - seniorLoss);
   check('지분 토큰 총량', (await getMint(conn, SHARE, 'confirmed', TOKEN)).supply, 0n);
   check('금고 잔액', await bal(VAULT), 0n);
 
   record.finishedAt = new Date().toISOString();
-  record.summary = { transactions: record.steps.length, rejected: record.steps.filter((s) => s.rejected).length, checks: record.checks.length };
-  const dir = join(HERE, '..', 'runs');
-  mkdirSync(dir, { recursive: true });
-  const name = `${RPC.includes('devnet') ? 'devnet' : 'local'}-${record.startedAt.replace(/[:.]/g, '-')}.json`;
-  writeFileSync(join(dir, name), JSON.stringify(record, null, 2));
-  console.log(`\n완료: 트랜잭션 ${record.summary.transactions}건(그중 의도한 거절 ${record.summary.rejected}건), 확인 ${record.summary.checks}개 모두 일치`);
+  record.solSpent = (solBefore - (await conn.getBalance(payer.publicKey))) / LAMPORTS_PER_SOL;
+  record.summary = { transactions: record.steps.length, rejected: record.steps.filter((x) => x.rejected).length, checks: record.checks.length };
+  if (CLUSTER === 'devnet') {
+    record.explorer = `https://explorer.solana.com/address/${PROGRAM_ID.toBase58()}?cluster=devnet`;
+    for (const st of record.steps) if (st.signature) st.explorer = `https://explorer.solana.com/tx/${st.signature}?cluster=devnet`;
+  }
+  const name = `${CLUSTER}-${record.startedAt.replace(/[:.]/g, '-')}.json`;
+  writeFileSync(join(RUNS, name), JSON.stringify(record, null, 2));
+  console.log(`\n완료: 트랜잭션 ${record.summary.transactions}건(그중 의도한 거절 ${record.summary.rejected}건), 확인 ${record.summary.checks}개 모두 일치, 수수료 ${record.solSpent.toFixed(4)} SOL`);
   console.log(`기록: runs/${name}`);
 }
 

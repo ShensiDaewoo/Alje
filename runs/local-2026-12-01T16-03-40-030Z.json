@@ -1,0 +1,379 @@
+{
+  "rpc": "http://127.0.0.1:8899",
+  "cluster": "local",
+  "program": "BvgX3pdT45NXarWoRuEomSrrheWHjq5h8bVoAWcbVD2t",
+  "startedAt": "2026-12-01T16:03:40.030Z",
+  "steps": [
+    {
+      "n": 1,
+      "label": "참여자 지갑에 수수료용 SOL 배분",
+      "ok": true,
+      "signature": "22AuEPLU7aKdSbTjYPVoMi3AJUQmer8E1QaJzM3nx1APsHQzbf4NcKHe5kbCZjhEtW8Uqrdzj19cpRFfshc7rJ4L"
+    },
+    {
+      "n": 2,
+      "label": "회원 등록: 투자자, 공급업체",
+      "ok": true,
+      "signature": "4e4r81rmHrVyx2g2yx1GfRfxmfgNXSih7b22A8C6pzG1p3JVZQdoxpGpA1cQm5Qf3N4yUykSM77CWRPNePnYk4ye"
+    },
+    {
+      "n": 3,
+      "label": "승인 전 예치 시도",
+      "ok": true,
+      "rejected": "0x11"
+    },
+    {
+      "n": 4,
+      "label": "투자자 지분 계좌 승인(동결 해제)",
+      "ok": true,
+      "signature": "4BAZAeZmwzquR2cHKStnQZzHCZBDPkt4DqZTLHnrTu7D5vH3JSmzjNZB3r1JPZscnp1SUxRDp1Y1FN26veTP63Ca"
+    },
+    {
+      "n": 5,
+      "label": "선순위 예치 100,000",
+      "ok": true,
+      "signature": "2FjCtuRi92VhH9MuSFcuNdZWEkvvZQZo9CYXWNMykH9rPD5YdJYYN69cByQnHr4sU4Xe9FeF7K2CBbUfTuC4Dd5f"
+    },
+    {
+      "n": 6,
+      "label": "선박 계정 열기",
+      "ok": true,
+      "signature": "4oDJNMCxPgnyUTgTRHUHX3q3eLurLGM4Chg8up5zpyBEuGZwTeeBnXSXRmxFN75xxqnwJwxUCjM5cwwDwLRHFHDW"
+    },
+    {
+      "n": 7,
+      "label": "제재 심사: 검증자 1",
+      "ok": true,
+      "signature": "3Xqb7bF8NrhseZCzjGfGBK8PjbaLkauLzh8A5N5zSFYppWTL3bc8iDyjfZ7PbJKmQHFmmJZZCgXPJEAFNPL3fTeE"
+    },
+    {
+      "n": 8,
+      "label": "입항 증명: 검증자 1",
+      "ok": true,
+      "signature": "6GWaNSsrGbz9b7t7demj4qiQ9LK3pn4UDnZkhMNVLWxbL2RAZy38FwbyDjxFZmdyRY7s8oRg6wWMzqqNLRY8L5h"
+    },
+    {
+      "n": 9,
+      "label": "검증자 한 곳만 서명한 상태에서 등록 시도",
+      "ok": true,
+      "rejected": "ScreeningStale"
+    },
+    {
+      "n": 10,
+      "label": "제재 심사: 검증자 2",
+      "ok": true,
+      "signature": "3oaiK1w5cmbM3y8wweSbbQ8yXJ5W588JwYHWMu39TAjEtwMTEeYtGRxmAL1WCECLce3s9ezgmSXbRGU8D8Jq8r8R"
+    },
+    {
+      "n": 11,
+      "label": "입항 증명: 검증자 2",
+      "ok": true,
+      "signature": "3cmGLmJAf9fEWNVVm3YuqoeGDRkmWLQKi91LDheVYzeDuU2FHqixAH3DdPk8J3zfDhgARNfRkN1LS9bKv4fydmyC"
+    },
+    {
+      "n": 12,
+      "label": "선장 서명 키 등록",
+      "ok": true,
+      "signature": "3FCAkFr4jNMaXTSJwoA9QsX9wPbWMMMvWY1pc5YcP7BXxaP1Q7kQb5D2QbssRP7KthGYLoa3GQvSahjxei568RP5"
+    },
+    {
+      "n": 13,
+      "label": "채권 등록: 액면 10,000, 만기 25초",
+      "ok": true,
+      "signature": "5NH5agPsdCghonsqVJhwQKiLmhAbZ5x3GatjGt5UAaYiBk6nrrYHvQJZvyx4eCuuDkXg7XRRepepxFEbqKYy382h"
+    },
+    {
+      "n": 14,
+      "label": "같은 지문으로 다시 등록 시도",
+      "ok": true,
+      "rejected": "already in use"
+    },
+    {
+      "n": 15,
+      "label": "증빙 없이 선지급 시도",
+      "ok": true,
+      "rejected": "NoEvidence"
+    },
+    {
+      "n": 16,
+      "label": "가짜 선장 키로 서명 시도",
+      "ok": true,
+      "rejected": "BadMasterKey"
+    },
+    {
+      "n": 17,
+      "label": "선장 서명(정박 중)",
+      "ok": true,
+      "signature": "2HSCYYVouLRhiAUEus1TeBdWDqYehoHqtwPDtMgY5PF1qSPb7qmP8xBt67JZEPYxpwKSF1Q9tQddT94U9U467bLG"
+    },
+    {
+      "n": 18,
+      "label": "선지급",
+      "ok": true,
+      "signature": "TdaRgqgLozjUz6wnGHzfijvzv3MQYNd53waaDjUZXZ7vd8THrjR1Nvv4NWhNJNMBi7jAwDTc7Wp1q4zsciuBA3W"
+    },
+    {
+      "n": 19,
+      "label": "선주가 만기 전에 전액 상환",
+      "ok": true,
+      "signature": "4uyk4bMRgz7E5vwx5QWGw3iEus3RGCWD39Bd83vY1DHqnDaykzPax7RUkmosmZPy7nNNHKjnQ7dWDFjF7re4W9uD"
+    },
+    {
+      "n": 20,
+      "label": "선박 계정 열기",
+      "ok": true,
+      "signature": "fkvJBjTnmLKWcaXP753uqqkJ1axJqWNkEkMT8zd2ZUpY3Hv5XKoxGLvFFKKSfRVTQeY6A2DPyzNLzbsbLFoHA9F"
+    },
+    {
+      "n": 21,
+      "label": "제재 심사: 두 검증자 모두 \"명단에 있음\"",
+      "ok": true,
+      "signature": "raoaG9Y4PBbxUEyCJwX8LXysFHDq4oZyCTr9VXjXEcNdnfgqrf7ejKwhczELviFwQb1QL1wdNAfMKDwY7VUqZfz"
+    },
+    {
+      "n": 22,
+      "label": "입항 증명 2곳",
+      "ok": true,
+      "signature": "3kecMyncyLeDVt5mxd1cZZFXT33jQi1g2WGuJfdwNNv12aNGq8HmZwCRUTXoe4PAqFZYXwsMemXaAMqgQ98gmMET"
+    },
+    {
+      "n": 23,
+      "label": "제재 선박 채권 등록 시도",
+      "ok": true,
+      "rejected": "VesselSanctioned"
+    },
+    {
+      "n": 24,
+      "label": "선박 계정 열기",
+      "ok": true,
+      "signature": "4pA9bBJUQCXZhBEQY5YzDiEWrTqvmex7xFPBudLBaocDtB4ciaTLcAp64nAXNAH6U6FPCN15kqui5vDqjDD5uFKW"
+    },
+    {
+      "n": 25,
+      "label": "제재 심사 2곳",
+      "ok": true,
+      "signature": "5oqtxAmAezDqG6MYufAoqtfpgFdLSnYbpZ7ZLK2dXjRPE2fnCpVKdicpYMykRFhZKYJiF45vuoPG2qV8888xdems"
+    },
+    {
+      "n": 26,
+      "label": "입항 증명 2곳",
+      "ok": true,
+      "signature": "deowrsw3sHYb1GpiirUcdJy4EopspUQnZDT7g1f6jabToCPBRhQiahgCVjwMHtrdaJVH1eXJ8Mrcu6tyj4a8eL4"
+    },
+    {
+      "n": 27,
+      "label": "채권 등록: 액면 20,000",
+      "ok": true,
+      "signature": "5WanfQ38kpCGcD1otvt3WwfRxGtGoWYHFweKyUMaVVp3HCdSdKhCmkophDBNBhdCQyvHEuW6AzihCBvXqpWKvcHr"
+    },
+    {
+      "n": 28,
+      "label": "직인된 인수증 해시 첨부(선장 서명 없음)",
+      "ok": true,
+      "signature": "21D7QoGBcpWF7fD1T4RnqZfUh4Ma8z5uGNUQ85JfQj6UDqKf4yogni4eRLYswQqEVq5LQDyMJSzSXxhXzoqdx6Ve"
+    },
+    {
+      "n": 29,
+      "label": "선지급",
+      "ok": true,
+      "signature": "54fKXpEgNaHiW5QWBf1hnhhmFLdMQuJHdpybqT53EdpNSQmo8JxLmTjHmL831Xosj4osMJBKj6sFTMEPKAYaT6MD"
+    },
+    {
+      "n": 30,
+      "label": "만기 전 연체 표시 시도",
+      "ok": true,
+      "rejected": "NotYetDue"
+    },
+    {
+      "n": 31,
+      "label": "연체 표시(누구나 호출 가능)",
+      "ok": true,
+      "signature": "4thKJZxkE5BGNYWnxdZK8ThB6Cuuse4UwKkRk3S9DE6zzsgjuMHDJcps5ZVqNUJsY4CqkWaUyBTthBqGdvqSESH5"
+    },
+    {
+      "n": 32,
+      "label": "그 배가 다시 입항: 검증자 1",
+      "ok": true,
+      "signature": "sMJ8HPStBt8j9VxdgbMQkg15uyXsksJ2WggWh5hD2QMmzhRJT9k2VHpGEX7a5xkrcHTRd1aw41jVMLXnDrxSp9V"
+    },
+    {
+      "n": 33,
+      "label": "그 배가 다시 입항: 검증자 2",
+      "ok": true,
+      "signature": "sufZxrCszH7rKGv9cDuey2igb4EW5xaaxyXLZpfKxQzEPYJCeRYvJQfYsthEvJJApzfwFJxWiekvXSYtwhSVhih"
+    },
+    {
+      "n": 34,
+      "label": "상각(누구나 호출 가능)",
+      "ok": true,
+      "signature": "4csZ1Jx3Cds1VYHHEhx5LwkZtjCugH54sGbzBfPMAfvL7VqqAUw9MM3XYNKTpsaiVp4x3hYogVhu8fZDxq8MN8ak"
+    },
+    {
+      "n": 35,
+      "label": "부도 선박 재심사 2곳",
+      "ok": true,
+      "signature": "jaRVEp4aoF6qzfTx7yPiWGSirmensGPPHQu7yA8LkHcskrb3u2W82kQFmksGhghThJtRc2xyqSRqug5xXQWB4yn"
+    },
+    {
+      "n": 36,
+      "label": "부도 선박의 새 채권 등록(이력 기록은 허용)",
+      "ok": true,
+      "signature": "QMyJ5fg7Zqhao7jLLrpg8QUkP4QBkyVS49ZY1FUw6ydFDfD1PXmp9keujgdhFSKKqQzJJjTdEiFVcYa3fgB7U8v"
+    },
+    {
+      "n": 37,
+      "label": "부도 선박에 대한 선지급 시도",
+      "ok": true,
+      "rejected": "VesselNotEligible"
+    },
+    {
+      "n": 38,
+      "label": "지분 전량 소각",
+      "ok": true,
+      "signature": "4xaEguumS3AgGQbRaTSMGop8zdSmret3ZBZy54XfZQ1kgJ9TRw4jrYND4dEfedcQ2TWtL2MuKBo8dBj1nuvCa4Pb"
+    }
+  ],
+  "checks": [
+    {
+      "label": "금고 잔액",
+      "actual": "100000000000",
+      "expected": "100000000000",
+      "ok": true
+    },
+    {
+      "label": "선순위 지분",
+      "actual": "100000000000",
+      "expected": "100000000000",
+      "ok": true
+    },
+    {
+      "label": "공급업체가 받은 선지급(85%)",
+      "actual": "8500000000",
+      "expected": "8500000000",
+      "ok": true
+    },
+    {
+      "label": "공급업체 합계(8,500 + 1,220)",
+      "actual": "9720000000",
+      "expected": "9720000000",
+      "ok": true
+    },
+    {
+      "label": "수수료 금고(운영 몫 54)",
+      "actual": "54000000",
+      "expected": "54000000",
+      "ok": true
+    },
+    {
+      "label": "준비금(선납 10,000 + 적립 100)",
+      "actual": "10100000000",
+      "expected": "10100000000",
+      "ok": true
+    },
+    {
+      "label": "금고(원금 + 선순위 수익 126)",
+      "actual": "100126000000",
+      "expected": "100126000000",
+      "ok": true
+    },
+    {
+      "label": "선박 이력: 정상 상환 1건, 점수",
+      "actual": "1건 540점",
+      "expected": "1건 540점",
+      "ok": true
+    },
+    {
+      "label": "서류만 있을 때 선지급(75%)",
+      "actual": "15000000000",
+      "expected": "15000000000",
+      "ok": true
+    },
+    {
+      "label": "선박 이력: 미결 연체, 점수",
+      "actual": "1건 350점",
+      "expected": "1건 350점",
+      "ok": true
+    },
+    {
+      "label": "한 곳만 서명하면 경보 없음",
+      "actual": "0",
+      "expected": "0",
+      "ok": true
+    },
+    {
+      "label": "입항 확정 순간의 경보: 연체 건수",
+      "actual": "1",
+      "expected": "1",
+      "ok": true
+    },
+    {
+      "label": "입항 확정 순간의 경보: 미상환 원금",
+      "actual": "15000000000",
+      "expected": "15000000000",
+      "ok": true
+    },
+    {
+      "label": "준비금이 먼저 손실을 받는다",
+      "actual": "0",
+      "expected": "0",
+      "ok": true
+    },
+    {
+      "label": "준비금으로 모자란 만큼만 선순위 손실",
+      "actual": "4900000000",
+      "expected": "4900000000",
+      "ok": true
+    },
+    {
+      "label": "선박 이력: 부도 1건, 점수",
+      "actual": "1건 200점",
+      "expected": "1건 200점",
+      "ok": true
+    },
+    {
+      "label": "투자자 회수액(100,000 + 수익 126 − 선순위 손실)",
+      "actual": "95226000000",
+      "expected": "95226000000",
+      "ok": true
+    },
+    {
+      "label": "지분 토큰 총량",
+      "actual": "0",
+      "expected": "0",
+      "ok": true
+    },
+    {
+      "label": "금고 잔액",
+      "actual": "0",
+      "expected": "0",
+      "ok": true
+    }
+  ],
+  "accounts": {
+    "mint": "PYav7Xn1BgkdsceAQAn5ZBqvDTjBsvhqE34jWPcP6du",
+    "config": "337iHy3sjF4ez6Y9GpRe9QZkX71db9fDXHeK7wwfAwA8",
+    "vault": "3LzHbi3vYrkRrtrUEZxfznNAF9a1LmoNw1jKuQgEPYKg",
+    "reserve": "7o5XfFPEGcNWLH8r37Z1CDTZc6bjucuRgEgxT3XUXHnT",
+    "fee": "9hVQouEcZ3x3aicqq7dbdqpbxtZBBQCjuW2dfd7ckKT6",
+    "shareMint": "8mn3EajvU9bUFsz4UvR6yAYsB8rddaCEDyu7wpmybvYv"
+  },
+  "vessels": {
+    "good": 9446556,
+    "listed": 9767118,
+    "bad": 9837432
+  },
+  "base": {
+    "vault": "0",
+    "reserve": "0",
+    "fee": "54000000",
+    "loss": "4900000000",
+    "supply": "0"
+  },
+  "finishedAt": "2026-12-01T16:04:32.006Z",
+  "solSpent": 0.19315696,
+  "summary": {
+    "transactions": 38,
+    "rejected": 8,
+    "checks": 19
+  }
+}

@@ -4,3 +4,4 @@ node_modules/
 .anchor/
 *.log
 __pycache__/
+runs/state-*.json
