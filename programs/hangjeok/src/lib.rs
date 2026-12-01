@@ -190,6 +190,10 @@ pub mod hangjeok {
         pc.arrival_votes |= bit;
         emit!(PortCallAttested { imo, arrival, votes: pc.arrival_votes });
         let v = &ctx.accounts.vessel;
+        if !before && enough(pc.arrival_votes, cfg) {
+            pc.overdue_at_arrival = v.overdue_open;
+            pc.outstanding_at_arrival = v.outstanding;
+        }
         if !before && enough(pc.arrival_votes, cfg) && v.overdue_open > 0 {
             emit!(ArrivalAlert { imo, arrival, overdue_open: v.overdue_open, outstanding: v.outstanding });
         }

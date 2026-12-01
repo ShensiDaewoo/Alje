@@ -1,0 +1,194 @@
+//! 결제 이력이 선박에 쌓이고, 그 이력이 다음 거래 조건과 손실 배분을 바꾸는지.
+mod common;
+use common::*;
+use hangjeok::errors::HjError;
+use hangjeok::state::*;
+
+const IMO: u32 = 9074729;
+
+#[tokio::test]
+async fn receipt_only_evidence_gets_a_lower_advance() {
+    let mut e = Env::new().await;
+    let arrival = e.vessel_in_port(IMO).await;
+    e.investor(100_000 * USDC).await;
+    let (s, s_token) = e.supplier().await;
+    e.register60(&s, 1, IMO, arrival, 10_000 * USDC).await.unwrap();
+    e.receipt(&s, 1).await.unwrap();
+    e.advance(&s, &s_token, 1, IMO).await.unwrap();
+    // 선장 서명이 없으면 85%가 아니라 75%
+    assert_eq!(e.balance(s_token).await, 7_500 * USDC);
+}
+
+#[tokio::test]
+async fn short_payment_hits_the_supplier_not_the_pool() {
+    let mut e = Env::new().await;
+    let arrival = e.vessel_in_port(IMO).await;
+    e.investor(100_000 * USDC).await;
+    let (s, s_token) = e.supplier().await;
+    e.register60(&s, 1, IMO, arrival, 10_000 * USDC).await.unwrap();
+    e.receipt(&s, 1).await.unwrap();
+    e.advance(&s, &s_token, 1, IMO).await.unwrap();
+    let (owner, owner_token) = e.wallet(9_500 * USDC).await;
+    e.repay(&owner, &owner_token, &s_token, 1, IMO, 9_500 * USDC).await.unwrap();
+    // 선주가 5% 깎아 보냈다: 풀은 원금과 수수료를 다 받고, 공급자 잔액만 500 줄어든다
+    assert_eq!(e.balance(vault_pda()).await, (100_000 + 126) * USDC);
+    assert_eq!(e.balance(s_token).await, (7_500 + 9_500 - 7_500 - 180 - 100) * USDC);
+    let v = e.vessel(IMO).await;
+    assert_eq!((v.on_time, v.short_paid, v.score), (1, 1, 500));
+}
+
+#[tokio::test]
+async fn overdue_vessel_raises_an_alert_when_it_comes_back() {
+    let mut e = Env::new().await;
+    let arrival = e.vessel_in_port(IMO).await;
+    e.investor(100_000 * USDC).await;
+    let (s, s_token) = e.supplier().await;
+    e.register60(&s, 1, IMO, arrival, 10_000 * USDC).await.unwrap();
+    e.receipt(&s, 1).await.unwrap();
+    e.advance(&s, &s_token, 1, IMO).await.unwrap();
+
+    // 만기 60일 + 유예 5일이 지나면 누구나 연체로 표시할 수 있다
+    e.advance_days(66).await;
+    e.mark_overdue(1, IMO).await.unwrap();
+    let v = e.vessel(IMO).await;
+    assert_eq!((v.overdue_open, v.score), (1, 350));
+
+    // 그 배가 다시 부산에 들어온다. 두 번째 검증자의 서명으로 입항이 확정되는 순간 기항 기록에 경보가 남는다
+    let arrival2 = e.now - 3_600;
+    e.port_call(0, IMO, arrival2).await.unwrap();
+    let pc: PortCall = e.load(call_pda(IMO, arrival2)).await;
+    assert_eq!(pc.overdue_at_arrival, 0, "한 곳만 서명한 입항은 아직 확정이 아니다");
+    e.port_call(1, IMO, arrival2).await.unwrap();
+    let pc: PortCall = e.load(call_pda(IMO, arrival2)).await;
+    assert_eq!((pc.overdue_at_arrival, pc.outstanding_at_arrival), (1, 7_500 * USDC));
+
+    // 늦게라도 갚으면 연체는 풀리고 '지연' 이력이 남는다
+    let (owner, owner_token) = e.wallet(10_000 * USDC).await;
+    e.repay(&owner, &owner_token, &s_token, 1, IMO, 10_000 * USDC).await.unwrap();
+    let v = e.vessel(IMO).await;
+    assert_eq!((v.overdue_open, v.late, v.on_time, v.total_days_late, v.score), (0, 1, 0, 6, 440));
+}
+
+#[tokio::test]
+async fn write_off_takes_reserve_first_then_senior() {
+    let mut e = Env::new().await;
+    let arrival = e.vessel_in_port(IMO).await;
+    let (inv, inv_token, inv_share) = e.investor(100_000 * USDC).await;
+    // 후순위: 준비금 금고에 미리 넣어 둔 1,000
+    e.mint_to(&reserve_pda(), 1_000 * USDC).await;
+    let (s, s_token) = e.supplier().await;
+    e.register60(&s, 1, IMO, arrival, 10_000 * USDC).await.unwrap();
+    e.receipt(&s, 1).await.unwrap();
+    e.advance(&s, &s_token, 1, IMO).await.unwrap();
+
+    e.advance_days(66).await;
+    e.mark_overdue(1, IMO).await.unwrap();
+    // 상각 기한(만기 후 90일) 전에는 상각할 수 없다
+    assert_err(e.write_off(1, IMO).await, HjError::NotYetDue);
+    e.advance_days(90).await;
+    e.write_off(1, IMO).await.unwrap();
+
+    // 손실 7,500: 준비금 1,000이 먼저, 나머지 6,500이 선순위
+    assert_eq!(e.balance(reserve_pda()).await, 0);
+    assert_eq!(e.balance(vault_pda()).await, (100_000 - 7_500 + 1_000) * USDC);
+    let c = e.config().await;
+    assert_eq!((c.outstanding_principal, c.senior_loss_total), (0, 6_500 * USDC));
+    let v = e.vessel(IMO).await;
+    assert_eq!((v.defaults, v.overdue_open, v.outstanding, v.score), (1, 0, 0, 200));
+    assert_eq!(e.note(1).await.status, ST_DEFAULTED);
+
+    // 부도 이력이 있는 배는 새로 심사를 받아도 선지급 대상이 아니다
+    e.screen(0, IMO, false).await.unwrap();
+    e.screen(1, IMO, false).await.unwrap();
+    let arrival2 = e.now - 3_600;
+    e.port_call(0, IMO, arrival2).await.unwrap();
+    e.port_call(1, IMO, arrival2).await.unwrap();
+    e.register60(&s, 2, IMO, arrival2, 10_000 * USDC).await.unwrap();
+    e.receipt(&s, 2).await.unwrap();
+    assert_err(e.advance(&s, &s_token, 2, IMO).await, HjError::VesselNotEligible);
+
+    // 투자자는 줄어든 순자산만큼만 돌려받는다
+    let shares = e.balance(inv_share).await;
+    e.withdraw(&inv, &inv_token, &inv_share, shares).await.unwrap();
+    assert_eq!(e.balance(inv_token).await, 93_500 * USDC);
+}
+
+#[tokio::test]
+async fn disputed_note_is_not_counted_as_overdue() {
+    let mut e = Env::new().await;
+    let arrival = e.vessel_in_port(IMO).await;
+    e.investor(100_000 * USDC).await;
+    e.mint_to(&reserve_pda(), 10_000 * USDC).await;
+    let (s, s_token) = e.supplier().await;
+    e.register60(&s, 1, IMO, arrival, 10_000 * USDC).await.unwrap();
+    e.receipt(&s, 1).await.unwrap();
+    e.advance(&s, &s_token, 1, IMO).await.unwrap();
+    e.advance_days(66).await;
+    e.mark_overdue(1, IMO).await.unwrap();
+    assert_eq!(e.vessel(IMO).await.score, 350);
+
+    // 선주 측이 "물건이 다르다"고 이의를 건다: 판정 전까지 선박 점수는 원래대로
+    e.open_dispute(1, IMO).await.unwrap();
+    let v = e.vessel(IMO).await;
+    assert_eq!((v.overdue_open, v.disputes_open, v.score), (0, 1, 500));
+    assert_eq!(e.note(1).await.status, ST_DISPUTED);
+    // 분쟁 중에는 상각할 수 없다
+    e.advance_days(90).await;
+    assert_err(e.write_off(1, IMO).await, HjError::BadStatus);
+
+    // 이의가 기각되면 연체로 되돌아간다
+    e.resolve_dispute(1, IMO, false).await.unwrap();
+    let v = e.vessel(IMO).await;
+    assert_eq!((v.overdue_open, v.disputes_open, v.score), (1, 0, 350));
+
+    // 다시 이의, 이번에는 받아들여진다: 채권은 취소되고 배의 이력에는 흠이 남지 않는다
+    e.open_dispute(1, IMO).await.unwrap();
+    e.resolve_dispute(1, IMO, true).await.unwrap();
+    let v = e.vessel(IMO).await;
+    assert_eq!((v.overdue_open, v.defaults, v.outstanding, v.score), (0, 0, 0, 500));
+    assert_eq!(e.note(1).await.status, ST_CANCELLED);
+    // 이미 나간 선지급 7,500은 준비금이 메운다
+    assert_eq!(e.balance(reserve_pda()).await, 2_500 * USDC);
+    assert_eq!(e.balance(vault_pda()).await, 100_000 * USDC);
+    assert_eq!(e.config().await.senior_loss_total, 0);
+}
+
+#[tokio::test]
+async fn history_without_financing_earns_a_better_rate() {
+    let mut e = Env::new().await;
+    let arrival = e.vessel_in_port(IMO).await;
+    e.investor(100_000 * USDC).await;
+    let (s, s_token) = e.supplier().await;
+    // 금융을 쓰지 않고 수금 사실만 다섯 번 기록한다
+    for n in 1..=5u8 {
+        e.register60(&s, n, IMO, arrival, 1_000 * USDC).await.unwrap();
+        e.record_payment(&s, n, IMO, 1_000 * USDC).await.unwrap();
+    }
+    let v = e.vessel(IMO).await;
+    assert_eq!((v.on_time, v.score, v.note_count), (5, 700, 5));
+    // 이력이 쌓인 배(A등급)는 같은 증빙으로도 85%가 아니라 80%(=90%-10%)를 받고 수수료는 1.2%
+    e.register60(&s, 6, IMO, arrival, 10_000 * USDC).await.unwrap();
+    e.receipt(&s, 6).await.unwrap();
+    e.advance(&s, &s_token, 6, IMO).await.unwrap();
+    assert_eq!(e.balance(s_token).await, 8_000 * USDC);
+    assert_eq!(e.note(6).await.fee_bps, 120);
+    // 선지급을 받은 채권은 공급자가 임의로 "받았다"고 기록할 수 없다(상환은 금고를 거쳐야 한다)
+    assert_err(e.record_payment(&s, 6, IMO, 10_000 * USDC).await, HjError::BadStatus);
+}
+
+#[tokio::test]
+async fn later_investor_pays_for_accrued_yield() {
+    let mut e = Env::new().await;
+    let arrival = e.vessel_in_port(IMO).await;
+    let (_a, _a_token, a_share) = e.investor(100_000 * USDC).await;
+    let (s, s_token) = e.supplier().await;
+    e.register60(&s, 1, IMO, arrival, 100_000 * USDC).await.unwrap();
+    e.receipt(&s, 1).await.unwrap();
+    e.advance(&s, &s_token, 1, IMO).await.unwrap();
+    let (owner, owner_token) = e.wallet(100_000 * USDC).await;
+    e.repay(&owner, &owner_token, &s_token, 1, IMO, 100_000 * USDC).await.unwrap();
+    // 순자산 101,260 / 지분 100,000 → 같은 돈으로 받는 지분이 줄어든다
+    let (_b, _b_token, b_share) = e.investor(101_260 * USDC).await;
+    assert_eq!(e.balance(a_share).await, 100_000 * USDC);
+    assert_eq!(e.balance(b_share).await, 100_000 * USDC);
+}

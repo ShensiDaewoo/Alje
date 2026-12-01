@@ -273,6 +273,14 @@ impl Env {
         (w, ta)
     }
 
+    /// 시험용 달러를 임의 계좌에 찍어 넣는다(준비금 선납 등).
+    pub async fn mint_to(&mut self, token_account: &Pubkey, amount: u64) {
+        let admin = self.admin.insecure_clone();
+        let mint = self.mint.pubkey();
+        let ix = spl_token_2022::instruction::mint_to(&token_program(), &mint, token_account, &admin.pubkey(), &[], amount).unwrap();
+        self.send(&[ix], &[&admin]).await.unwrap();
+    }
+
     pub async fn token_account(&mut self, owner: &Pubkey, mint: &Pubkey) -> Pubkey {
         let acc = Keypair::new();
         let payer = self.ctx.payer.pubkey();

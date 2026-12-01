@@ -118,6 +118,10 @@ pub struct PortCall {
     pub departure_votes: u8,
     /// 정박 중 검증자가 등록한 선장 서명 키. 기본값이면 미등록.
     pub master_key: Pubkey,
+    /// 입항이 확정된 순간 이 배에 남아 있던 연체 건수. 0보다 크면 "미수 선박의 입항"이다.
+    pub overdue_at_arrival: u32,
+    /// 그때의 미상환 선지급 원금
+    pub outstanding_at_arrival: u64,
     pub bump: u8,
 }
 
