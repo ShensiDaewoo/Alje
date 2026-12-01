@@ -7,6 +7,7 @@
 공개 해시로는 대입해서 원문을 알아낼 수 있다. 비밀키는 등록부 운영 측(검증자)만 가진다.
 
 사용:  python3 tools/fingerprint.py <비밀키 hex> <적재허가번호> <IMO> <사업자번호>
+       python3 tools/fingerprint.py --vessel <회원 공유 키 hex> <IMO>
 """
 import hashlib
 import hmac
@@ -40,7 +41,20 @@ def fingerprint(key: bytes, permit_no: str, imo: str, biz_no: str) -> bytes:
     return hmac.new(key, normalize(permit_no, imo, biz_no), hashlib.sha256).digest()
 
 
+def vessel_key(key: bytes, imo: str) -> bytes:
+    """선박 계정의 주소 시드. IMO는 100만 가지 남짓이라 일반 해시는 전부 대입해 풀 수 있다.
+    회원 공유 키로 만든 HMAC이면 키 없이는 어느 배인지 알 수 없다.
+    키는 채권 지문의 키와 다른 것을 써야 한다(한쪽이 새도 다른 쪽은 안전하게)."""
+    d = re.sub(r"[^0-9]", "", imo)
+    if len(d) != 7 or not imo_valid(int(d)):
+        raise ValueError("IMO 번호가 올바르지 않습니다")
+    return hmac.new(key, f"VESSEL|{d}".encode(), hashlib.sha256).digest()
+
+
 if __name__ == "__main__":
-    if len(sys.argv) != 5:
+    if len(sys.argv) == 4 and sys.argv[1] == "--vessel":
+        print(vessel_key(bytes.fromhex(sys.argv[2]), sys.argv[3]).hex())
+    elif len(sys.argv) == 5:
+        print(fingerprint(bytes.fromhex(sys.argv[1]), *sys.argv[2:5]).hex())
+    else:
         sys.exit(__doc__)
-    print(fingerprint(bytes.fromhex(sys.argv[1]), *sys.argv[2:5]).hex())

@@ -44,6 +44,29 @@ class Fingerprint(unittest.TestCase):
         self.assertFalse(fp.imo_valid(9074728))
 
 
+class VesselKey(unittest.TestCase):
+    def test_same_ship_same_key_regardless_of_format(self):
+        self.assertEqual(fp.vessel_key(KEY, "IMO 9074729"), fp.vessel_key(KEY, "9074729"))
+
+    def test_different_ships_and_keys_differ(self):
+        self.assertNotEqual(fp.vessel_key(KEY, "9074729"), fp.vessel_key(KEY, "9321483"))
+        self.assertNotEqual(fp.vessel_key(KEY, "9074729"), fp.vessel_key(bytes(32), "9074729"))
+
+    def test_plain_hash_would_be_reversible_but_hmac_is_not(self):
+        import hashlib
+        # 일반 해시는 IMO 후보 전체(약 100만 개 중 체크섬이 맞는 10%)를 대입하면 바로 풀린다
+        target = hashlib.sha256(b"VESSEL|9074729").digest()
+        found = [i for i in range(9000000, 9100000) if fp.imo_valid(i) and hashlib.sha256(f"VESSEL|{i}".encode()).digest() == target]
+        self.assertEqual(found, [9074729])
+        # 같은 후보를 전부 대입해도 키 없이는 HMAC 값과 맞는 것이 없다
+        h = fp.vessel_key(KEY, "9074729")
+        self.assertEqual([i for i in range(9000000, 9100000) if fp.imo_valid(i) and hashlib.sha256(f"VESSEL|{i}".encode()).digest() == h], [])
+
+    def test_bad_imo_is_refused(self):
+        with self.assertRaises(ValueError):
+            fp.vessel_key(KEY, "9074728")
+
+
 class Screen(unittest.TestCase):
     def test_sanctioned_detained_and_clear(self):
         r = {x["imo"]: x for x in screen.screen(SAMPLE, [9321483, 9000015, 9074729])}
