@@ -107,7 +107,7 @@ OpenSanctions 해사 데이터를 2026-12-02에 내려받아 `tools/screen.py --
 | 무엇 | 파일 |
 |---|---|
 | 국내 법령 조문 | `data/statutes_lawgokr.json`, `data/sources/statutes/` |
-| 대법원·부산지법 판결문 13건(선박우선특권, 채권양도) | `data/sources/decisions/` |
+| 대법원·부산지법 판결문 14건(선박우선특권, 채권양도, 선장 권한, 대부의 뜻) | `data/sources/decisions/` |
 | 선박용품 적재허가 서식(별지 3·8·15) | `data/sources/customs/` |
 | 라이베리아 해사법 §113·§114, 마셜제도 해사법 §319 | `data/sources/foreign_law/` |
 
