@@ -23,3 +23,15 @@ anchor-spl = "1.2.2"
 
 [lints.rust]
 unexpected_cfgs = { level = "allow" }
+
+[dev-dependencies]
+solana-program-test = { version = "4", features = ["agave-unstable-api"] }
+solana-keypair = "4"
+solana-signer = "4"
+solana-transaction = { version = "5", features = ["wincode"] }
+solana-sysvar-v3 = { package = "solana-sysvar", version = "3" }
+solana-sysvar-v5 = { package = "solana-sysvar", version = "5" }
+solana-instruction-v4 = { package = "solana-instruction", version = "4" }
+solana-rent-v3 = { package = "solana-rent", version = "3" }
+solana-clock-v4 = { package = "solana-clock", version = "4" }
+tokio = { version = "1", features = ["macros"] }

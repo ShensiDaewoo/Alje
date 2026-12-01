@@ -1,0 +1,586 @@
+//! 통합 테스트 공용 도구.
+//!
+//! 프로그램을 SBF로 굽지 않고 네이티브로 실행한다(solana-program-test의 builtin 방식).
+//! Anchor 1.2가 쓰는 solana-sysvar 3.x와 테스트 프레임워크가 쓰는 5.x는 시스템 호출 창구가
+//! 서로 다른 전역 변수라서, 3.x 쪽 창구를 5.x로 넘겨주는 다리를 여기서 등록한다.
+#![allow(dead_code)]
+
+use anchor_lang::prelude::{AccountInfo, AccountMeta, ProgramError, Pubkey};
+use anchor_lang::solana_program::instruction::Instruction;
+use anchor_lang::{AccountDeserialize, InstructionData, ToAccountMetas};
+use anchor_spl::token_2022::spl_token_2022;
+use hangjeok::state::*;
+use solana_keypair::Keypair;
+use solana_program_test::*;
+use solana_signer::Signer;
+use solana_transaction::Transaction;
+
+pub const DAY: i64 = 86_400;
+pub const USDC: u64 = 1_000_000;
+/// 2026-12-09 00:00:00 UTC
+pub const T0: i64 = 1_796_774_400;
+
+// ───────────── 시스템 호출 다리 (3.x → 5.x) ─────────────
+
+struct Bridge;
+
+impl solana_sysvar_v3::program_stubs::SyscallStubs for Bridge {
+    fn sol_log(&self, message: &str) {
+        solana_sysvar_v5::program_stubs::sol_log(message)
+    }
+    fn sol_log_data(&self, fields: &[&[u8]]) {
+        solana_sysvar_v5::program_stubs::sol_log_data(fields)
+    }
+    fn sol_invoke_signed(
+        &self,
+        ix: &Instruction,
+        account_infos: &[AccountInfo],
+        signers_seeds: &[&[&[u8]]],
+    ) -> std::result::Result<(), ProgramError> {
+        let ix4 = solana_instruction_v4::Instruction {
+            program_id: ix.program_id.to_bytes().into(),
+            accounts: ix
+                .accounts
+                .iter()
+                .map(|m| solana_instruction_v4::AccountMeta {
+                    pubkey: m.pubkey.to_bytes().into(),
+                    is_signer: m.is_signer,
+                    is_writable: m.is_writable,
+                })
+                .collect(),
+            data: ix.data.clone(),
+        };
+        solana_sysvar_v5::program_stubs::sol_invoke_signed(&ix4, account_infos, signers_seeds)
+    }
+    fn sol_get_rent_sysvar(&self, var_addr: *mut u8) -> u64 {
+        unsafe { *(var_addr as *mut solana_rent_v3::Rent) = solana_rent_v3::Rent::default() };
+        0
+    }
+    fn sol_get_clock_sysvar(&self, var_addr: *mut u8) -> u64 {
+        // Clock은 3.x와 4.x가 같은 repr(C) 배치(u64·i64 다섯 칸)다.
+        solana_program_test::sol_get_clock_sysvar(var_addr)
+    }
+    fn sol_get_stack_height(&self) -> u64 {
+        solana_sysvar_v5::program_stubs::sol_get_stack_height()
+    }
+    fn sol_set_return_data(&self, data: &[u8]) {
+        solana_sysvar_v5::program_stubs::sol_set_return_data(data)
+    }
+}
+
+fn entry(program_id: &Pubkey, accounts: &[AccountInfo], data: &[u8]) -> std::result::Result<(), ProgramError> {
+    // 테스트 전용: 네이티브 실행기와 Anchor 진입점의 수명 표기를 맞춘다.
+    let pid: &'static Pubkey = Box::leak(Box::new(*program_id));
+    let data: &'static [u8] = Box::leak(data.to_vec().into_boxed_slice());
+    let accounts = unsafe { std::mem::transmute::<&[AccountInfo<'_>], &'static [AccountInfo<'static>]>(accounts) };
+    hangjeok::entry(pid, accounts, data)
+}
+
+// ───────────── 주소 ─────────────
+
+pub fn pda(seeds: &[&[u8]]) -> Pubkey {
+    Pubkey::find_program_address(seeds, &hangjeok::ID).0
+}
+pub fn config_pda() -> Pubkey { pda(&[SEED_CONFIG]) }
+pub fn vault_pda() -> Pubkey { pda(&[SEED_VAULT]) }
+pub fn reserve_pda() -> Pubkey { pda(&[SEED_RESERVE]) }
+pub fn fee_pda() -> Pubkey { pda(&[SEED_FEE]) }
+pub fn share_pda() -> Pubkey { pda(&[SEED_SHARE]) }
+pub fn member_pda(w: &Pubkey) -> Pubkey { pda(&[SEED_MEMBER, w.as_ref()]) }
+pub fn vessel_pda(imo: u32) -> Pubkey { pda(&[SEED_VESSEL, &imo.to_le_bytes()]) }
+pub fn call_pda(imo: u32, arrival: i64) -> Pubkey { pda(&[SEED_CALL, &imo.to_le_bytes(), &arrival.to_le_bytes()]) }
+pub fn note_pda(fp: &[u8; 32]) -> Pubkey { pda(&[SEED_NOTE, fp]) }
+pub fn token_program() -> Pubkey { spl_token_2022::ID }
+
+pub fn fp(n: u8) -> [u8; 32] { [n; 32] }
+
+pub fn default_params() -> Params {
+    Params {
+        min_tenor_days: 7,
+        max_tenor_days: 180,
+        grace_days: 5,
+        writeoff_days: 90,
+        screening_max_age_days: 30,
+        max_stay_days: 14,
+        register_window_days: 14,
+        protocol_fee_share_bps: 3_000,
+        reserve_bps: 100,
+        vessel_cap_bps: 10_000,
+        doc_only_haircut_bps: 1_000,
+    }
+}
+
+// ───────────── 환경 ─────────────
+
+pub struct Env {
+    pub ctx: ProgramTestContext,
+    pub admin: Keypair,
+    pub att: [Keypair; 3],
+    pub mint: Keypair,
+    pub now: i64,
+}
+
+pub type TxResult = std::result::Result<(), BanksClientError>;
+
+/// 실패한 트랜잭션에서 프로그램 오류 코드를 꺼낸다.
+pub fn err_code(r: &TxResult) -> Option<u32> {
+    let s = format!("{:?}", r.as_ref().err()?);
+    let i = s.find("Custom(")? + 7;
+    s[i..].split(')').next()?.parse().ok()
+}
+
+pub fn assert_err(r: TxResult, e: hangjeok::errors::HjError) {
+    let want = 6000 + e as u32;
+    assert_eq!(err_code(&r), Some(want), "기대한 오류 {want}, 실제 {r:?}");
+}
+
+impl Env {
+    /// 프로그램과 시험용 달러 토큰만 준비한다.
+    pub async fn bare() -> Self {
+        let mut pt = ProgramTest::new("hangjeok", hangjeok::ID, processor!(entry));
+        pt.prefer_bpf(false);
+        let ctx = pt.start_with_context().await;
+        solana_sysvar_v3::program_stubs::set_syscall_stubs(Box::new(Bridge));
+        let admin = Keypair::new();
+        let att = [Keypair::new(), Keypair::new(), Keypair::new()];
+        let mint = Keypair::new();
+        let mut e = Env { ctx, admin, att, mint, now: T0 };
+        e.set_time(T0).await;
+        let payer = e.ctx.payer.pubkey();
+        let mut fund = vec![e.admin.pubkey()];
+        fund.extend(e.att.iter().map(|k| k.pubkey()));
+        for k in fund {
+            e.send(&[transfer_sol(&payer, &k, 10_000_000_000)], &[]).await.unwrap();
+        }
+        let rent = e.ctx.banks_client.get_rent().await.unwrap().minimum_balance(82);
+        let mint_pk = e.mint.pubkey();
+        let admin_pk = e.admin.pubkey();
+        let ixs = [
+            create_account(&payer, &mint_pk, rent, 82, &token_program()),
+            spl_token_2022::instruction::initialize_mint2(&token_program(), &mint_pk, &admin_pk, None, 6).unwrap(),
+        ];
+        let mint_kp = e.mint.insecure_clone();
+        e.send(&ixs, &[&mint_kp]).await.unwrap();
+        e
+    }
+
+    /// 설정·풀까지 끝낸 상태. 검증자 3곳 중 2곳 합의.
+    pub async fn new() -> Self {
+        Self::with_params(default_params()).await
+    }
+
+    pub async fn with_params(p: Params) -> Self {
+        let mut e = Self::bare().await;
+        let admin = e.admin.insecure_clone();
+        let attestors = [e.att[0].pubkey(), e.att[1].pubkey(), e.att[2].pubkey()];
+        let ix = ix(
+            hangjeok::accounts::Initialize {
+                admin: admin.pubkey(),
+                config: config_pda(),
+                mint: e.mint.pubkey(),
+                system_program: anchor_lang::system_program::ID,
+            },
+            hangjeok::instruction::Initialize { attestors, threshold: 2, port_code: *b"KRPUS", params: p },
+        );
+        e.send(&[ix], &[&admin]).await.unwrap();
+        let ix = ix2(
+            hangjeok::accounts::InitPool {
+                admin: admin.pubkey(),
+                config: config_pda(),
+                mint: e.mint.pubkey(),
+                vault: vault_pda(),
+                reserve_vault: reserve_pda(),
+                fee_vault: fee_pda(),
+                share_mint: share_pda(),
+                token_program: token_program(),
+                system_program: anchor_lang::system_program::ID,
+            },
+            hangjeok::instruction::InitPool {},
+        );
+        e.send(&[ix], &[&admin]).await.unwrap();
+        e
+    }
+
+    pub async fn send(&mut self, ixs: &[Instruction], signers: &[&Keypair]) -> TxResult {
+        let bh = self.ctx.banks_client.get_latest_blockhash().await.unwrap();
+        let payer = self.ctx.payer.insecure_clone();
+        let mut all: Vec<&Keypair> = vec![&payer];
+        all.extend_from_slice(signers);
+        // 같은 내용의 트랜잭션이 중복 처리로 걸러지지 않게 메모 대신 계산 한도 값을 바꿔 넣는다.
+        let tx = Transaction::new_signed_with_payer(ixs, Some(&payer.pubkey()), &all, bh);
+        self.ctx.banks_client.process_transaction(tx).await
+    }
+
+    /// 로그까지 돌려받는다(이벤트 확인용).
+    pub async fn send_logs(&mut self, ixs: &[Instruction], signers: &[&Keypair]) -> (TxResult, Vec<String>) {
+        let bh = self.ctx.banks_client.get_latest_blockhash().await.unwrap();
+        let payer = self.ctx.payer.insecure_clone();
+        let mut all: Vec<&Keypair> = vec![&payer];
+        all.extend_from_slice(signers);
+        let tx = Transaction::new_signed_with_payer(ixs, Some(&payer.pubkey()), &all, bh);
+        let r = self.ctx.banks_client.process_transaction_with_metadata(tx).await.unwrap();
+        let logs = r.metadata.map(|m| m.log_messages).unwrap_or_default();
+        (r.result.map_err(BanksClientError::TransactionError), logs)
+    }
+
+    pub async fn set_time(&mut self, t: i64) {
+        let mut c: solana_clock_v4::Clock = self.ctx.banks_client.get_sysvar().await.unwrap();
+        c.unix_timestamp = t;
+        self.ctx.set_sysvar(&c);
+        self.now = t;
+    }
+
+    pub async fn advance_days(&mut self, d: i64) {
+        let t = self.now + d * DAY;
+        self.set_time(t).await;
+    }
+
+    pub async fn data(&mut self, k: Pubkey) -> Vec<u8> {
+        self.ctx.banks_client.get_account(k).await.unwrap().expect("계정 없음").data
+    }
+
+    pub async fn load<T: AccountDeserialize>(&mut self, k: Pubkey) -> T {
+        let d = self.data(k).await;
+        T::try_deserialize(&mut &d[..]).unwrap()
+    }
+
+    pub async fn config(&mut self) -> Config { self.load(config_pda()).await }
+    pub async fn vessel(&mut self, imo: u32) -> Vessel { self.load(vessel_pda(imo)).await }
+    pub async fn note(&mut self, n: u8) -> Note { self.load(note_pda(&fp(n))).await }
+
+    pub async fn balance(&mut self, token_account: Pubkey) -> u64 {
+        let d = self.data(token_account).await;
+        u64::from_le_bytes(d[64..72].try_into().unwrap())
+    }
+
+    pub async fn supply(&mut self, mint: Pubkey) -> u64 {
+        let d = self.data(mint).await;
+        u64::from_le_bytes(d[36..44].try_into().unwrap())
+    }
+
+    /// 지갑 하나와 그 지갑의 달러 계좌(잔액 포함)를 만든다.
+    pub async fn wallet(&mut self, usdc: u64) -> (Keypair, Pubkey) {
+        let w = Keypair::new();
+        let payer = self.ctx.payer.pubkey();
+        self.send(&[transfer_sol(&payer, &w.pubkey(), 2_000_000_000)], &[]).await.unwrap();
+        let mint = self.mint.pubkey();
+        let ta = self.token_account(&w.pubkey(), &mint).await;
+        if usdc > 0 {
+            let admin = self.admin.insecure_clone();
+            let ix = spl_token_2022::instruction::mint_to(&token_program(), &mint, &ta, &admin.pubkey(), &[], usdc).unwrap();
+            self.send(&[ix], &[&admin]).await.unwrap();
+        }
+        (w, ta)
+    }
+
+    pub async fn token_account(&mut self, owner: &Pubkey, mint: &Pubkey) -> Pubkey {
+        let acc = Keypair::new();
+        let payer = self.ctx.payer.pubkey();
+        let rent = self.ctx.banks_client.get_rent().await.unwrap().minimum_balance(165);
+        let ixs = [
+            create_account(&payer, &acc.pubkey(), rent, 165, &token_program()),
+            spl_token_2022::instruction::initialize_account3(&token_program(), &acc.pubkey(), mint, owner).unwrap(),
+        ];
+        self.send(&ixs, &[&acc]).await.unwrap();
+        acc.pubkey()
+    }
+
+    // ── 프로그램 명령 ──
+
+    pub async fn member(&mut self, wallet: &Pubkey, role: u8) -> TxResult {
+        let admin = self.admin.insecure_clone();
+        let i = ix(
+            hangjeok::accounts::RegisterMember {
+                admin: admin.pubkey(),
+                config: config_pda(),
+                member: member_pda(wallet),
+                system_program: anchor_lang::system_program::ID,
+            },
+            hangjeok::instruction::RegisterMember { wallet: *wallet, role, id_hash: [7; 32] },
+        );
+        self.send(&[i], &[&admin]).await
+    }
+
+    pub async fn open_vessel(&mut self, imo: u32) -> TxResult {
+        let payer = self.ctx.payer.pubkey();
+        let i = ix(
+            hangjeok::accounts::OpenVessel { payer, vessel: vessel_pda(imo), system_program: anchor_lang::system_program::ID },
+            hangjeok::instruction::OpenVessel { imo },
+        );
+        self.send(&[i], &[]).await
+    }
+
+    pub async fn screen(&mut self, who: usize, imo: u32, listed: bool) -> TxResult {
+        let a = self.att[who].insecure_clone();
+        let as_of = self.now;
+        self.screen_by(&a, imo, listed, as_of).await
+    }
+
+    pub async fn screen_by(&mut self, a: &Keypair, imo: u32, listed: bool, as_of: i64) -> TxResult {
+        let i = ix(
+            hangjeok::accounts::AttestVessel { attestor: a.pubkey(), config: config_pda(), vessel: vessel_pda(imo) },
+            hangjeok::instruction::AttestScreening { listed, list_hash: [9; 32], as_of },
+        );
+        self.send(&[i], &[a]).await
+    }
+
+    pub fn port_call_ix(&self, who: usize, imo: u32, arrival: i64) -> Instruction {
+        ix(
+            hangjeok::accounts::AttestPortCall {
+                attestor: self.att[who].pubkey(),
+                config: config_pda(),
+                vessel: vessel_pda(imo),
+                port_call: call_pda(imo, arrival),
+                system_program: anchor_lang::system_program::ID,
+            },
+            hangjeok::instruction::AttestPortCall { imo, arrival },
+        )
+    }
+
+    pub async fn port_call(&mut self, who: usize, imo: u32, arrival: i64) -> TxResult {
+        let a = self.att[who].insecure_clone();
+        let i = self.port_call_ix(who, imo, arrival);
+        self.send(&[i], &[&a]).await
+    }
+
+    pub async fn depart(&mut self, who: usize, imo: u32, arrival: i64, departure: i64) -> TxResult {
+        let a = self.att[who].insecure_clone();
+        let i = ix(
+            hangjeok::accounts::AttestDeparture { attestor: a.pubkey(), config: config_pda(), port_call: call_pda(imo, arrival) },
+            hangjeok::instruction::AttestDeparture { departure },
+        );
+        self.send(&[i], &[&a]).await
+    }
+
+    pub async fn enroll_master(&mut self, imo: u32, arrival: i64, master: &Pubkey) -> TxResult {
+        let a = self.att[0].insecure_clone();
+        let i = ix(
+            hangjeok::accounts::AttestDeparture { attestor: a.pubkey(), config: config_pda(), port_call: call_pda(imo, arrival) },
+            hangjeok::instruction::EnrollMasterKey { master_key: *master },
+        );
+        self.send(&[i], &[&a]).await
+    }
+
+    /// 선박을 열고, 제재 심사와 입항을 검증자 2곳이 증명한 상태로 만든다.
+    pub async fn vessel_in_port(&mut self, imo: u32) -> i64 {
+        let arrival = self.now - DAY;
+        self.open_vessel(imo).await.unwrap();
+        self.screen(0, imo, false).await.unwrap();
+        self.screen(1, imo, false).await.unwrap();
+        self.port_call(0, imo, arrival).await.unwrap();
+        self.port_call(1, imo, arrival).await.unwrap();
+        arrival
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub async fn register(&mut self, sup: &Keypair, n: u8, imo: u32, arrival: i64, face: u64, delivery: i64, due: i64) -> TxResult {
+        let i = ix(
+            hangjeok::accounts::RegisterNote {
+                supplier: sup.pubkey(),
+                member: member_pda(&sup.pubkey()),
+                config: config_pda(),
+                vessel: vessel_pda(imo),
+                port_call: call_pda(imo, arrival),
+                note: note_pda(&fp(n)),
+                system_program: anchor_lang::system_program::ID,
+            },
+            hangjeok::instruction::RegisterNote { fingerprint: fp(n), face, delivery_ts: delivery, due_ts: due, doc_hash: [3; 32] },
+        );
+        self.send(&[i], &[sup]).await
+    }
+
+    /// 납품은 지금, 만기는 60일 뒤.
+    pub async fn register60(&mut self, sup: &Keypair, n: u8, imo: u32, arrival: i64, face: u64) -> TxResult {
+        let (d, due) = (self.now, self.now + 60 * DAY);
+        self.register(sup, n, imo, arrival, face, d, due).await
+    }
+
+    pub async fn countersign(&mut self, master: &Keypair, n: u8, imo: u32, arrival: i64) -> TxResult {
+        let i = ix(
+            hangjeok::accounts::CountersignNote {
+                master: master.pubkey(),
+                config: config_pda(),
+                port_call: call_pda(imo, arrival),
+                note: note_pda(&fp(n)),
+            },
+            hangjeok::instruction::CountersignNote {},
+        );
+        self.send(&[i], &[master]).await
+    }
+
+    pub async fn receipt(&mut self, sup: &Keypair, n: u8) -> TxResult {
+        let i = ix(
+            hangjeok::accounts::AttachReceipt { supplier: sup.pubkey(), note: note_pda(&fp(n)) },
+            hangjeok::instruction::AttachReceipt { receipt_hash: [5; 32] },
+        );
+        self.send(&[i], &[sup]).await
+    }
+
+    fn pool_accounts(&self, inv: &Pubkey, inv_token: &Pubkey, inv_share: &Pubkey) -> hangjeok::accounts::PoolMove {
+        hangjeok::accounts::PoolMove {
+            investor: *inv,
+            member: member_pda(inv),
+            config: config_pda(),
+            mint: self.mint.pubkey(),
+            share_mint: share_pda(),
+            vault: vault_pda(),
+            investor_token: *inv_token,
+            investor_share: *inv_share,
+            token_program: token_program(),
+        }
+    }
+
+    pub async fn deposit(&mut self, inv: &Keypair, inv_token: &Pubkey, inv_share: &Pubkey, amount: u64) -> TxResult {
+        let i = ix2(self.pool_accounts(&inv.pubkey(), inv_token, inv_share), hangjeok::instruction::Deposit { amount });
+        self.send(&[i], &[inv]).await
+    }
+
+    pub async fn withdraw(&mut self, inv: &Keypair, inv_token: &Pubkey, inv_share: &Pubkey, shares: u64) -> TxResult {
+        let i = ix2(self.pool_accounts(&inv.pubkey(), inv_token, inv_share), hangjeok::instruction::Withdraw { shares });
+        self.send(&[i], &[inv]).await
+    }
+
+    /// 투자자 한 명을 만들어 예치까지 한다. (지갑, 달러 계좌, 지분 계좌)
+    pub async fn investor(&mut self, amount: u64) -> (Keypair, Pubkey, Pubkey) {
+        let (inv, ta) = self.wallet(amount).await;
+        self.member(&inv.pubkey(), ROLE_INVESTOR).await.unwrap();
+        let share = self.token_account(&inv.pubkey(), &share_pda()).await;
+        self.deposit(&inv, &ta, &share, amount).await.unwrap();
+        (inv, ta, share)
+    }
+
+    /// 공급자 한 명을 만든다. (지갑, 달러 계좌)
+    pub async fn supplier(&mut self) -> (Keypair, Pubkey) {
+        let (s, ta) = self.wallet(0).await;
+        self.member(&s.pubkey(), ROLE_SUPPLIER).await.unwrap();
+        (s, ta)
+    }
+
+    pub async fn advance(&mut self, sup: &Keypair, sup_token: &Pubkey, n: u8, imo: u32) -> TxResult {
+        let i = ix2(
+            hangjeok::accounts::Advance {
+                supplier: sup.pubkey(),
+                member: member_pda(&sup.pubkey()),
+                config: config_pda(),
+                vessel: vessel_pda(imo),
+                note: note_pda(&fp(n)),
+                mint: self.mint.pubkey(),
+                vault: vault_pda(),
+                supplier_token: *sup_token,
+                token_program: token_program(),
+            },
+            hangjeok::instruction::Advance {},
+        );
+        self.send(&[i], &[sup]).await
+    }
+
+    pub async fn repay(&mut self, payer: &Keypair, payer_token: &Pubkey, sup_token: &Pubkey, n: u8, imo: u32, amount: u64) -> TxResult {
+        let i = ix2(
+            hangjeok::accounts::RepayNote {
+                payer: payer.pubkey(),
+                config: config_pda(),
+                vessel: vessel_pda(imo),
+                note: note_pda(&fp(n)),
+                mint: self.mint.pubkey(),
+                payer_token: *payer_token,
+                vault: vault_pda(),
+                reserve_vault: reserve_pda(),
+                fee_vault: fee_pda(),
+                supplier_token: *sup_token,
+                token_program: token_program(),
+            },
+            hangjeok::instruction::RepayNote { amount },
+        );
+        self.send(&[i], &[payer]).await
+    }
+
+    pub async fn record_payment(&mut self, sup: &Keypair, n: u8, imo: u32, amount: u64) -> TxResult {
+        let i = ix(
+            hangjeok::accounts::RecordPayment { supplier: sup.pubkey(), config: config_pda(), vessel: vessel_pda(imo), note: note_pda(&fp(n)) },
+            hangjeok::instruction::RecordPayment { amount },
+        );
+        self.send(&[i], &[sup]).await
+    }
+
+    pub async fn mark_overdue(&mut self, n: u8, imo: u32) -> TxResult {
+        let i = ix(
+            hangjeok::accounts::MarkOverdue { config: config_pda(), vessel: vessel_pda(imo), note: note_pda(&fp(n)) },
+            hangjeok::instruction::MarkOverdue {},
+        );
+        self.send(&[i], &[]).await
+    }
+
+    pub async fn open_dispute(&mut self, n: u8, imo: u32) -> TxResult {
+        let a = self.att[2].insecure_clone();
+        let i = ix(
+            hangjeok::accounts::OpenDispute { attestor: a.pubkey(), config: config_pda(), vessel: vessel_pda(imo), note: note_pda(&fp(n)) },
+            hangjeok::instruction::OpenDispute {},
+        );
+        self.send(&[i], &[&a]).await
+    }
+
+    pub async fn resolve_dispute(&mut self, n: u8, imo: u32, upheld: bool) -> TxResult {
+        let admin = self.admin.insecure_clone();
+        let i = ix2(
+            hangjeok::accounts::ResolveDispute {
+                admin: admin.pubkey(),
+                config: config_pda(),
+                vessel: vessel_pda(imo),
+                note: note_pda(&fp(n)),
+                mint: self.mint.pubkey(),
+                vault: vault_pda(),
+                reserve_vault: reserve_pda(),
+                token_program: token_program(),
+            },
+            hangjeok::instruction::ResolveDispute { upheld },
+        );
+        self.send(&[i], &[&admin]).await
+    }
+
+    pub async fn write_off(&mut self, n: u8, imo: u32) -> TxResult {
+        let i = ix2(
+            hangjeok::accounts::WriteOff {
+                config: config_pda(),
+                vessel: vessel_pda(imo),
+                note: note_pda(&fp(n)),
+                mint: self.mint.pubkey(),
+                vault: vault_pda(),
+                reserve_vault: reserve_pda(),
+                token_program: token_program(),
+            },
+            hangjeok::instruction::WriteOff {},
+        );
+        self.send(&[i], &[]).await
+    }
+}
+
+pub fn ix(accounts: impl ToAccountMetas, data: impl InstructionData) -> Instruction {
+    Instruction { program_id: hangjeok::ID, accounts: accounts.to_account_metas(None), data: data.data() }
+}
+
+/// 계정 구조체가 큰 명령용. `ix`와 같다.
+pub fn ix2(accounts: impl ToAccountMetas, data: impl InstructionData) -> Instruction {
+    ix(accounts, data)
+}
+
+pub fn create_account(from: &Pubkey, new: &Pubkey, lamports: u64, space: u64, owner: &Pubkey) -> Instruction {
+    let mut data = vec![0u8; 4];
+    data.extend_from_slice(&lamports.to_le_bytes());
+    data.extend_from_slice(&space.to_le_bytes());
+    data.extend_from_slice(owner.as_ref());
+    Instruction {
+        program_id: anchor_lang::system_program::ID,
+        accounts: vec![AccountMeta::new(*from, true), AccountMeta::new(*new, true)],
+        data,
+    }
+}
+
+pub fn transfer_sol(from: &Pubkey, to: &Pubkey, lamports: u64) -> Instruction {
+    let mut data = vec![2u8, 0, 0, 0];
+    data.extend_from_slice(&lamports.to_le_bytes());
+    Instruction {
+        program_id: anchor_lang::system_program::ID,
+        accounts: vec![AccountMeta::new(*from, true), AccountMeta::new(*to, false)],
+        data,
+    }
+}
