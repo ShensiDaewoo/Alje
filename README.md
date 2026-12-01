@@ -12,7 +12,7 @@
 | 테스트 | `cargo test -p hangjeok` (프로그램 32개) · `python3 -m unittest tools/test_tools.py` (도구 7개) |
 | 실제 검증기에서 전체 흐름 | `scripts/local.sh` (로컬 검증기를 띄우고 배포한 뒤 40건 실행, 약 1분) · 기록은 [runs/](runs/) |
 | 모의실험 | `python3 sim/threshold.py` (같은 시드면 같은 결과) |
-| 문서 | [근거표](docs/evidence.md) · [직접 만든 통계](docs/stats.md) · [법률 검토 메모](docs/legal-memo.md) · [텀시트](docs/termsheet.md) · [제도 경로](docs/legal.md) · [심사 기관과의 연결](docs/judges.md) · [예상 질문](docs/qna.md) |
+| 문서 | [근거표](docs/evidence.md) · [직접 만든 통계](docs/stats.md) · [법률 검토 메모](docs/legal-memo.md) · [공급 약관 조항 초안](docs/supply-terms.md) · [발표 자료 문구](docs/deck.md) · [텀시트](docs/termsheet.md) · [제도 경로](docs/legal.md) · [심사 기관과의 연결](docs/judges.md) · [예상 질문](docs/qna.md) |
 
 ## 60초 요약
 
