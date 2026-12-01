@@ -1,0 +1,9 @@
+{
+  "source": "OpenSanctions maritime.csv (data.opensanctions.org, datasets/latest/maritime), 2026-12-02 내려받음",
+  "note": "원본 파일은 라이선스(비상업 이용 조건) 때문에 저장소에 넣지 않는다. 같은 날짜의 파일을 받아 sha256이 list_hash와 같으면 python3 tools/screen.py <파일> --summary 로 이 숫자가 그대로 나온다.",
+  "list_hash": "34a32624e2ae378be2e14b895dc3593aef64ebf7d0a633fd5865469a5f932399",
+  "vessels_with_imo": 9517,
+  "sanctioned": 2019,
+  "detained": 6972,
+  "shadow_fleet": 896
+}

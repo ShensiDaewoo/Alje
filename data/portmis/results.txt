@@ -1,0 +1,105 @@
+calls=44634 vessels=7434 span 2024-12-01..2026-11-30 23:15
+
+[1] Return to Busan within 365 days. Index calls in Y1 = 2024-12-01..2025-12-01 (full 12-month follow-up)
+  call-weighted : 19705/22431 =  87.8%  (P(return | a random arrival))
+  vessel-weighted (first Y1 call per vessel): 3320/5134 =  64.7%
+  vessel-weighted, return within 180 days:  55.3%
+  sensitivity, next call must be >=14 days after index arrival (drops quick re-entries): vessel  63.7%, call  87.0%
+  consecutive-call gaps (next arrival - prev departure): n=37200 median 14.6 d; <=3 d:  15.4%
+  Y1 vessels seen again in Y2:  55.6%; Y2 vessels not seen in Y1:  44.6%
+
+[2] Fixed window Y2 = 2025-11-30..2026-11-30: vessels=5156 calls=22204
+  vessels with >=2 calls in window: 2842/5156 =  55.1%
+  calls made by vessels with >=2 calls:  89.6%
+  calls-per-vessel histogram (12=12+): {1: 2314, 2: 925, 3: 560, 4: 369, 5: 196, 6: 168, 7: 101, 8: 77, 9: 54, 10: 45, 11: 44, 12: 303}
+  (Y1 check) vessels with >=2 calls:  54.8% of 5134
+  (24m span) vessels having two calls <=365d apart somewhere: 4187/7434 =  56.3%
+
+[3] Flag mix in Y2 (vessel-weighted uses each vessel's flag on its latest Y2 call)
+  FAVORED   vessels  2079  40.3%   calls  7967  35.9%
+  UNFAVORED vessels  1873  36.3%   calls 10202  45.9%
+  UNKNOWN   vessels  1204  23.4%   calls  4035  18.2%
+  top flags (vessels / calls):
+    PA 파나마        953  18.5%    4293  19.3%  [FAVORED]
+    LR 라이베리아      731  14.2%    2327  10.5%  [FAVORED]
+    KR 대한민국       495   9.6%    5486  24.7%  [UNFAVORED]
+    RU 러시아        404   7.8%    1101   5.0%  [UNFAVORED]
+    SG 싱가포르       384   7.4%    1600   7.2%  [UNFAVORED]
+    CN 중국         369   7.2%    1052   4.7%  [UNFAVORED]
+    MH 마샬 제도      304   5.9%    1087   4.9%  [FAVORED]
+    MT 몰타         187   3.6%     519   2.3%  [UNKNOWN]
+    HK 홍콩         185   3.6%     853   3.8%  [UNFAVORED]
+    BS 바하마        123   2.4%     377   1.7%  [UNKNOWN]
+    PT 포르투갈       107   2.1%     283   1.3%  [UNKNOWN]
+    BZ 벨리즈         91   1.8%     260   1.2%  [FAVORED]
+    JP 일본          72   1.4%     685   3.1%  [UNKNOWN]
+    CY 키프로스        65   1.3%     208   0.9%  [UNKNOWN]
+    SL 시에라 리온      58   1.1%     243   1.1%  [UNKNOWN]
+    DK 덴마크         51   1.0%     148   0.7%  [UNKNOWN]
+    TW 대만          49   1.0%      73   0.3%  [UNKNOWN]
+    US 미국          41   0.8%     225   1.0%  [UNKNOWN]
+    GW 기니비사우       37   0.7%      99   0.4%  [UNKNOWN]
+    AG 앤티가 바부다     33   0.6%     112   0.5%  [UNKNOWN]
+  foreign-flag vessels flagged 국적취득조건부나용선(BBCHP, bbcKorYn=Y): 61
+
+[4] Y1 vessel cohort: return-within-365d by flag class and by type group
+  FAVORED    1367/ 2197  62.2%
+  UNFAVORED  1323/ 1882  70.3%
+  UNKNOWN     630/ 1055  59.7%
+  container         1580/ 1910  82.7%
+  bulk               352/  910  38.7%
+  general_cargo      506/  827  61.2%
+  fishing            381/  673  56.6%
+  tanker             203/  355  57.2%
+  reefer             141/  177  79.7%
+  car_carrier         51/   82  62.2%
+  gas                 27/   78  34.6%
+  other               42/   77  54.5%
+  cruise              28/   34  82.4%
+  passenger_ferry      9/   11  81.8%
+  by purpose of first Y1 call:
+    양적하         1523/ 1822  83.6%
+    급유           594/ 1276  46.6%
+    적하           337/  598  56.4%
+    양하           376/  585  64.3%
+    선박수리         162/  257  63.0%
+    선용품적재         95/  192  49.5%
+    단순경유         108/  160  67.5%
+    승무원교대         64/  149  43.0%
+    기타            28/   50  56.0%
+    여객상륙          29/   36  80.6%
+                   4/    8  50.0%
+    해양사고           0/    1   0.0%
+  flag class share of Y1 vessels within each type group (FAV/UNFAV/UNK):
+    container        n= 1910  44.7%  33.9%  21.4%
+    bulk             n=  910  66.7%  17.8%  15.5%
+    general_cargo    n=  827  55.7%  17.3%  27.0%
+    fishing          n=  673   0.0%  88.1%  11.9%
+    tanker           n=  355  42.0%  38.3%  19.7%
+    reefer           n=  177  23.2%  65.0%  11.9%
+    car_carrier      n=   82  40.2%  11.0%  48.8%
+    gas              n=   78  44.9%  33.3%  21.8%
+    other            n=   77  14.3%  55.8%  29.9%
+    cruise           n=   34  11.8%   5.9%  82.4%
+    passenger_ferry  n=   11  18.2%  45.5%  36.4%
+  FAVORED AND returns within 365d: 1367/5134 =  26.6% of Y1 vessels
+  ... call-weighted:  31.1% of Y1 calls
+
+[5] Stay (departure - arrival), Y2 calls whose departure time is <= last arrival in data (later tkoffDt values are declared/planned departures of vessels still in port), hours: median [p25-p75] n
+  ALL                 20.0 [  12.6-   35.0] n=22058
+  container           22.4 [  16.0-   32.9] n=12180
+  general_cargo       22.4 [   6.5-   56.2] n=2286
+  passenger_ferry     14.0 [   3.8-   15.5] n=2154
+  bulk                10.2 [   6.0-   33.1] n=1675
+  fishing             47.0 [   4.0-  353.9] n=1005
+  tanker              20.0 [   7.4-   74.6] n=933
+  reefer              49.5 [  19.5-  128.3] n=734
+  car_carrier         15.0 [   9.0-   30.8] n=410
+  cruise              11.5 [  10.0-   13.0] n=408
+  other              115.3 [  29.2-  408.2] n=186
+  gas                 11.9 [   5.9-  145.0] n=87
+  Y2 calls excluded (no departure, or departure after 2026-11-30 23:15 = planned): 146
+  arrival purpose (Y2 calls): 양적하:59.3%, 급유:12.2%, 여객상륙:7.8%, 양하:7.0%, 적하:5.9%, 선박수리:2.7%, 선용품적재:1.9%, 단순경유:1.6%, 승무원교대:1.0%, 기타:0.6%
+  type groups (Y2 calls): container:55.0%, general_cargo:10.4%, passenger_ferry:9.7%, bulk:7.6%, fishing:4.7%, tanker:4.3%, reefer:3.4%, car_carrier:1.9%, cruise:1.8%, other:0.9%, gas:0.4%
+
+wrote /tmp/claude-0/-home-user/e749ac90-128e-54df-991a-ad2fb8f267ac/scratchpad/portcalls/calls.csv
