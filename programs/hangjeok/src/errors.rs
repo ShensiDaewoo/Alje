@@ -1,0 +1,53 @@
+use anchor_lang::prelude::*;
+
+#[error_code]
+pub enum HjError {
+    #[msg("IMO 번호가 올바르지 않습니다")]
+    BadImo,
+    #[msg("권한이 없습니다")]
+    Unauthorized,
+    #[msg("등록된 검증자가 아닙니다")]
+    NotAttestor,
+    #[msg("활성 회원이 아닙니다")]
+    MemberInactive,
+    #[msg("이 역할로는 할 수 없는 작업입니다")]
+    WrongRole,
+    #[msg("설정값이 올바르지 않습니다")]
+    BadParams,
+    #[msg("제재 명단에 오른 선박입니다")]
+    VesselSanctioned,
+    #[msg("제재 심사가 없거나 유효 기간이 지났습니다")]
+    ScreeningStale,
+    #[msg("기항 사실이 아직 충분히 증명되지 않았습니다")]
+    PortCallUnattested,
+    #[msg("납품 시각이 그 배의 정박 시간 밖입니다")]
+    OutsidePortCall,
+    #[msg("등록 가능 기간이 지났거나 납품 시각이 미래입니다")]
+    BadDeliveryTime,
+    #[msg("만기가 허용 범위 밖입니다")]
+    BadTenor,
+    #[msg("금액이 0입니다")]
+    ZeroAmount,
+    #[msg("이 상태에서는 할 수 없는 작업입니다")]
+    BadStatus,
+    #[msg("선장 서명 키가 등록되지 않았거나 일치하지 않습니다")]
+    BadMasterKey,
+    #[msg("배가 이미 떠났습니다. 선장 서명은 정박 중에만 받을 수 있습니다")]
+    VesselDeparted,
+    #[msg("증빙이 없어 선지급할 수 없습니다")]
+    NoEvidence,
+    #[msg("이 선박은 결제 이력 때문에 선지급 대상이 아닙니다")]
+    VesselNotEligible,
+    #[msg("한 선박에 대한 한도를 넘습니다")]
+    VesselCapExceeded,
+    #[msg("풀에 자금이 부족합니다")]
+    InsufficientLiquidity,
+    #[msg("아직 만기가 지나지 않았습니다")]
+    NotYetDue,
+    #[msg("계정이 맞지 않습니다")]
+    AccountMismatch,
+    #[msg("계산이 범위를 넘었습니다")]
+    MathOverflow,
+    #[msg("출항 시각이 입항 시각보다 앞섭니다")]
+    BadDeparture,
+}

@@ -1,0 +1,31 @@
+use anchor_lang::prelude::*;
+
+#[event]
+pub struct ScreeningAttested { pub imo: u32, pub listed: bool, pub as_of: i64, pub votes: u8 }
+#[event]
+pub struct PortCallAttested { pub imo: u32, pub arrival: i64, pub votes: u8 }
+#[event]
+pub struct DepartureAttested { pub imo: u32, pub arrival: i64, pub departure: i64, pub votes: u8 }
+/// 연체가 남아 있는 배가 다시 입항했다.
+#[event]
+pub struct ArrivalAlert { pub imo: u32, pub arrival: i64, pub overdue_open: u32, pub outstanding: u64 }
+#[event]
+pub struct NoteRegistered { pub fingerprint: [u8; 32], pub imo: u32, pub supplier: Pubkey, pub face: u64, pub due_ts: i64 }
+#[event]
+pub struct NoteEvidence { pub fingerprint: [u8; 32], pub evidence: u8 }
+#[event]
+pub struct NoteAdvanced { pub fingerprint: [u8; 32], pub imo: u32, pub advance: u64, pub advance_bps: u16, pub fee_bps: u16, pub score: u16 }
+#[event]
+pub struct NoteSettled { pub fingerprint: [u8; 32], pub imo: u32, pub repaid: u64, pub days_late: u32, pub loss: u64, pub score_after: u16 }
+#[event]
+pub struct NoteOverdue { pub fingerprint: [u8; 32], pub imo: u32, pub score_after: u16 }
+#[event]
+pub struct NoteDisputed { pub fingerprint: [u8; 32], pub imo: u32 }
+#[event]
+pub struct DisputeResolved { pub fingerprint: [u8; 32], pub imo: u32, pub upheld: bool }
+#[event]
+pub struct NoteWrittenOff { pub fingerprint: [u8; 32], pub imo: u32, pub from_reserve: u64, pub senior_loss: u64, pub score_after: u16 }
+#[event]
+pub struct Deposited { pub investor: Pubkey, pub amount: u64, pub shares: u64 }
+#[event]
+pub struct Withdrawn { pub investor: Pubkey, pub amount: u64, pub shares: u64 }
