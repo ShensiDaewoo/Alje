@@ -8,6 +8,8 @@
 
 업계에 보낸 문의(무역보험공사 부산지사, 협회, 부산 소재 금융회사)는 12월 2일 발송했고, 이 문서는 **회신이 없다는 전제**로 썼다.
 
+법령·판결문·세관 서식처럼 원문을 받아 둔 자료는 `data/sources/`와 `data/statutes_lawgokr.json`에 있다(8절). 공개 발언은 [현장 발언 대장](field-voices.md), 가격 비교는 [가격 비교](benchmarks.md), 이미 있는 서비스와 특허는 [선행 사례와 특허](prior-art.md)에 따로 모았다.
+
 ## 1. 부산의 규모
 
 | 사실 | 수준 | 출처 |
@@ -42,8 +44,10 @@
 | 신용보증기금 매출채권 팩토링은 구매기업이 해외 소재인 경우 제외 | 확 | [신용보증기금](https://www.kodit.or.kr/kodit/cm/cntnts/cntntsView.do?mi=2594&cntntsId=11117) |
 | 전자방식 외상매출채권(외담대)은 국내 구매기업이 은행을 통해 발행하는 구조. 상환청구권부 46만 3천 건, 26.9조 원 | 확 | [비즈워치 2026-11-02](https://news.bizwatch.co.kr/article/finance/2026/11/02/0020/) |
 | 한국 상법 777조의 선박우선특권은 한정 열거이며 연료·선용품 공급채권은 들어 있지 않다 | 확 | [상법 777조](https://korea.legal/wiki/상법-제777조/) |
-| 선박우선특권의 성립은 선적국법에 따른다(국제사법 94조, 대법원 2009다96625) | 확 | [국제사법 94조](https://korea.legal/wiki/국제사법-제94조/), [2009다96625](https://korea.legal/wiki/2009%eb%8b%a496625/) |
-| 선박 가압류는 채무자가 선박 소유자여야 한다 | 확 | [Hellenic Shipping News](https://www.hellenicshippingnews.com/ship-arrests-and-maritime-liens-in-south-korea/) |
+| 선박우선특권의 성립은 선적국법에 따르고, 한국에서 실행할 때의 기간은 한국 상법 786조(1년)에 따른다(국제사법 94조, 대법원 2009다96625) | 확(원문) | `data/statutes_lawgokr.json`, `data/sources/decisions/대법원_2009다96625.txt` |
+| 파나마 선박을 수리하고 기계류를 댄 부산 업체들의 채권에 파나마법상 우선특권을 인정(부산지법 2009가합7536, 확정). 수리업자에게 물품을 댄 하도급 공급자는 인정되지 않음(대법원 2014다27128) | 확(원문) | `data/sources/decisions/` |
+| 선장 서명·기관장 영수증만으로는 선장이 계약했다고 볼 수 없다(대법원 91다32206) | 확(원문) | `data/sources/decisions/대법원_91다32206.txt` |
+| 선박 가압류는 채무자가 선박 소유자여야 한다 | 단 | [Hellenic Shipping News](https://www.hellenicshippingnews.com/ship-arrests-and-maritime-liens-in-south-korea/) |
 | 무역보험공사 서비스종합보험(일시결제)은 외국 기업에 제공한 서비스 대금을 180일 이내 범위에서 담보. 선용품·선박수리가 대상인지는 명시가 없다 | 미 | [무역보험공사](https://ksure.or.kr/rh-kr/cntnts/i-152/web.do) |
 
 ## 4. 가짜 채권은 실제로 있었다
@@ -54,22 +58,23 @@
 | KT ENS(2014): 허위 세금계산서·발주서·납품확인서로 가공 매출채권 담보대출 1조 8,335억 원 | 확 | [뉴스토마토 2014-08-27](https://newstomato.com/ReadNews.aspx?no=494291) |
 | Coastal Oil Singapore: 허위 계약·송장으로 8개 은행에서 약 3억 4천만 달러 | 확 | [Yahoo News](https://sg.news.yahoo.com/two-from-crude-oil-firm-charged-over-cheating-offences-involving-us-340-million-in-loans-045145356.html) |
 
-이 사건들의 공통점은 **서류만으로 채권을 만들 수 있었다**는 것이다. 항적의 세 겹 잠금은 이 지점을 겨냥한다.
+이 사건들의 공통점은 **서류만으로 채권을 만들 수 있었다**는 것이다. 항적은 검증자 정족수의 대조나 정박 중 선장 서명이 없으면 증빙이 서지 않게 해서 이 지점을 겨냥한다. 다만 검증자 두 곳이 공급업체와 짜면 뚫린다.
 
 ## 5. 먼저 실패한 것들
 
 | 사례 | 원인 | 항적의 대응 | 출처 |
 |---|---|---|---|
-| ConsolFreight (Centrifuge, 2023-08) | 270만 달러 풀의 최대 채무자가 청산 절차에 들어가 지급 동결. 단일 채무자 집중 | 선박 한 척 한도를 프로그램이 강제(`vessel_cap_bps`). 모의실험 3절 | [CoinDesk](https://coindesk-coindesk-prod.cdn.arcpublishing.com/markets/2023/08/25/default-of-tokenized-loans-on-centrifuge-puts-makerdaos-investment-at-risk/) |
+| ConsolFreight (Centrifuge, 2023-08) | 270만 달러 풀의 최대 채무자가 청산 절차에 들어가 지급 동결. 단일 채무자 집중 | 선박·공급업체·채무자 그룹 한도를 프로그램이 강제(`vessel_cap_bps`, `supplier_cap_bps`, `group_cap_bps`). 권고는 그룹 한도 2%, 후순위 15%([텀시트](termsheet.md) 4·5절) | [CoinDesk](https://coindesk-coindesk-prod.cdn.arcpublishing.com/markets/2023/08/25/default-of-tokenized-loans-on-centrifuge-puts-makerdaos-investment-at-risk/) |
 | Harbor Trade (2023) | 단일 차입자 대상 210만 달러 대출 부도 | 위와 같음 | [Unchained](https://unchainedcrypto.com/makerdao-halts-lending-to-tokenized-credit-pool-after-2-million-default/) |
 | Goldfinch | 심사 부실과 정보 미공개 | 증빙·심사·이력이 모두 체인에 남는다 | [Protos](https://protos.com/goldfinch-africa-lending-dream-ends-in-defaults-and-99-8-token-crash/) |
 | we.trade, Marco Polo, Contour, TradeLens | 채택 부족, 수익 모델 부재, 경쟁사 간 데이터 공유 거부 | 금융 수요가 없어도 쓰이는 입구(선박 조회)부터 연다. 원문은 올리지 않고 지문만 올린다 | [GTR](https://www.gtreview.com/news/global/lessons-learned-from-industry-on-the-bumpy-road-to-trade-digitalisation/) |
 
 ## 6. 새로움에 대해
 
-- 회사 단위 신용평가는 이미 있다: Infospectrum(약 35,000건 보고서), SeaCred. [확] [Infospectrum](https://infospectrum.net/products-access/counterparty-risk-appraisal-reports-ratings)
-- **선박(IMO) 단위로 결제 이력을 공유하는 장부는 찾지 못했다.** 없다는 것을 입증한 것은 아니다.
+- 회사 단위 신용평가는 이미 있다: Infospectrum(지금은 Lloyd's List Intelligence Seasearcher), SeaCred. [확] [Infospectrum](https://infospectrum.net/products-access/counterparty-risk-appraisal-reports-ratings)
+- **여러 업종의 공급업체가 인도 증빙과 함께 남긴 결제 결과를 선박(IMO) 단위로 쌓는 장부는 찾지 못했다.** 없다는 것을 입증한 것은 아니다. 특허 데이터베이스는 직접 조회하지 못했다.
 - 선용품·벙커 인보이스를 선지급하는 해외 회사는 있다(Finmarine, Marine Trade Finance 등). 규모는 확인하지 못했다. [단]
+- 가장 가까운 것과 차이는 [선행 사례와 특허](prior-art.md)에 정리했다.
 
 ## 6-1. 제재 명단 (직접 내려받아 확인)
 
@@ -95,4 +100,15 @@ OpenSanctions 해사 데이터를 2026-12-02에 내려받아 `tools/screen.py --
 | 평균 회수 기간 | 30일 약정, 실제 최장 120일(선용품) / 1~6개월(수리) | 업계 발언. 측정값 아님 |
 | 평균 채권 금액, 부도 시 손실률, 이 업종의 지연율 | 공개 근거 없음 | 구간으로만 다룬다 |
 
-그래서 모의실험은 예측이 아니라 한계값을 낸다. 결과는 [sim/results/threshold.md](../sim/results/threshold.md).
+그래서 모의실험은 예측이 아니라 한계값을 낸다. 결과는 [sim/results/threshold.md](../sim/results/threshold.md), [sim/results/structure_v5.md](../sim/results/structure_v5.md), [sim/results/recovery.md](../sim/results/recovery.md).
+
+## 8. 원문을 받아 둔 자료
+
+| 무엇 | 파일 |
+|---|---|
+| 국내 법령 조문 | `data/statutes_lawgokr.json`, `data/sources/statutes/` |
+| 대법원·부산지법 판결문 13건(선박우선특권, 채권양도) | `data/sources/decisions/` |
+| 선박용품 적재허가 서식(별지 3·8·15) | `data/sources/customs/` |
+| 라이베리아 해사법 §113·§114, 마셜제도 해사법 §319 | `data/sources/foreign_law/` |
+
+판결별 요지는 [법률 검토 메모](legal-memo.md) 0절에 있다.
