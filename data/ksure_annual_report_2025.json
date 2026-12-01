@@ -1,0 +1,31 @@
+{
+ "source": "K-SURE Annual Report 2025 (p.22, 24, 26, 32)",
+ "retrieved": "2026-12-02",
+ "business_volume_krw_trillion": {
+  "2021": 195.9,
+  "2022": 238.4,
+  "2023": 244.8,
+  "2024": 236.6,
+  "2025": 268.0
+ },
+ "mlt_volume_krw_trillion": {
+  "2024": 18.307,
+  "2025": 27.002
+ },
+ "claims_paid_krw_billion": {
+  "2024": 272.4,
+  "2025": 262.7
+ },
+ "st_program_claims_krw_billion": {
+  "2024": 251.3,
+  "2025": 235.1
+ },
+ "st_export_credit_insurance_claims_krw_billion": {
+  "2024": 69.1,
+  "2025": 139.9
+ },
+ "recoveries_krw_billion": {
+  "2024": 228.1,
+  "2025": 138.1
+ }
+}

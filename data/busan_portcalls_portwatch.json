@@ -1,0 +1,94 @@
+{
+ "source": "IMF PortWatch, Daily_Ports_Data, portid=port1065 (Busan). AIS 기반 화물선 기항 추정치. 어선·여객선은 포함되지 않는다.",
+ "retrieved": "2026-12-02",
+ "rows": [
+  {
+   "year": 2019,
+   "days": 365,
+   "calls": 21029,
+   "container": 12818,
+   "tanker": 3402,
+   "dry_bulk": 771,
+   "general_cargo": 3500,
+   "roro": 538,
+   "last_date": "2019-12-31"
+  },
+  {
+   "year": 2020,
+   "days": 366,
+   "calls": 20263,
+   "container": 11705,
+   "tanker": 3700,
+   "dry_bulk": 769,
+   "general_cargo": 3678,
+   "roro": 411,
+   "last_date": "2020-12-31"
+  },
+  {
+   "year": 2021,
+   "days": 365,
+   "calls": 19756,
+   "container": 11327,
+   "tanker": 3701,
+   "dry_bulk": 723,
+   "general_cargo": 3596,
+   "roro": 409,
+   "last_date": "2021-12-31"
+  },
+  {
+   "year": 2022,
+   "days": 365,
+   "calls": 20327,
+   "container": 11523,
+   "tanker": 3846,
+   "dry_bulk": 730,
+   "general_cargo": 3890,
+   "roro": 338,
+   "last_date": "2022-12-31"
+  },
+  {
+   "year": 2023,
+   "days": 365,
+   "calls": 21453,
+   "container": 13046,
+   "tanker": 3470,
+   "dry_bulk": 624,
+   "general_cargo": 3950,
+   "roro": 363,
+   "last_date": "2023-12-31"
+  },
+  {
+   "year": 2024,
+   "days": 366,
+   "calls": 20462,
+   "container": 12514,
+   "tanker": 3231,
+   "dry_bulk": 623,
+   "general_cargo": 3730,
+   "roro": 364,
+   "last_date": "2024-12-31"
+  },
+  {
+   "year": 2025,
+   "days": 365,
+   "calls": 19478,
+   "container": 11744,
+   "tanker": 3067,
+   "dry_bulk": 563,
+   "general_cargo": 3602,
+   "roro": 502,
+   "last_date": "2025-12-31"
+  },
+  {
+   "year": 2026,
+   "days": 331,
+   "calls": 16573,
+   "container": 10040,
+   "tanker": 2479,
+   "dry_bulk": 578,
+   "general_cargo": 3109,
+   "roro": 367,
+   "last_date": "2026-11-27"
+  }
+ ]
+}

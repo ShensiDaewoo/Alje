@@ -1,0 +1,91 @@
+{
+ "source": "UNCTADstat, Merchant fleet by flag of registration (US.MerchantFleet)",
+ "year": 2026,
+ "retrieved": "2026-12-02",
+ "rows": [
+  {
+   "flag": "World",
+   "dwt_thousand": 2528787.569,
+   "share_pct": 100.0,
+   "ships": 115649
+  },
+  {
+   "flag": "Liberia",
+   "dwt_thousand": 446506.01,
+   "share_pct": 17.65692,
+   "ships": 5846
+  },
+  {
+   "flag": "Panama",
+   "dwt_thousand": 349621.055,
+   "share_pct": 13.82564,
+   "ships": 8478
+  },
+  {
+   "flag": "Marshall Islands",
+   "dwt_thousand": 317667.246,
+   "share_pct": 12.56204,
+   "ships": 4379
+  },
+  {
+   "flag": "Singapore",
+   "dwt_thousand": 185999.678,
+   "share_pct": 7.35529,
+   "ships": 3477
+  },
+  {
+   "flag": "China, Hong Kong SAR",
+   "dwt_thousand": 175883.528,
+   "share_pct": 6.95525,
+   "ships": 2251
+  },
+  {
+   "flag": "China",
+   "dwt_thousand": 142003.371,
+   "share_pct": 5.61547,
+   "ships": 10924
+  },
+  {
+   "flag": "Malta",
+   "dwt_thousand": 114156.964,
+   "share_pct": 4.5143,
+   "ships": 1968
+  },
+  {
+   "flag": "Bahamas",
+   "dwt_thousand": 71326.557,
+   "share_pct": 2.82058,
+   "ships": 1276
+  },
+  {
+   "flag": "Greece",
+   "dwt_thousand": 51669.797,
+   "share_pct": 2.04326,
+   "ships": 1170
+  },
+  {
+   "flag": "Japan",
+   "dwt_thousand": 47081.305,
+   "share_pct": 1.86181,
+   "ships": 5189
+  },
+  {
+   "flag": "Cyprus",
+   "dwt_thousand": 35155.823,
+   "share_pct": 1.39022,
+   "ships": 1028
+  },
+  {
+   "flag": "Russian Federation",
+   "dwt_thousand": 19605.225,
+   "share_pct": 0.77528,
+   "ships": 2953
+  },
+  {
+   "flag": "United States of America",
+   "dwt_thousand": 13448.436,
+   "share_pct": 0.53181,
+   "ships": 3438
+  }
+ ]
+}
