@@ -50,4 +50,12 @@ pub enum HjError {
     MathOverflow,
     #[msg("출항 시각이 입항 시각보다 앞섭니다")]
     BadDeparture,
+    #[msg("이 배는 부산 기항이 충분히 확정되지 않았습니다(다시 오는 배만 선지급합니다)")]
+    VesselNotRecurring,
+    #[msg("선적국 등급 값이 올바르지 않습니다")]
+    BadFlagTier,
+    #[msg("열린 채권이 남아 있어 유보금을 돌려받을 수 없습니다")]
+    ReserveLocked,
+    #[msg("돌려받을 유보금이 없습니다")]
+    NothingToRelease,
 }

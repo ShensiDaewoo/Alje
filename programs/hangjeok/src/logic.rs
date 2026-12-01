@@ -69,18 +69,20 @@ pub const EVIDENCE_DOC: u8 = 1;
 pub const EVIDENCE_MASTER: u8 = 2;
 
 /// 선지급 비율(bps). 선지급할 수 없으면 None.
-pub fn advance_bps(t: Tier, evidence: u8, doc_only_haircut_bps: u16) -> Option<u16> {
+/// `extra_haircut_bps`는 선적국 등급과 소유자 명의 미충족에서 오는 추가 삭감 합계다.
+pub fn advance_bps(t: Tier, evidence: u8, doc_only_haircut_bps: u16, extra_haircut_bps: u16) -> Option<u16> {
     let base: u16 = match t {
         Tier::A => 9_000,
         Tier::B => 8_500,
         Tier::C => 8_000,
         Tier::D => return None,
     };
-    match evidence {
-        EVIDENCE_MASTER => Some(base),
-        EVIDENCE_DOC => Some(base.saturating_sub(doc_only_haircut_bps)),
-        _ => None,
-    }
+    let rate = match evidence {
+        EVIDENCE_MASTER => base,
+        EVIDENCE_DOC => base.saturating_sub(doc_only_haircut_bps),
+        _ => return None,
+    };
+    Some(rate.saturating_sub(extra_haircut_bps))
 }
 
 /// 건당 수수료(bps, 액면 기준).
@@ -139,10 +141,18 @@ pub fn waterfall(
     Split { pool_principal, senior_yield, protocol_fee, reserve, to_supplier: left, loss }
 }
 
-/// 손실을 준비금으로 먼저 메우고 남는 것이 선순위 손실이다.
-pub fn cover_loss(loss: u64, reserve_balance: u64) -> (u64, u64) {
-    let from_reserve = loss.min(reserve_balance);
-    (from_reserve, loss - from_reserve)
+/// 상환 때 공급업체 몫에서 따로 쌓아 둘 금액.
+pub fn supplier_hold(to_supplier: u64, face: u64, hold_bps: u16) -> u64 {
+    to_supplier.min(mul_bps(face, hold_bps))
+}
+
+/// 손실 배분. 그 공급업체가 쌓아 둔 유보금 → 풀 공동 준비금 → 선순위 순이다.
+/// 다른 공급업체의 적립분은 돌려줄 돈이라 건드리지 않는다(`pooled_available`에 들어 있지 않다).
+/// 돌려주는 값: (공급업체 유보금에서, 공동 준비금에서, 선순위 손실)
+pub fn cover_loss_layers(loss: u64, supplier_balance: u64, pooled_available: u64) -> (u64, u64, u64) {
+    let from_supplier = loss.min(supplier_balance);
+    let from_pooled = (loss - from_supplier).min(pooled_available);
+    (from_supplier, from_pooled, loss - from_supplier - from_pooled)
 }
 
 /// 예치금에 대해 발행할 지분 수. 첫 예치는 1:1.
@@ -204,14 +214,18 @@ mod tests {
         assert_eq!(tier(score(&h)), Tier::C);
         let h = History { defaults: 1, ..Default::default() };
         assert_eq!(tier(score(&h)), Tier::D);
-        assert_eq!(advance_bps(Tier::D, EVIDENCE_MASTER, 1000), None);
+        assert_eq!(advance_bps(Tier::D, EVIDENCE_MASTER, 1000, 0), None);
     }
 
     #[test]
     fn evidence_sets_rate() {
-        assert_eq!(advance_bps(Tier::B, EVIDENCE_MASTER, 1000), Some(8_500));
-        assert_eq!(advance_bps(Tier::B, EVIDENCE_DOC, 1000), Some(7_500));
-        assert_eq!(advance_bps(Tier::A, EVIDENCE_NONE, 1000), None);
+        assert_eq!(advance_bps(Tier::B, EVIDENCE_MASTER, 1000, 0), Some(8_500));
+        assert_eq!(advance_bps(Tier::B, EVIDENCE_DOC, 1000, 0), Some(7_500));
+        assert_eq!(advance_bps(Tier::A, EVIDENCE_NONE, 1000, 0), None);
+        // 선적국 등급·소유자 명의 미충족은 같은 증빙에서 추가로 깎는다
+        assert_eq!(advance_bps(Tier::B, EVIDENCE_MASTER, 1000, 1_000), Some(7_500));
+        assert_eq!(advance_bps(Tier::B, EVIDENCE_DOC, 1000, 1_000), Some(6_500));
+        assert_eq!(advance_bps(Tier::C, EVIDENCE_DOC, 1000, 9_000), Some(0));
     }
 
     #[test]
@@ -269,8 +283,37 @@ mod tests {
 
     #[test]
     fn loss_cover_order() {
-        assert_eq!(cover_loss(500, 800), (500, 0));
-        assert_eq!(cover_loss(500, 200), (200, 300));
+        // 공급업체 유보금 → 공동 준비금 → 선순위
+        assert_eq!(cover_loss_layers(500, 800, 1_000), (500, 0, 0));
+        assert_eq!(cover_loss_layers(500, 200, 1_000), (200, 300, 0));
+        assert_eq!(cover_loss_layers(500, 200, 100), (200, 100, 200));
+        assert_eq!(cover_loss_layers(500, 0, 0), (0, 0, 500));
+        assert_eq!(cover_loss_layers(0, 50, 50), (0, 0, 0));
+    }
+
+    #[test]
+    fn supplier_hold_is_capped_by_what_the_supplier_gets() {
+        assert_eq!(supplier_hold(1_220, 10_000, 200), 200);
+        assert_eq!(supplier_hold(150, 10_000, 200), 150);
+        assert_eq!(supplier_hold(0, 10_000, 200), 0);
+        assert_eq!(supplier_hold(1_000, 10_000, 0), 0);
+    }
+
+    #[test]
+    fn loss_layers_never_create_or_lose_money() {
+        let mut x: u64 = 0xD1B5_4A32_D192_ED03;
+        for _ in 0..20_000 {
+            x ^= x << 13; x ^= x >> 7; x ^= x << 17;
+            let loss = x % 1_000_000;
+            let sup = (x >> 11) % 600_000;
+            let pool = (x >> 23) % 600_000;
+            let (a, b, c) = cover_loss_layers(loss, sup, pool);
+            assert_eq!(a + b + c, loss);
+            assert!(a <= sup && b <= pool);
+            // 앞 층이 남아 있으면 뒤 층은 쓰이지 않는다
+            if a < loss.min(sup) || (b > 0 && a < sup) { panic!("순서 위반"); }
+            if c > 0 { assert_eq!((a, b), (sup, pool)); }
+        }
     }
 
     #[test]

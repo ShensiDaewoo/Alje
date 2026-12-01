@@ -116,9 +116,17 @@ async fn stale_screening_and_bad_tenor() {
 }
 
 #[tokio::test]
-async fn bad_imo_checksum() {
+async fn only_an_attestor_can_open_a_vessel() {
     let mut e = Env::new().await;
-    assert_err(e.open_vessel(9074728).await, HjError::BadImo);
+    let (stranger, _) = e.wallet(0).await;
+    assert_err(e.open_vessel_by(&stranger, IMO).await, HjError::NotAttestor);
+    e.open_vessel(IMO).await.unwrap();
+    // 같은 선박 지문으로는 두 번 열 수 없다
+    assert!(e.open_vessel(IMO).await.is_err());
+    // 체인에는 IMO가 아니라 지문만 있다
+    let v = e.vessel(IMO).await;
+    assert_eq!(v.vkey, vkey(IMO));
+    assert!(!v.vkey.windows(4).any(|w| w == IMO.to_le_bytes()), "지문에 IMO가 그대로 드러나면 안 된다");
 }
 
 #[tokio::test]

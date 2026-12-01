@@ -9,6 +9,12 @@ pub const SEED_VAULT: &[u8] = b"vault";
 pub const SEED_RESERVE: &[u8] = b"reserve";
 pub const SEED_FEE: &[u8] = b"fee";
 pub const SEED_SHARE: &[u8] = b"share";
+pub const SEED_SRES: &[u8] = b"sres";
+
+/// 선적국 등급: 선적국법이 수리·선용품 공급 채권에 선박우선특권을 주는지.
+pub const FLAG_UNKNOWN: u8 = 0;
+pub const FLAG_FAVORED: u8 = 1;
+pub const FLAG_UNFAVORED: u8 = 2;
 
 pub const ROLE_SUPPLIER: u8 = 1;
 pub const ROLE_INVESTOR: u8 = 2;
@@ -44,6 +50,14 @@ pub struct Params {
     pub vessel_cap_bps: u16,
     /// 선장 서명 없이 서류만 있을 때 선지급 비율에서 깎는 폭(bps)
     pub doc_only_haircut_bps: u16,
+    /// 선적국이 우대 대상이 아니거나 확인되지 않았을 때 깎는 폭(bps)
+    pub flag_haircut_bps: u16,
+    /// 인보이스 수신인이 "선장 및 선주"가 아닐 때 깎는 폭(bps)
+    pub owner_haircut_bps: u16,
+    /// 선지급을 받으려면 그 배의 기항이 이만큼 확정돼 있어야 한다("다시 오는 배만")
+    pub min_calls_for_advance: u16,
+    /// 상환 때 공급업체 몫에서 떼어 그 공급업체 이름으로 쌓아 두는 비율(액면 기준 bps)
+    pub supplier_hold_bps: u16,
 }
 
 #[account]
@@ -66,6 +80,19 @@ pub struct Config {
     /// 준비금으로도 메우지 못해 선순위가 떠안은 손실 누계
     pub senior_loss_total: u64,
     pub note_count: u64,
+    /// 준비금 금고 안에서 공급업체별 적립분의 합. 풀 공동 준비금은 금고 잔액에서 이만큼을 뺀 값이다.
+    pub supplier_reserve_total: u64,
+    pub bump: u8,
+}
+
+/// 공급업체별 적립 유보금. 그 공급업체의 채권이 부도나면 풀 공동 준비금보다 먼저 쓰이고,
+/// 열린 채권이 없을 때 돌려받는다. 토큰은 준비금 금고에 있고 이 계정은 귀속만 적는다.
+#[account]
+#[derive(InitSpace)]
+pub struct SupplierReserve {
+    pub supplier: Pubkey,
+    pub balance: u64,
+    pub open_notes: u32,
     pub bump: u8,
 }
 
@@ -84,13 +111,18 @@ pub struct Member {
 #[account]
 #[derive(InitSpace)]
 pub struct Vessel {
-    pub imo: u32,
+    /// HMAC(회원 공유 키, "VESSEL|IMO"). IMO 번호는 체인에 올라가지 않는다.
+    pub vkey: [u8; 32],
     pub sanction_listed: bool,
     /// 심사에 쓴 제재 명단 파일의 해시
     pub list_hash: [u8; 32],
     pub screened_as_of: i64,
     /// 같은 심사 결과에 서명한 검증자 비트맵
     pub screen_votes: u8,
+    /// 심사 때 검증자들이 함께 서명한 선적국 등급(FLAG_*)
+    pub flag_tier: u8,
+    /// 확정된 부산 기항 횟수
+    pub calls_confirmed: u32,
     pub on_time: u32,
     pub late: u32,
     pub short_paid: u32,
@@ -110,7 +142,7 @@ pub struct Vessel {
 #[account]
 #[derive(InitSpace)]
 pub struct PortCall {
-    pub imo: u32,
+    pub vkey: [u8; 32],
     pub arrival: i64,
     pub arrival_votes: u8,
     /// 0이면 아직 정박 중
@@ -132,7 +164,7 @@ pub struct Note {
     /// HMAC(적재허가번호 ‖ IMO ‖ 공급자 사업자번호). 이 값이 PDA 시드라 같은 채권은 두 번 등록되지 않는다.
     pub fingerprint: [u8; 32],
     pub supplier: Pubkey,
-    pub imo: u32,
+    pub vessel_key: [u8; 32],
     pub port_call: Pubkey,
     pub face: u64,
     pub delivery_ts: i64,
@@ -140,6 +172,8 @@ pub struct Note {
     pub doc_hash: [u8; 32],
     pub receipt_hash: [u8; 32],
     pub evidence: u8,
+    /// 인보이스 수신인을 "선장 및 선주"로 한 주문인가
+    pub owner_ordered: bool,
     pub status: u8,
     pub prev_status: u8,
     pub advance: u64,

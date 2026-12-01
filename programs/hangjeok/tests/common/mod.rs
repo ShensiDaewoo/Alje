@@ -87,8 +87,17 @@ pub fn reserve_pda() -> Pubkey { pda(&[SEED_RESERVE]) }
 pub fn fee_pda() -> Pubkey { pda(&[SEED_FEE]) }
 pub fn share_pda() -> Pubkey { pda(&[SEED_SHARE]) }
 pub fn member_pda(w: &Pubkey) -> Pubkey { pda(&[SEED_MEMBER, w.as_ref()]) }
-pub fn vessel_pda(imo: u32) -> Pubkey { pda(&[SEED_VESSEL, &imo.to_le_bytes()]) }
-pub fn call_pda(imo: u32, arrival: i64) -> Pubkey { pda(&[SEED_CALL, &imo.to_le_bytes(), &arrival.to_le_bytes()]) }
+/// 테스트용 선박 지문. 실제로는 회원 공유 키로 만든 HMAC이다(tools/fingerprint.py).
+pub fn vkey(imo: u32) -> [u8; 32] {
+    let mut k = [0u8; 32];
+    for (i, b) in k.iter_mut().enumerate() {
+        *b = imo.to_le_bytes()[i % 4] ^ (i as u8).wrapping_mul(31);
+    }
+    k
+}
+pub fn vessel_pda(imo: u32) -> Pubkey { pda(&[SEED_VESSEL, &vkey(imo)]) }
+pub fn call_pda(imo: u32, arrival: i64) -> Pubkey { pda(&[SEED_CALL, &vkey(imo), &arrival.to_le_bytes()]) }
+pub fn sres_pda(supplier: &Pubkey) -> Pubkey { pda(&[SEED_SRES, supplier.as_ref()]) }
 pub fn note_pda(fp: &[u8; 32]) -> Pubkey { pda(&[SEED_NOTE, fp]) }
 pub fn token_program() -> Pubkey { spl_token_2022::ID }
 
@@ -107,6 +116,10 @@ pub fn default_params() -> Params {
         reserve_bps: 100,
         vessel_cap_bps: 10_000,
         doc_only_haircut_bps: 1_000,
+        flag_haircut_bps: 500,
+        owner_haircut_bps: 500,
+        min_calls_for_advance: 1,
+        supplier_hold_bps: 0,
     }
 }
 
@@ -257,6 +270,8 @@ impl Env {
     pub async fn config(&mut self) -> Config { self.load(config_pda()).await }
     pub async fn vessel(&mut self, imo: u32) -> Vessel { self.load(vessel_pda(imo)).await }
     pub async fn note(&mut self, n: u8) -> Note { self.load(note_pda(&fp(n))).await }
+    pub async fn note_of(&mut self, n: u8) -> Note { self.note(n).await }
+    pub async fn sres(&mut self, supplier: &Pubkey) -> SupplierReserve { self.load(sres_pda(supplier)).await }
 
     pub async fn balance(&mut self, token_account: Pubkey) -> u64 {
         let d = self.data(token_account).await;
@@ -320,24 +335,41 @@ impl Env {
     }
 
     pub async fn open_vessel(&mut self, imo: u32) -> TxResult {
-        let payer = self.ctx.payer.pubkey();
+        let a = self.att[0].insecure_clone();
+        self.open_vessel_by(&a, imo).await
+    }
+
+    pub async fn open_vessel_by(&mut self, a: &Keypair, imo: u32) -> TxResult {
         let i = ix(
-            hangjeok::accounts::OpenVessel { payer, vessel: vessel_pda(imo), system_program: anchor_lang::system_program::ID },
-            hangjeok::instruction::OpenVessel { imo },
+            hangjeok::accounts::OpenVessel {
+                attestor: a.pubkey(),
+                config: config_pda(),
+                vessel: vessel_pda(imo),
+                system_program: anchor_lang::system_program::ID,
+            },
+            hangjeok::instruction::OpenVessel { vessel_key: vkey(imo) },
         );
-        self.send(&[i], &[]).await
+        self.send(&[i], &[a]).await
     }
 
     pub async fn screen(&mut self, who: usize, imo: u32, listed: bool) -> TxResult {
+        self.screen_flag(who, imo, listed, FLAG_FAVORED).await
+    }
+
+    pub async fn screen_flag(&mut self, who: usize, imo: u32, listed: bool, flag_tier: u8) -> TxResult {
         let a = self.att[who].insecure_clone();
         let as_of = self.now;
-        self.screen_by(&a, imo, listed, as_of).await
+        self.screen_full(&a, imo, listed, as_of, flag_tier).await
     }
 
     pub async fn screen_by(&mut self, a: &Keypair, imo: u32, listed: bool, as_of: i64) -> TxResult {
+        self.screen_full(a, imo, listed, as_of, FLAG_FAVORED).await
+    }
+
+    pub async fn screen_full(&mut self, a: &Keypair, imo: u32, listed: bool, as_of: i64, flag_tier: u8) -> TxResult {
         let i = ix(
             hangjeok::accounts::AttestVessel { attestor: a.pubkey(), config: config_pda(), vessel: vessel_pda(imo) },
-            hangjeok::instruction::AttestScreening { listed, list_hash: [9; 32], as_of },
+            hangjeok::instruction::AttestScreening { listed, list_hash: [9; 32], as_of, flag_tier },
         );
         self.send(&[i], &[a]).await
     }
@@ -351,7 +383,7 @@ impl Env {
                 port_call: call_pda(imo, arrival),
                 system_program: anchor_lang::system_program::ID,
             },
-            hangjeok::instruction::AttestPortCall { imo, arrival },
+            hangjeok::instruction::AttestPortCall { vessel_key: vkey(imo), arrival },
         )
     }
 
@@ -392,6 +424,11 @@ impl Env {
 
     #[allow(clippy::too_many_arguments)]
     pub async fn register(&mut self, sup: &Keypair, n: u8, imo: u32, arrival: i64, face: u64, delivery: i64, due: i64) -> TxResult {
+        self.register_with(sup, n, imo, arrival, face, delivery, due, true).await
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub async fn register_with(&mut self, sup: &Keypair, n: u8, imo: u32, arrival: i64, face: u64, delivery: i64, due: i64, owner_ordered: bool) -> TxResult {
         let i = ix(
             hangjeok::accounts::RegisterNote {
                 supplier: sup.pubkey(),
@@ -399,10 +436,11 @@ impl Env {
                 config: config_pda(),
                 vessel: vessel_pda(imo),
                 port_call: call_pda(imo, arrival),
+                supplier_reserve: sres_pda(&sup.pubkey()),
                 note: note_pda(&fp(n)),
                 system_program: anchor_lang::system_program::ID,
             },
-            hangjeok::instruction::RegisterNote { fingerprint: fp(n), face, delivery_ts: delivery, due_ts: due, doc_hash: [3; 32] },
+            hangjeok::instruction::RegisterNote { fingerprint: fp(n), face, delivery_ts: delivery, due_ts: due, doc_hash: [3; 32], owner_ordered },
         );
         self.send(&[i], &[sup]).await
     }
@@ -516,12 +554,14 @@ impl Env {
     }
 
     pub async fn repay(&mut self, payer: &Keypair, payer_token: &Pubkey, sup_token: &Pubkey, n: u8, imo: u32, amount: u64) -> TxResult {
+        let note_supplier = self.note_of(n).await.supplier;
         let i = ix2(
             hangjeok::accounts::RepayNote {
                 payer: payer.pubkey(),
                 config: config_pda(),
                 vessel: vessel_pda(imo),
                 note: note_pda(&fp(n)),
+                supplier_reserve: sres_pda(&note_supplier),
                 mint: self.mint.pubkey(),
                 payer_token: *payer_token,
                 vault: vault_pda(),
@@ -536,8 +576,9 @@ impl Env {
     }
 
     pub async fn record_payment(&mut self, sup: &Keypair, n: u8, imo: u32, amount: u64) -> TxResult {
+        let note_supplier = self.note_of(n).await.supplier;
         let i = ix(
-            hangjeok::accounts::RecordPayment { supplier: sup.pubkey(), config: config_pda(), vessel: vessel_pda(imo), note: note_pda(&fp(n)) },
+            hangjeok::accounts::RecordPayment { supplier: sup.pubkey(), config: config_pda(), vessel: vessel_pda(imo), note: note_pda(&fp(n)), supplier_reserve: sres_pda(&note_supplier) },
             hangjeok::instruction::RecordPayment { amount },
         );
         self.send(&[i], &[sup]).await
@@ -561,6 +602,7 @@ impl Env {
     }
 
     pub async fn resolve_dispute(&mut self, n: u8, imo: u32, upheld: bool) -> TxResult {
+        let note_supplier = self.note_of(n).await.supplier;
         let admin = self.admin.insecure_clone();
         let i = ix2(
             hangjeok::accounts::ResolveDispute {
@@ -568,6 +610,7 @@ impl Env {
                 config: config_pda(),
                 vessel: vessel_pda(imo),
                 note: note_pda(&fp(n)),
+                supplier_reserve: sres_pda(&note_supplier),
                 mint: self.mint.pubkey(),
                 vault: vault_pda(),
                 reserve_vault: reserve_pda(),
@@ -579,11 +622,13 @@ impl Env {
     }
 
     pub async fn write_off(&mut self, n: u8, imo: u32) -> TxResult {
+        let note_supplier = self.note_of(n).await.supplier;
         let i = ix2(
             hangjeok::accounts::WriteOff {
                 config: config_pda(),
                 vessel: vessel_pda(imo),
                 note: note_pda(&fp(n)),
+                supplier_reserve: sres_pda(&note_supplier),
                 mint: self.mint.pubkey(),
                 vault: vault_pda(),
                 reserve_vault: reserve_pda(),
@@ -623,5 +668,34 @@ pub fn transfer_sol(from: &Pubkey, to: &Pubkey, lamports: u64) -> Instruction {
         program_id: anchor_lang::system_program::ID,
         accounts: vec![AccountMeta::new(*from, true), AccountMeta::new(*to, false)],
         data,
+    }
+}
+
+impl Env {
+    pub async fn release_hold(&mut self, sup: &Keypair, sup_token: &Pubkey) -> TxResult {
+        let i = ix2(
+            hangjeok::accounts::ReleaseSupplierReserve {
+                supplier: sup.pubkey(),
+                config: config_pda(),
+                supplier_reserve: sres_pda(&sup.pubkey()),
+                mint: self.mint.pubkey(),
+                reserve_vault: reserve_pda(),
+                supplier_token: *sup_token,
+                token_program: token_program(),
+            },
+            hangjeok::instruction::ReleaseSupplierReserve {},
+        );
+        self.send(&[i], &[sup]).await
+    }
+
+    /// 한 선박을 열고 제재 심사와 입항을 증명하되, 선적국 등급을 지정한다.
+    pub async fn vessel_in_port_flag(&mut self, imo: u32, flag_tier: u8) -> i64 {
+        let arrival = self.now - DAY;
+        self.open_vessel(imo).await.unwrap();
+        self.screen_flag(0, imo, false, flag_tier).await.unwrap();
+        self.screen_flag(1, imo, false, flag_tier).await.unwrap();
+        self.port_call(0, imo, arrival).await.unwrap();
+        self.port_call(1, imo, arrival).await.unwrap();
+        arrival
     }
 }
