@@ -47,3 +47,7 @@
 - 찾지 못한 것: 여러 업종의 공급업체가 인도 증빙과 함께 기록한 결제 결과(정상·지연·감액·미지급·분쟁)를 **선박 번호 단위**로 쌓아, **그 배의 다음 외상 조건과 기항 인보이스 금융의 가격**에 바로 쓰는 공유 장부.
 - 가장 가까운 것: 미국 해안경비대의 선박별 우선특권 청구 통지. 그다음이 Seasearcher.
 - 특허 데이터베이스를 직접 조회하지 못했으므로 "없다"고 말하지 않는다.
+
+## 5. 추가 검색(외부 조사 도구, 2026-12-02)
+
+Google Patents에서 `maritime lien blockchain`으로 US20200042989A1 "Asset-backed tokens"(출원 2019-07-26, 발명자 Ramesh Ramadoss, Bao Tran)가 나왔다. 자산 가치와 지급 조건을 토큰에 잇는 일반 기술이고 선용품 채권·선박 결제 이력과 직접 겹치지 않는다. `ship supply receivable financing`, `bunker delivery note financing`도 일부 조회했다. KIPRIS·Espacenet 대조는 끝나지 않았다. 여전히 "같은 특허가 없다"고 말하지 않는다.
