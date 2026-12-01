@@ -112,6 +112,8 @@ const readSres = (w) => read(sresPda(w), 'sres');
 // ───────────── 실행 기록 ─────────────
 const record = { rpc: RPC, cluster: CLUSTER, program: PROGRAM_ID.toBase58(), startedAt: new Date().toISOString(), steps: [], checks: [] };
 let stepNo = 0;
+let scene = '';
+const section = (title) => { scene = title; console.log(`\n${title}`); };
 
 async function send(label, ixs, signers, { expectError } = {}) {
   const tx = new Transaction().add(...ixs);
@@ -119,7 +121,7 @@ async function send(label, ixs, signers, { expectError } = {}) {
   try {
     const sig = await sendAndConfirmTransaction(conn, tx, signers, { commitment: 'confirmed' });
     if (expectError) throw new Error(`"${label}"은 거절돼야 하는데 통과했다`);
-    record.steps.push({ n: stepNo, label, ok: true, signature: sig });
+    record.steps.push({ n: stepNo, scene, label, ok: true, signature: sig });
     console.log(`  ✓ ${label}`);
     return sig;
   } catch (e) {
@@ -129,7 +131,7 @@ async function send(label, ixs, signers, { expectError } = {}) {
     const m = text.match(/Error Code: (\w+)/) ?? text.match(/custom program error: (0x[0-9a-f]+)/);
     const got = m ? m[1] : '알 수 없음';
     if (!text.includes(expectError)) throw new Error(`"${label}"의 거절 사유가 다르다: 기대 ${expectError}, 실제 ${got}\n${text}`);
-    record.steps.push({ n: stepNo, label, ok: true, rejected: expectError });
+    record.steps.push({ n: stepNo, scene, label, ok: true, rejected: expectError });
     console.log(`  ✓ ${label} → 거절됨(${expectError})`);
     return null;
   }
@@ -137,7 +139,7 @@ async function send(label, ixs, signers, { expectError } = {}) {
 
 function check(label, actual, expected) {
   const ok = String(actual) === String(expected);
-  record.checks.push({ label, actual: String(actual), expected: String(expected), ok });
+  record.checks.push({ scene, label, actual: String(actual), expected: String(expected), ok });
   console.log(`  ${ok ? '✓' : '✗'} ${label}: ${actual}${ok ? '' : ` (기대 ${expected})`}`);
   if (!ok) throw new Error(`확인 실패: ${label}`);
 }
@@ -257,7 +259,7 @@ async function main() {
   }
   const [investor, supplier, supplier2, owner, master, stranger] = Array.from({ length: 6 }, () => Keypair.generate());
 
-  console.log('\n[0] 준비');
+  section('[0] 준비');
   const sol = (kp, amount) => SystemProgram.transfer({ fromPubkey: payer.publicKey, toPubkey: kp.publicKey, lamports: Math.round(amount * LAMPORTS_PER_SOL) });
   await send('참여자 지갑에 수수료용 SOL 배분', [
     sol(admin, configExists ? 0.02 : 0.08), ...[a0, a1, a2].map((k) => sol(k, 0.08)),
@@ -277,7 +279,7 @@ async function main() {
   record.vessels = { good: GOOD, once: ONCE, trio: TRIO, listed: LISTED, bad: BAD, good2: GOOD2 };
   record.vesselKeysOnChain = Object.fromEntries(Object.entries(record.vessels).map(([k, v]) => [k, vesselKey(v).toString('hex')]));
 
-  console.log('\n[1] 풀 만들기');
+  section('[1] 풀 만들기');
   if (!configExists) {
     await send('설정: 검증자 3곳 중 2곳 합의, 선박 한도 30%, 다시 오는 배만(기항 2회), 공급업체 유보 2%', [I.initialize(admin.publicKey, mint, [a0, a1, a2].map((k) => k.publicKey), P)], [admin]);
     await send('금고 3개와 선순위 지분 토큰(Token-2022, 기본 동결)', [I.initPool(admin.publicKey, mint)], [admin]);
@@ -332,7 +334,7 @@ async function main() {
   const payFull = (v, n, face, sup, supTok) =>
     send(`선주가 전액 상환(${face / USDC})`, [I.repay(owner.publicKey, sup.publicKey, v.vk, fp(n), mint, ownerToken, supTok, face)], [owner]);
 
-  console.log('\n[2] 제때 갚는 배: 우대 선적국, 선장 서명, 소유자 명의');
+  section('[2] 제때 갚는 배: 우대 선적국, 선장 서명, 소유자 명의');
   const good = await setupVessel(GOOD, FLAG.favored, 2);
   await send('선장 서명 키 등록', [I.enrollMasterKey(a0.publicKey, good.vk, good.last, master.publicKey)], [a0]);
   await reg(supplier, good, 0, 10_000n * USDC);
@@ -350,7 +352,7 @@ async function main() {
   let v = await readVessel(good.vk);
   check('선박 이력: 정상 상환 1건, 기항 2회, 점수', `${v.onTime}건 ${v.callsConfirmed}회 ${v.score}점`, '1건 2회 540점');
 
-  console.log('\n[3] 다시 오는 배만: 한 번만 들어온 배는 선지급하지 않는다');
+  section('[3] 다시 오는 배만: 한 번만 들어온 배는 선지급하지 않는다');
   const once = await setupVessel(ONCE, FLAG.favored, 1);
   await reg(supplier, once, 1, 10_000n * USDC, { dueIn: 90 });
   await send('직인된 인수증 해시 첨부', [I.attachReceipt(supplier.publicKey, fp(1))], [supplier]);
@@ -364,7 +366,7 @@ async function main() {
   check('인수증만 있을 때 선지급(75%)', (await readNote(fp(1))).advance, 7_500n * USDC);
   await payFull(once, 1, 10_000n * USDC, supplier, supToken);
 
-  console.log('\n[4] 선적국과 수신인: 같은 증빙에서도 덜 준다');
+  section('[4] 선적국과 수신인: 같은 증빙에서도 덜 준다');
   const trio = await setupVessel(TRIO, FLAG.unfavored, 2);
   await send('선장 서명 키 등록', [I.enrollMasterKey(a0.publicKey, trio.vk, trio.last, master.publicKey)], [a0]);
   await reg(supplier, trio, 2, 10_000n * USDC, { dueIn: 90, ownerOrdered: false });
@@ -376,11 +378,11 @@ async function main() {
   await payFull(trio, 2, 10_000n * USDC, supplier, supToken);
   check('공급업체 이름으로 쌓인 유보금(세 건)', (await readSres(supplier.publicKey)).balance, 600n * USDC);
 
-  console.log('\n[5] 제재 명단에 오른 배');
+  section('[5] 제재 명단에 오른 배');
   const listed = await setupVessel(LISTED, FLAG.unknown, 2, { listed: true });
   await send('제재 선박 채권 등록 시도', [I.registerNote(supplier.publicKey, listed.vk, listed.last, fp(3), 5_000n * USDC, (await chainNow()) - 3, (await chainNow()) + 25, true)], [supplier], { expectError: 'VesselSanctioned' });
 
-  console.log('\n[6] 다른 공급업체의 유보금은 건드리지 않는다');
+  section('[6] 다른 공급업체의 유보금은 건드리지 않는다');
   const good2 = await setupVessel(GOOD2, FLAG.favored, 2);
   await send('선장 서명 키 등록', [I.enrollMasterKey(a0.publicKey, good2.vk, good2.last, master.publicKey)], [a0]);
   await reg(supplier2, good2, 4, 10_000n * USDC, { dueIn: 90 });
@@ -389,7 +391,7 @@ async function main() {
   await payFull(good2, 4, 10_000n * USDC, supplier2, sup2Token);
   check('공급업체 2의 유보금', (await readSres(supplier2.publicKey)).balance, 200n * USDC);
 
-  console.log('\n[7] 갚지 않는 배: 비우대 선적국, 용선자 명의, 인수증만');
+  section('[7] 갚지 않는 배: 비우대 선적국, 용선자 명의, 인수증만');
   const bad = await setupVessel(BAD, FLAG.unfavored, 2);
   await reg(supplier, bad, 5, 20_000n * USDC, { dueIn: 22, ownerOrdered: false });
   await send('직인된 인수증 해시 첨부(선장 서명 없음)', [I.attachReceipt(supplier.publicKey, fp(5))], [supplier]);
@@ -420,6 +422,7 @@ async function main() {
   const fromSup = min(loss, Sb);
   const fromPool = min(loss - fromSup, R - cfgB.supplierReserveTotal);
   const senior = loss - fromSup - fromPool;
+  record.lossSplit = { total: String(loss), fromSupplierReserve: String(fromSup), fromSharedReserve: String(fromPool), senior: String(senior) };
   await send('상각(누구나 호출 가능)', [I.writeOff(supplier.publicKey, bad.vk, fp(5), mint)], [payer]);
   const cfgA = await readConfig();
   check('공급업체 자기 유보금이 먼저 쓰인다(600)', (await readSres(supplier.publicKey)).balance, Sb - fromSup);
@@ -435,14 +438,14 @@ async function main() {
   await send('부도 선박의 새 채권 등록(이력 기록은 허용)', [I.registerNote(supplier.publicKey, bad.vk, arrBack, fp(6), 5_000n * USDC, t3 - 1, t3 + 25, true), I.attachReceipt(supplier.publicKey, fp(6))], [supplier]);
   await send('부도 선박에 대한 선지급 시도', [I.advance(supplier.publicKey, bad.vk, fp(6), mint, supToken)], [supplier], { expectError: 'VesselNotEligible' });
 
-  console.log('\n[8] 공급업체 유보금 돌려받기');
+  section('[8] 공급업체 유보금 돌려받기');
   await send('열린 채권이 남은 공급업체의 유보금 반환 시도', [I.release(supplier.publicKey, mint, supToken)], [supplier], { expectError: 'ReserveLocked' });
   const before2 = await bal(sup2Token);
   await send('열린 채권이 없는 공급업체 2가 유보금 반환', [I.release(supplier2.publicKey, mint, sup2Token)], [supplier2]);
   check('공급업체 2가 돌려받은 유보금', (await bal(sup2Token)) - before2, 200n * USDC);
   check('공급업체 유보금 합계가 처음으로 돌아온다', (await readConfig()).supplierReserveTotal, base.supplyTotal);
 
-  console.log('\n[9] 투자자 인출');
+  section('[9] 투자자 인출');
   const shares = await bal(invShare);
   const vaultBefore = await bal(VAULT);
   const invBefore = await bal(invToken);
@@ -452,6 +455,23 @@ async function main() {
   check('지분 토큰 총량', (await getMint(conn, SHARE, 'confirmed', TOKEN)).supply, 0n);
   check('금고 잔액', await bal(VAULT), 0n);
 
+  // 데모 화면용 스냅샷. 선박은 IMO가 아니라 선박 지문으로 적는다.
+  const names = { good: '제때 갚는 배', once: '한 번만 들어온 배', trio: '비우대 선적국·용선자 명의 배', listed: '제재 명단에 오른 배', bad: '갚지 않은 배', good2: '다른 공급업체의 정상 건' };
+  const vs = [];
+  for (const [k, imo] of Object.entries(record.vessels)) {
+    const st = await readVessel(vesselKey(imo));
+    vs.push({ name: names[k], imo, key: st.vkey.toString('hex'), flagTier: st.flagTier, sanctionListed: st.sanctionListed, callsConfirmed: st.callsConfirmed,
+      onTime: st.onTime, late: st.late, shortPaid: st.shortPaid, overdueOpen: st.overdueOpen, defaults: st.defaults, outstanding: String(st.outstanding),
+      lifetimeFace: String(st.lifetimeFace), noteCount: st.noteCount, score: st.score });
+  }
+  const cfgEnd = await readConfig();
+  record.snapshots = {
+    memberKeyForDemo: MEMBER_KEY.toString(),
+    vessels: vs,
+    pool: { vault: String(await bal(VAULT)), reserve: String(await bal(RESERVE)), fee: String(await bal(FEE)),
+      seniorLossTotal: String(cfgEnd.seniorLossTotal), supplierReserveTotal: String(cfgEnd.supplierReserveTotal), outstandingPrincipal: String(cfgEnd.outstandingPrincipal) },
+    params: Object.fromEntries(Object.entries(P).map(([k, x]) => [k, x])),
+  };
   record.finishedAt = new Date().toISOString();
   record.solSpent = (solBefore - (await conn.getBalance(payer.publicKey))) / LAMPORTS_PER_SOL;
   record.summary = { transactions: record.steps.length, rejected: record.steps.filter((x) => x.rejected).length, checks: record.checks.length };
