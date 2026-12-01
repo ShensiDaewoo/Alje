@@ -91,7 +91,7 @@
 | 지분 계좌 | 선순위 지분 계좌는 소유자 고정 확장(ImmutableOwner)이 있어야 승인된다 | `share_accounts_must_have_a_fixed_owner` |
 | 선박 지문 | 선박 계정은 검증자만 열고, 주소는 IMO가 아니라 HMAC | `only_an_attestor_can_open_a_vessel` |
 
-삭감 폭과 재입항 횟수는 설정값(`Params`)이고 근거 없는 가정이다. 시범 운영 자료로 맞춘다.
+삭감 폭은 설정값(`Params`)이고 근거 없는 가정이다. 재입항 기준(최근 1년 안 2회)과 정박·심사 기간은 부산항 PORT-MIS 자료로 정했다(기획서 3.7절, `docs/busan-portcalls.md`). 시범 운영 자료로 다시 맞춘다.
 
 ## 5. 얼마나 버티는가
 
