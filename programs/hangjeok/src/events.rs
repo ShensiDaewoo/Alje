@@ -29,3 +29,7 @@ pub struct NoteWrittenOff { pub fingerprint: [u8; 32], pub vessel_key: [u8; 32],
 pub struct Deposited { pub investor: Pubkey, pub amount: u64, pub shares: u64 }
 #[event]
 pub struct Withdrawn { pub investor: Pubkey, pub amount: u64, pub shares: u64 }
+#[event]
+pub struct NotePayment { pub fingerprint: [u8; 32], pub vessel_key: [u8; 32], pub amount: u64, pub repaid_total: u64 }
+#[event]
+pub struct PaymentReported { pub fingerprint: [u8; 32], pub vessel_key: [u8; 32], pub amount: u64, pub late: bool }

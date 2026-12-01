@@ -76,6 +76,145 @@ fn apply_loss(cfg: &mut Config, sr: &mut SupplierReserve, reserve_balance: u64, 
     (from_supplier + from_pooled, senior)
 }
 
+/// 예치할 때 쓰는 순자산: 풀 현금 + 돌아오지 않은 선지급 원금.
+fn nav_full(cfg: &Config) -> Result<u64> {
+    Ok(cfg.pool_cash.checked_add(cfg.outstanding_principal).ok_or(HjError::MathOverflow)?)
+}
+
+/// 인출할 때 쓰는 순자산: 연체로 표시된 원금은 뺀다. 연체가 난 뒤 먼저 빠져나가는 사람이 손실을 남에게 넘기지 못한다.
+fn nav_for_exit(cfg: &Config) -> Result<u64> {
+    Ok(nav_full(cfg)?.saturating_sub(cfg.impaired_principal))
+}
+
+pub struct Closing {
+    pub loss: u64,
+    pub from_reserve: u64,
+    pub senior_loss: u64,
+    pub days_late: u32,
+}
+
+/// 채권을 닫는다. 그때까지 들어온 돈을 워터폴로 나누고, 모자란 원금은 3층으로 메우고, 선박 이력을 적는다.
+/// 닫는 길은 넷이다: 전액 상환, 감액 합의, 상각, 이의 인용(취소).
+#[allow(clippy::too_many_arguments)]
+fn close_out<'info>(
+    cfg: &mut Account<'info, Config>,
+    v: &mut Account<'info, Vessel>,
+    n: &mut Account<'info, Note>,
+    sr: &mut Account<'info, SupplierReserve>,
+    mint: &InterfaceAccount<'info, Mint>,
+    vault: &InterfaceAccount<'info, TokenAccount>,
+    reserve_vault: &InterfaceAccount<'info, TokenAccount>,
+    fee_vault: &InterfaceAccount<'info, TokenAccount>,
+    supplier_token: &InterfaceAccount<'info, TokenAccount>,
+    token_program: &Interface<'info, TokenInterface>,
+    kind: u8,
+    now: i64,
+) -> Result<Closing> {
+    let p = cfg.params;
+    let bump = [cfg.bump];
+    let seeds: &[&[u8]] = &[SEED_CONFIG, &bump];
+    let decimals = mint.decimals;
+    let (face, advance, repaid) = (n.face, n.advance, n.repaid);
+
+    // 수수료는 선지급부터 닫힐 때까지 시작된 기간 수만큼 붙는다. 늦게 갚을수록 공급업체 몫에서 더 나간다.
+    let periods = if advance > 0 { logic::fee_periods(now - n.advanced_ts, p.fee_period_secs) } else { 0 };
+    let fee_total_bps = n.fee_bps.saturating_mul(periods as u16);
+    let s = logic::waterfall(face, advance, repaid, fee_total_bps, p.protocol_fee_share_bps, p.reserve_bps);
+    let hold = logic::supplier_hold(s.to_supplier, face, p.supplier_hold_bps);
+
+    let outs = [
+        (s.protocol_fee, fee_vault.to_account_info()),
+        (s.reserve + hold, reserve_vault.to_account_info()),
+        (s.to_supplier - hold, supplier_token.to_account_info()),
+    ];
+    for (amt, to) in outs {
+        if amt > 0 {
+            token_interface::transfer_checked(
+                CpiContext::new_with_signer(
+                    token_program.key(),
+                    TransferChecked {
+                        from: vault.to_account_info(),
+                        mint: mint.to_account_info(),
+                        to,
+                        authority: cfg.to_account_info(),
+                    },
+                    &[seeds],
+                ),
+                amt,
+                decimals,
+            )?;
+        }
+    }
+
+    // 원금까지 모자라면 손실을 3층으로 나눈다. 손실이 있는 건에서는 위에서 준비금 금고로 들어간 돈이 없으므로
+    // 읽어 둔 준비금 잔액이 그대로 맞다.
+    let reserve_balance = reserve_vault.amount;
+    let (from_reserve, senior_loss) =
+        if s.loss > 0 { apply_loss(cfg, sr, reserve_balance, s.loss) } else { (0, 0) };
+    if from_reserve > 0 {
+        token_interface::transfer_checked(
+            CpiContext::new_with_signer(
+                token_program.key(),
+                TransferChecked {
+                    from: reserve_vault.to_account_info(),
+                    mint: mint.to_account_info(),
+                    to: vault.to_account_info(),
+                    authority: cfg.to_account_info(),
+                },
+                &[seeds],
+            ),
+            from_reserve,
+            decimals,
+        )?;
+    }
+
+    // 원금 회수분은 들어올 때마다 이미 풀 현금에 더했다. 여기서는 선순위 수익과 준비금이 메운 돈만 더한다.
+    cfg.pool_cash = cfg
+        .pool_cash
+        .checked_add(s.senior_yield)
+        .and_then(|x| x.checked_add(from_reserve))
+        .ok_or(HjError::MathOverflow)?;
+    cfg.outstanding_principal = cfg.outstanding_principal.saturating_sub(s.loss);
+    v.outstanding = v.outstanding.saturating_sub(s.loss);
+    sr.outstanding = sr.outstanding.saturating_sub(s.loss);
+    if n.impaired {
+        cfg.impaired_principal = cfg.impaired_principal.saturating_sub(s.loss);
+        n.impaired = false;
+    }
+    if hold > 0 {
+        cfg.supplier_reserve_total = cfg.supplier_reserve_total.saturating_add(hold);
+        sr.balance = sr.balance.saturating_add(hold);
+    }
+    close_note(sr);
+
+    let was_overdue = n.status == ST_OVERDUE;
+    let grace = p.grace_secs as i64;
+    let days_late = match kind {
+        CLOSE_FULL => record_settlement(v, was_overdue, now, n.due_ts, grace, false),
+        CLOSE_SHORT => record_settlement(v, was_overdue, now, n.due_ts, grace, true),
+        CLOSE_WRITEOFF => {
+            if was_overdue {
+                v.overdue_open = v.overdue_open.saturating_sub(1);
+            }
+            v.defaults = v.defaults.saturating_add(1);
+            refresh_score(v);
+            0
+        }
+        _ => {
+            refresh_score(v);
+            0
+        }
+    };
+    n.fee_periods = periods;
+    n.settled_ts = now;
+    n.status = match kind {
+        CLOSE_FULL | CLOSE_SHORT => ST_REPAID,
+        CLOSE_WRITEOFF => ST_DEFAULTED,
+        _ => ST_CANCELLED,
+    };
+    Ok(Closing { loss: s.loss, from_reserve, senior_loss, days_late })
+}
+
 /// 상환이 들어왔을 때 선박 이력을 갱신하고 지연 일수를 돌려준다.
 fn record_settlement(v: &mut Vessel, was_overdue: bool, now: i64, due: i64, grace: i64, short: bool) -> u32 {
     if was_overdue {
@@ -126,7 +265,12 @@ pub mod hangjeok {
                 && params.doc_only_haircut_bps <= 5_000
                 && params.flag_haircut_bps <= 5_000
                 && params.owner_haircut_bps <= 5_000
-                && params.supplier_hold_bps <= 2_000,
+                && params.supplier_hold_bps <= 2_000
+                && params.supplier_cap_bps > 0
+                && params.supplier_cap_bps <= 10_000
+                && params.min_calls_for_advance <= 4
+                && params.recurrence_window_secs > 0
+                && params.fee_period_secs > 0,
             HjError::BadParams
         );
         let c = &mut ctx.accounts.config;
@@ -236,6 +380,39 @@ pub mod hangjeok {
         }
     }
 
+    /// 멈춤. 새 등록·선지급·예치만 막는다. 상환·인출·연체 표시·상각은 멈춘 동안에도 된다.
+    pub fn set_paused(ctx: Context<AdminOnly>, paused: bool) -> Result<()> {
+        ctx.accounts.config.paused = paused;
+        Ok(())
+    }
+
+    /// 검증자 한 자리를 바꾼다(키 분실·탈퇴). 이미 모인 표는 자리 기준이라 그대로 남는다.
+    pub fn set_attestor(ctx: Context<AdminOnly>, index: u8, attestor: Pubkey) -> Result<()> {
+        let c = &mut ctx.accounts.config;
+        require!((index as usize) < c.attestors.len(), HjError::BadParams);
+        require!(!c.attestors.contains(&attestor), HjError::BadParams);
+        c.attestors[index as usize] = attestor;
+        Ok(())
+    }
+
+    /// 관리자 교체 1단계: 다음 관리자를 지명한다.
+    pub fn propose_admin(ctx: Context<AdminOnly>, new_admin: Pubkey) -> Result<()> {
+        ctx.accounts.config.pending_admin = new_admin;
+        Ok(())
+    }
+
+    /// 관리자 교체 2단계: 지명받은 키가 직접 서명해야 넘어간다(잘못된 주소로 넘기는 사고를 막는다).
+    pub fn accept_admin(ctx: Context<AcceptAdmin>) -> Result<()> {
+        let c = &mut ctx.accounts.config;
+        require!(
+            c.pending_admin != Pubkey::default() && c.pending_admin == ctx.accounts.new_admin.key(),
+            HjError::Unauthorized
+        );
+        c.admin = c.pending_admin;
+        c.pending_admin = Pubkey::default();
+        Ok(())
+    }
+
     // ───────────────────────── 선박 ─────────────────────────
 
     /// 선박 계정은 검증자만 연다. 주소는 IMO가 아니라 회원 공유 키로 만든 선박 지문이라,
@@ -297,6 +474,14 @@ pub mod hangjeok {
         let v = &mut ctx.accounts.vessel;
         if !before && enough(pc.arrival_votes, cfg) {
             // 입항이 확정되는 순간: 기항 횟수를 올리고, 그때 배에 남아 있던 연체를 기록에 남긴다.
+            // 같은 정박을 시각만 바꿔 여러 번 세지 못하게, 직전 확정 기항과 일정 간격 이상 떨어져야 한다.
+            let newest = v.recent_arrivals[3];
+            require!(
+                newest == 0 || arrival >= newest + cfg.params.min_call_gap_secs as i64,
+                HjError::BadArrivalOrder
+            );
+            v.recent_arrivals.rotate_left(1);
+            v.recent_arrivals[3] = arrival;
             v.calls_confirmed = v.calls_confirmed.saturating_add(1);
             pc.overdue_at_arrival = v.overdue_open;
             pc.outstanding_at_arrival = v.outstanding;
@@ -323,14 +508,21 @@ pub mod hangjeok {
         Ok(())
     }
 
-    /// 정박 중인 배의 선장 서명 키를 등록한다(검증자가 선장 신원을 확인한 뒤).
+    /// 정박 중인 배의 선장 서명 키를 등록한다. 검증자 정족수가 같은 키에 서명해야 유효하다
+    /// (검증자 한 곳이 공급업체와 짜고 가짜 선장 키를 넣을 수 없다).
     pub fn enroll_master_key(ctx: Context<AttestDeparture>, master_key: Pubkey) -> Result<()> {
         let cfg = &ctx.accounts.config;
-        attestor_bit(cfg, &ctx.accounts.attestor.key())?;
+        let bit = attestor_bit(cfg, &ctx.accounts.attestor.key())?;
         let pc = &mut ctx.accounts.port_call;
         require!(enough(pc.arrival_votes, cfg), HjError::PortCallUnattested);
         require!(!(pc.departure != 0 && enough(pc.departure_votes, cfg)), HjError::VesselDeparted);
-        pc.master_key = master_key;
+        require!(master_key != Pubkey::default(), HjError::BadMasterKey);
+        if pc.master_key != master_key {
+            pc.master_key = master_key;
+            pc.master_votes = bit;
+        } else {
+            pc.master_votes |= bit;
+        }
         Ok(())
     }
 
@@ -348,6 +540,7 @@ pub mod hangjeok {
         let cfg = &mut ctx.accounts.config;
         let p = cfg.params;
         let now = Clock::get()?.unix_timestamp;
+        require!(!cfg.paused, HjError::Paused);
         let m = &ctx.accounts.member;
         require!(m.active, HjError::MemberInactive);
         require!(m.role == ROLE_SUPPLIER, HjError::WrongRole);
@@ -406,7 +599,9 @@ pub mod hangjeok {
         require!(n.status == ST_REGISTERED, HjError::BadStatus);
         require!(n.port_call == pc.key(), HjError::AccountMismatch);
         require!(
-            pc.master_key != Pubkey::default() && pc.master_key == ctx.accounts.master.key(),
+            pc.master_key != Pubkey::default()
+                && enough(pc.master_votes, cfg)
+                && pc.master_key == ctx.accounts.master.key(),
             HjError::BadMasterKey
         );
         let departed = pc.departure != 0 && enough(pc.departure_votes, cfg);
@@ -417,19 +612,41 @@ pub mod hangjeok {
         Ok(())
     }
 
-    /// 대체 경로: 서명·직인된 인수증 사진의 해시. 선지급 비율이 낮게 적용된다.
+    /// 대체 경로 1단계: 공급업체가 서명·직인된 인수증 사진의 해시를 붙인다. 이것만으로는 증빙이 되지 않는다.
     pub fn attach_receipt(ctx: Context<AttachReceipt>, receipt_hash: [u8; 32]) -> Result<()> {
         let n = &mut ctx.accounts.note;
         require!(n.status == ST_REGISTERED, HjError::BadStatus);
-        n.receipt_hash = receipt_hash;
-        if n.evidence < EVIDENCE_DOC {
+        require!(receipt_hash != [0u8; 32], HjError::DocNotAttached);
+        if n.receipt_hash != receipt_hash {
+            // 서류가 바뀌면 앞서 모인 대조 서명은 무효다.
+            n.receipt_hash = receipt_hash;
+            n.doc_votes = 0;
+            if n.evidence == EVIDENCE_DOC {
+                n.evidence = EVIDENCE_NONE;
+            }
+        }
+        emit!(NoteEvidence { fingerprint: n.fingerprint, evidence: n.evidence });
+        Ok(())
+    }
+
+    /// 대체 경로 2단계: 검증자가 인수증과 세관 적재허가서 원본을 대조하고 서명한다.
+    /// 정족수가 모여야 서류 증빙으로 인정된다. 공급업체 혼자서는 증빙을 만들 수 없다.
+    pub fn verify_document(ctx: Context<VerifyDocument>) -> Result<()> {
+        let cfg = &ctx.accounts.config;
+        let bit = attestor_bit(cfg, &ctx.accounts.attestor.key())?;
+        let n = &mut ctx.accounts.note;
+        require!(n.status == ST_REGISTERED, HjError::BadStatus);
+        require!(n.receipt_hash != [0u8; 32], HjError::DocNotAttached);
+        n.doc_votes |= bit;
+        if enough(n.doc_votes, cfg) && n.evidence < EVIDENCE_DOC {
             n.evidence = EVIDENCE_DOC;
         }
         emit!(NoteEvidence { fingerprint: n.fingerprint, evidence: n.evidence });
         Ok(())
     }
 
-    /// 금융을 쓰지 않은 채권의 수금 사실을 공급자가 기록한다. 이력만 쌓는 용도.
+    /// 금융을 쓰지 않은 채권의 수금 사실을 공급자가 신고한다.
+    /// 스스로 한 신고라 '신고 이력'으로만 남고 점수(선지급 조건)에는 들어가지 않는다.
     pub fn record_payment(ctx: Context<RecordPayment>, amount: u64) -> Result<()> {
         let cfg = &ctx.accounts.config;
         let now = Clock::get()?.unix_timestamp;
@@ -438,29 +655,40 @@ pub mod hangjeok {
         require!(n.status == ST_REGISTERED || n.status == ST_OVERDUE, HjError::BadStatus);
         require!(amount > 0, HjError::ZeroAmount);
         let v = &mut ctx.accounts.vessel;
-        let days_late = record_settlement(
-            v,
-            n.status == ST_OVERDUE,
-            now,
-            n.due_ts,
-            cfg.params.grace_secs as i64,
-            amount < n.face,
-        );
+        if n.status == ST_OVERDUE {
+            v.overdue_open = v.overdue_open.saturating_sub(1);
+        }
+        let late = now > n.due_ts + cfg.params.grace_secs as i64;
+        if late {
+            v.reported_late = v.reported_late.saturating_add(1);
+        } else {
+            v.reported_paid = v.reported_paid.saturating_add(1);
+        }
+        refresh_score(v);
         n.repaid = amount;
         n.settled_ts = now;
         n.status = ST_REPAID;
         close_note(&mut ctx.accounts.supplier_reserve);
-        emit!(NoteSettled { fingerprint: n.fingerprint, vessel_key: n.vessel_key, repaid: amount, days_late, loss: 0, score_after: v.score });
+        emit!(PaymentReported { fingerprint: n.fingerprint, vessel_key: n.vessel_key, amount, late });
         Ok(())
     }
 
     /// 만기와 유예가 지나면 누구나 호출할 수 있다.
+    /// 풀의 돈이 나가지 않은 채권은 증빙(선장 서명이나 검증자 대조)이 있어야 연체로 남길 수 있다.
+    /// 증빙 없는 신고만으로 남의 배 점수를 깎을 수 없다.
     pub fn mark_overdue(ctx: Context<MarkOverdue>) -> Result<()> {
-        let cfg = &ctx.accounts.config;
         let now = Clock::get()?.unix_timestamp;
+        let cfg = &mut ctx.accounts.config;
         let n = &mut ctx.accounts.note;
         require!(n.status == ST_REGISTERED || n.status == ST_ADVANCED, HjError::BadStatus);
         require!(now > n.due_ts + cfg.params.grace_secs as i64, HjError::NotYetDue);
+        require!(n.advance > 0 || n.evidence != EVIDENCE_NONE, HjError::NoEvidence);
+        if n.advance > 0 && !n.impaired {
+            // 돌아오지 않은 원금을 인출용 순자산에서 뺀다.
+            n.impaired = true;
+            let unrecovered = n.advance - n.repaid.min(n.advance);
+            cfg.impaired_principal = cfg.impaired_principal.saturating_add(unrecovered);
+        }
         n.prev_status = n.status;
         n.status = ST_OVERDUE;
         let v = &mut ctx.accounts.vessel;
@@ -492,50 +720,26 @@ pub mod hangjeok {
     }
 
     /// 이의가 받아들여지면(upheld) 채권을 취소하고 선박 이력에 흠을 남기지 않는다.
-    /// 이미 선지급한 금액이 있으면 준비금으로 메우고, 공급자에 대한 상환청구는 체인 밖에서 한다.
-    pub fn resolve_dispute(ctx: Context<ResolveDispute>, upheld: bool) -> Result<()> {
-        let n = &mut ctx.accounts.note;
-        require!(n.status == ST_DISPUTED, HjError::BadStatus);
-        let v = &mut ctx.accounts.vessel;
-        v.disputes_open = v.disputes_open.saturating_sub(1);
+    /// 이미 선지급한 금액 중 돌아오지 않은 부분은 3층으로 메우고, 공급자에 대한 상환청구는 체인 밖에서 한다.
+    pub fn resolve_dispute(ctx: Context<CloseNote>, upheld: bool) -> Result<()> {
+        require!(ctx.accounts.authority.key() == ctx.accounts.config.admin, HjError::Unauthorized);
+        let now = Clock::get()?.unix_timestamp;
+        let a = ctx.accounts;
+        require!(a.note.status == ST_DISPUTED, HjError::BadStatus);
+        a.vessel.disputes_open = a.vessel.disputes_open.saturating_sub(1);
         if !upheld {
-            n.status = n.prev_status;
-            if n.status == ST_OVERDUE {
-                v.overdue_open = v.overdue_open.saturating_add(1);
+            a.note.status = a.note.prev_status;
+            if a.note.status == ST_OVERDUE {
+                a.vessel.overdue_open = a.vessel.overdue_open.saturating_add(1);
             }
-            refresh_score(v);
+            refresh_score(&mut a.vessel);
         } else {
-            let loss = n.advance;
-            if loss > 0 {
-                let reserve_balance = ctx.accounts.reserve_vault.amount;
-                let (from_reserve, _senior) =
-                    apply_loss(&mut ctx.accounts.config, &mut ctx.accounts.supplier_reserve, reserve_balance, loss);
-                if from_reserve > 0 {
-                    let seeds: &[&[u8]] = &[SEED_CONFIG, &[ctx.accounts.config.bump]];
-                    token_interface::transfer_checked(
-                        CpiContext::new_with_signer(
-                            ctx.accounts.token_program.key(),
-                            TransferChecked {
-                                from: ctx.accounts.reserve_vault.to_account_info(),
-                                mint: ctx.accounts.mint.to_account_info(),
-                                to: ctx.accounts.vault.to_account_info(),
-                                authority: ctx.accounts.config.to_account_info(),
-                            },
-                            &[seeds],
-                        ),
-                        from_reserve,
-                        ctx.accounts.mint.decimals,
-                    )?;
-                }
-                let cfg = &mut ctx.accounts.config;
-                cfg.outstanding_principal = cfg.outstanding_principal.saturating_sub(loss);
-                v.outstanding = v.outstanding.saturating_sub(loss);
-            }
-            close_note(&mut ctx.accounts.supplier_reserve);
-            refresh_score(v);
-            n.status = ST_CANCELLED;
+            close_out(
+                &mut a.config, &mut a.vessel, &mut a.note, &mut a.supplier_reserve, &a.mint, &a.vault,
+                &a.reserve_vault, &a.fee_vault, &a.supplier_token, &a.token_program, CLOSE_CANCEL, now,
+            )?;
         }
-        emit!(DisputeResolved { fingerprint: n.fingerprint, vessel_key: n.vessel_key, upheld });
+        emit!(DisputeResolved { fingerprint: a.note.fingerprint, vessel_key: a.note.vessel_key, upheld });
         Ok(())
     }
 
@@ -547,7 +751,8 @@ pub mod hangjeok {
         require!(m.active, HjError::MemberInactive);
         require!(m.role == ROLE_INVESTOR, HjError::WrongRole);
         let cfg = &ctx.accounts.config;
-        let nav = ctx.accounts.vault.amount.checked_add(cfg.outstanding_principal).ok_or(HjError::MathOverflow)?;
+        require!(!cfg.paused, HjError::Paused);
+        let nav = nav_full(cfg)?;
         let shares = logic::shares_for_deposit(amount, ctx.accounts.share_mint.supply, nav).ok_or(HjError::MathOverflow)?;
         require!(shares > 0, HjError::ZeroAmount);
         token_interface::transfer_checked(
@@ -576,6 +781,8 @@ pub mod hangjeok {
             ),
             shares,
         )?;
+        let cfg = &mut ctx.accounts.config;
+        cfg.pool_cash = cfg.pool_cash.checked_add(amount).ok_or(HjError::MathOverflow)?;
         emit!(Deposited { investor: ctx.accounts.investor.key(), amount, shares });
         Ok(())
     }
@@ -583,9 +790,9 @@ pub mod hangjeok {
     pub fn withdraw(ctx: Context<PoolMove>, shares: u64) -> Result<()> {
         require!(shares > 0, HjError::ZeroAmount);
         let cfg = &ctx.accounts.config;
-        let nav = ctx.accounts.vault.amount.checked_add(cfg.outstanding_principal).ok_or(HjError::MathOverflow)?;
+        let nav = nav_for_exit(cfg)?;
         let amount = logic::amount_for_shares(shares, ctx.accounts.share_mint.supply, nav).ok_or(HjError::MathOverflow)?;
-        require!(amount <= ctx.accounts.vault.amount, HjError::InsufficientLiquidity);
+        require!(amount <= cfg.pool_cash, HjError::InsufficientLiquidity);
         token_interface::burn(
             CpiContext::new(
                 ctx.accounts.share_token_program.key(),
@@ -612,6 +819,8 @@ pub mod hangjeok {
             amount,
             ctx.accounts.mint.decimals,
         )?;
+        let cfg = &mut ctx.accounts.config;
+        cfg.pool_cash -= amount;
         emit!(Withdrawn { investor: ctx.accounts.investor.key(), amount, shares });
         Ok(())
     }
@@ -621,6 +830,7 @@ pub mod hangjeok {
         let now = Clock::get()?.unix_timestamp;
         let cfg = &ctx.accounts.config;
         let p = cfg.params;
+        require!(!cfg.paused, HjError::Paused);
         let m = &ctx.accounts.member;
         require!(m.active, HjError::MemberInactive);
         let n = &ctx.accounts.note;
@@ -630,8 +840,11 @@ pub mod hangjeok {
         let v = &ctx.accounts.vessel;
         require_screened(v, cfg, now)?;
 
-        // 다시 오는 배만: 확정된 부산 기항이 일정 횟수에 못 미치면 선지급하지 않는다.
-        require!(v.calls_confirmed >= p.min_calls_for_advance as u32, HjError::VesselNotRecurring);
+        // 다시 오는 배만: 최근 기간 안에 확정된 부산 기항이 일정 횟수에 못 미치면 선지급하지 않는다.
+        require!(
+            logic::calls_within(&v.recent_arrivals, now, p.recurrence_window_secs) >= p.min_calls_for_advance as u32,
+            HjError::VesselNotRecurring
+        );
 
         let t = logic::tier(v.score);
         // 소유자 명의 주문이 아니거나 선적국이 우대 대상이 아니면 같은 증빙에서도 덜 준다.
@@ -640,12 +853,17 @@ pub mod hangjeok {
         let bps = logic::advance_bps(t, n.evidence, p.doc_only_haircut_bps, extra).ok_or(HjError::VesselNotEligible)?;
         let amount = logic::advance_amount(n.face, bps);
         require!(amount > 0, HjError::ZeroAmount);
-        let vault_amount = ctx.accounts.vault.amount;
-        require!(amount <= vault_amount, HjError::InsufficientLiquidity);
-        let nav = vault_amount.checked_add(cfg.outstanding_principal).ok_or(HjError::MathOverflow)?;
+        require!(amount <= cfg.pool_cash, HjError::InsufficientLiquidity);
+        let nav = nav_full(cfg)?;
         require!(
             v.outstanding.checked_add(amount).ok_or(HjError::MathOverflow)? <= logic::vessel_cap(nav, p.vessel_cap_bps),
             HjError::VesselCapExceeded
+        );
+        // 한 공급업체에 몰리는 것도 막는다(가짜 채권을 여러 배에 나눠 올리는 경우).
+        require!(
+            ctx.accounts.supplier_reserve.outstanding.checked_add(amount).ok_or(HjError::MathOverflow)?
+                <= logic::vessel_cap(nav, p.supplier_cap_bps),
+            HjError::SupplierCapExceeded
         );
 
         let seeds: &[&[u8]] = &[SEED_CONFIG, &[cfg.bump]];
@@ -669,153 +887,94 @@ pub mod hangjeok {
         let n = &mut ctx.accounts.note;
         n.advance = amount;
         n.fee_bps = fee;
+        n.advanced_ts = now;
         n.status = ST_ADVANCED;
         let v = &mut ctx.accounts.vessel;
         v.outstanding += amount;
+        ctx.accounts.supplier_reserve.outstanding += amount;
         let cfg = &mut ctx.accounts.config;
+        cfg.pool_cash -= amount;
         cfg.outstanding_principal += amount;
         emit!(NoteAdvanced { fingerprint: n.fingerprint, vessel_key: n.vessel_key, advance: amount, advance_bps: bps, fee_bps: fee, score });
         Ok(())
     }
 
-    /// 상환. 들어온 돈을 워터폴 순서로 나눈다: 선지급 원금 → 수수료 → 준비금 → 공급자.
+    /// 상환. 여러 번에 나눠 들어와도 되고, 액면을 다 채우는 순간 채권이 닫힌다.
+    /// 들어온 돈은 선지급 원금부터 채운다(그만큼은 바로 풀 현금이 된다). 원금을 넘는 부분은 닫힐 때
+    /// 수수료 → 준비금 → 공급자 순으로 나눈다. 일부만 내고 채권을 닫아 버리는 길은 없다.
     pub fn repay_note(ctx: Context<RepayNote>, amount: u64) -> Result<()> {
         require!(amount > 0, HjError::ZeroAmount);
         let now = Clock::get()?.unix_timestamp;
-        let p = ctx.accounts.config.params;
-        let bump = ctx.accounts.config.bump;
-        let n = &ctx.accounts.note;
-        require!(n.advance > 0, HjError::BadStatus);
-        require!(n.status == ST_ADVANCED || n.status == ST_OVERDUE, HjError::BadStatus);
-        let was_overdue = n.status == ST_OVERDUE;
-        let (face, advance, fee_bps, due) = (n.face, n.advance, n.fee_bps, n.due_ts);
-        let decimals = ctx.accounts.mint.decimals;
+        let a = ctx.accounts;
+        require!(a.note.advance > 0, HjError::BadStatus);
+        require!(a.note.status == ST_ADVANCED || a.note.status == ST_OVERDUE, HjError::BadStatus);
+        let total = a.note.repaid.checked_add(amount).ok_or(HjError::MathOverflow)?;
+        require!(total <= a.note.face, HjError::Overpayment);
 
         token_interface::transfer_checked(
             CpiContext::new(
-                ctx.accounts.token_program.key(),
+                a.token_program.key(),
                 TransferChecked {
-                    from: ctx.accounts.payer_token.to_account_info(),
-                    mint: ctx.accounts.mint.to_account_info(),
-                    to: ctx.accounts.vault.to_account_info(),
-                    authority: ctx.accounts.payer.to_account_info(),
+                    from: a.payer_token.to_account_info(),
+                    mint: a.mint.to_account_info(),
+                    to: a.vault.to_account_info(),
+                    authority: a.payer.to_account_info(),
                 },
             ),
             amount,
-            decimals,
+            a.mint.decimals,
         )?;
 
-        let s = logic::waterfall(face, advance, amount, fee_bps, p.protocol_fee_share_bps, p.reserve_bps);
-        // 공급업체 몫의 일부는 그 공급업체 이름으로 준비금 금고에 쌓아 둔다.
-        let hold = logic::supplier_hold(s.to_supplier, face, p.supplier_hold_bps);
-        let seeds: &[&[u8]] = &[SEED_CONFIG, &[bump]];
-        let outs = [
-            (s.protocol_fee, ctx.accounts.fee_vault.to_account_info()),
-            (s.reserve + hold, ctx.accounts.reserve_vault.to_account_info()),
-            (s.to_supplier - hold, ctx.accounts.supplier_token.to_account_info()),
-        ];
-        for (amt, to) in outs {
-            if amt > 0 {
-                token_interface::transfer_checked(
-                    CpiContext::new_with_signer(
-                        ctx.accounts.token_program.key(),
-                        TransferChecked {
-                            from: ctx.accounts.vault.to_account_info(),
-                            mint: ctx.accounts.mint.to_account_info(),
-                            to,
-                            authority: ctx.accounts.config.to_account_info(),
-                        },
-                        &[seeds],
-                    ),
-                    amt,
-                    decimals,
-                )?;
-            }
+        let principal = total.min(a.note.advance) - a.note.repaid.min(a.note.advance);
+        a.config.pool_cash = a.config.pool_cash.checked_add(principal).ok_or(HjError::MathOverflow)?;
+        a.config.outstanding_principal = a.config.outstanding_principal.saturating_sub(principal);
+        if a.note.impaired {
+            a.config.impaired_principal = a.config.impaired_principal.saturating_sub(principal);
         }
+        a.vessel.outstanding = a.vessel.outstanding.saturating_sub(principal);
+        a.supplier_reserve.outstanding = a.supplier_reserve.outstanding.saturating_sub(principal);
+        a.note.repaid = total;
+        emit!(NotePayment { fingerprint: a.note.fingerprint, vessel_key: a.note.vessel_key, amount, repaid_total: total });
 
-        // 원금까지 모자라면 손실을 3층으로 나눈다. 손실이 있으면 이번 상환에서 준비금 금고로 들어간 몫은 없다.
-        let reserve_balance = ctx.accounts.reserve_vault.amount;
-        let (from_reserve, _senior) = if s.loss > 0 {
-            apply_loss(&mut ctx.accounts.config, &mut ctx.accounts.supplier_reserve, reserve_balance, s.loss)
-        } else {
-            (0, 0)
-        };
-        if from_reserve > 0 {
-            token_interface::transfer_checked(
-                CpiContext::new_with_signer(
-                    ctx.accounts.token_program.key(),
-                    TransferChecked {
-                        from: ctx.accounts.reserve_vault.to_account_info(),
-                        mint: ctx.accounts.mint.to_account_info(),
-                        to: ctx.accounts.vault.to_account_info(),
-                        authority: ctx.accounts.config.to_account_info(),
-                    },
-                    &[seeds],
-                ),
-                from_reserve,
-                decimals,
+        if total == a.note.face {
+            let c = close_out(
+                &mut a.config, &mut a.vessel, &mut a.note, &mut a.supplier_reserve, &a.mint, &a.vault,
+                &a.reserve_vault, &a.fee_vault, &a.supplier_token, &a.token_program, CLOSE_FULL, now,
             )?;
+            emit!(NoteSettled { fingerprint: a.note.fingerprint, vessel_key: a.note.vessel_key, repaid: total, days_late: c.days_late, loss: c.loss, score_after: a.vessel.score });
         }
-
-        let cfg = &mut ctx.accounts.config;
-        cfg.outstanding_principal = cfg.outstanding_principal.saturating_sub(advance);
-        if hold > 0 {
-            cfg.supplier_reserve_total = cfg.supplier_reserve_total.saturating_add(hold);
-            ctx.accounts.supplier_reserve.balance = ctx.accounts.supplier_reserve.balance.saturating_add(hold);
-        }
-        close_note(&mut ctx.accounts.supplier_reserve);
-        let v = &mut ctx.accounts.vessel;
-        v.outstanding = v.outstanding.saturating_sub(advance);
-        let days_late = record_settlement(v, was_overdue, now, due, p.grace_secs as i64, amount < face);
-        let n = &mut ctx.accounts.note;
-        n.repaid = amount;
-        n.settled_ts = now;
-        n.status = ST_REPAID;
-        emit!(NoteSettled { fingerprint: n.fingerprint, vessel_key: n.vessel_key, repaid: amount, days_late, loss: s.loss, score_after: v.score });
         Ok(())
     }
 
-    /// 상각. 손실은 준비금 → 선순위 순으로 반영되고 선박 이력에 부도로 남는다.
-    pub fn write_off(ctx: Context<WriteOff>) -> Result<()> {
+    /// 감액 합의. 선주와 공급업체가 깎인 금액으로 끝내기로 했을 때 관리자가 닫는다.
+    /// 그때까지 들어온 돈으로 정산하고, 선박 이력에는 '감액'으로 남는다.
+    pub fn settle_short(ctx: Context<CloseNote>) -> Result<()> {
+        require!(ctx.accounts.authority.key() == ctx.accounts.config.admin, HjError::Unauthorized);
         let now = Clock::get()?.unix_timestamp;
-        let p = ctx.accounts.config.params;
-        let bump = ctx.accounts.config.bump;
-        let n = &ctx.accounts.note;
-        require!(n.status == ST_OVERDUE, HjError::BadStatus);
-        require!(now > n.due_ts + p.writeoff_secs as i64, HjError::NotYetDue);
-        let loss = n.advance;
-        let reserve_balance = ctx.accounts.reserve_vault.amount;
-        let (from_reserve, senior_loss) =
-            apply_loss(&mut ctx.accounts.config, &mut ctx.accounts.supplier_reserve, reserve_balance, loss);
-        if from_reserve > 0 {
-            let seeds: &[&[u8]] = &[SEED_CONFIG, &[bump]];
-            token_interface::transfer_checked(
-                CpiContext::new_with_signer(
-                    ctx.accounts.token_program.key(),
-                    TransferChecked {
-                        from: ctx.accounts.reserve_vault.to_account_info(),
-                        mint: ctx.accounts.mint.to_account_info(),
-                        to: ctx.accounts.vault.to_account_info(),
-                        authority: ctx.accounts.config.to_account_info(),
-                    },
-                    &[seeds],
-                ),
-                from_reserve,
-                ctx.accounts.mint.decimals,
-            )?;
-        }
-        let cfg = &mut ctx.accounts.config;
-        cfg.outstanding_principal = cfg.outstanding_principal.saturating_sub(loss);
-        close_note(&mut ctx.accounts.supplier_reserve);
-        let v = &mut ctx.accounts.vessel;
-        v.outstanding = v.outstanding.saturating_sub(loss);
-        v.overdue_open = v.overdue_open.saturating_sub(1);
-        v.defaults = v.defaults.saturating_add(1);
-        refresh_score(v);
-        let n = &mut ctx.accounts.note;
-        n.settled_ts = now;
-        n.status = ST_DEFAULTED;
-        emit!(NoteWrittenOff { fingerprint: n.fingerprint, vessel_key: n.vessel_key, from_reserve, senior_loss, score_after: v.score });
+        let a = ctx.accounts;
+        require!(a.note.advance > 0, HjError::BadStatus);
+        require!(a.note.status == ST_ADVANCED || a.note.status == ST_OVERDUE, HjError::BadStatus);
+        require!(a.note.repaid > 0, HjError::NothingPaid);
+        let c = close_out(
+            &mut a.config, &mut a.vessel, &mut a.note, &mut a.supplier_reserve, &a.mint, &a.vault,
+            &a.reserve_vault, &a.fee_vault, &a.supplier_token, &a.token_program, CLOSE_SHORT, now,
+        )?;
+        emit!(NoteSettled { fingerprint: a.note.fingerprint, vessel_key: a.note.vessel_key, repaid: a.note.repaid, days_late: c.days_late, loss: c.loss, score_after: a.vessel.score });
+        Ok(())
+    }
+
+    /// 상각. 연체가 상각 기한을 넘기면 누구나 호출할 수 있다.
+    /// 그때까지 들어온 돈으로 정산하고, 모자란 원금은 공급업체 유보금 → 공동 준비금 → 선순위 순으로 메운다.
+    pub fn write_off(ctx: Context<CloseNote>) -> Result<()> {
+        let now = Clock::get()?.unix_timestamp;
+        let a = ctx.accounts;
+        require!(a.note.status == ST_OVERDUE, HjError::BadStatus);
+        require!(now > a.note.due_ts + a.config.params.writeoff_secs as i64, HjError::NotYetDue);
+        let c = close_out(
+            &mut a.config, &mut a.vessel, &mut a.note, &mut a.supplier_reserve, &a.mint, &a.vault,
+            &a.reserve_vault, &a.fee_vault, &a.supplier_token, &a.token_program, CLOSE_WRITEOFF, now,
+        )?;
+        emit!(NoteWrittenOff { fingerprint: a.note.fingerprint, vessel_key: a.note.vessel_key, from_reserve: c.from_reserve, senior_loss: c.senior_loss, score_after: a.vessel.score });
         Ok(())
     }
 
@@ -905,6 +1064,20 @@ pub struct RegisterMember<'info> {
     #[account(init, payer = admin, space = 8 + Member::INIT_SPACE, seeds = [SEED_MEMBER, wallet.as_ref()], bump)]
     pub member: Account<'info, Member>,
     pub system_program: Program<'info, System>,
+}
+
+#[derive(Accounts)]
+pub struct AdminOnly<'info> {
+    pub admin: Signer<'info>,
+    #[account(mut, seeds = [SEED_CONFIG], bump = config.bump, has_one = admin @ HjError::Unauthorized)]
+    pub config: Box<Account<'info, Config>>,
+}
+
+#[derive(Accounts)]
+pub struct AcceptAdmin<'info> {
+    pub new_admin: Signer<'info>,
+    #[account(mut, seeds = [SEED_CONFIG], bump = config.bump)]
+    pub config: Box<Account<'info, Config>>,
 }
 
 #[derive(Accounts)]
@@ -999,6 +1172,15 @@ pub struct AttachReceipt<'info> {
 }
 
 #[derive(Accounts)]
+pub struct VerifyDocument<'info> {
+    pub attestor: Signer<'info>,
+    #[account(seeds = [SEED_CONFIG], bump = config.bump)]
+    pub config: Box<Account<'info, Config>>,
+    #[account(mut, seeds = [SEED_NOTE, note.fingerprint.as_ref()], bump = note.bump)]
+    pub note: Account<'info, Note>,
+}
+
+#[derive(Accounts)]
 pub struct RecordPayment<'info> {
     pub supplier: Signer<'info>,
     #[account(seeds = [SEED_CONFIG], bump = config.bump)]
@@ -1013,7 +1195,7 @@ pub struct RecordPayment<'info> {
 
 #[derive(Accounts)]
 pub struct MarkOverdue<'info> {
-    #[account(seeds = [SEED_CONFIG], bump = config.bump)]
+    #[account(mut, seeds = [SEED_CONFIG], bump = config.bump)]
     pub config: Box<Account<'info, Config>>,
     #[account(mut, seeds = [SEED_VESSEL, note.vessel_key.as_ref()], bump = vessel.bump)]
     pub vessel: Account<'info, Vessel>,
@@ -1032,10 +1214,12 @@ pub struct OpenDispute<'info> {
     pub note: Account<'info, Note>,
 }
 
+/// 채권을 닫는 세 명령(감액 합의, 상각, 이의 판정)이 함께 쓰는 계정 묶음.
 #[derive(Accounts)]
-pub struct ResolveDispute<'info> {
-    pub admin: Signer<'info>,
-    #[account(mut, seeds = [SEED_CONFIG], bump = config.bump, has_one = admin @ HjError::Unauthorized, has_one = mint @ HjError::AccountMismatch, has_one = vault @ HjError::AccountMismatch, has_one = reserve_vault @ HjError::AccountMismatch)]
+pub struct CloseNote<'info> {
+    /// 감액 합의와 이의 판정은 관리자여야 하고(명령 안에서 검사), 상각은 누구나 된다.
+    pub authority: Signer<'info>,
+    #[account(mut, seeds = [SEED_CONFIG], bump = config.bump, has_one = mint @ HjError::AccountMismatch, has_one = vault @ HjError::AccountMismatch, has_one = reserve_vault @ HjError::AccountMismatch, has_one = fee_vault @ HjError::AccountMismatch)]
     pub config: Box<Account<'info, Config>>,
     #[account(mut, seeds = [SEED_VESSEL, note.vessel_key.as_ref()], bump = vessel.bump)]
     pub vessel: Box<Account<'info, Vessel>>,
@@ -1048,6 +1232,10 @@ pub struct ResolveDispute<'info> {
     pub vault: Box<InterfaceAccount<'info, TokenAccount>>,
     #[account(mut)]
     pub reserve_vault: Box<InterfaceAccount<'info, TokenAccount>>,
+    #[account(mut)]
+    pub fee_vault: Box<InterfaceAccount<'info, TokenAccount>>,
+    #[account(mut, token::mint = mint, token::authority = note.supplier, token::token_program = token_program)]
+    pub supplier_token: Box<InterfaceAccount<'info, TokenAccount>>,
     pub token_program: Interface<'info, TokenInterface>,
 }
 
@@ -1056,7 +1244,7 @@ pub struct PoolMove<'info> {
     pub investor: Signer<'info>,
     #[account(seeds = [SEED_MEMBER, investor.key().as_ref()], bump = member.bump)]
     pub member: Account<'info, Member>,
-    #[account(seeds = [SEED_CONFIG], bump = config.bump, has_one = mint @ HjError::AccountMismatch, has_one = vault @ HjError::AccountMismatch, has_one = share_mint @ HjError::AccountMismatch)]
+    #[account(mut, seeds = [SEED_CONFIG], bump = config.bump, has_one = mint @ HjError::AccountMismatch, has_one = vault @ HjError::AccountMismatch, has_one = share_mint @ HjError::AccountMismatch)]
     pub config: Box<Account<'info, Config>>,
     pub mint: Box<InterfaceAccount<'info, Mint>>,
     #[account(mut)]
@@ -1082,6 +1270,8 @@ pub struct Advance<'info> {
     pub vessel: Box<Account<'info, Vessel>>,
     #[account(mut, seeds = [SEED_NOTE, note.fingerprint.as_ref()], bump = note.bump, has_one = supplier @ HjError::Unauthorized)]
     pub note: Box<Account<'info, Note>>,
+    #[account(mut, seeds = [SEED_SRES, supplier.key().as_ref()], bump = supplier_reserve.bump)]
+    pub supplier_reserve: Box<Account<'info, SupplierReserve>>,
     pub mint: Box<InterfaceAccount<'info, Mint>>,
     #[account(mut)]
     pub vault: Box<InterfaceAccount<'info, TokenAccount>>,
@@ -1112,24 +1302,6 @@ pub struct RepayNote<'info> {
     pub fee_vault: Box<InterfaceAccount<'info, TokenAccount>>,
     #[account(mut, token::mint = mint, token::authority = note.supplier, token::token_program = token_program)]
     pub supplier_token: Box<InterfaceAccount<'info, TokenAccount>>,
-    pub token_program: Interface<'info, TokenInterface>,
-}
-
-#[derive(Accounts)]
-pub struct WriteOff<'info> {
-    #[account(mut, seeds = [SEED_CONFIG], bump = config.bump, has_one = mint @ HjError::AccountMismatch, has_one = vault @ HjError::AccountMismatch, has_one = reserve_vault @ HjError::AccountMismatch)]
-    pub config: Box<Account<'info, Config>>,
-    #[account(mut, seeds = [SEED_VESSEL, note.vessel_key.as_ref()], bump = vessel.bump)]
-    pub vessel: Box<Account<'info, Vessel>>,
-    #[account(mut, seeds = [SEED_NOTE, note.fingerprint.as_ref()], bump = note.bump)]
-    pub note: Box<Account<'info, Note>>,
-    #[account(mut, seeds = [SEED_SRES, note.supplier.as_ref()], bump = supplier_reserve.bump)]
-    pub supplier_reserve: Box<Account<'info, SupplierReserve>>,
-    pub mint: Box<InterfaceAccount<'info, Mint>>,
-    #[account(mut)]
-    pub vault: Box<InterfaceAccount<'info, TokenAccount>>,
-    #[account(mut)]
-    pub reserve_vault: Box<InterfaceAccount<'info, TokenAccount>>,
     pub token_program: Interface<'info, TokenInterface>,
 }
 

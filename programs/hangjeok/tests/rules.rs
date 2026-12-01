@@ -164,7 +164,7 @@ async fn a_default_uses_the_suppliers_own_hold_before_the_shared_reserve() {
     e.advance_days(66).await;
     e.mark_overdue(2, IMO2).await.unwrap();
     e.advance_days(90).await;
-    e.write_off(2, IMO2).await.unwrap();
+    e.write_off(2, IMO2, &b_token).await.unwrap();
 
     // 손실 15,000: B는 쌓아 둔 유보금이 없다 → 공동 준비금 5,100(A의 유보 200은 돌려줄 돈이라 건드리지 않는다) → 선순위 9,900
     let after = e.config().await;
@@ -199,7 +199,7 @@ async fn the_suppliers_own_hold_absorbs_its_own_default_first() {
     e.advance_days(66).await;
     e.mark_overdue(2, IMO2).await.unwrap();
     e.advance_days(90).await;
-    e.write_off(2, IMO2).await.unwrap();
+    e.write_off(2, IMO2, &s_token).await.unwrap();
     // 공급업체 유보금 200 → 공동 준비금 1,100(선납 1,000 + 적립 100) → 선순위 6,200
     let c = e.config().await;
     assert_eq!((c.supplier_reserve_total, c.senior_loss_total), (0, 6_200 * USDC));

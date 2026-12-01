@@ -120,6 +120,10 @@ pub fn default_params() -> Params {
         owner_haircut_bps: 500,
         min_calls_for_advance: 1,
         supplier_hold_bps: 0,
+        supplier_cap_bps: 10_000,
+        recurrence_window_secs: 365 * 86_400,
+        min_call_gap_secs: 6 * 3_600,
+        fee_period_secs: 60 * 86_400,
     }
 }
 
@@ -402,8 +406,14 @@ impl Env {
         self.send(&[i], &[&a]).await
     }
 
+    /// 검증자 두 곳이 같은 선장 키에 서명한다.
     pub async fn enroll_master(&mut self, imo: u32, arrival: i64, master: &Pubkey) -> TxResult {
-        let a = self.att[0].insecure_clone();
+        self.enroll_master_by(0, imo, arrival, master).await?;
+        self.enroll_master_by(1, imo, arrival, master).await
+    }
+
+    pub async fn enroll_master_by(&mut self, who: usize, imo: u32, arrival: i64, master: &Pubkey) -> TxResult {
+        let a = self.att[who].insecure_clone();
         let i = ix(
             hangjeok::accounts::AttestDeparture { attestor: a.pubkey(), config: config_pda(), port_call: call_pda(imo, arrival) },
             hangjeok::instruction::EnrollMasterKey { master_key: *master },
@@ -464,12 +474,33 @@ impl Env {
         self.send(&[i], &[master]).await
     }
 
+    /// 인수증을 붙이고 검증자 두 곳이 원본과 대조한다(서류 증빙 완성).
     pub async fn receipt(&mut self, sup: &Keypair, n: u8) -> TxResult {
+        self.attach_receipt(sup, n, [5; 32]).await?;
+        self.verify_doc(0, n).await?;
+        self.verify_doc(1, n).await
+    }
+
+    /// 공급업체가 인수증 해시만 붙인다(아직 증빙 아님).
+    pub async fn attach_receipt(&mut self, sup: &Keypair, n: u8, hash: [u8; 32]) -> TxResult {
         let i = ix(
             hangjeok::accounts::AttachReceipt { supplier: sup.pubkey(), note: note_pda(&fp(n)) },
-            hangjeok::instruction::AttachReceipt { receipt_hash: [5; 32] },
+            hangjeok::instruction::AttachReceipt { receipt_hash: hash },
         );
         self.send(&[i], &[sup]).await
+    }
+
+    pub async fn verify_doc(&mut self, who: usize, n: u8) -> TxResult {
+        let a = self.att[who].insecure_clone();
+        self.verify_doc_by(&a, n).await
+    }
+
+    pub async fn verify_doc_by(&mut self, a: &Keypair, n: u8) -> TxResult {
+        let i = ix(
+            hangjeok::accounts::VerifyDocument { attestor: a.pubkey(), config: config_pda(), note: note_pda(&fp(n)) },
+            hangjeok::instruction::VerifyDocument {},
+        );
+        self.send(&[i], &[a]).await
     }
 
     fn pool_accounts(&self, inv: &Pubkey, inv_token: &Pubkey, inv_share: &Pubkey) -> hangjeok::accounts::PoolMove {
@@ -543,6 +574,7 @@ impl Env {
                 config: config_pda(),
                 vessel: vessel_pda(imo),
                 note: note_pda(&fp(n)),
+                supplier_reserve: sres_pda(&sup.pubkey()),
                 mint: self.mint.pubkey(),
                 vault: vault_pda(),
                 supplier_token: *sup_token,
@@ -601,42 +633,59 @@ impl Env {
         self.send(&[i], &[&a]).await
     }
 
-    pub async fn resolve_dispute(&mut self, n: u8, imo: u32, upheld: bool) -> TxResult {
+    /// 채권을 닫는 세 명령이 함께 쓰는 계정 묶음. 공급자 달러 계좌는 채권에서 찾지 않고 받아 온다.
+    async fn close_accounts(&mut self, authority: &Pubkey, n: u8, imo: u32, sup_token: &Pubkey) -> hangjeok::accounts::CloseNote {
         let note_supplier = self.note_of(n).await.supplier;
-        let admin = self.admin.insecure_clone();
-        let i = ix2(
-            hangjeok::accounts::ResolveDispute {
-                admin: admin.pubkey(),
-                config: config_pda(),
-                vessel: vessel_pda(imo),
-                note: note_pda(&fp(n)),
-                supplier_reserve: sres_pda(&note_supplier),
-                mint: self.mint.pubkey(),
-                vault: vault_pda(),
-                reserve_vault: reserve_pda(),
-                token_program: token_program(),
-            },
-            hangjeok::instruction::ResolveDispute { upheld },
-        );
-        self.send(&[i], &[&admin]).await
+        hangjeok::accounts::CloseNote {
+            authority: *authority,
+            config: config_pda(),
+            vessel: vessel_pda(imo),
+            note: note_pda(&fp(n)),
+            supplier_reserve: sres_pda(&note_supplier),
+            mint: self.mint.pubkey(),
+            vault: vault_pda(),
+            reserve_vault: reserve_pda(),
+            fee_vault: fee_pda(),
+            supplier_token: *sup_token,
+            token_program: token_program(),
+        }
     }
 
-    pub async fn write_off(&mut self, n: u8, imo: u32) -> TxResult {
-        let note_supplier = self.note_of(n).await.supplier;
-        let i = ix2(
-            hangjeok::accounts::WriteOff {
-                config: config_pda(),
-                vessel: vessel_pda(imo),
-                note: note_pda(&fp(n)),
-                supplier_reserve: sres_pda(&note_supplier),
-                mint: self.mint.pubkey(),
-                vault: vault_pda(),
-                reserve_vault: reserve_pda(),
-                token_program: token_program(),
-            },
-            hangjeok::instruction::WriteOff {},
-        );
-        self.send(&[i], &[]).await
+    pub async fn resolve_dispute(&mut self, n: u8, imo: u32, sup_token: &Pubkey, upheld: bool) -> TxResult {
+        let admin = self.admin.insecure_clone();
+        self.resolve_dispute_by(&admin, n, imo, sup_token, upheld).await
+    }
+
+    pub async fn resolve_dispute_by(&mut self, who: &Keypair, n: u8, imo: u32, sup_token: &Pubkey, upheld: bool) -> TxResult {
+        let acc = self.close_accounts(&who.pubkey(), n, imo, sup_token).await;
+        self.send(&[ix2(acc, hangjeok::instruction::ResolveDispute { upheld })], &[who]).await
+    }
+
+    pub async fn settle_short(&mut self, n: u8, imo: u32, sup_token: &Pubkey) -> TxResult {
+        let admin = self.admin.insecure_clone();
+        self.settle_short_by(&admin, n, imo, sup_token).await
+    }
+
+    pub async fn settle_short_by(&mut self, who: &Keypair, n: u8, imo: u32, sup_token: &Pubkey) -> TxResult {
+        let acc = self.close_accounts(&who.pubkey(), n, imo, sup_token).await;
+        self.send(&[ix2(acc, hangjeok::instruction::SettleShort {})], &[who]).await
+    }
+
+    /// 상각은 누구나 부를 수 있다(여기서는 수수료를 내는 계정이 부른다).
+    pub async fn write_off(&mut self, n: u8, imo: u32, sup_token: &Pubkey) -> TxResult {
+        let payer = self.ctx.payer.pubkey();
+        let acc = self.close_accounts(&payer, n, imo, sup_token).await;
+        self.send(&[ix2(acc, hangjeok::instruction::WriteOff {})], &[]).await
+    }
+
+    pub async fn admin_ix(&mut self, who: &Keypair, data: impl InstructionData) -> TxResult {
+        let i = ix(hangjeok::accounts::AdminOnly { admin: who.pubkey(), config: config_pda() }, data);
+        self.send(&[i], &[who]).await
+    }
+
+    pub async fn set_paused(&mut self, paused: bool) -> TxResult {
+        let admin = self.admin.insecure_clone();
+        self.admin_ix(&admin, hangjeok::instruction::SetPaused { paused }).await
     }
 }
 

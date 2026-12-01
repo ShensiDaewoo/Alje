@@ -30,7 +30,14 @@ async fn short_payment_hits_the_supplier_not_the_pool() {
     e.advance(&s, &s_token, 1, IMO).await.unwrap();
     let (owner, owner_token) = e.wallet(9_500 * USDC).await;
     e.repay(&owner, &owner_token, &s_token, 1, IMO, 9_500 * USDC).await.unwrap();
-    // 선주가 5% 깎아 보냈다: 풀은 원금과 수수료를 다 받고, 공급자 잔액만 500 줄어든다
+    // 액면을 다 채우지 않은 돈은 채권을 닫지 못한다. 원금 7,500만 풀로 돌아가고 나머지는 금고에서 기다린다
+    let n = e.note(1).await;
+    assert_eq!((n.status, n.repaid), (ST_ADVANCED, 9_500 * USDC));
+    assert_eq!(e.balance(s_token).await, 7_500 * USDC);
+    assert_eq!(e.config().await.outstanding_principal, 0);
+    // 선주와 공급업체가 깎인 금액으로 끝내기로 하면 관리자가 감액 합의로 닫는다
+    e.settle_short(1, IMO, &s_token).await.unwrap();
+    // 풀은 원금과 수수료를 다 받고, 공급자 잔액만 500 줄어든다
     assert_eq!(e.balance(vault_pda()).await, (100_000 + 126) * USDC);
     assert_eq!(e.balance(s_token).await, (7_500 + 9_500 - 7_500 - 180 - 100) * USDC);
     let v = e.vessel(IMO).await;
@@ -84,9 +91,9 @@ async fn write_off_takes_reserve_first_then_senior() {
     e.advance_days(66).await;
     e.mark_overdue(1, IMO).await.unwrap();
     // 상각 기한(만기 후 90일) 전에는 상각할 수 없다
-    assert_err(e.write_off(1, IMO).await, HjError::NotYetDue);
+    assert_err(e.write_off(1, IMO, &s_token).await, HjError::NotYetDue);
     e.advance_days(90).await;
-    e.write_off(1, IMO).await.unwrap();
+    e.write_off(1, IMO, &s_token).await.unwrap();
 
     // 손실 7,500: 준비금 1,000이 먼저, 나머지 6,500이 선순위
     assert_eq!(e.balance(reserve_pda()).await, 0);
@@ -134,16 +141,16 @@ async fn disputed_note_is_not_counted_as_overdue() {
     assert_eq!(e.note(1).await.status, ST_DISPUTED);
     // 분쟁 중에는 상각할 수 없다
     e.advance_days(90).await;
-    assert_err(e.write_off(1, IMO).await, HjError::BadStatus);
+    assert_err(e.write_off(1, IMO, &s_token).await, HjError::BadStatus);
 
     // 이의가 기각되면 연체로 되돌아간다
-    e.resolve_dispute(1, IMO, false).await.unwrap();
+    e.resolve_dispute(1, IMO, &s_token, false).await.unwrap();
     let v = e.vessel(IMO).await;
     assert_eq!((v.overdue_open, v.disputes_open, v.score), (1, 0, 350));
 
     // 다시 이의, 이번에는 받아들여진다: 채권은 취소되고 배의 이력에는 흠이 남지 않는다
     e.open_dispute(1, IMO).await.unwrap();
-    e.resolve_dispute(1, IMO, true).await.unwrap();
+    e.resolve_dispute(1, IMO, &s_token, true).await.unwrap();
     let v = e.vessel(IMO).await;
     assert_eq!((v.overdue_open, v.defaults, v.outstanding, v.score), (0, 0, 0, 500));
     assert_eq!(e.note(1).await.status, ST_CANCELLED);
@@ -154,26 +161,51 @@ async fn disputed_note_is_not_counted_as_overdue() {
 }
 
 #[tokio::test]
-async fn history_without_financing_earns_a_better_rate() {
+async fn self_reported_payments_are_shown_but_do_not_move_the_score() {
     let mut e = Env::new().await;
     let arrival = e.vessel_in_port(IMO).await;
     e.investor(100_000 * USDC).await;
     let (s, s_token) = e.supplier().await;
-    // 금융을 쓰지 않고 수금 사실만 다섯 번 기록한다
+    // 금융을 쓰지 않고 "받았다"고 다섯 번 신고한다. 공급업체 혼자 한 말이라 점수에는 들어가지 않는다
     for n in 1..=5u8 {
         e.register60(&s, n, IMO, arrival, 1_000 * USDC).await.unwrap();
         e.record_payment(&s, n, IMO, 1_000 * USDC).await.unwrap();
     }
     let v = e.vessel(IMO).await;
-    assert_eq!((v.on_time, v.score, v.note_count), (5, 700, 5));
-    // 이력이 쌓인 배(A등급)는 같은 증빙으로도 85%가 아니라 80%(=90%-10%)를 받고 수수료는 1.2%
+    assert_eq!((v.reported_paid, v.on_time, v.score, v.note_count), (5, 0, 500, 5));
+    // 그래서 선지급 조건도 그대로다: 인수증만 있는 B등급 75%, 수수료 1.8%
     e.register60(&s, 6, IMO, arrival, 10_000 * USDC).await.unwrap();
     e.receipt(&s, 6).await.unwrap();
     e.advance(&s, &s_token, 6, IMO).await.unwrap();
-    assert_eq!(e.balance(s_token).await, 8_000 * USDC);
-    assert_eq!(e.note(6).await.fee_bps, 120);
+    assert_eq!(e.balance(s_token).await, 7_500 * USDC);
+    assert_eq!(e.note(6).await.fee_bps, 180);
     // 선지급을 받은 채권은 공급자가 임의로 "받았다"고 기록할 수 없다(상환은 금고를 거쳐야 한다)
     assert_err(e.record_payment(&s, 6, IMO, 10_000 * USDC).await, HjError::BadStatus);
+}
+
+#[tokio::test]
+async fn payments_through_the_vault_earn_a_better_rate() {
+    let mut e = Env::new().await;
+    let arrival = e.vessel_in_port(IMO).await;
+    e.investor(100_000 * USDC).await;
+    let (s, s_token) = e.supplier().await;
+    let (owner, owner_token) = e.wallet(100_000 * USDC).await;
+    // 금고를 거쳐 제때 갚은 건이 다섯 번 쌓이면 A등급이 된다
+    for n in 1..=5u8 {
+        e.register60(&s, n, IMO, arrival, 1_000 * USDC).await.unwrap();
+        e.receipt(&s, n).await.unwrap();
+        e.advance(&s, &s_token, n, IMO).await.unwrap();
+        e.repay(&owner, &owner_token, &s_token, n, IMO, 1_000 * USDC).await.unwrap();
+    }
+    let v = e.vessel(IMO).await;
+    assert_eq!((v.on_time, v.score), (5, 700));
+    let before = e.balance(s_token).await;
+    e.register60(&s, 6, IMO, arrival, 10_000 * USDC).await.unwrap();
+    e.receipt(&s, 6).await.unwrap();
+    e.advance(&s, &s_token, 6, IMO).await.unwrap();
+    // 같은 증빙으로 75%가 아니라 80%(=90%-10%), 수수료는 1.2%
+    assert_eq!(e.balance(s_token).await - before, 8_000 * USDC);
+    assert_eq!(e.note(6).await.fee_bps, 120);
 }
 
 #[tokio::test]

@@ -58,4 +58,16 @@ pub enum HjError {
     ReserveLocked,
     #[msg("돌려받을 유보금이 없습니다")]
     NothingToRelease,
+    #[msg("운영이 멈춘 상태입니다")]
+    Paused,
+    #[msg("액면보다 많이 갚을 수 없습니다")]
+    Overpayment,
+    #[msg("한 공급업체에 대한 한도를 넘습니다")]
+    SupplierCapExceeded,
+    #[msg("이미 확정된 기항보다 앞서거나 너무 가까운 입항 시각입니다")]
+    BadArrivalOrder,
+    #[msg("인수증이 붙지 않은 채권은 대조할 수 없습니다")]
+    DocNotAttached,
+    #[msg("들어온 돈이 없는 채권은 감액 합의로 닫을 수 없습니다")]
+    NothingPaid,
 }

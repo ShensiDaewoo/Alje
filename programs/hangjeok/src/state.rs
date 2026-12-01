@@ -27,6 +27,12 @@ pub const ST_DISPUTED: u8 = 4;
 pub const ST_DEFAULTED: u8 = 5;
 pub const ST_CANCELLED: u8 = 6;
 
+/// 채권이 닫히는 네 가지 길
+pub const CLOSE_FULL: u8 = 0;
+pub const CLOSE_SHORT: u8 = 1;
+pub const CLOSE_WRITEOFF: u8 = 2;
+pub const CLOSE_CANCEL: u8 = 3;
+
 #[derive(AnchorSerialize, AnchorDeserialize, Clone, Copy, InitSpace, Debug)]
 pub struct Params {
     /// 납품일부터 만기까지 허용 범위(초). 기간은 모두 초 단위라 데모에서는 짧게, 운영에서는 일 단위로 둔다
@@ -58,6 +64,14 @@ pub struct Params {
     pub min_calls_for_advance: u16,
     /// 상환 때 공급업체 몫에서 떼어 그 공급업체 이름으로 쌓아 두는 비율(액면 기준 bps)
     pub supplier_hold_bps: u16,
+    /// 한 공급업체에 몰릴 수 있는 한도(순자산 기준 bps)
+    pub supplier_cap_bps: u16,
+    /// "다시 오는 배"를 셀 때 보는 기간(초). 이 기간 안의 확정 기항만 센다
+    pub recurrence_window_secs: u32,
+    /// 같은 배의 서로 다른 기항으로 인정하는 최소 간격(초)
+    pub min_call_gap_secs: u32,
+    /// 수수료를 매기는 단위 기간(초). 선지급 뒤 이 기간이 시작될 때마다 등급별 요율이 한 번씩 붙는다
+    pub fee_period_secs: u32,
 }
 
 #[account]
@@ -83,6 +97,15 @@ pub struct Config {
     /// 준비금 금고 안에서 공급업체별 적립분의 합. 풀 공동 준비금은 금고 잔액에서 이만큼을 뺀 값이다.
     pub supplier_reserve_total: u64,
     pub bump: u8,
+    /// 풀이 가진 현금(장부). 금고 잔액이 아니라 이 값으로 순자산을 계산하므로,
+    /// 누가 금고에 돈을 그냥 보내도 지분 값이 바뀌지 않는다.
+    pub pool_cash: u64,
+    /// 연체로 표시된 선지급 원금 중 아직 돌아오지 않은 금액. 인출할 때는 순자산에서 뺀다.
+    pub impaired_principal: u64,
+    /// 멈춤 상태에서는 새 등록·선지급·예치가 막힌다(상환·인출·상각은 계속 된다)
+    pub paused: bool,
+    /// 관리자 교체는 두 단계: 지명 → 지명받은 쪽의 수락
+    pub pending_admin: Pubkey,
 }
 
 /// 공급업체별 적립 유보금. 그 공급업체의 채권이 부도나면 풀 공동 준비금보다 먼저 쓰이고,
@@ -94,6 +117,8 @@ pub struct SupplierReserve {
     pub balance: u64,
     pub open_notes: u32,
     pub bump: u8,
+    /// 이 공급업체 채권으로 선지급했고 아직 돌아오지 않은 원금
+    pub outstanding: u64,
 }
 
 #[account]
@@ -136,6 +161,11 @@ pub struct Vessel {
     pub note_count: u32,
     pub score: u16,
     pub bump: u8,
+    /// 공급업체가 스스로 신고한 수금(금융을 쓰지 않은 건). 조회에는 보이지만 점수에는 넣지 않는다.
+    pub reported_paid: u32,
+    pub reported_late: u32,
+    /// 최근 확정 기항 시각(오래된 것부터). "다시 오는 배" 판정에 쓴다.
+    pub recent_arrivals: [i64; 4],
 }
 
 /// 기항 기록. (IMO, 입항 시각)마다 하나.
@@ -155,6 +185,8 @@ pub struct PortCall {
     /// 그때의 미상환 선지급 원금
     pub outstanding_at_arrival: u64,
     pub bump: u8,
+    /// 같은 선장 키에 서명한 검증자 비트맵
+    pub master_votes: u8,
 }
 
 /// 기항채권 한 건.
@@ -181,4 +213,11 @@ pub struct Note {
     pub repaid: u64,
     pub settled_ts: i64,
     pub bump: u8,
+    /// 인수증·적재허가서를 원본과 대조했다고 서명한 검증자 비트맵
+    pub doc_votes: u8,
+    pub advanced_ts: i64,
+    /// 연체로 표시되어 순자산에서 빠져 있는가
+    pub impaired: bool,
+    /// 닫힐 때 실제로 붙은 수수료 기간 수
+    pub fee_periods: u8,
 }

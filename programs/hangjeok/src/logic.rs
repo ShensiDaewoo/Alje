@@ -171,6 +171,19 @@ pub fn amount_for_shares(shares: u64, total_shares: u64, nav: u64) -> Option<u64
     u64::try_from((shares as u128) * (nav as u128) / (total_shares as u128)).ok()
 }
 
+/// 수수료 기간 수. 선지급부터 닫힐 때까지 시작된 기간마다 한 번, 최소 1번 최대 `MAX_FEE_PERIODS`번.
+pub const MAX_FEE_PERIODS: i64 = 12;
+pub fn fee_periods(elapsed_secs: i64, period_secs: u32) -> u8 {
+    let p = (period_secs as i64).max(1);
+    let e = elapsed_secs.max(0);
+    ((e + p - 1) / p).clamp(1, MAX_FEE_PERIODS) as u8
+}
+
+/// 주어진 시각들 가운데 최근 `window` 안에 든 것의 수.
+pub fn calls_within(arrivals: &[i64], now: i64, window_secs: u32) -> u32 {
+    arrivals.iter().filter(|&&a| a > 0 && now - a <= window_secs as i64).count() as u32
+}
+
 /// 한 선박에 몰릴 수 있는 한도.
 pub fn vessel_cap(nav: u64, cap_bps: u16) -> u64 {
     mul_bps(nav, cap_bps)
@@ -314,6 +327,28 @@ mod tests {
             if a < loss.min(sup) || (b > 0 && a < sup) { panic!("순서 위반"); }
             if c > 0 { assert_eq!((a, b), (sup, pool)); }
         }
+    }
+
+    #[test]
+    fn fee_periods_count_started_periods() {
+        let p = 60 * 86_400;
+        assert_eq!(fee_periods(0, p), 1);
+        assert_eq!(fee_periods(40 * DAY, p), 1);
+        assert_eq!(fee_periods(60 * DAY, p), 1);
+        assert_eq!(fee_periods(60 * DAY + 1, p), 2);
+        assert_eq!(fee_periods(155 * DAY, p), 3);
+        assert_eq!(fee_periods(10_000 * DAY, p), 12);
+        assert_eq!(fee_periods(-5, p), 1);
+        assert_eq!(fee_periods(100, 0), 12);
+    }
+
+    #[test]
+    fn recent_calls_only() {
+        let now = 1_000 * DAY;
+        let a = [0, now - 400 * DAY, now - 300 * DAY, now - DAY];
+        assert_eq!(calls_within(&a, now, 365 * 86_400), 2);
+        assert_eq!(calls_within(&a, now, 500 * 86_400), 3);
+        assert_eq!(calls_within(&[0; 4], now, u32::MAX), 0);
     }
 
     #[test]
