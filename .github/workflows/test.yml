@@ -18,3 +18,5 @@ jobs:
           pip install numpy
           python3 sim/threshold.py > /dev/null
           git diff --exit-code sim/results/threshold.json
+      - name: 문서와 코드 대조
+        run: node scripts/check_docs.mjs

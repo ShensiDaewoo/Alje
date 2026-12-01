@@ -68,6 +68,15 @@ table{width:100%;border-collapse:collapse;font-size:14px}
 th,td{text-align:left;padding:8px 6px;border-top:1px solid var(--line);vertical-align:top}
 th{color:var(--sub);font-weight:500;border-top:0}
 footer{margin-top:48px;color:var(--sub);font-size:13px}
+.form-sheet{border:1px solid var(--line);border-radius:10px;padding:12px;background:var(--bg)}
+.fs-h{font-weight:600;margin-bottom:8px}
+.fs-g{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:8px}
+.fs{border:1px dashed var(--line);border-radius:8px;padding:8px 10px;font-size:14px}
+.fs em{display:block;font-style:normal;color:var(--sub);font-size:12px}
+.fs.hl{border:2px solid var(--brand)}
+.fl{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--sub);flex:1 1 160px}
+.fl input{color:var(--ink)}
+ol.flow{margin:8px 0 0;padding-left:20px} ol.flow li{margin:4px 0}
 @media (max-width:520px){ .why{grid-column:2;justify-self:start;margin-top:3px} }
 </style>
 </head>
@@ -79,8 +88,43 @@ footer{margin-top:48px;color:var(--sub);font-size:13px}
   <p class="notice" id="notice"></p>
 </header>
 <nav>
-  <a href="#lookup">배 조회</a><a href="#calc">선지급 계산</a><a href="#run">실행 기록</a><a href="#loss">손실은 누가</a><a href="#status">현재 상태</a>
+  <a href="#supplier">업체 화면</a><a href="#lookup">배 조회</a><a href="#calc">선지급 계산</a><a href="#run">실행 기록</a><a href="#loss">손실은 누가</a><a href="#status">현재 상태</a>
 </nav>
+
+<section id="supplier">
+  <h2>업체가 하는 일: 서랍 속 서류 한 장</h2>
+  <p class="lead">선용품을 실을 때마다 세관에 내는 <b>적재허가(신청)서</b>(「선박용품 등의 관리에 관한 고시」 별지 제3·8호)에 필요한 세 가지가 이미 들어 있습니다. 업체는 아래 칸만 옮겨 적고, 선장이 서명한 허가서 사진을 올립니다.</p>
+  <div class="card">
+    <div class="form-sheet" aria-label="적재허가서 서식 요약">
+      <div class="fs-h">외국 선박용품등 적재허가(신청)서 <span class="small">(서식의 칸 이름 그대로)</span></div>
+      <div class="fs-g">
+        <div class="fs hl">① 신청번호(허가번호)<em>채권 지문의 재료. 전국에 하나</em></div>
+        <div class="fs">⑥ 사업자등록번호<em>회원 확인(검증자가 대조)</em></div>
+        <div class="fs hl">⑨ 최종입항신고번호<em>그 배의 그 기항을 가리킨다</em></div>
+        <div class="fs">⑩ 선명 · ⑬ 국적<em>선박 계정 · 선적국 등급</em></div>
+        <div class="fs">금액합계(US$)<em>액면. 업체가 적는 값이라 발주서와 대조</em></div>
+        <div class="fs hl">선장 물품인수 확인란<em>직책 · 성명 · 서명 · 인수일시 · 본선 스탬프</em></div>
+      </div>
+    </div>
+    <form id="supForm" style="margin-top:14px">
+      <div class="row">
+        <label class="fl">허가번호 <input type="text" id="sPermit" value="2026-030C0123-01-00042"></label>
+        <label class="fl">최종입항신고번호 <input type="text" id="sEntry" value="01ABCD26123"></label>
+      </div>
+      <div class="row" style="margin-top:8px">
+        <label class="fl">IMO 번호 <input type="text" id="sImo" inputmode="numeric" value=""></label>
+        <label class="fl">금액(US$) <input type="text" id="sFace" inputmode="numeric" value="10000"></label>
+        <label class="fl">만기(일) <input type="text" id="sDue" inputmode="numeric" value="60"></label>
+      </div>
+      <div class="row" style="margin-top:8px">
+        <label>수신인 <select id="sOwn"><option value="y">선장 및 선주</option><option value="n">용선자 · 관리회사</option></select></label>
+        <label class="fl">서명된 허가서 사진 <input type="file" id="sPhoto" accept="image/*,application/pdf"></label>
+      </div>
+      <div class="row" style="margin-top:10px"><button type="submit">등록 미리보기</button><span class="small" id="sCount"></span></div>
+    </form>
+    <div class="res" id="supRes"></div>
+  </div>
+</section>
 
 <section id="lookup">
   <h2>배를 조회한다</h2>
@@ -105,7 +149,7 @@ footer{margin-top:48px;color:var(--sub);font-size:13px}
     </div>
     <div class="row" style="margin-top:10px">
       <label>증빙 <select id="ev"><option value="m">선장 서명</option><option value="d">직인된 인수증만</option></select></label>
-      <label>선적국 <select id="flag"><option value="f">우대(라이베리아·마셜제도·미국)</option><option value="u">비우대 또는 미확인</option></select></label>
+      <label>선적국 <select id="flag"><option value="f">우대(라이베리아·마셜제도·파나마·벨리즈)</option><option value="u">비우대 또는 미확인</option></select></label>
       <label>수신인 <select id="own"><option value="y">선장 및 선주</option><option value="n">용선자·관리회사</option></select></label>
     </div>
     <div class="res" id="calcRes"></div>
@@ -130,10 +174,8 @@ footer{margin-top:48px;color:var(--sub);font-size:13px}
   <div class="card">
     <table>
       <tr><th>되는 것</th><th>아직 안 되는 것</th></tr>
-      <tr><td>프로그램 명령 23개, 로컬 검증기 실행, 위 기록</td><td>개발망 배포(시험용 SOL 필요)</td></tr>
-      <tr><td>선박 지문(IMO 비공개), 재입항 조건, 선적국·소유자 명의 등급, 공급업체 유보금</td><td>금액·만기가 계정에 평문으로 보임</td></tr>
-      <tr><td>제재 명단 대조(실제 공개 데이터)</td><td>실제 입출항 기록 연결, 선장 휴대폰(패스키) 서명</td></tr>
-      <tr><td colspan="2" class="small">업계 문의 3건(2026-12-02 발송)은 회신이 없습니다. 선박·금액은 모두 합성 데이터입니다.</td></tr>
+      <tbody id="statusRows"></tbody>
+      <tr><td colspan="2" class="small">업계 문의 3건(2026-12-02 발송)은 회신이 없습니다. 선박·금액은 모두 합성 데이터이고, 검증자 세 곳은 시험용 키입니다.</td></tr>
     </table>
   </div>
 </section>
@@ -234,7 +276,8 @@ function calc(){
   const lines=[ ['기본('+t+'등급)',BASE[t],true], ev==='d'?['인수증만',-P.docOnlyHaircutBps]:null, own?null:['용선자·관리회사 명의',-P.ownerHaircutBps], flagOk?null:['비우대 선적국',-P.flagHaircutBps] ].filter(Boolean);
   out.innerHTML='<div class="grid"><div class="stat"><b>'+(bps/100).toFixed(bps%100?1:0)+'%</b><span>선지급 비율</span></div>'
    +'<div class="stat"><b>'+usd(adv)+'</b><span>다음 날 들어오는 돈(달러)</span></div>'
-   +'<div class="stat"><b>'+(FEE[t]/100).toFixed(1)+'%</b><span>수수료(액면 기준) '+usd(fee)+'달러</span></div></div>'
+   +'<div class="stat"><b>'+(FEE[t]/100).toFixed(1)+'%</b><span>수수료(액면 기준) '+usd(fee)+'달러</span></div>'
+   +'<div class="stat"><b>'+(adv?((fee+Math.floor(face*P.reserveBps/10000))/adv*365/60*100).toFixed(1):'-')+'%</b><span>60일에 갚을 때 공급업체 비용(연 환산, 준비금 적립 포함)</span></div></div>'
    +'<p class="small" style="margin-bottom:0">'+lines.map(l=>l[2]?l[0]+' '+(l[1]/100)+'%':l[0]+' −'+Math.abs(l[1]/100)+'%p').join(' → ')+'</p>';
 }
 ['face','score','ev','flag','own'].forEach(id=>document.getElementById(id).addEventListener('input',calc)); calc();
@@ -245,7 +288,8 @@ DATA.checks.forEach(c=>{const g=scenes.find(x=>x.name===c.scene); if(g) g.checks
 const rej=DATA.steps.filter(s=>s.rejected).length;
 document.getElementById('runLead').textContent='트랜잭션 '+DATA.steps.length+'건, 그중 프로그램이 일부러 거절한 것 '+rej+'건, 잔액·이력 확인 '+DATA.checks.length+'개가 모두 일치했습니다. 시간을 건너뛸 수 없어 만기를 25초로 줄여 돌렸습니다.';
 const box=document.getElementById('scenes');
-const WHY={'0x11':'승인 전 계좌(동결)','already in use':'이미 등록된 지문',NoEvidence:'증빙 없음',BadMasterKey:'선장 키가 아님',VesselSanctioned:'제재 선박',ScreeningStale:'심사 부족',NotYetDue:'만기 전',VesselNotEligible:'부도 이력 선박',VesselNotRecurring:'기항 횟수 부족',ReserveLocked:'열린 채권 있음'};
+const WHY={'0x11':'승인 전 계좌(동결)','already in use':'이미 등록된 지문',NoEvidence:'증빙 없음',BadMasterKey:'선장 키가 아님',VesselSanctioned:'제재 선박',ScreeningStale:'심사 부족',NotYetDue:'만기 전',VesselNotEligible:'부도 이력 선박',VesselNotRecurring:'기항 횟수 부족',ReserveLocked:'열린 채권 있음',
+  NotAttestor:'검증자가 아님',BadArrivalOrder:'같은 정박 중복',Unauthorized:'권한 없음',Paused:'운영 멈춤',OwnerNotImmutable:'소유자 고정 아님',WrongRole:'역할이 다름',JuniorLocked:'후순위 최소 비율',Overpayment:'액면 초과'};
 const esc=s=>String(s).replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
 scenes.forEach((g,i)=>{
   const d=document.createElement('details'); if(i===1||i===scenes.length-3) d.open=true;
@@ -260,16 +304,55 @@ document.getElementById('openAll').onclick=()=>document.querySelectorAll('#scene
 let only=false;
 document.getElementById('onlyNo').onclick=function(){ only=!only; this.textContent=only?'전부 보기':'거절된 것만'; document.querySelectorAll('#scenes details').forEach(d=>{d.open=true; d.querySelectorAll('li').forEach(li=>li.style.display=(only&&li.dataset.r!=='1')?'none':'');});};
 
+// 현재 상태(개수는 빌드 때 코드에서 센 값)
+const M=DATA.meta||{};
+document.getElementById('statusRows').innerHTML=[
+  ['프로그램 명령 '+M.instructions+'개, 시험 '+(M.unitTests+M.integrationTests)+'개(그중 공격·구조 시험 '+M.attackTests+'개)와 도구 시험 '+M.toolTests+'개 통과','개발망 배포(웹 수도꼭지에서 시험용 SOL을 받아야 한다)'],
+  ['로컬 검증기에서 위 기록 '+DATA.steps.length+'건 실행(거절 '+rej+'건, 확인 '+DATA.checks.length+'개 일치)','실제 입출항 기록·세관 시스템 연결'],
+  ['선박 지문, 재입항 조건, 선적국·소유자 명의 등급, 공급업체 유보금, 후순위 장부, 채무자 그룹 한도','금액·만기가 계정에 그대로 보임, 관리자 키가 하나'],
+  ['제재 명단 대조(실제 공개 데이터 9,517척)','선장 휴대폰(패스키) 서명'],
+].map(r=>'<tr><td>'+r[0]+'</td><td>'+r[1]+'</td></tr>').join('');
+
+// 업체 화면: 서식 칸에서 채권 지문과 다음 단계를 만든다(브라우저 안에서만 계산하고 아무것도 보내지 않는다)
+const firstImo=String((DATA.snapshots.vessels[0]||{}).imo||'');
+document.getElementById('sImo').value=firstImo;
+const DEMO_REGISTRY_KEY=enc.encode('hangjeok-demo-registry-key');
+async function fileHash(f){ if(!f) return null; const b=new Uint8Array(await f.arrayBuffer()); return hex(sha256(b)); }
+document.getElementById('supForm').onsubmit=async e=>{
+  e.preventDefault();
+  const permit=document.getElementById('sPermit').value.toUpperCase().replace(/[^0-9A-Z]/g,'');
+  const imo=document.getElementById('sImo').value.replace(/\D/g,'');
+  const face=Number(document.getElementById('sFace').value.replace(/\D/g,''))||0;
+  const days=Number(document.getElementById('sDue').value.replace(/\D/g,''))||0;
+  const entry=document.getElementById('sEntry').value.trim();
+  const out=document.getElementById('supRes');
+  const errs=[]; if(!permit) errs.push('허가번호'); if(!imoValid(imo)) errs.push('IMO 번호(체크섬)'); if(!face) errs.push('금액'); if(days<7||days>180) errs.push('만기(7~180일)'); if(!entry) errs.push('최종입항신고번호');
+  if(errs.length){ out.innerHTML='<span class="pill bad">확인할 칸: '+errs.join(', ')+'</span>'; return; }
+  const fp=hex(hmac(DEMO_REGISTRY_KEY,enc.encode(permit+'|'+imo)));
+  const ph=await fileHash(document.getElementById('sPhoto').files[0]);
+  const v=byKey[vesselKey(imo)];
+  const own=document.getElementById('sOwn').value==='y';
+  let h='<div class="grid"><div class="stat"><b>'+fp.slice(0,12)+'…</b><span>채권 지문(허가번호+IMO). 같은 허가 건은 누가 올려도 두 번 등록되지 않는다</span></div>'
+   +'<div class="stat"><b>'+(ph?ph.slice(0,12)+'…':'사진 없음')+'</b><span>허가서 사진의 해시. 사진은 올라가지 않고 해시만 체인에 남는다</span></div>'
+   +'<div class="stat"><b>'+(v?v.score+'점 · '+v.callsConfirmed+'회':'기록 없음')+'</b><span>이 배의 점수 · 확정된 부산 기항</span></div></div>';
+  h+='<ol class="flow"><li>등록: 허가번호의 지문, 입항 기록, 액면, 만기가 체인에 남는다(서명 1번)</li>'
+   +'<li>검증자 3곳 중 2곳이 사진을 세관 원본·입항 기록과 대조한다(업체가 할 일 없음)</li>'
+   +'<li>'+(v&&v.callsConfirmed>=P.minCallsForAdvance?'다시 오는 배라 선지급 대상이다':'이 배는 확정 기항이 '+(v?v.callsConfirmed:0)+'회라 지금은 기록만 쌓는다(선지급은 '+P.minCallsForAdvance+'회부터)')+(own?'':' · 용선자 명의라 5%p 낮게')+'</li>'
+   +'<li>만기에 선주가 금고로 갚으면 나머지가 자동으로 나뉘어 들어온다</li></ol>';
+  out.innerHTML=h;
+  document.getElementById('sCount').textContent='입력 6칸 · 사진 1장 · 서명 1번';
+};
+
 // 손실 배분
 const L=DATA.lossSplit; const T=fromRaw(L.total), a=fromRaw(L.fromSupplierReserve), b=fromRaw(L.fromSharedReserve), c=fromRaw(L.senior);
 document.getElementById('lossLead').textContent='갚지 않은 배의 채권에서 선지급 '+usd(T)+'달러를 잃었을 때, 프로그램이 이 순서로 메웠습니다.';
 const pct=x=>(T?x/T*100:0).toFixed(1);
 document.getElementById('lossBars').innerHTML=
  '<div class="b"><div class="t"><span>1. 그 공급업체가 쌓아 둔 유보금</span><b>'+usd(a)+'달러</b></div></div>'
-+'<div class="b"><div class="t"><span>2. 풀 공동 준비금(선납 후순위 + 적립)</span><b>'+usd(b)+'달러</b></div></div>'
++'<div class="b"><div class="t"><span>2. 후순위(공동 준비금: 후순위 예치 + 상환 때 적립)</span><b>'+usd(b)+'달러</b></div></div>'
 +'<div class="b"><div class="t"><span>3. 선순위 투자자</span><b>'+usd(c)+'달러</b></div></div>'
 +'<div class="bar" style="height:26px;margin-top:14px"><i style="width:'+pct(a)+'%;background:#e0a526"></i><i style="width:'+pct(b)+'%;background:#2f8f6b"></i><i style="width:'+pct(c)+'%;background:#c4453b"></i></div>'
-+'<div class="legend"><span><i style="background:#e0a526"></i>공급업체 유보금</span><span><i style="background:#2f8f6b"></i>공동 준비금</span><span><i style="background:#c4453b"></i>선순위</span></div>'
++'<div class="legend"><span><i style="background:#e0a526"></i>공급업체 유보금</span><span><i style="background:#2f8f6b"></i>후순위</span><span><i style="background:#c4453b"></i>선순위</span></div>'
 +'<p class="small" style="margin-bottom:0">다른 공급업체가 쌓아 둔 유보금은 돌려줄 돈이라 건드리지 않았습니다. 그 공급업체는 이어서 유보금을 그대로 돌려받았습니다.</p>';
 </script>
 </body>

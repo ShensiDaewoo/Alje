@@ -1,0 +1,184 @@
+//! V6 구조 보강: 후순위 장부, 채무자 그룹 한도, 분쟁 정족수, 지분 계좌 소유자 고정.
+mod common;
+use anchor_spl::token_2022::spl_token_2022;
+use common::*;
+use hangjeok::errors::HjError;
+use hangjeok::state::*;
+use solana_signer::Signer;
+
+const IMO: u32 = 9074729;
+const IMO2: u32 = 9321483;
+const IMO3: u32 = 9000015;
+
+fn params(f: impl FnOnce(&mut Params)) -> Params {
+    let mut p = default_params();
+    f(&mut p);
+    p
+}
+
+/// 선박을 열고 검증자 두 곳이 같은 그룹 지문으로 심사·입항을 증명한다.
+async fn vessel_in_group(e: &mut Env, imo: u32, g: [u8; 32]) -> i64 {
+    let arrival = e.now - DAY;
+    let now = e.now;
+    e.open_vessel(imo).await.unwrap();
+    for who in 0..2 {
+        let a = e.att[who].insecure_clone();
+        e.screen_group(&a, imo, false, now, FLAG_FAVORED, g).await.unwrap();
+    }
+    e.port_call(0, imo, arrival).await.unwrap();
+    e.port_call(1, imo, arrival).await.unwrap();
+    arrival
+}
+
+#[tokio::test]
+async fn one_owner_cannot_be_split_across_vessels() {
+    let mut e = Env::with_params(params(|p| p.group_cap_bps = 1_000)).await;
+    let a1 = vessel_in_group(&mut e, IMO, gkey(1)).await;
+    let a2 = vessel_in_group(&mut e, IMO2, gkey(1)).await;
+    let a3 = vessel_in_group(&mut e, IMO3, gkey(2)).await;
+    e.investor(100_000 * USDC).await;
+    let (s, s_token) = e.supplier().await;
+    // 그룹 한도 10,000. 같은 관리회사의 두 배에 각 8,000 × 75% = 6,000
+    e.register60(&s, 1, IMO, a1, 8_000 * USDC).await.unwrap();
+    e.receipt(&s, 1).await.unwrap();
+    e.advance(&s, &s_token, 1, IMO).await.unwrap();
+    e.register60(&s, 2, IMO2, a2, 8_000 * USDC).await.unwrap();
+    e.receipt(&s, 2).await.unwrap();
+    // 배는 다르지만 같은 그룹이라 합쳐 12,000이 되어 막힌다
+    assert_err(e.advance(&s, &s_token, 2, IMO2).await, HjError::GroupCapExceeded);
+    // 다른 그룹의 배는 통과한다
+    e.register60(&s, 3, IMO3, a3, 8_000 * USDC).await.unwrap();
+    e.receipt(&s, 3).await.unwrap();
+    e.advance(&s, &s_token, 3, IMO3).await.unwrap();
+    let g1: Group = e.load(group_pda(&gkey(1))).await;
+    assert_eq!(g1.outstanding, 6_000 * USDC);
+    // 갚으면 그룹 한도가 다시 열린다
+    let (owner, owner_token) = e.wallet(8_000 * USDC).await;
+    e.repay(&owner, &owner_token, &s_token, 1, IMO, 8_000 * USDC).await.unwrap();
+    let g1: Group = e.load(group_pda(&gkey(1))).await;
+    assert_eq!(g1.outstanding, 0);
+    e.advance(&s, &s_token, 2, IMO2).await.unwrap();
+}
+
+#[tokio::test]
+async fn vessels_with_unknown_owners_share_one_bucket() {
+    let mut e = Env::with_params(params(|p| p.group_cap_bps = 1_000)).await;
+    // 그룹 지문 없이 심사된 배 두 척은 '미확인' 한 그룹으로 묶인다
+    let a1 = e.vessel_in_port(IMO).await;
+    let a2 = e.vessel_in_port(IMO2).await;
+    e.investor(100_000 * USDC).await;
+    let (s, s_token) = e.supplier().await;
+    e.register60(&s, 1, IMO, a1, 8_000 * USDC).await.unwrap();
+    e.receipt(&s, 1).await.unwrap();
+    e.advance(&s, &s_token, 1, IMO).await.unwrap();
+    e.register60(&s, 2, IMO2, a2, 8_000 * USDC).await.unwrap();
+    e.receipt(&s, 2).await.unwrap();
+    assert_err(e.advance(&s, &s_token, 2, IMO2).await, HjError::GroupCapExceeded);
+}
+
+#[tokio::test]
+async fn a_change_of_manager_is_dated_and_needs_a_quorum() {
+    let mut e = Env::new().await;
+    vessel_in_group(&mut e, IMO, gkey(1)).await;
+    let v = e.vessel(IMO).await;
+    assert_eq!((v.confirmed_group, v.group_since), (gkey(1), e.now));
+    // 열흘 뒤 배가 팔렸다. 검증자 한 곳만 새 그룹을 올리면 확정되지 않는다
+    e.advance_days(10).await;
+    let now = e.now;
+    let a2 = e.att[2].insecure_clone();
+    e.screen_group(&a2, IMO, false, now, FLAG_FAVORED, gkey(5)).await.unwrap();
+    assert_eq!(e.vessel(IMO).await.confirmed_group, gkey(1));
+    let a0 = e.att[0].insecure_clone();
+    e.screen_group(&a0, IMO, false, now, FLAG_FAVORED, gkey(5)).await.unwrap();
+    let v = e.vessel(IMO).await;
+    assert_eq!((v.confirmed_group, v.group_since), (gkey(5), now), "바뀐 시각이 남아 이력을 나눠 볼 수 있다");
+}
+
+#[tokio::test]
+async fn junior_takes_losses_before_senior_and_cannot_run_first() {
+    let mut e = Env::with_params(params(|p| p.junior_min_bps = 1_500)).await;
+    let arrival = e.vessel_in_port(IMO).await;
+    let (inv, inv_token, inv_share) = e.investor(100_000 * USDC).await;
+    let (j, j_token) = e.junior(3_000 * USDC).await;
+    let pos: JuniorPosition = e.load(junior_pda(&j.pubkey())).await;
+    assert_eq!((pos.shares, e.config().await.junior_shares_total), (3_000 * USDC, 3_000 * USDC));
+    // 투자자 역할로는 후순위를 댈 수 없다
+    assert_err(e.junior_move(&inv, &inv_token, USDC, true).await, HjError::WrongRole);
+
+    let (s, s_token) = e.supplier().await;
+    e.register60(&s, 1, IMO, arrival, 10_000 * USDC).await.unwrap();
+    e.receipt(&s, 1).await.unwrap();
+    e.advance(&s, &s_token, 1, IMO).await.unwrap(); // 7,500
+    // 미상환 7,500의 15% = 1,125는 남아야 한다: 3,000 중 1,875까지만 빠질 수 있다
+    assert_err(e.junior_move(&j, &j_token, 2_000 * USDC, false).await, HjError::JuniorLocked);
+    // 연체가 나면 연체 원금만큼 더 묶인다
+    e.advance_days(66).await;
+    e.mark_overdue(1, IMO).await.unwrap();
+    assert_err(e.junior_move(&j, &j_token, USDC, false).await, HjError::JuniorLocked);
+    // 상각: 손실 7,500 = 후순위 3,000 → 선순위 4,500
+    e.advance_days(90).await;
+    e.write_off(1, IMO, &s_token).await.unwrap();
+    assert_eq!(e.config().await.senior_loss_total, 4_500 * USDC);
+    assert_eq!(e.balance(reserve_pda()).await, 0);
+    // 후순위 지분은 남아 있지만 가치는 0이다
+    e.junior_move(&j, &j_token, 3_000 * USDC, false).await.unwrap();
+    assert_eq!(e.balance(j_token).await, 0);
+    // 선순위는 손실 4,500만 진다
+    e.withdraw(&inv, &inv_token, &inv_share, 100_000 * USDC).await.unwrap();
+    assert_eq!(e.balance(inv_token).await, 95_500 * USDC);
+}
+
+#[tokio::test]
+async fn junior_earns_the_reserve_accruals() {
+    let mut e = Env::new().await;
+    let arrival = e.vessel_in_port(IMO).await;
+    e.investor(100_000 * USDC).await;
+    let (j, j_token) = e.junior(1_000 * USDC).await;
+    let (s, s_token) = e.supplier().await;
+    let (owner, owner_token) = e.wallet(10_000 * USDC).await;
+    e.register60(&s, 1, IMO, arrival, 10_000 * USDC).await.unwrap();
+    e.receipt(&s, 1).await.unwrap();
+    e.advance(&s, &s_token, 1, IMO).await.unwrap();
+    e.repay(&owner, &owner_token, &s_token, 1, IMO, 10_000 * USDC).await.unwrap();
+    // 상환 때 떼는 준비금 적립 1%(100)는 후순위 몫이다
+    e.junior_move(&j, &j_token, 1_000 * USDC, false).await.unwrap();
+    assert_eq!(e.balance(j_token).await, 1_100 * USDC);
+}
+
+#[tokio::test]
+async fn one_attestor_cannot_freeze_a_note_with_a_dispute() {
+    let mut e = Env::new().await;
+    let arrival = e.vessel_in_port(IMO).await;
+    e.investor(100_000 * USDC).await;
+    let (s, s_token) = e.supplier().await;
+    e.register60(&s, 1, IMO, arrival, 10_000 * USDC).await.unwrap();
+    e.receipt(&s, 1).await.unwrap();
+    e.advance(&s, &s_token, 1, IMO).await.unwrap();
+    // 한 곳의 제기는 기록만 되고 상태는 그대로다
+    e.open_dispute_by(2, 1, IMO).await.unwrap();
+    let n = e.note(1).await;
+    assert_eq!((n.status, n.dispute_votes.count_ones()), (ST_ADVANCED, 1));
+    // 그래서 선주의 상환도 그대로 받는다
+    let (owner, owner_token) = e.wallet(10_000 * USDC).await;
+    e.repay(&owner, &owner_token, &s_token, 1, IMO, 10_000 * USDC).await.unwrap();
+    assert_eq!(e.note(1).await.status, ST_REPAID);
+}
+
+#[tokio::test]
+async fn share_accounts_must_have_a_fixed_owner() {
+    let mut e = Env::new().await;
+    let (inv, _) = e.wallet(0).await;
+    e.member(&inv.pubkey(), ROLE_INVESTOR).await.unwrap();
+    // 소유자를 바꿀 수 있는 계좌는 승인하지 않는다
+    let plain = e.plain_share_account(&inv.pubkey()).await;
+    assert_err(e.approve_investor(&plain, &inv.pubkey(), true).await, HjError::OwnerNotImmutable);
+    // 소유자 고정 계좌는 승인되고, 승인된 뒤 소유자를 남에게 넘기려 해도 막힌다
+    let share = e.share_account(&inv.pubkey()).await;
+    e.approve_investor(&share, &inv.pubkey(), true).await.unwrap();
+    let (stranger, _) = e.wallet(0).await;
+    let ix = spl_token_2022::instruction::set_authority(
+        &spl_token_2022::ID, &share, Some(&stranger.pubkey()),
+        spl_token_2022::instruction::AuthorityType::AccountOwner, &inv.pubkey(), &[],
+    ).unwrap();
+    assert!(e.send(&[ix], &[&inv]).await.is_err());
+}

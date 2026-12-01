@@ -22,7 +22,8 @@ class Fingerprint(unittest.TestCase):
         base = fp.fingerprint(KEY, "030261234567", "9074729", "1234567890")
         self.assertNotEqual(base, fp.fingerprint(KEY, "030261234568", "9074729", "1234567890"))
         self.assertNotEqual(base, fp.fingerprint(KEY, "030261234567", "9321483", "1234567890"))
-        self.assertNotEqual(base, fp.fingerprint(KEY, "030261234567", "9074729", "1234567891"))
+        # 같은 허가 건을 다른 회원(사업자번호)이 올려도 지문이 같다 → 두 번 등록되지 않는다
+        self.assertEqual(base, fp.fingerprint(KEY, "030261234567", "9074729", "1234567891"))
 
     def test_key_matters(self):
         self.assertNotEqual(

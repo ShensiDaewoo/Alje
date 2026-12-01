@@ -10,6 +10,8 @@ pub const SEED_RESERVE: &[u8] = b"reserve";
 pub const SEED_FEE: &[u8] = b"fee";
 pub const SEED_SHARE: &[u8] = b"share";
 pub const SEED_SRES: &[u8] = b"sres";
+pub const SEED_GROUP: &[u8] = b"group";
+pub const SEED_JUNIOR: &[u8] = b"junior";
 
 /// 선적국 등급: 선적국법이 수리·선용품 공급 채권에 선박우선특권을 주는지.
 pub const FLAG_UNKNOWN: u8 = 0;
@@ -18,6 +20,8 @@ pub const FLAG_UNFAVORED: u8 = 2;
 
 pub const ROLE_SUPPLIER: u8 = 1;
 pub const ROLE_INVESTOR: u8 = 2;
+/// 후순위(먼저 손실을 지는 자금)를 대는 회원. 여전사의 의무 보유분이나 정책 자금을 상정한다
+pub const ROLE_JUNIOR: u8 = 3;
 
 pub const ST_REGISTERED: u8 = 0;
 pub const ST_ADVANCED: u8 = 1;
@@ -72,6 +76,10 @@ pub struct Params {
     pub min_call_gap_secs: u32,
     /// 수수료를 매기는 단위 기간(초). 선지급 뒤 이 기간이 시작될 때마다 등급별 요율이 한 번씩 붙는다
     pub fee_period_secs: u32,
+    /// 한 채무자 그룹(실소유·관리회사)에 몰릴 수 있는 한도(순자산 기준 bps)
+    pub group_cap_bps: u16,
+    /// 후순위가 빠져나갈 때 남아 있어야 하는 공동 준비금(미상환 원금 대비 bps)
+    pub junior_min_bps: u16,
 }
 
 #[account]
@@ -106,6 +114,26 @@ pub struct Config {
     pub paused: bool,
     /// 관리자 교체는 두 단계: 지명 → 지명받은 쪽의 수락
     pub pending_admin: Pubkey,
+    /// 후순위 지분 총량(장부). 후순위의 몫은 준비금 금고에서 공급업체별 적립을 뺀 공동 준비금이다.
+    pub junior_shares_total: u64,
+}
+
+/// 채무자 그룹별 미상환 선지급 원금. 그룹 지문이 없는(확인되지 않은) 배들은 모두 '미확인' 그룹 하나로 묶인다.
+#[account]
+#[derive(InitSpace)]
+pub struct Group {
+    pub group_key: [u8; 32],
+    pub outstanding: u64,
+    pub bump: u8,
+}
+
+/// 후순위 지분. 토큰이 아니라 장부다(후순위는 여전사·정책 자금처럼 소수의 기관이 대는 돈이라 유통할 이유가 없다).
+#[account]
+#[derive(InitSpace)]
+pub struct JuniorPosition {
+    pub owner: Pubkey,
+    pub shares: u64,
+    pub bump: u8,
 }
 
 /// 공급업체별 적립 유보금. 그 공급업체의 채권이 부도나면 풀 공동 준비금보다 먼저 쓰이고,
@@ -166,6 +194,12 @@ pub struct Vessel {
     pub reported_late: u32,
     /// 최근 확정 기항 시각(오래된 것부터). "다시 오는 배" 판정에 쓴다.
     pub recent_arrivals: [i64; 4],
+    /// 심사 때 검증자들이 함께 서명한 채무자 그룹 지문(관리회사·실소유 회사 번호의 HMAC). 0이면 미확인
+    pub group_key: [u8; 32],
+    /// 정족수로 확정된 그룹. 선지급 한도는 이 그룹 단위로 센다
+    pub confirmed_group: [u8; 32],
+    /// 확정된 그룹이 바뀐 기준 시각. 이력 화면은 이 시각을 경계로 나눠 보여 준다
+    pub group_since: i64,
 }
 
 /// 기항 기록. (IMO, 입항 시각)마다 하나.
@@ -220,4 +254,8 @@ pub struct Note {
     pub impaired: bool,
     /// 닫힐 때 실제로 붙은 수수료 기간 수
     pub fee_periods: u8,
+    /// 선지급할 때의 채무자 그룹. 나중에 배의 그룹이 바뀌어도 이 채권은 이 그룹 한도에서 빠진다
+    pub group_key: [u8; 32],
+    /// 분쟁 제기에 서명한 검증자 비트맵. 정족수가 되어야 분쟁 상태가 된다
+    pub dispute_votes: u8,
 }

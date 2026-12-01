@@ -70,4 +70,10 @@ pub enum HjError {
     DocNotAttached,
     #[msg("들어온 돈이 없는 채권은 감액 합의로 닫을 수 없습니다")]
     NothingPaid,
+    #[msg("한 채무자 그룹에 대한 한도를 넘습니다")]
+    GroupCapExceeded,
+    #[msg("지분 계좌는 소유자를 바꿀 수 없는 계좌여야 합니다")]
+    OwnerNotImmutable,
+    #[msg("후순위가 빠지면 공동 준비금이 최소 비율 아래로 내려갑니다")]
+    JuniorLocked,
 }

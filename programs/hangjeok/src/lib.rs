@@ -11,7 +11,10 @@ use anchor_spl::token_2022::Token2022;
 use anchor_spl::token_2022_extensions::default_account_state::{
     default_account_state_initialize, DefaultAccountStateInitialize,
 };
-use anchor_spl::token_interface::spl_token_2022::{extension::ExtensionType, state::AccountState};
+use anchor_spl::token_interface::spl_token_2022::{
+    extension::{BaseStateWithExtensions, ExtensionType, StateWithExtensions},
+    state::{Account as SplAccount, AccountState},
+};
 use anchor_spl::token_interface::{
     self, find_mint_account_size, Burn, FreezeAccount, InitializeMint2, Mint, MintTo, ThawAccount,
     TokenAccount, TokenInterface, TransferChecked,
@@ -101,6 +104,7 @@ fn close_out<'info>(
     v: &mut Account<'info, Vessel>,
     n: &mut Account<'info, Note>,
     sr: &mut Account<'info, SupplierReserve>,
+    g: &mut Account<'info, Group>,
     mint: &InterfaceAccount<'info, Mint>,
     vault: &InterfaceAccount<'info, TokenAccount>,
     reserve_vault: &InterfaceAccount<'info, TokenAccount>,
@@ -177,6 +181,7 @@ fn close_out<'info>(
     cfg.outstanding_principal = cfg.outstanding_principal.saturating_sub(s.loss);
     v.outstanding = v.outstanding.saturating_sub(s.loss);
     sr.outstanding = sr.outstanding.saturating_sub(s.loss);
+    g.outstanding = g.outstanding.saturating_sub(s.loss);
     if n.impaired {
         cfg.impaired_principal = cfg.impaired_principal.saturating_sub(s.loss);
         n.impaired = false;
@@ -270,7 +275,10 @@ pub mod hangjeok {
                 && params.supplier_cap_bps <= 10_000
                 && params.min_calls_for_advance <= 4
                 && params.recurrence_window_secs > 0
-                && params.fee_period_secs > 0,
+                && params.fee_period_secs > 0
+                && params.group_cap_bps > 0
+                && params.group_cap_bps <= 10_000
+                && params.junior_min_bps <= 10_000,
             HjError::BadParams
         );
         let c = &mut ctx.accounts.config;
@@ -336,7 +344,7 @@ pub mod hangjeok {
     }
 
     pub fn register_member(ctx: Context<RegisterMember>, wallet: Pubkey, role: u8, id_hash: [u8; 32]) -> Result<()> {
-        require!(role == ROLE_SUPPLIER || role == ROLE_INVESTOR, HjError::WrongRole);
+        require!(role == ROLE_SUPPLIER || role == ROLE_INVESTOR || role == ROLE_JUNIOR, HjError::WrongRole);
         let m = &mut ctx.accounts.member;
         m.wallet = wallet;
         m.role = role;
@@ -358,6 +366,16 @@ pub mod hangjeok {
         let seeds: &[&[u8]] = &[SEED_CONFIG, &[ctx.accounts.config.bump]];
         if approved {
             require!(m.active, HjError::MemberInactive);
+            // 승인한 계좌의 소유자를 나중에 바꿔 승인 목록을 우회하지 못하게, 소유자 고정 확장이 있는 계좌만 승인한다.
+            {
+                let info = ctx.accounts.investor_share.to_account_info();
+                let data = info.try_borrow_data()?;
+                let st = StateWithExtensions::<SplAccount>::unpack(&data)?;
+                require!(
+                    st.get_extension_types()?.contains(&ExtensionType::ImmutableOwner),
+                    HjError::OwnerNotImmutable
+                );
+            }
             token_interface::thaw_account(CpiContext::new_with_signer(
                 ctx.accounts.share_token_program.key(),
                 ThawAccount {
@@ -433,6 +451,7 @@ pub mod hangjeok {
         list_hash: [u8; 32],
         as_of: i64,
         flag_tier: u8,
+        group_key: [u8; 32],
     ) -> Result<()> {
         require!(flag_tier <= FLAG_UNFAVORED, HjError::BadFlagTier);
         let cfg = &ctx.accounts.config;
@@ -441,21 +460,32 @@ pub mod hangjeok {
         let v = &mut ctx.accounts.vessel;
         require!(as_of <= now && as_of >= v.screened_as_of, HjError::ScreeningStale);
         // 정족수로 확정된 심사는 같은 기준일의 다른 값으로 덮어쓸 수 없다. 새 심사는 기준일이 더 뒤여야 한다.
-        let same = v.sanction_listed == listed && v.list_hash == list_hash && v.screened_as_of == as_of && v.flag_tier == flag_tier;
+        let same = v.sanction_listed == listed
+            && v.list_hash == list_hash
+            && v.screened_as_of == as_of
+            && v.flag_tier == flag_tier
+            && v.group_key == group_key;
         require!(!enough(v.screen_votes, cfg) || same || as_of > v.screened_as_of, HjError::ScreeningStale);
         if v.screen_votes == 0
             || v.sanction_listed != listed
             || v.list_hash != list_hash
             || v.screened_as_of != as_of
             || v.flag_tier != flag_tier
+            || v.group_key != group_key
         {
             v.sanction_listed = listed;
             v.list_hash = list_hash;
             v.screened_as_of = as_of;
             v.flag_tier = flag_tier;
+            v.group_key = group_key;
             v.screen_votes = bit;
         } else {
             v.screen_votes |= bit;
+        }
+        // 정족수가 같은 그룹에 서명하면 그 그룹이 확정된다. 바뀌었으면 바뀐 시각을 남긴다(이력을 그 시각으로 나눠 본다).
+        if enough(v.screen_votes, cfg) && v.confirmed_group != v.group_key {
+            v.confirmed_group = v.group_key;
+            v.group_since = as_of;
         }
         emit!(ScreeningAttested { vessel_key: v.vkey, listed, as_of, votes: v.screen_votes });
         Ok(())
@@ -707,14 +737,19 @@ pub mod hangjeok {
     }
 
     /// 채무자 측 이의. 분쟁 중인 건은 연체로 세지 않는다.
+    /// 검증자 정족수가 서명해야 분쟁 상태가 된다(한 곳이 혼자 채권을 묶어 둘 수 없다).
     pub fn open_dispute(ctx: Context<OpenDispute>) -> Result<()> {
         let cfg = &ctx.accounts.config;
-        attestor_bit(cfg, &ctx.accounts.attestor.key())?;
+        let bit = attestor_bit(cfg, &ctx.accounts.attestor.key())?;
         let n = &mut ctx.accounts.note;
         require!(
             n.status == ST_REGISTERED || n.status == ST_ADVANCED || n.status == ST_OVERDUE,
             HjError::BadStatus
         );
+        n.dispute_votes |= bit;
+        if !enough(n.dispute_votes, cfg) {
+            return Ok(());
+        }
         let v = &mut ctx.accounts.vessel;
         if n.status == ST_OVERDUE {
             v.overdue_open = v.overdue_open.saturating_sub(1);
@@ -734,6 +769,7 @@ pub mod hangjeok {
         let now = Clock::get()?.unix_timestamp;
         let a = ctx.accounts;
         require!(a.note.status == ST_DISPUTED, HjError::BadStatus);
+        a.note.dispute_votes = 0;
         a.vessel.disputes_open = a.vessel.disputes_open.saturating_sub(1);
         if !upheld {
             a.note.status = a.note.prev_status;
@@ -743,7 +779,7 @@ pub mod hangjeok {
             refresh_score(&mut a.vessel);
         } else {
             close_out(
-                &mut a.config, &mut a.vessel, &mut a.note, &mut a.supplier_reserve, &a.mint, &a.vault,
+                &mut a.config, &mut a.vessel, &mut a.note, &mut a.supplier_reserve, &mut a.group, &a.mint, &a.vault,
                 &a.reserve_vault, &a.fee_vault, &a.supplier_token, &a.token_program, CLOSE_CANCEL, now,
             )?;
         }
@@ -873,6 +909,12 @@ pub mod hangjeok {
                 <= logic::vessel_cap(nav, p.supplier_cap_bps),
             HjError::SupplierCapExceeded
         );
+        // 채무자 그룹 한도: 같은 관리회사·실소유 회사의 배들은 합쳐서 센다. 그룹이 확인되지 않은 배들은 한 그룹으로 묶인다.
+        require!(
+            ctx.accounts.group.outstanding.checked_add(amount).ok_or(HjError::MathOverflow)?
+                <= logic::vessel_cap(nav, p.group_cap_bps),
+            HjError::GroupCapExceeded
+        );
 
         let seeds: &[&[u8]] = &[SEED_CONFIG, &[cfg.bump]];
         token_interface::transfer_checked(
@@ -900,6 +942,13 @@ pub mod hangjeok {
         let v = &mut ctx.accounts.vessel;
         v.outstanding += amount;
         ctx.accounts.supplier_reserve.outstanding += amount;
+        let g = &mut ctx.accounts.group;
+        if g.group_key != v.confirmed_group || g.bump == 0 {
+            g.group_key = v.confirmed_group;
+            g.bump = ctx.bumps.group;
+        }
+        g.outstanding += amount;
+        n.group_key = v.confirmed_group;
         let cfg = &mut ctx.accounts.config;
         cfg.pool_cash -= amount;
         cfg.outstanding_principal += amount;
@@ -943,12 +992,13 @@ pub mod hangjeok {
         }
         a.vessel.outstanding = a.vessel.outstanding.saturating_sub(principal);
         a.supplier_reserve.outstanding = a.supplier_reserve.outstanding.saturating_sub(principal);
+        a.group.outstanding = a.group.outstanding.saturating_sub(principal);
         a.note.repaid = total;
         emit!(NotePayment { fingerprint: a.note.fingerprint, vessel_key: a.note.vessel_key, amount, repaid_total: total });
 
         if total == a.note.face {
             let c = close_out(
-                &mut a.config, &mut a.vessel, &mut a.note, &mut a.supplier_reserve, &a.mint, &a.vault,
+                &mut a.config, &mut a.vessel, &mut a.note, &mut a.supplier_reserve, &mut a.group, &a.mint, &a.vault,
                 &a.reserve_vault, &a.fee_vault, &a.supplier_token, &a.token_program, CLOSE_FULL, now,
             )?;
             emit!(NoteSettled { fingerprint: a.note.fingerprint, vessel_key: a.note.vessel_key, repaid: total, days_late: c.days_late, loss: c.loss, score_after: a.vessel.score });
@@ -966,7 +1016,7 @@ pub mod hangjeok {
         require!(a.note.status == ST_ADVANCED || a.note.status == ST_OVERDUE, HjError::BadStatus);
         require!(a.note.repaid > 0, HjError::NothingPaid);
         let c = close_out(
-            &mut a.config, &mut a.vessel, &mut a.note, &mut a.supplier_reserve, &a.mint, &a.vault,
+            &mut a.config, &mut a.vessel, &mut a.note, &mut a.supplier_reserve, &mut a.group, &a.mint, &a.vault,
             &a.reserve_vault, &a.fee_vault, &a.supplier_token, &a.token_program, CLOSE_SHORT, now,
         )?;
         emit!(NoteSettled { fingerprint: a.note.fingerprint, vessel_key: a.note.vessel_key, repaid: a.note.repaid, days_late: c.days_late, loss: c.loss, score_after: a.vessel.score });
@@ -981,10 +1031,81 @@ pub mod hangjeok {
         require!(a.note.status == ST_OVERDUE, HjError::BadStatus);
         require!(now > a.note.due_ts + a.config.params.writeoff_secs as i64, HjError::NotYetDue);
         let c = close_out(
-            &mut a.config, &mut a.vessel, &mut a.note, &mut a.supplier_reserve, &a.mint, &a.vault,
+            &mut a.config, &mut a.vessel, &mut a.note, &mut a.supplier_reserve, &mut a.group, &a.mint, &a.vault,
             &a.reserve_vault, &a.fee_vault, &a.supplier_token, &a.token_program, CLOSE_WRITEOFF, now,
         )?;
         emit!(NoteWrittenOff { fingerprint: a.note.fingerprint, vessel_key: a.note.vessel_key, from_reserve: c.from_reserve, senior_loss: c.senior_loss, score_after: a.vessel.score });
+        Ok(())
+    }
+
+    /// 후순위 예치. 돈은 준비금 금고로 들어가고, 공동 준비금(금고 잔액 − 공급업체별 적립)에 대한 지분이 장부에 적힌다.
+    /// 손실은 공급업체 유보금 다음, 선순위 앞에서 이 돈이 진다. 상환 때 떼는 준비금 적립도 이 몫으로 쌓인다.
+    pub fn junior_deposit(ctx: Context<JuniorMove>, amount: u64) -> Result<()> {
+        require!(amount > 0, HjError::ZeroAmount);
+        let m = &ctx.accounts.member;
+        require!(m.active, HjError::MemberInactive);
+        require!(m.role == ROLE_JUNIOR, HjError::WrongRole);
+        let cfg = &ctx.accounts.config;
+        require!(!cfg.paused, HjError::Paused);
+        let pooled = ctx.accounts.reserve_vault.amount.saturating_sub(cfg.supplier_reserve_total);
+        let shares = logic::shares_for_deposit(amount, cfg.junior_shares_total, pooled).ok_or(HjError::MathOverflow)?;
+        require!(shares > 0, HjError::ZeroAmount);
+        token_interface::transfer_checked(
+            CpiContext::new(
+                ctx.accounts.token_program.key(),
+                TransferChecked {
+                    from: ctx.accounts.provider_token.to_account_info(),
+                    mint: ctx.accounts.mint.to_account_info(),
+                    to: ctx.accounts.reserve_vault.to_account_info(),
+                    authority: ctx.accounts.provider.to_account_info(),
+                },
+            ),
+            amount,
+            ctx.accounts.mint.decimals,
+        )?;
+        let pos = &mut ctx.accounts.position;
+        if pos.owner == Pubkey::default() {
+            pos.owner = ctx.accounts.provider.key();
+            pos.bump = ctx.bumps.position;
+        }
+        pos.shares = pos.shares.checked_add(shares).ok_or(HjError::MathOverflow)?;
+        let cfg = &mut ctx.accounts.config;
+        cfg.junior_shares_total = cfg.junior_shares_total.checked_add(shares).ok_or(HjError::MathOverflow)?;
+        Ok(())
+    }
+
+    /// 후순위 인출. 연체로 표시된 원금은 후순위가 먼저 진다고 보고 그만큼 뺀 값으로 돌려준다.
+    /// 빠진 뒤에도 공동 준비금이 (연체 원금 + 미상환 원금 × 최소 비율) 이상 남아야 한다.
+    pub fn junior_withdraw(ctx: Context<JuniorMove>, shares: u64) -> Result<()> {
+        require!(shares > 0 && shares <= ctx.accounts.position.shares, HjError::ZeroAmount);
+        let cfg = &ctx.accounts.config;
+        let pooled = ctx.accounts.reserve_vault.amount.saturating_sub(cfg.supplier_reserve_total);
+        let exit_nav = pooled.saturating_sub(cfg.impaired_principal);
+        let amount = logic::amount_for_shares(shares, cfg.junior_shares_total, exit_nav).ok_or(HjError::MathOverflow)?;
+        let floor = cfg
+            .impaired_principal
+            .checked_add(logic::vessel_cap(cfg.outstanding_principal, cfg.params.junior_min_bps))
+            .ok_or(HjError::MathOverflow)?;
+        require!(pooled.saturating_sub(amount) >= floor, HjError::JuniorLocked);
+        if amount > 0 {
+            let seeds: &[&[u8]] = &[SEED_CONFIG, &[cfg.bump]];
+            token_interface::transfer_checked(
+                CpiContext::new_with_signer(
+                    ctx.accounts.token_program.key(),
+                    TransferChecked {
+                        from: ctx.accounts.reserve_vault.to_account_info(),
+                        mint: ctx.accounts.mint.to_account_info(),
+                        to: ctx.accounts.provider_token.to_account_info(),
+                        authority: ctx.accounts.config.to_account_info(),
+                    },
+                    &[seeds],
+                ),
+                amount,
+                ctx.accounts.mint.decimals,
+            )?;
+        }
+        ctx.accounts.position.shares -= shares;
+        ctx.accounts.config.junior_shares_total -= shares;
         Ok(())
     }
 
@@ -1237,6 +1358,8 @@ pub struct CloseNote<'info> {
     pub note: Box<Account<'info, Note>>,
     #[account(mut, seeds = [SEED_SRES, note.supplier.as_ref()], bump = supplier_reserve.bump)]
     pub supplier_reserve: Box<Account<'info, SupplierReserve>>,
+    #[account(mut, seeds = [SEED_GROUP, note.group_key.as_ref()], bump = group.bump)]
+    pub group: Box<Account<'info, Group>>,
     pub mint: Box<InterfaceAccount<'info, Mint>>,
     #[account(mut)]
     pub vault: Box<InterfaceAccount<'info, TokenAccount>>,
@@ -1271,6 +1394,7 @@ pub struct PoolMove<'info> {
 
 #[derive(Accounts)]
 pub struct Advance<'info> {
+    #[account(mut)]
     pub supplier: Signer<'info>,
     #[account(seeds = [SEED_MEMBER, supplier.key().as_ref()], bump = member.bump)]
     pub member: Account<'info, Member>,
@@ -1282,12 +1406,34 @@ pub struct Advance<'info> {
     pub note: Box<Account<'info, Note>>,
     #[account(mut, seeds = [SEED_SRES, supplier.key().as_ref()], bump = supplier_reserve.bump)]
     pub supplier_reserve: Box<Account<'info, SupplierReserve>>,
+    #[account(init_if_needed, payer = supplier, space = 8 + Group::INIT_SPACE, seeds = [SEED_GROUP, vessel.confirmed_group.as_ref()], bump)]
+    pub group: Box<Account<'info, Group>>,
     pub mint: Box<InterfaceAccount<'info, Mint>>,
     #[account(mut)]
     pub vault: Box<InterfaceAccount<'info, TokenAccount>>,
     #[account(mut, token::mint = mint, token::authority = supplier, token::token_program = token_program)]
     pub supplier_token: Box<InterfaceAccount<'info, TokenAccount>>,
     pub token_program: Interface<'info, TokenInterface>,
+    pub system_program: Program<'info, System>,
+}
+
+#[derive(Accounts)]
+pub struct JuniorMove<'info> {
+    #[account(mut)]
+    pub provider: Signer<'info>,
+    #[account(seeds = [SEED_MEMBER, provider.key().as_ref()], bump = member.bump)]
+    pub member: Account<'info, Member>,
+    #[account(mut, seeds = [SEED_CONFIG], bump = config.bump, has_one = mint @ HjError::AccountMismatch, has_one = reserve_vault @ HjError::AccountMismatch)]
+    pub config: Box<Account<'info, Config>>,
+    #[account(init_if_needed, payer = provider, space = 8 + JuniorPosition::INIT_SPACE, seeds = [SEED_JUNIOR, provider.key().as_ref()], bump)]
+    pub position: Box<Account<'info, JuniorPosition>>,
+    pub mint: Box<InterfaceAccount<'info, Mint>>,
+    #[account(mut)]
+    pub reserve_vault: Box<InterfaceAccount<'info, TokenAccount>>,
+    #[account(mut, token::mint = mint, token::authority = provider, token::token_program = token_program)]
+    pub provider_token: Box<InterfaceAccount<'info, TokenAccount>>,
+    pub token_program: Interface<'info, TokenInterface>,
+    pub system_program: Program<'info, System>,
 }
 
 #[derive(Accounts)]
@@ -1301,6 +1447,8 @@ pub struct RepayNote<'info> {
     pub note: Box<Account<'info, Note>>,
     #[account(mut, seeds = [SEED_SRES, note.supplier.as_ref()], bump = supplier_reserve.bump)]
     pub supplier_reserve: Box<Account<'info, SupplierReserve>>,
+    #[account(mut, seeds = [SEED_GROUP, note.group_key.as_ref()], bump = group.bump)]
+    pub group: Box<Account<'info, Group>>,
     pub mint: Box<InterfaceAccount<'info, Mint>>,
     #[account(mut, token::mint = mint, token::authority = payer, token::token_program = token_program)]
     pub payer_token: Box<InterfaceAccount<'info, TokenAccount>>,

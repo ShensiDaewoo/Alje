@@ -19,7 +19,7 @@ import {
   sendAndConfirmTransaction, LAMPORTS_PER_SOL,
 } from '@solana/web3.js';
 import {
-  TOKEN_2022_PROGRAM_ID, createMint, createAccount, mintTo, getAccount, getMint,
+  TOKEN_2022_PROGRAM_ID, createMint, createAccount, createAssociatedTokenAccount, mintTo, getAccount, getMint,
 } from '@solana/spl-token';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -56,6 +56,11 @@ const FEE = pda(Buffer.from('fee'));
 const SHARE = pda(Buffer.from('share'));
 const memberPda = (w) => pda(Buffer.from('member'), pk(w));
 const sresPda = (w) => pda(Buffer.from('sres'), pk(w));
+const groupPda = (g) => pda(Buffer.from('group'), g);
+const juniorPda = (w) => pda(Buffer.from('junior'), pk(w));
+// 채무자 그룹 지문: 관리회사·실소유 회사 번호의 HMAC. 체인에는 이 값만 올라간다.
+const groupKey = (companyNo) => createHmac('sha256', MEMBER_KEY).update(`GROUP|${companyNo}`).digest();
+const NO_GROUP = Buffer.alloc(32);
 const vesselPda = (vk) => pda(Buffer.from('vessel'), vk);
 const callPda = (vk, arrival) => pda(Buffer.from('call'), vk, i64(arrival));
 const notePda = (fp) => pda(Buffer.from('note'), fp);
@@ -71,20 +76,22 @@ const SCHEMAS = {
     ['minTenor', 'u32'], ['maxTenor', 'u32'], ['grace', 'u32'], ['writeoff', 'u32'], ['screeningMaxAge', 'u32'], ['maxStay', 'u32'], ['registerWindow', 'u32'],
     ['protocolFeeShareBps', 'u16'], ['reserveBps', 'u16'], ['vesselCapBps', 'u16'], ['docOnlyHaircutBps', 'u16'], ['flagHaircutBps', 'u16'],
     ['ownerHaircutBps', 'u16'], ['minCallsForAdvance', 'u16'], ['supplierHoldBps', 'u16'],
-    ['supplierCapBps', 'u16'], ['recurrenceWindow', 'u32'], ['minCallGap', 'u32'], ['feePeriod', 'u32'],
+    ['supplierCapBps', 'u16'], ['recurrenceWindow', 'u32'], ['minCallGap', 'u32'], ['feePeriod', 'u32'], ['groupCapBps', 'u16'], ['juniorMinBps', 'u16'],
     ['outstandingPrincipal', 'u64'], ['seniorLossTotal', 'u64'], ['noteCount', 'u64'], ['supplierReserveTotal', 'u64'], ['bump', 'u8'],
-    ['poolCash', 'u64'], ['impairedPrincipal', 'u64'], ['paused', 'bool'], ['pendingAdmin', 'pk']],
+    ['poolCash', 'u64'], ['impairedPrincipal', 'u64'], ['paused', 'bool'], ['pendingAdmin', 'pk'], ['juniorSharesTotal', 'u64']],
   vessel: [['vkey', 'b32'], ['sanctionListed', 'bool'], ['listHash', 'b32'], ['screenedAsOf', 'i64'], ['screenVotes', 'u8'], ['flagTier', 'u8'],
     ['callsConfirmed', 'u32'], ['onTime', 'u32'], ['late', 'u32'], ['shortPaid', 'u32'], ['overdueOpen', 'u32'], ['defaults', 'u32'],
     ['disputesOpen', 'u32'], ['totalDaysLate', 'u32'], ['outstanding', 'u64'], ['lifetimeFace', 'u64'], ['noteCount', 'u32'], ['score', 'u16'], ['bump', 'u8'],
-    ['reportedPaid', 'u32'], ['reportedLate', 'u32'], ['recentArrivals', 'i64x4']],
+    ['reportedPaid', 'u32'], ['reportedLate', 'u32'], ['recentArrivals', 'i64x4'], ['groupKey', 'b32'], ['confirmedGroup', 'b32'], ['groupSince', 'i64']],
   call: [['vkey', 'b32'], ['arrival', 'i64'], ['arrivalVotes', 'u8'], ['departure', 'i64'], ['departureVotes', 'u8'], ['masterKey', 'pk'],
     ['overdueAtArrival', 'u32'], ['outstandingAtArrival', 'u64'], ['bump', 'u8'], ['masterVotes', 'u8']],
   note: [['fingerprint', 'b32'], ['supplier', 'pk'], ['vesselKey', 'b32'], ['portCall', 'pk'], ['face', 'u64'], ['deliveryTs', 'i64'], ['dueTs', 'i64'],
     ['docHash', 'b32'], ['receiptHash', 'b32'], ['evidence', 'u8'], ['ownerOrdered', 'bool'], ['status', 'u8'], ['prevStatus', 'u8'],
     ['advance', 'u64'], ['feeBps', 'u16'], ['repaid', 'u64'], ['settledTs', 'i64'], ['bump', 'u8'],
-    ['docVotes', 'u8'], ['advancedTs', 'i64'], ['impaired', 'bool'], ['feePeriods', 'u8']],
+    ['docVotes', 'u8'], ['advancedTs', 'i64'], ['impaired', 'bool'], ['feePeriods', 'u8'], ['groupKey', 'b32'], ['disputeVotes', 'u8']],
   sres: [['supplier', 'pk'], ['balance', 'u64'], ['openNotes', 'u32'], ['bump', 'u8'], ['outstanding', 'u64']],
+  group: [['groupKey', 'b32'], ['outstanding', 'u64'], ['bump', 'u8']],
+  junior: [['owner', 'pk'], ['shares', 'u64'], ['bump', 'u8']],
 };
 function decode(buf, name) {
   let o = 8;
@@ -113,6 +120,8 @@ const readVessel = (vk) => read(vesselPda(vk), 'vessel');
 const readNote = (fp) => read(notePda(fp), 'note');
 const readCall = (vk, arrival) => read(callPda(vk, arrival), 'call');
 const readSres = (w) => read(sresPda(w), 'sres');
+const readGroup = (g) => read(groupPda(g), 'group');
+const readJunior = (w) => read(juniorPda(w), 'junior');
 
 // ───────────── 실행 기록 ─────────────
 const record = { rpc: RPC, cluster: CLUSTER, program: PROGRAM_ID.toBase58(), startedAt: new Date().toISOString(), steps: [], checks: [] };
@@ -170,7 +179,7 @@ const I = {
     u32(p.minTenor), u32(p.maxTenor), u32(p.grace), u32(p.writeoff), u32(p.screeningMaxAge), u32(p.maxStay), u32(p.registerWindow),
     u16(p.protocolFeeShareBps), u16(p.reserveBps), u16(p.vesselCapBps), u16(p.docOnlyHaircutBps),
     u16(p.flagHaircutBps), u16(p.ownerHaircutBps), u16(p.minCallsForAdvance), u16(p.supplierHoldBps),
-    u16(p.supplierCapBps), u32(p.recurrenceWindow), u32(p.minCallGap), u32(p.feePeriod)),
+    u16(p.supplierCapBps), u32(p.recurrenceWindow), u32(p.minCallGap), u32(p.feePeriod), u16(p.groupCapBps), u16(p.juniorMinBps)),
   initPool: (admin, mint) => ix('init_pool',
     [acc(admin, true, true), acc(CONFIG, true), acc(mint), acc(VAULT, true), acc(RESERVE, true), acc(FEE, true), acc(SHARE, true),
       acc(TOKEN), acc(TOKEN), acc(SystemProgram.programId)]),
@@ -181,8 +190,8 @@ const I = {
     [acc(admin, false, true), acc(CONFIG), acc(memberPda(owner)), acc(SHARE), acc(share, true), acc(TOKEN)], bool(approved)),
   openVessel: (att, vk) => ix('open_vessel',
     [acc(att, true, true), acc(CONFIG), acc(vesselPda(vk), true), acc(SystemProgram.programId)], vk),
-  attestScreening: (att, vk, listed, listHash, asOf, flag) => ix('attest_screening',
-    [acc(att, false, true), acc(CONFIG), acc(vesselPda(vk), true)], bool(listed), listHash, i64(asOf), u8(flag)),
+  attestScreening: (att, vk, listed, listHash, asOf, flag, group = NO_GROUP) => ix('attest_screening',
+    [acc(att, false, true), acc(CONFIG), acc(vesselPda(vk), true)], bool(listed), listHash, i64(asOf), u8(flag), group),
   attestPortCall: (att, vk, arrival) => ix('attest_port_call',
     [acc(att, true, true), acc(CONFIG), acc(vesselPda(vk), true), acc(callPda(vk, arrival), true), acc(SystemProgram.programId)],
     vk, i64(arrival)),
@@ -203,15 +212,19 @@ const I = {
   pool: (name, inv, mint, invToken, invShare, amount) => ix(name,
     [acc(inv, false, true), acc(memberPda(inv)), acc(CONFIG, true), acc(mint), acc(SHARE, true), acc(VAULT, true), acc(invToken, true), acc(invShare, true), acc(TOKEN), acc(TOKEN)],
     u64(amount)),
-  advance: (sup, vk, fp, mint, supToken) => ix('advance',
-    [acc(sup, false, true), acc(memberPda(sup)), acc(CONFIG, true), acc(vesselPda(vk), true), acc(notePda(fp), true), acc(sresPda(sup), true), acc(mint), acc(VAULT, true), acc(supToken, true), acc(TOKEN)]),
-  repay: (payer, supplier, vk, fp, mint, payerToken, supToken, amount) => ix('repay_note',
-    [acc(payer, false, true), acc(CONFIG, true), acc(vesselPda(vk), true), acc(notePda(fp), true), acc(sresPda(supplier), true), acc(mint),
+  advance: (sup, vk, group, fp, mint, supToken) => ix('advance',
+    [acc(sup, true, true), acc(memberPda(sup)), acc(CONFIG, true), acc(vesselPda(vk), true), acc(notePda(fp), true), acc(sresPda(sup), true),
+      acc(groupPda(group), true), acc(mint), acc(VAULT, true), acc(supToken, true), acc(TOKEN), acc(SystemProgram.programId)]),
+  junior: (name, provider, mint, provToken, amount) => ix(name,
+    [acc(provider, true, true), acc(memberPda(provider)), acc(CONFIG, true), acc(juniorPda(provider), true), acc(mint), acc(RESERVE, true),
+      acc(provToken, true), acc(TOKEN), acc(SystemProgram.programId)], u64(amount)),
+  repay: (payer, supplier, vk, fp, mint, payerToken, supToken, amount, group = NO_GROUP) => ix('repay_note',
+    [acc(payer, false, true), acc(CONFIG, true), acc(vesselPda(vk), true), acc(notePda(fp), true), acc(sresPda(supplier), true), acc(groupPda(group), true), acc(mint),
       acc(payerToken, true), acc(VAULT, true), acc(RESERVE, true), acc(FEE, true), acc(supToken, true), acc(TOKEN)],
     u64(amount)),
   // 채권을 닫는 세 명령(상각, 감액 합의, 이의 판정)은 같은 계정 묶음을 쓴다.
-  close: (name, authority, supplier, vk, fp, mint, supToken, ...data) => ix(name,
-    [acc(authority, false, true), acc(CONFIG, true), acc(vesselPda(vk), true), acc(notePda(fp), true), acc(sresPda(supplier), true), acc(mint),
+  close: (name, authority, supplier, vk, fp, mint, supToken, group, ...data) => ix(name,
+    [acc(authority, false, true), acc(CONFIG, true), acc(vesselPda(vk), true), acc(notePda(fp), true), acc(sresPda(supplier), true), acc(groupPda(group), true), acc(mint),
       acc(VAULT, true), acc(RESERVE, true), acc(FEE, true), acc(supToken, true), acc(TOKEN)], ...data),
   release: (supplier, mint, supToken) => ix('release_supplier_reserve',
     [acc(supplier, false, true), acc(CONFIG, true), acc(sresPda(supplier), true), acc(mint), acc(RESERVE, true), acc(supToken, true), acc(TOKEN)]),
@@ -233,7 +246,7 @@ const FLAG = { unknown: 0, favored: 1, unfavored: 2 };
 const P = { minTenor: 20, maxTenor: 3600, grace: 5, writeoff: 15, screeningMaxAge: 3600, maxStay: 3600, registerWindow: 3600,
   protocolFeeShareBps: 3000, reserveBps: 100, vesselCapBps: 3000, docOnlyHaircutBps: 1000,
   flagHaircutBps: 500, ownerHaircutBps: 500, minCallsForAdvance: 2, supplierHoldBps: 200,
-  supplierCapBps: 3000, recurrenceWindow: 3600, minCallGap: 10, feePeriod: 600 };
+  supplierCapBps: 3000, recurrenceWindow: 3600, minCallGap: 10, feePeriod: 600, groupCapBps: 3000, juniorMinBps: 1500 };
 
 async function main() {
   console.log(`항적 전체 흐름 @ ${RPC}`);
@@ -270,13 +283,13 @@ async function main() {
   } else {
     [admin, a0, a1, a2] = Array.from({ length: 4 }, () => Keypair.generate());
   }
-  const [investor, supplier, supplier2, owner, master, stranger] = Array.from({ length: 6 }, () => Keypair.generate());
+  const [investor, supplier, supplier2, owner, master, stranger, junior] = Array.from({ length: 7 }, () => Keypair.generate());
 
   section('[0] 준비');
   const sol = (kp, amount) => SystemProgram.transfer({ fromPubkey: payer.publicKey, toPubkey: kp.publicKey, lamports: Math.round(amount * LAMPORTS_PER_SOL) });
   await send('참여자 지갑에 수수료용 SOL 배분', [
     sol(admin, configExists ? 0.02 : 0.08), ...[a0, a1, a2].map((k) => sol(k, 0.08)),
-    ...[investor, supplier, supplier2, owner, master, stranger].map((k) => sol(k, 0.04)),
+    ...[investor, supplier, supplier2, owner, master, stranger, junior].map((k) => sol(k, 0.04)),
   ], [payer]);
 
   if (!configExists) {
@@ -304,24 +317,30 @@ async function main() {
   if (base.supply !== 0n || (await readConfig()).poolCash !== 0n) throw new Error('이전 실행의 선순위 예치가 남아 있다. 금액 확인이 맞지 않으므로 중단한다');
   record.base = Object.fromEntries(Object.entries(base).map(([k, x]) => [k, String(x)]));
 
-  await send('회원 등록: 투자자, 공급업체 2곳', [
-    I.registerMember(admin.publicKey, investor.publicKey, 2), I.registerMember(admin.publicKey, supplier.publicKey, 1),
-    I.registerMember(admin.publicKey, supplier2.publicKey, 1)], [admin]);
+  await send('회원 등록: 선순위 투자자, 후순위 제공자, 공급업체 2곳', [
+    I.registerMember(admin.publicKey, investor.publicKey, 2), I.registerMember(admin.publicKey, junior.publicKey, 3),
+    I.registerMember(admin.publicKey, supplier.publicKey, 1), I.registerMember(admin.publicKey, supplier2.publicKey, 1)], [admin]);
   const invToken = await tokenAcc(investor);
-  const invShare = await tokenAcc(investor, SHARE);
+  // 지분 계좌는 지갑 주소별 기본 계좌(소유자 고정 확장이 붙는다)여야 승인된다
+  const plainShare = await tokenAcc(investor, SHARE);
+  const invShare = await createAssociatedTokenAccount(conn, payer, SHARE, investor.publicKey, { commitment: 'confirmed' }, TOKEN);
+  const jrToken = await tokenAcc(junior);
   const supToken = await tokenAcc(supplier);
   const sup2Token = await tokenAcc(supplier2);
   const ownerToken = await tokenAcc(owner);
   const strangerToken = await tokenAcc(stranger);
   await give(strangerToken, 1n * USDC);
   await give(invToken, 100_000n * USDC);
+  await give(jrToken, 10_000n * USDC);
   await give(ownerToken, 80_000n * USDC);
 
   await send('승인 전 예치 시도', [I.pool('deposit', investor.publicKey, mint, invToken, invShare, 100_000n * USDC)], [investor], { expectError: '0x11' });
+  await send('소유자를 바꿀 수 있는 지분 계좌의 승인 시도', [I.setInvestorApproved(admin.publicKey, investor.publicKey, plainShare, true)], [admin], { expectError: 'OwnerNotImmutable' });
   await send('투자자 지분 계좌 승인(동결 해제)', [I.setInvestorApproved(admin.publicKey, investor.publicKey, invShare, true)], [admin]);
   await send('선순위 예치 100,000', [I.pool('deposit', investor.publicKey, mint, invToken, invShare, 100_000n * USDC)], [investor]);
-  await give(RESERVE, 10_000n * USDC);
-  console.log('  ✓ 후순위 선납 10,000 (준비금 금고)');
+  await send('투자자 역할로 후순위 예치 시도', [I.junior('junior_deposit', investor.publicKey, mint, invToken, 1n * USDC)], [investor], { expectError: 'WrongRole' });
+  await send('후순위 예치 10,000 (손실을 선순위보다 먼저 진다)', [I.junior('junior_deposit', junior.publicKey, mint, jrToken, 10_000n * USDC)], [junior]);
+  check('후순위 지분 장부', (await readJunior(junior.publicKey)).shares, 10_000n * USDC);
   check('금고 잔액', await bal(VAULT), 100_000n * USDC);
   // 누군가 금고에 돈을 그냥 보내도 순자산(지분 값)은 장부 기준이라 움직이지 않는다
   await give(VAULT, 5n * USDC);
@@ -329,20 +348,20 @@ async function main() {
   const STRAY = 5n * USDC;
 
   // 선박 하나를 열고, 제재 심사(선적국 등급 포함)와 입항 증명을 마친다. 입항을 `calls`번 증명한다.
-  async function setupVessel(imo, flag, calls, { listed = false } = {}) {
+  async function setupVessel(imo, flag, calls, { listed = false, group = NO_GROUP } = {}) {
     const vk = vesselKey(imo);
     const t = await chainNow();
     const asOf = t - 5; // 두 검증자는 같은 명단·기준 시각·선적국 등급에 서명해야 표가 합쳐진다
     await send(`선박 계정 열기 (체인에는 선박 지문만: ${vk.toString('hex').slice(0, 12)}…)`, [I.openVessel(a0.publicKey, vk)], [a0]);
     await send(`제재 심사 2곳${listed ? '(명단에 있음)' : ''}, 선적국 등급 ${['미확인', '우대', '비우대'][flag]}`,
-      [I.attestScreening(a0.publicKey, vk, listed, LIST_HASH, asOf, flag), I.attestScreening(a1.publicKey, vk, listed, LIST_HASH, asOf, flag)], [a0, a1]);
+      [I.attestScreening(a0.publicKey, vk, listed, LIST_HASH, asOf, flag, group), I.attestScreening(a1.publicKey, vk, listed, LIST_HASH, asOf, flag, group)], [a0, a1]);
     const arrivals = [];
     for (let k = 0; k < calls; k++) {
       const arr = (await chainNow()) - 30 * (calls - k) - 5;
       arrivals.push(arr);
       await send(`부산 입항 증명 ${k + 1}/${calls}`, [I.attestPortCall(a0.publicKey, vk, arr), I.attestPortCall(a1.publicKey, vk, arr)], [a0, a1]);
     }
-    return { vk, arrivals, last: arrivals[arrivals.length - 1] };
+    return { vk, arrivals, last: arrivals[arrivals.length - 1], group };
   }
   const reg = async (sup, v, n, face, { dueIn = 25, ownerOrdered = true, label } = {}) => {
     const t = await chainNow();
@@ -355,27 +374,28 @@ async function main() {
   const enrollMaster = (v) =>
     send('선장 서명 키 등록(검증자 2곳)', [I.enrollMasterKey(a0.publicKey, v.vk, v.last, master.publicKey), I.enrollMasterKey(a1.publicKey, v.vk, v.last, master.publicKey)], [a0, a1]);
   const payFull = (v, n, face, sup, supTok) =>
-    send(`선주가 전액 상환(${face / USDC})`, [I.repay(owner.publicKey, sup.publicKey, v.vk, fp(n), mint, ownerToken, supTok, face)], [owner]);
+    send(`선주가 전액 상환(${face / USDC})`, [I.repay(owner.publicKey, sup.publicKey, v.vk, fp(n), mint, ownerToken, supTok, face, v.group)], [owner]);
 
   section('[2] 제때 갚는 배: 우대 선적국, 선장 서명, 소유자 명의');
-  const good = await setupVessel(GOOD, FLAG.favored, 2);
+  const OWNER_A = groupKey('IMO-COMPANY-0000001');   // 가상의 관리회사 번호
+  const good = await setupVessel(GOOD, FLAG.favored, 2, { group: OWNER_A });
   await reg(supplier, good, 0, 10_000n * USDC);
   await send('검증자 한 곳만 선장 키를 올린다', [I.enrollMasterKey(a0.publicKey, good.vk, good.last, master.publicKey)], [a0]);
   await send('검증자 한 곳만 올린 키로 서명 시도', [I.countersign(master.publicKey, good.vk, good.last, fp(0))], [master], { expectError: 'BadMasterKey' });
   await send('두 번째 검증자가 같은 키에 서명', [I.enrollMasterKey(a1.publicKey, good.vk, good.last, master.publicKey)], [a1]);
   await send('같은 지문으로 다시 등록 시도', [I.registerNote(supplier.publicKey, good.vk, good.last, fp(0), 10_000n * USDC, (await chainNow()) - 3, (await chainNow()) + 25, true)], [supplier], { expectError: 'already in use' });
-  await send('증빙 없이 선지급 시도', [I.advance(supplier.publicKey, good.vk, fp(0), mint, supToken)], [supplier], { expectError: 'NoEvidence' });
+  await send('증빙 없이 선지급 시도', [I.advance(supplier.publicKey, good.vk, good.group, fp(0), mint, supToken)], [supplier], { expectError: 'NoEvidence' });
   await send('가짜 선장 키로 서명 시도', [I.countersign(stranger.publicKey, good.vk, good.last, fp(0))], [stranger], { expectError: 'BadMasterKey' });
   await send('선장 서명(정박 중)', [I.countersign(master.publicKey, good.vk, good.last, fp(0))], [master]);
-  await send('선지급', [I.advance(supplier.publicKey, good.vk, fp(0), mint, supToken)], [supplier]);
+  await send('선지급', [I.advance(supplier.publicKey, good.vk, good.group, fp(0), mint, supToken)], [supplier]);
   check('선지급(85%)', await bal(supToken), 8_500n * USDC);
   // 헐값 상환 공격: 아무나 0.000001만 넣고 채권을 닫아 손실을 풀에 넘기려 한다
-  await send('외부인이 0.000001만 넣고 닫으려는 시도(돈은 받되 채권은 닫히지 않는다)', [I.repay(stranger.publicKey, supplier.publicKey, good.vk, fp(0), mint, strangerToken, supToken, 1n)], [stranger]);
+  await send('외부인이 0.000001만 넣고 닫으려는 시도(돈은 받되 채권은 닫히지 않는다)', [I.repay(stranger.publicKey, supplier.publicKey, good.vk, fp(0), mint, strangerToken, supToken, 1n, good.group)], [stranger]);
   let n0 = await readNote(fp(0));
   check('채권은 여전히 열려 있다(상태 1 = 선지급됨)', n0.status, 1);
   check('선순위 손실 없음', (await readConfig()).seniorLossTotal - base.loss, 0n);
   const ownerBefore = await bal(ownerToken);
-  await send('선주는 그 사실을 모른 채 액면 전액을 보낸다(남은 액면만 빠져나가고, 채우는 순간 닫힌다)', [I.repay(owner.publicKey, supplier.publicKey, good.vk, fp(0), mint, ownerToken, supToken, 10_000n * USDC)], [owner]);
+  await send('선주는 그 사실을 모른 채 액면 전액을 보낸다(남은 액면만 빠져나가고, 채우는 순간 닫힌다)', [I.repay(owner.publicKey, supplier.publicKey, good.vk, fp(0), mint, ownerToken, supToken, 10_000n * USDC, good.group)], [owner]);
   check('선주 계좌에서 실제로 나간 돈(액면 − 먼저 들어온 0.000001)', ownerBefore - (await bal(ownerToken)), 10_000n * USDC - 1n);
   check('공급업체가 받은 합계(선지급 8,500 + 잔액 1,220 − 유보 200)', await bal(supToken), 9_520n * USDC);
   check('공급업체 이름으로 쌓인 유보금', (await readSres(supplier.publicKey)).balance, 200n * USDC);
@@ -389,10 +409,10 @@ async function main() {
   const once = await setupVessel(ONCE, FLAG.favored, 1);
   await reg(supplier, once, 1, 10_000n * USDC, { dueIn: 90 });
   await send('직인된 인수증 해시 첨부', [I.attachReceipt(supplier.publicKey, fp(1))], [supplier]);
-  await send('공급업체가 해시만 붙이고 선지급 시도(검증자 대조 전)', [I.advance(supplier.publicKey, once.vk, fp(1), mint, supToken)], [supplier], { expectError: 'NoEvidence' });
+  await send('공급업체가 해시만 붙이고 선지급 시도(검증자 대조 전)', [I.advance(supplier.publicKey, once.vk, once.group, fp(1), mint, supToken)], [supplier], { expectError: 'NoEvidence' });
   await send('공급업체가 스스로 대조 서명 시도', [I.verifyDocument(supplier.publicKey, fp(1))], [supplier], { expectError: 'NotAttestor' });
   await verifyDoc(1);
-  await send('기항이 1회뿐인 배에 선지급 시도', [I.advance(supplier.publicKey, once.vk, fp(1), mint, supToken)], [supplier], { expectError: 'VesselNotRecurring' });
+  await send('기항이 1회뿐인 배에 선지급 시도', [I.advance(supplier.publicKey, once.vk, once.group, fp(1), mint, supToken)], [supplier], { expectError: 'VesselNotRecurring' });
   const splitArr = once.last + 3;
   await send('같은 정박을 3초 뒤 시각으로 한 번 더 올려 횟수를 부풀리려는 시도', [I.attestPortCall(a0.publicKey, once.vk, splitArr), I.attestPortCall(a1.publicKey, once.vk, splitArr)], [a0, a1], { expectError: 'BadArrivalOrder' });
   const onceArr2 = (await chainNow()) - 2;
@@ -400,7 +420,7 @@ async function main() {
   check('한 곳만 서명한 입항은 세지 않는다', (await readVessel(once.vk)).callsConfirmed, 1);
   await send('같은 배가 다시 입항: 검증자 2', [I.attestPortCall(a1.publicKey, once.vk, onceArr2)], [a1]);
   check('입항이 확정되면 기항 2회', (await readVessel(once.vk)).callsConfirmed, 2);
-  await send('선지급', [I.advance(supplier.publicKey, once.vk, fp(1), mint, supToken)], [supplier]);
+  await send('선지급', [I.advance(supplier.publicKey, once.vk, once.group, fp(1), mint, supToken)], [supplier]);
   check('인수증만 있을 때 선지급(75%)', (await readNote(fp(1))).advance, 7_500n * USDC);
   await payFull(once, 1, 10_000n * USDC, supplier, supToken);
 
@@ -409,15 +429,15 @@ async function main() {
   await enrollMaster(trio);
   await reg(supplier, trio, 2, 10_000n * USDC, { dueIn: 90, ownerOrdered: false });
   await send('선장 서명(정박 중)', [I.countersign(master.publicKey, trio.vk, trio.last, fp(2))], [master]);
-  await send('선지급', [I.advance(supplier.publicKey, trio.vk, fp(2), mint, supToken)], [supplier]);
+  await send('선지급', [I.advance(supplier.publicKey, trio.vk, trio.group, fp(2), mint, supToken)], [supplier]);
   const nTrio = await readNote(fp(2));
   check('선장 서명이 있어도 비우대 선적국(−5%p)과 용선자 명의(−5%p)면 75%', nTrio.advance, 7_500n * USDC);
   check('수신인이 선주가 아닌 주문으로 기록됨', nTrio.ownerOrdered, false);
   // 나눠 갚기: 4,000이 먼저 들어오면 그만큼 원금이 줄고, 나머지 6,000이 들어오는 순간 닫힌다
-  await send('선주가 4,000 먼저 상환', [I.repay(owner.publicKey, supplier.publicKey, trio.vk, fp(2), mint, ownerToken, supToken, 4_000n * USDC)], [owner]);
+  await send('선주가 4,000 먼저 상환', [I.repay(owner.publicKey, supplier.publicKey, trio.vk, fp(2), mint, ownerToken, supToken, 4_000n * USDC, trio.group)], [owner]);
   check('돌아오지 않은 원금(7,500 − 4,000)', (await readVessel(trio.vk)).outstanding, 3_500n * USDC);
   check('채권은 아직 열려 있다', (await readNote(fp(2))).status, 1);
-  await send('선주가 나머지 6,000 상환', [I.repay(owner.publicKey, supplier.publicKey, trio.vk, fp(2), mint, ownerToken, supToken, 6_000n * USDC)], [owner]);
+  await send('선주가 나머지 6,000 상환', [I.repay(owner.publicKey, supplier.publicKey, trio.vk, fp(2), mint, ownerToken, supToken, 6_000n * USDC, trio.group)], [owner]);
   check('채권이 닫혔다(상태 2 = 상환됨)', (await readNote(fp(2))).status, 2);
   check('공급업체 이름으로 쌓인 유보금(세 건)', (await readSres(supplier.publicKey)).balance, 600n * USDC);
 
@@ -426,13 +446,14 @@ async function main() {
   await send('제재 선박 채권 등록 시도', [I.registerNote(supplier.publicKey, listed.vk, listed.last, fp(3), 5_000n * USDC, (await chainNow()) - 3, (await chainNow()) + 25, true)], [supplier], { expectError: 'VesselSanctioned' });
 
   section('[6] 다른 공급업체의 유보금은 건드리지 않는다');
-  const good2 = await setupVessel(GOOD2, FLAG.favored, 2);
+  const good2 = await setupVessel(GOOD2, FLAG.favored, 2, { group: OWNER_A });
   await enrollMaster(good2);
   await reg(supplier2, good2, 4, 10_000n * USDC, { dueIn: 90 });
   await send('선장 서명(정박 중)', [I.countersign(master.publicKey, good2.vk, good2.last, fp(4))], [master]);
-  await send('선지급', [I.advance(supplier2.publicKey, good2.vk, fp(4), mint, sup2Token)], [supplier2]);
+  await send('선지급', [I.advance(supplier2.publicKey, good2.vk, good2.group, fp(4), mint, sup2Token)], [supplier2]);
   await payFull(good2, 4, 10_000n * USDC, supplier2, sup2Token);
   check('공급업체 2의 유보금', (await readSres(supplier2.publicKey)).balance, 200n * USDC);
+  check('같은 관리회사의 두 배는 한 그룹으로 센다(갚은 뒤 그룹 미상환 0)', (await readGroup(OWNER_A)).outstanding, 0n);
   // 금융을 쓰지 않은 건의 수금 신고: 조회에는 보이지만 점수(선지급 조건)는 움직이지 않는다
   await reg(supplier2, good2, 7, 3_000n * USDC, { dueIn: 90, label: '금융을 쓰지 않는 채권 등록: 액면 3000' });
   const scoreBefore = (await readVessel(good2.vk)).score;
@@ -441,13 +462,14 @@ async function main() {
   check('신고 이력 1건, 점수는 그대로', `${v.reportedPaid}건 ${v.score}점`, `1건 ${scoreBefore}점`);
 
   section('[7] 갚지 않는 배: 비우대 선적국, 용선자 명의, 인수증만');
-  const bad = await setupVessel(BAD, FLAG.unfavored, 2);
+  const bad = await setupVessel(BAD, FLAG.unfavored, 2, { group: groupKey('IMO-COMPANY-0000002') });
   await reg(supplier, bad, 5, 20_000n * USDC, { dueIn: 22, ownerOrdered: false });
   await send('직인된 인수증 해시 첨부(선장 서명 없음)', [I.attachReceipt(supplier.publicKey, fp(5))], [supplier]);
   await verifyDoc(5);
-  await send('선지급', [I.advance(supplier.publicKey, bad.vk, fp(5), mint, supToken)], [supplier]);
+  await send('선지급', [I.advance(supplier.publicKey, bad.vk, bad.group, fp(5), mint, supToken)], [supplier]);
   const nBad = await readNote(fp(5));
   check('인수증만(−10%p) + 비우대 선적국(−5%p) + 용선자 명의(−5%p) = 65%', nBad.advance, 13_000n * USDC);
+  await send('위험이 나가 있는 동안 후순위가 먼저 빠져나가려는 시도(미상환 원금의 15%는 남아야 한다)', [I.junior('junior_withdraw', junior.publicKey, mint, jrToken, 10_000n * USDC)], [junior], { expectError: 'JuniorLocked' });
   const dueBad = Number(nBad.dueTs);
   await send('만기 전 연체 표시 시도', [I.markOverdue(bad.vk, fp(5))], [payer], { expectError: 'NotYetDue' });
   await waitUntil(dueBad + P.grace, '만기와 유예가 지나기를 기다린다');
@@ -476,7 +498,7 @@ async function main() {
   const fromPool = min(loss - fromSup, R - cfgB.supplierReserveTotal);
   const senior = loss - fromSup - fromPool;
   record.lossSplit = { total: String(loss), fromSupplierReserve: String(fromSup), fromSharedReserve: String(fromPool), senior: String(senior) };
-  await send('상각(누구나 호출 가능)', [I.close('write_off', payer.publicKey, supplier.publicKey, bad.vk, fp(5), mint, supToken)], [payer]);
+  await send('상각(누구나 호출 가능)', [I.close('write_off', payer.publicKey, supplier.publicKey, bad.vk, fp(5), mint, supToken, bad.group)], [payer]);
   const cfgA = await readConfig();
   check('공급업체 자기 유보금이 먼저 쓰인다(600)', (await readSres(supplier.publicKey)).balance, Sb - fromSup);
   check('준비금 금고에서 나간 돈 = 공급업체 유보금 + 공동 준비금', R - (await bal(RESERVE)), fromSup + fromPool);
@@ -486,11 +508,11 @@ async function main() {
   check('선박 이력: 부도 1건, 점수', `${v.defaults}건 ${v.score}점`, '1건 200점');
 
   const t2 = await chainNow();
-  await send('부도 선박 재심사 2곳', [I.attestScreening(a0.publicKey, bad.vk, false, LIST_HASH, t2 - 1, FLAG.unfavored), I.attestScreening(a1.publicKey, bad.vk, false, LIST_HASH, t2 - 1, FLAG.unfavored)], [a0, a1]);
+  await send('부도 선박 재심사 2곳', [I.attestScreening(a0.publicKey, bad.vk, false, LIST_HASH, t2 - 1, FLAG.unfavored, bad.group), I.attestScreening(a1.publicKey, bad.vk, false, LIST_HASH, t2 - 1, FLAG.unfavored, bad.group)], [a0, a1]);
   const t3 = await chainNow();
   await send('부도 선박의 새 채권 등록(이력 기록은 허용)', [I.registerNote(supplier.publicKey, bad.vk, arrBack, fp(6), 5_000n * USDC, t3 - 1, t3 + 25, true), I.attachReceipt(supplier.publicKey, fp(6))], [supplier]);
   await verifyDoc(6);
-  await send('부도 선박에 대한 선지급 시도', [I.advance(supplier.publicKey, bad.vk, fp(6), mint, supToken)], [supplier], { expectError: 'VesselNotEligible' });
+  await send('부도 선박에 대한 선지급 시도', [I.advance(supplier.publicKey, bad.vk, bad.group, fp(6), mint, supToken)], [supplier], { expectError: 'VesselNotEligible' });
 
   section('[8] 공급업체 유보금 돌려받기');
   await send('열린 채권이 남은 공급업체의 유보금 반환 시도', [I.release(supplier.publicKey, mint, supToken)], [supplier], { expectError: 'ReserveLocked' });

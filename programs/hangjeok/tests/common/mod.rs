@@ -98,6 +98,10 @@ pub fn vkey(imo: u32) -> [u8; 32] {
 pub fn vessel_pda(imo: u32) -> Pubkey { pda(&[SEED_VESSEL, &vkey(imo)]) }
 pub fn call_pda(imo: u32, arrival: i64) -> Pubkey { pda(&[SEED_CALL, &vkey(imo), &arrival.to_le_bytes()]) }
 pub fn sres_pda(supplier: &Pubkey) -> Pubkey { pda(&[SEED_SRES, supplier.as_ref()]) }
+pub fn group_pda(g: &[u8; 32]) -> Pubkey { pda(&[SEED_GROUP, g]) }
+pub fn junior_pda(w: &Pubkey) -> Pubkey { pda(&[SEED_JUNIOR, w.as_ref()]) }
+/// 시험용 채무자 그룹 지문
+pub fn gkey(n: u8) -> [u8; 32] { [n.wrapping_mul(31).wrapping_add(1); 32] }
 pub fn note_pda(fp: &[u8; 32]) -> Pubkey { pda(&[SEED_NOTE, fp]) }
 pub fn token_program() -> Pubkey { spl_token_2022::ID }
 
@@ -124,6 +128,8 @@ pub fn default_params() -> Params {
         recurrence_window_secs: 365 * 86_400,
         min_call_gap_secs: 6 * 3_600,
         fee_period_secs: 60 * 86_400,
+        group_cap_bps: 10_000,
+        junior_min_bps: 0,
     }
 }
 
@@ -371,9 +377,13 @@ impl Env {
     }
 
     pub async fn screen_full(&mut self, a: &Keypair, imo: u32, listed: bool, as_of: i64, flag_tier: u8) -> TxResult {
+        self.screen_group(a, imo, listed, as_of, flag_tier, [0; 32]).await
+    }
+
+    pub async fn screen_group(&mut self, a: &Keypair, imo: u32, listed: bool, as_of: i64, flag_tier: u8, group_key: [u8; 32]) -> TxResult {
         let i = ix(
             hangjeok::accounts::AttestVessel { attestor: a.pubkey(), config: config_pda(), vessel: vessel_pda(imo) },
-            hangjeok::instruction::AttestScreening { listed, list_hash: [9; 32], as_of, flag_tier },
+            hangjeok::instruction::AttestScreening { listed, list_hash: [9; 32], as_of, flag_tier, group_key },
         );
         self.send(&[i], &[a]).await
     }
@@ -534,8 +544,24 @@ impl Env {
         self.send(&[i], &[&admin]).await
     }
 
-    /// 지분 계좌(확장 포함 크기)를 만든다. 만들어진 직후에는 동결 상태다.
+    /// 지분 계좌를 소유자 고정 확장과 함께 만든다(지갑 주소별 기본 계좌와 같은 성질). 만들어진 직후에는 동결 상태다.
     pub async fn share_account(&mut self, owner: &Pubkey) -> Pubkey {
+        use anchor_spl::token_2022::spl_token_2022::extension::ExtensionType;
+        let acc = Keypair::new();
+        let payer = self.ctx.payer.pubkey();
+        let len = ExtensionType::try_calculate_account_len::<spl_token_2022::state::Account>(&[ExtensionType::ImmutableOwner]).unwrap();
+        let rent = self.ctx.banks_client.get_rent().await.unwrap().minimum_balance(len);
+        let ixs = [
+            create_account(&payer, &acc.pubkey(), rent, len as u64, &token_program()),
+            spl_token_2022::instruction::initialize_immutable_owner(&token_program(), &acc.pubkey()).unwrap(),
+            spl_token_2022::instruction::initialize_account3(&token_program(), &acc.pubkey(), &share_pda(), owner).unwrap(),
+        ];
+        self.send(&ixs, &[&acc]).await.unwrap();
+        acc.pubkey()
+    }
+
+    /// 소유자 고정이 없는 지분 계좌(승인이 거절돼야 한다)
+    pub async fn plain_share_account(&mut self, owner: &Pubkey) -> Pubkey {
         self.token_account(owner, &share_pda()).await
     }
 
@@ -567,6 +593,7 @@ impl Env {
     }
 
     pub async fn advance(&mut self, sup: &Keypair, sup_token: &Pubkey, n: u8, imo: u32) -> TxResult {
+        let g = self.vessel(imo).await.confirmed_group;
         let i = ix2(
             hangjeok::accounts::Advance {
                 supplier: sup.pubkey(),
@@ -575,10 +602,12 @@ impl Env {
                 vessel: vessel_pda(imo),
                 note: note_pda(&fp(n)),
                 supplier_reserve: sres_pda(&sup.pubkey()),
+                group: group_pda(&g),
                 mint: self.mint.pubkey(),
                 vault: vault_pda(),
                 supplier_token: *sup_token,
                 token_program: token_program(),
+                system_program: anchor_lang::system_program::ID,
             },
             hangjeok::instruction::Advance {},
         );
@@ -586,7 +615,8 @@ impl Env {
     }
 
     pub async fn repay(&mut self, payer: &Keypair, payer_token: &Pubkey, sup_token: &Pubkey, n: u8, imo: u32, amount: u64) -> TxResult {
-        let note_supplier = self.note_of(n).await.supplier;
+        let nt = self.note_of(n).await;
+        let (note_supplier, g) = (nt.supplier, nt.group_key);
         let i = ix2(
             hangjeok::accounts::RepayNote {
                 payer: payer.pubkey(),
@@ -594,6 +624,7 @@ impl Env {
                 vessel: vessel_pda(imo),
                 note: note_pda(&fp(n)),
                 supplier_reserve: sres_pda(&note_supplier),
+                group: group_pda(&g),
                 mint: self.mint.pubkey(),
                 payer_token: *payer_token,
                 vault: vault_pda(),
@@ -624,8 +655,14 @@ impl Env {
         self.send(&[i], &[]).await
     }
 
+    /// 검증자 두 곳(2번, 0번)이 분쟁 제기에 서명한다.
     pub async fn open_dispute(&mut self, n: u8, imo: u32) -> TxResult {
-        let a = self.att[2].insecure_clone();
+        self.open_dispute_by(2, n, imo).await?;
+        self.open_dispute_by(0, n, imo).await
+    }
+
+    pub async fn open_dispute_by(&mut self, who: usize, n: u8, imo: u32) -> TxResult {
+        let a = self.att[who].insecure_clone();
         let i = ix(
             hangjeok::accounts::OpenDispute { attestor: a.pubkey(), config: config_pda(), vessel: vessel_pda(imo), note: note_pda(&fp(n)) },
             hangjeok::instruction::OpenDispute {},
@@ -635,13 +672,15 @@ impl Env {
 
     /// 채권을 닫는 세 명령이 함께 쓰는 계정 묶음. 공급자 달러 계좌는 채권에서 찾지 않고 받아 온다.
     async fn close_accounts(&mut self, authority: &Pubkey, n: u8, imo: u32, sup_token: &Pubkey) -> hangjeok::accounts::CloseNote {
-        let note_supplier = self.note_of(n).await.supplier;
+        let nt = self.note_of(n).await;
+        let (note_supplier, g) = (nt.supplier, nt.group_key);
         hangjeok::accounts::CloseNote {
             authority: *authority,
             config: config_pda(),
             vessel: vessel_pda(imo),
             note: note_pda(&fp(n)),
             supplier_reserve: sres_pda(&note_supplier),
+            group: group_pda(&g),
             mint: self.mint.pubkey(),
             vault: vault_pda(),
             reserve_vault: reserve_pda(),
@@ -681,6 +720,36 @@ impl Env {
     pub async fn admin_ix(&mut self, who: &Keypair, data: impl InstructionData) -> TxResult {
         let i = ix(hangjeok::accounts::AdminOnly { admin: who.pubkey(), config: config_pda() }, data);
         self.send(&[i], &[who]).await
+    }
+
+    /// 후순위 회원 한 명을 만들어 예치까지 한다. (지갑, 달러 계좌)
+    pub async fn junior(&mut self, amount: u64) -> (Keypair, Pubkey) {
+        let (j, ta) = self.wallet(amount).await;
+        self.member(&j.pubkey(), ROLE_JUNIOR).await.unwrap();
+        if amount > 0 {
+            self.junior_move(&j, &ta, amount, true).await.unwrap();
+        }
+        (j, ta)
+    }
+
+    pub async fn junior_move(&mut self, j: &Keypair, ta: &Pubkey, amount: u64, deposit: bool) -> TxResult {
+        let acc = hangjeok::accounts::JuniorMove {
+            provider: j.pubkey(),
+            member: member_pda(&j.pubkey()),
+            config: config_pda(),
+            position: junior_pda(&j.pubkey()),
+            mint: self.mint.pubkey(),
+            reserve_vault: reserve_pda(),
+            provider_token: *ta,
+            token_program: token_program(),
+            system_program: anchor_lang::system_program::ID,
+        };
+        let i = if deposit {
+            ix2(acc, hangjeok::instruction::JuniorDeposit { amount })
+        } else {
+            ix2(acc, hangjeok::instruction::JuniorWithdraw { shares: amount })
+        };
+        self.send(&[i], &[j]).await
     }
 
     pub async fn set_paused(&mut self, paused: bool) -> TxResult {
