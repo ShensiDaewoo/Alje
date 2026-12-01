@@ -1,0 +1,84 @@
+# 근거표
+
+모든 수치의 출처와 확인 수준을 적는다. 조사는 2026년 12월 1~2일에 했고, **대부분 검색 결과 요약으로 확인했으며 원문 전문은 대조하지 못했다.** 인용 전에 원문을 열어 확인해야 한다.
+
+- **[확]** 서로 다른 출처 둘 이상이 일치하거나 공식 자료
+- **[단]** 출처 하나
+- **[미]** 확인하지 못함. 제출물의 주장 근거로 쓰지 않는다
+
+업계에 보낸 문의(무역보험공사 부산지사, 협회, 부산 소재 금융회사)는 12월 2일 발송했고, 이 문서는 **회신이 없다는 전제**로 썼다.
+
+## 1. 부산의 규모
+
+| 사실 | 수준 | 출처 |
+|---|---|---|
+| 부산항 해운항만산업 기업 10,953개 중 수리업 21.4%, 선용품공급업 20.1%. 종사자는 선용품 17,333명, 수리 16,618명 (2020년 12월 기준, 부산항만공사 실태조사) | 확 | [뉴시스 2021-12-30](https://www.newsis.com/view/NISX20211230_0001707735) |
+| 같은 조사에서 필요한 지원으로 "자금 지원 확대"를 꼽은 비율 20.3% (세금 감면 31.8% 다음) | 확 | 위와 같음 |
+| 국내 선박용품 시장 연 12~13조 원. 부산항은 2,900여 업체(전국 52%), 공급액 4.8조 원(2024년, 39%). 유류 포함 여부는 확인하지 못함 | 확 | [세정신문](https://www.taxtimes.co.kr/news/article.html?no=271674) |
+| 유류를 뺀 부산항 선용품 적재금액 2019년 1~8월 4,658억 원 | 단 | [한국경제 2019-09-24](https://www.hankyung.com/economy/article/201909241288Y) |
+| 부산에 전국 수리조선 사업체의 약 80%(약 670개), 시장 약 8,000억 원. 2024년 매출은 전년 대비 약 40% 감소(러시아 어선의 중국 이탈) | 단 | [부산일보 2024-05-28](https://www.busan.com/view/busan/view.php?code=2024052818163850398) |
+| 선용품 공급은 2022년 1월부터 수출실적으로 인정, 대상 약 1,600개사 | 확 | [산업통상자원부](https://www.motir.go.kr/kor/article/ATCL3b1234691/29/view) |
+
+포스터 초안의 "수리조선 집적도 80.7%, 영도구 65.7%"는 출처를 찾지 못해 쓰지 않는다.
+
+## 2. 대금이 늦거나 안 들어온다
+
+| 사실 | 수준 | 출처 |
+|---|---|---|
+| 수리조선은 수리 후 1~6개월 뒤 대금을 받는 것이 관행 | 단 | [국제신문 2022-03-15](http://www.kookje.co.kr/news2011/asp/newsbody.asp?code=0200&key=20220315.22013003389) |
+| 2022년 러시아 제재: 한 업체의 러시아 선박 수리 미수 대금 400만 달러(약 50억 원). 업계의 러시아 일감 비중 70~80% | 확 | 위 국제신문, [부산일보 2022-03-14 전재](https://ksric.com/?mod=document&page_id=920&uid=5041) |
+| 2016년 한진해운: 부산 연관업체 미수금 500억 원 초과, 거래 업체 289곳 | 단 | [서울신문 2016-09-02](https://seoul.co.kr/news/society/2016/09/02/20160902800113), [2016-09-29](https://seoul.co.kr/news/society/2016/09/29/20160929800031) |
+| 국제선용품협회(ISSA) 회장: 선주가 30일 지급을 약속하고 120일이 걸린다 (2009년경 발언) | 단 | [Professional Mariner](https://professionalmariner.com/suppliers-urge-ship-owners-to-be-transparent-about-cash-woes/) |
+| 선용품 업체 대표: "we are the last person to get paid" | 단 | [Professional Mariner](https://professionalmariner.com/ship-suppliers-operators-should-stop-using-chandlers-as-banks/) |
+| 고객의 지연 결제는 공급자의 부도 확률을 25% 높이고, 1개월을 넘으면 40% 높인다 | 확 | [Banque de France Bulletin 227](https://www.banque-france.fr/system/files/2023-03/819416_bdf227-8_late_customer_payment_vfinale.pdf) |
+| 구매자의 지연 결제는 이후 부도 위험과 양의 상관 | 확 | [NBER w25553](https://www.nber.org/system/files/working_papers/w25553/w25553.pdf) |
+
+**찾지 못한 것(그대로 밝힌다):** 선용품 업체의 결제 조건·회수 기간·지연율·대손율을 측정한 국내 조사, 평균 채권 금액, 이 업체들이 채권 담보 금융을 시도했다가 거절당한 사례, 부산 선박 서비스 업종의 이중금융 사건.
+
+## 3. 기존 금융이 닿지 않는 자리
+
+| 사실 | 수준 | 출처 |
+|---|---|---|
+| 신용보증기금 매출채권 팩토링은 구매기업이 해외 소재인 경우 제외 | 확 | [신용보증기금](https://www.kodit.or.kr/kodit/cm/cntnts/cntntsView.do?mi=2594&cntntsId=11117) |
+| 전자방식 외상매출채권(외담대)은 국내 구매기업이 은행을 통해 발행하는 구조. 상환청구권부 46만 3천 건, 26.9조 원 | 확 | [비즈워치 2026-11-02](https://news.bizwatch.co.kr/article/finance/2026/11/02/0020/) |
+| 한국 상법 777조의 선박우선특권은 한정 열거이며 연료·선용품 공급채권은 들어 있지 않다 | 확 | [상법 777조](https://korea.legal/wiki/상법-제777조/) |
+| 선박우선특권의 성립은 선적국법에 따른다(국제사법 94조, 대법원 2009다96625) | 확 | [국제사법 94조](https://korea.legal/wiki/국제사법-제94조/), [2009다96625](https://korea.legal/wiki/2009%eb%8b%a496625/) |
+| 선박 가압류는 채무자가 선박 소유자여야 한다 | 확 | [Hellenic Shipping News](https://www.hellenicshippingnews.com/ship-arrests-and-maritime-liens-in-south-korea/) |
+| 무역보험공사 서비스종합보험(일시결제)은 외국 기업에 제공한 서비스 대금을 180일 이내 범위에서 담보. 선용품·선박수리가 대상인지는 명시가 없다 | 미 | [무역보험공사](https://ksure.or.kr/rh-kr/cntnts/i-152/web.do) |
+
+## 4. 가짜 채권은 실제로 있었다
+
+| 사실 | 수준 | 출처 |
+|---|---|---|
+| 모뉴엘(2014): 실물 이동 없는 허위 수출서류로 수출채권을 은행에 매각. 허위 수출 3조 2천억 원 | 확 | [머니투데이 2014-10-31](https://www.mt.co.kr/economy/2014/10/31/2014103115053314035) |
+| KT ENS(2014): 허위 세금계산서·발주서·납품확인서로 가공 매출채권 담보대출 1조 8,335억 원 | 확 | [뉴스토마토 2014-08-27](https://newstomato.com/ReadNews.aspx?no=494291) |
+| Coastal Oil Singapore: 허위 계약·송장으로 8개 은행에서 약 3억 4천만 달러 | 확 | [Yahoo News](https://sg.news.yahoo.com/two-from-crude-oil-firm-charged-over-cheating-offences-involving-us-340-million-in-loans-045145356.html) |
+
+이 사건들의 공통점은 **서류만으로 채권을 만들 수 있었다**는 것이다. 항적의 세 겹 잠금은 이 지점을 겨냥한다.
+
+## 5. 먼저 실패한 것들
+
+| 사례 | 원인 | 항적의 대응 | 출처 |
+|---|---|---|---|
+| ConsolFreight (Centrifuge, 2023-08) | 270만 달러 풀의 최대 채무자가 청산 절차에 들어가 지급 동결. 단일 채무자 집중 | 선박 한 척 한도를 프로그램이 강제(`vessel_cap_bps`). 모의실험 3절 | [CoinDesk](https://coindesk-coindesk-prod.cdn.arcpublishing.com/markets/2023/08/25/default-of-tokenized-loans-on-centrifuge-puts-makerdaos-investment-at-risk/) |
+| Harbor Trade (2023) | 단일 차입자 대상 210만 달러 대출 부도 | 위와 같음 | [Unchained](https://unchainedcrypto.com/makerdao-halts-lending-to-tokenized-credit-pool-after-2-million-default/) |
+| Goldfinch | 심사 부실과 정보 미공개 | 증빙·심사·이력이 모두 체인에 남는다 | [Protos](https://protos.com/goldfinch-africa-lending-dream-ends-in-defaults-and-99-8-token-crash/) |
+| we.trade, Marco Polo, Contour, TradeLens | 채택 부족, 수익 모델 부재, 경쟁사 간 데이터 공유 거부 | 금융 수요가 없어도 쓰이는 입구(선박 조회)부터 연다. 원문은 올리지 않고 지문만 올린다 | [GTR](https://www.gtreview.com/news/global/lessons-learned-from-industry-on-the-bumpy-road-to-trade-digitalisation/) |
+
+## 6. 새로움에 대해
+
+- 회사 단위 신용평가는 이미 있다: Infospectrum(약 35,000건 보고서), SeaCred. [확] [Infospectrum](https://infospectrum.net/products-access/counterparty-risk-appraisal-reports-ratings)
+- **선박(IMO) 단위로 결제 이력을 공유하는 장부는 찾지 못했다.** 없다는 것을 입증한 것은 아니다.
+- 선용품·벙커 인보이스를 선지급하는 해외 회사는 있다(Finmarine, Marine Trade Finance 등). 규모는 확인하지 못했다. [단]
+
+## 7. 모의실험 입력에 쓴 공개 수치
+
+| 입력 | 값 | 성격 |
+|---|---|---|
+| 선지급 비율 | 70~90% (통상 80%) | 일반 팩토링에서 빌림 [확] |
+| 수수료 | 1~5% | 일반 팩토링에서 빌림 [확] |
+| 부도율 | 0.24~0.76% | 은행 무역금융(ICC Trade Register)에서 빌림. 지표 대응은 확인하지 못함 [미] |
+| 평균 회수 기간 | 30일 약정, 실제 최장 120일(선용품) / 1~6개월(수리) | 업계 발언. 측정값 아님 |
+| 평균 채권 금액, 부도 시 손실률, 이 업종의 지연율 | 공개 근거 없음 | 구간으로만 다룬다 |
+
+그래서 모의실험은 예측이 아니라 한계값을 낸다. 결과는 [sim/results/threshold.md](../sim/results/threshold.md).

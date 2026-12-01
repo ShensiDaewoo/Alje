@@ -7,8 +7,14 @@
 //! 결제·연체·분쟁은 채무자가 아니라 선박(IMO) 계정에 쌓인다.
 
 use anchor_lang::prelude::*;
+use anchor_spl::token_2022::Token2022;
+use anchor_spl::token_2022_extensions::default_account_state::{
+    default_account_state_initialize, DefaultAccountStateInitialize,
+};
+use anchor_spl::token_interface::spl_token_2022::{extension::ExtensionType, state::AccountState};
 use anchor_spl::token_interface::{
-    self, Burn, Mint, MintTo, TokenAccount, TokenInterface, TransferChecked,
+    self, find_mint_account_size, Burn, FreezeAccount, InitializeMint2, Mint, MintTo, ThawAccount,
+    TokenAccount, TokenInterface, TransferChecked,
 };
 
 pub mod errors;
@@ -120,8 +126,48 @@ pub mod hangjeok {
 
     /// 금고 3개(선지급 재원, 준비금, 운영 수수료)와 선순위 지분 토큰을 만든다.
     pub fn init_pool(ctx: Context<InitPool>) -> Result<()> {
+        require!(ctx.accounts.config.vault == Pubkey::default(), HjError::BadStatus);
+
+        // 선순위 지분 토큰: Token-2022, 새 계좌는 기본 동결.
+        // 관리자가 승인(동결 해제)한 투자자 계좌만 지분을 받을 수 있다.
+        let space = find_mint_account_size(Some(&vec![ExtensionType::DefaultAccountState]))?;
+        let lamports = Rent::get()?.minimum_balance(space);
+        let share_seeds: &[&[u8]] = &[SEED_SHARE, &[ctx.bumps.share_mint]];
+        anchor_lang::system_program::create_account(
+            CpiContext::new_with_signer(
+                ctx.accounts.system_program.key(),
+                anchor_lang::system_program::CreateAccount {
+                    from: ctx.accounts.admin.to_account_info(),
+                    to: ctx.accounts.share_mint.to_account_info(),
+                },
+                &[share_seeds],
+            ),
+            lamports,
+            space as u64,
+            &ctx.accounts.share_token_program.key(),
+        )?;
+        default_account_state_initialize(
+            CpiContext::new(
+                ctx.accounts.share_token_program.key(),
+                DefaultAccountStateInitialize {
+                    token_program_id: ctx.accounts.share_token_program.to_account_info(),
+                    mint: ctx.accounts.share_mint.to_account_info(),
+                },
+            ),
+            &AccountState::Frozen,
+        )?;
+        let config_key = ctx.accounts.config.key();
+        token_interface::initialize_mint2(
+            CpiContext::new(
+                ctx.accounts.share_token_program.key(),
+                InitializeMint2 { mint: ctx.accounts.share_mint.to_account_info() },
+            ),
+            ctx.accounts.mint.decimals,
+            &config_key,
+            Some(&config_key),
+        )?;
+
         let c = &mut ctx.accounts.config;
-        require!(c.vault == Pubkey::default(), HjError::BadStatus);
         c.vault = ctx.accounts.vault.key();
         c.reserve_vault = ctx.accounts.reserve_vault.key();
         c.fee_vault = ctx.accounts.fee_vault.key();
@@ -143,6 +189,35 @@ pub mod hangjeok {
     pub fn set_member_active(ctx: Context<SetMemberActive>, active: bool) -> Result<()> {
         ctx.accounts.member.active = active;
         Ok(())
+    }
+
+    /// 투자자의 지분 계좌를 승인(동결 해제)하거나 다시 동결한다.
+    pub fn set_investor_approved(ctx: Context<SetInvestorApproved>, approved: bool) -> Result<()> {
+        let m = &ctx.accounts.member;
+        require!(m.role == ROLE_INVESTOR, HjError::WrongRole);
+        let seeds: &[&[u8]] = &[SEED_CONFIG, &[ctx.accounts.config.bump]];
+        if approved {
+            require!(m.active, HjError::MemberInactive);
+            token_interface::thaw_account(CpiContext::new_with_signer(
+                ctx.accounts.share_token_program.key(),
+                ThawAccount {
+                    account: ctx.accounts.investor_share.to_account_info(),
+                    mint: ctx.accounts.share_mint.to_account_info(),
+                    authority: ctx.accounts.config.to_account_info(),
+                },
+                &[seeds],
+            ))
+        } else {
+            token_interface::freeze_account(CpiContext::new_with_signer(
+                ctx.accounts.share_token_program.key(),
+                FreezeAccount {
+                    account: ctx.accounts.investor_share.to_account_info(),
+                    mint: ctx.accounts.share_mint.to_account_info(),
+                    authority: ctx.accounts.config.to_account_info(),
+                },
+                &[seeds],
+            ))
+        }
     }
 
     // ───────────────────────── 선박 ─────────────────────────
@@ -449,7 +524,7 @@ pub mod hangjeok {
         let seeds: &[&[u8]] = &[SEED_CONFIG, &[cfg.bump]];
         token_interface::mint_to(
             CpiContext::new_with_signer(
-                ctx.accounts.token_program.key(),
+                ctx.accounts.share_token_program.key(),
                 MintTo {
                     mint: ctx.accounts.share_mint.to_account_info(),
                     to: ctx.accounts.investor_share.to_account_info(),
@@ -471,7 +546,7 @@ pub mod hangjeok {
         require!(amount <= ctx.accounts.vault.amount, HjError::InsufficientLiquidity);
         token_interface::burn(
             CpiContext::new(
-                ctx.accounts.token_program.key(),
+                ctx.accounts.share_token_program.key(),
                 Burn {
                     mint: ctx.accounts.share_mint.to_account_info(),
                     from: ctx.accounts.investor_share.to_account_info(),
@@ -709,10 +784,27 @@ pub struct InitPool<'info> {
     pub reserve_vault: Box<InterfaceAccount<'info, TokenAccount>>,
     #[account(init, payer = admin, seeds = [SEED_FEE], bump, token::mint = mint, token::authority = config, token::token_program = token_program)]
     pub fee_vault: Box<InterfaceAccount<'info, TokenAccount>>,
-    #[account(init, payer = admin, seeds = [SEED_SHARE], bump, mint::decimals = mint.decimals, mint::authority = config, mint::freeze_authority = config, mint::token_program = token_program)]
-    pub share_mint: Box<InterfaceAccount<'info, Mint>>,
+    /// CHECK: 이 명령 안에서 Token-2022 민트로 만든다(주소는 시드로 고정).
+    #[account(mut, seeds = [SEED_SHARE], bump)]
+    pub share_mint: UncheckedAccount<'info>,
+    /// 달러 토큰의 프로그램(SPL Token 또는 Token-2022)
     pub token_program: Interface<'info, TokenInterface>,
+    /// 지분 토큰은 항상 Token-2022
+    pub share_token_program: Program<'info, Token2022>,
     pub system_program: Program<'info, System>,
+}
+
+#[derive(Accounts)]
+pub struct SetInvestorApproved<'info> {
+    pub admin: Signer<'info>,
+    #[account(seeds = [SEED_CONFIG], bump = config.bump, has_one = admin @ HjError::Unauthorized, has_one = share_mint @ HjError::AccountMismatch)]
+    pub config: Box<Account<'info, Config>>,
+    #[account(seeds = [SEED_MEMBER, investor_share.owner.as_ref()], bump = member.bump)]
+    pub member: Account<'info, Member>,
+    pub share_mint: Box<InterfaceAccount<'info, Mint>>,
+    #[account(mut, token::mint = share_mint, token::token_program = share_token_program)]
+    pub investor_share: Box<InterfaceAccount<'info, TokenAccount>>,
+    pub share_token_program: Program<'info, Token2022>,
 }
 
 #[derive(Accounts)]
@@ -877,9 +969,10 @@ pub struct PoolMove<'info> {
     pub vault: Box<InterfaceAccount<'info, TokenAccount>>,
     #[account(mut, token::mint = mint, token::authority = investor, token::token_program = token_program)]
     pub investor_token: Box<InterfaceAccount<'info, TokenAccount>>,
-    #[account(mut, token::mint = share_mint, token::authority = investor, token::token_program = token_program)]
+    #[account(mut, token::mint = share_mint, token::authority = investor, token::token_program = share_token_program)]
     pub investor_share: Box<InterfaceAccount<'info, TokenAccount>>,
     pub token_program: Interface<'info, TokenInterface>,
+    pub share_token_program: Program<'info, Token2022>,
 }
 
 #[derive(Accounts)]

@@ -193,6 +193,7 @@ impl Env {
                 fee_vault: fee_pda(),
                 share_mint: share_pda(),
                 token_program: token_program(),
+                share_token_program: spl_token_2022::ID,
                 system_program: anchor_lang::system_program::ID,
             },
             hangjeok::instruction::InitPool {},
@@ -435,7 +436,29 @@ impl Env {
             investor_token: *inv_token,
             investor_share: *inv_share,
             token_program: token_program(),
+            share_token_program: spl_token_2022::ID,
         }
+    }
+
+    pub async fn approve_investor(&mut self, inv_share: &Pubkey, owner: &Pubkey, approved: bool) -> TxResult {
+        let admin = self.admin.insecure_clone();
+        let i = ix2(
+            hangjeok::accounts::SetInvestorApproved {
+                admin: admin.pubkey(),
+                config: config_pda(),
+                member: member_pda(owner),
+                share_mint: share_pda(),
+                investor_share: *inv_share,
+                share_token_program: spl_token_2022::ID,
+            },
+            hangjeok::instruction::SetInvestorApproved { approved },
+        );
+        self.send(&[i], &[&admin]).await
+    }
+
+    /// 지분 계좌(확장 포함 크기)를 만든다. 만들어진 직후에는 동결 상태다.
+    pub async fn share_account(&mut self, owner: &Pubkey) -> Pubkey {
+        self.token_account(owner, &share_pda()).await
     }
 
     pub async fn deposit(&mut self, inv: &Keypair, inv_token: &Pubkey, inv_share: &Pubkey, amount: u64) -> TxResult {
@@ -452,7 +475,8 @@ impl Env {
     pub async fn investor(&mut self, amount: u64) -> (Keypair, Pubkey, Pubkey) {
         let (inv, ta) = self.wallet(amount).await;
         self.member(&inv.pubkey(), ROLE_INVESTOR).await.unwrap();
-        let share = self.token_account(&inv.pubkey(), &share_pda()).await;
+        let share = self.share_account(&inv.pubkey()).await;
+        self.approve_investor(&share, &inv.pubkey(), true).await.unwrap();
         self.deposit(&inv, &ta, &share, amount).await.unwrap();
         (inv, ta, share)
     }
