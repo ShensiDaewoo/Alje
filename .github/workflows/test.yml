@@ -1,0 +1,20 @@
+name: test
+on:
+  push:
+  pull_request:
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: 프로그램 테스트 (네이티브 실행)
+        run: cargo test -p hangjeok
+      - name: 도구 테스트
+        run: python3 -m unittest tools/test_tools.py
+      - name: 모의실험 재현
+        run: |
+          pip install numpy
+          python3 sim/threshold.py > /dev/null
+          git diff --exit-code sim/results/threshold.json

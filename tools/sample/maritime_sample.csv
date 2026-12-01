@@ -1,0 +1,3 @@
+type,caption,imo,risk,countries,flag,mmsi,id,url,datasets,aliases
+VESSEL,SAMPLE LISTED ONE (합성 예시),9321483,sanction,ru,ru,,sample-1,,sample,
+VESSEL,SAMPLE LISTED TWO (합성 예시),9000003,sanction,kp,kp,,sample-2,,sample,
