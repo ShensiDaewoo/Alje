@@ -340,7 +340,7 @@ document.getElementById('supForm').onsubmit=async e=>{
    +'<li>'+(v&&v.callsConfirmed>=P.minCallsForAdvance?'다시 오는 배라 선지급 대상이다':'이 배는 확정 기항이 '+(v?v.callsConfirmed:0)+'회라 지금은 기록만 쌓는다(선지급은 '+P.minCallsForAdvance+'회부터)')+(own?'':' · 용선자 명의라 5%p 낮게')+'</li>'
    +'<li>만기에 선주가 금고로 갚으면 나머지가 자동으로 나뉘어 들어온다</li></ol>';
   out.innerHTML=h;
-  document.getElementById('sCount').textContent='입력 6칸 · 사진 1장 · 서명 1번';
+  document.getElementById('sCount').textContent='입력 6칸 · 사진 1장 · 서명 1번 · 약 1분 20초(키 입력 단위 모형 추정, 사진 촬영 30초 가정 포함)';
 };
 
 // 손실 배분
