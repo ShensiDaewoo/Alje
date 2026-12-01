@@ -45,12 +45,23 @@ class Fingerprint(unittest.TestCase):
 
 
 class Screen(unittest.TestCase):
-    def test_listed_and_clear(self):
-        r = screen.screen(SAMPLE, [9321483, 9074729])
-        self.assertTrue(r[0]["listed"])
-        self.assertFalse(r[1]["listed"])
-        self.assertEqual(r[0]["list_hash"], r[1]["list_hash"])
-        self.assertEqual(len(r[0]["list_hash"]), 64)
+    def test_sanctioned_detained_and_clear(self):
+        r = {x["imo"]: x for x in screen.screen(SAMPLE, [9321483, 9000015, 9074729])}
+        # 제재 등재: 거절 사유
+        self.assertTrue(r[9321483]["listed"])
+        self.assertTrue(r[9321483]["shadow_fleet"])
+        self.assertEqual(r[9321483]["sources"], ["eu_sanctions_map", "ua_war_sanctions", "us_ofac_sdn"])
+        # 억류 이력만 있는 배는 제재 등재가 아니다(참고 정보)
+        self.assertFalse(r[9000015]["listed"])
+        self.assertTrue(r[9000015]["detained"])
+        # 명단에 없는 배
+        self.assertFalse(r[9074729]["listed"])
+        self.assertEqual(r[9074729]["risks"], [])
+        self.assertEqual(len({x["list_hash"] for x in r.values()}), 1)
+
+    def test_summary_counts_vessels_only(self):
+        s = screen.summary(SAMPLE)
+        self.assertEqual((s["vessels_with_imo"], s["sanctioned"], s["detained"], s["shadow_fleet"]), (2, 1, 1, 1))
 
 
 if __name__ == "__main__":

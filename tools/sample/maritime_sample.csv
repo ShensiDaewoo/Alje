@@ -1,3 +1,5 @@
-type,caption,imo,risk,countries,flag,mmsi,id,url,datasets,aliases
-VESSEL,SAMPLE LISTED ONE (합성 예시),9321483,sanction,ru,ru,,sample-1,,sample,
-VESSEL,SAMPLE LISTED TWO (합성 예시),9000003,sanction,kp,kp,,sample-2,,sample,
+"type","caption","imo","risk","countries","flag","mmsi","id","url","datasets","aliases"
+"VESSEL","SAMPLE SANCTIONED (합성 예시)","IMO9321483","sanction","ru","ru","","sample-1","","us_ofac_sdn;eu_sanctions_map",""
+"VESSEL","SAMPLE SANCTIONED (합성 예시)","IMO9321483","mare.shadow","ru","ru","","sample-1b","","ua_war_sanctions",""
+"VESSEL","SAMPLE DETAINED ONLY (합성 예시)","IMO9000015","mare.detained;reg.warn","pa","pa","","sample-2","","tokyo_mou_detention",""
+"ORGANIZATION","SAMPLE OWNER (합성 예시)","","sanction","ru","","","sample-3","","us_ofac_sdn",""

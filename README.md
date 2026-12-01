@@ -5,11 +5,11 @@
 부산항에 기항한 외항선에 납품하고 받을 달러 외상값을, 서로 독립된 세 증거로 묶어 다음 날 현금으로 바꾼다. 결제·연체·분쟁 이력은 선주가 아니라 **배(IMO 번호)** 에 남는다.
 
 > 부산 블록체인 해커톤 2026 · TRACK 01 Busan RWA
-> 상태(2026-12-02): 솔라나 프로그램 명령 22개, 테스트 38개 통과. SBF로 구워 로컬 검증기에 배포하고 전체 흐름 40건을 실행했다. **개발망(devnet) 배포는 아직 하지 않았다.** 아래 "지금 되는 것과 안 되는 것" 참고.
+> 상태(2026-12-02): 솔라나 프로그램 명령 22개, 테스트 39개 통과. SBF로 구워 로컬 검증기에 배포하고 전체 흐름 40건을 실행했다. **개발망(devnet) 배포는 아직 하지 않았다.** 아래 "지금 되는 것과 안 되는 것" 참고.
 
 | | |
 |---|---|
-| 테스트 | `cargo test -p hangjeok` (프로그램 32개) · `python3 -m unittest tools/test_tools.py` (도구 6개) |
+| 테스트 | `cargo test -p hangjeok` (프로그램 32개) · `python3 -m unittest tools/test_tools.py` (도구 7개) |
 | 실제 검증기에서 전체 흐름 | `scripts/local.sh` (로컬 검증기를 띄우고 배포한 뒤 40건 실행, 약 1분) · 기록은 [runs/](runs/) |
 | 모의실험 | `python3 sim/threshold.py` (같은 시드면 같은 결과) |
 | 문서 | [근거표](docs/evidence.md) · [텀시트](docs/termsheet.md) · [제도 경로](docs/legal.md) · [심사 기관과의 연결](docs/judges.md) · [예상 질문](docs/qna.md) |
@@ -39,10 +39,12 @@
 | 손실 한계값 모의실험 | 경로 20,000개, 결과 포함 |
 | SBF 바이트코드로 통합 테스트 | 23개 통과 (`HANGJEOK_SBF=1 SBF_OUT_DIR=target/deploy cargo test -p hangjeok --tests`) |
 | 로컬 검증기 배포와 전체 흐름 | 트랜잭션 40건(의도한 거절 8건 포함), 잔액·이력 확인 19개 일치. [실행 기록](runs/) |
-| **개발망 배포** | **아직 안 함.** 로컬 검증기는 SBPF v0 배포를 받지 않아 `--arch v3`로 구웠다. 개발망이 받는 버전은 확인하지 못했다 |
+| 같은 흐름을 다시 실행 | 로컬 검증기에서 2회 연속 통과(설정은 이어 쓰고 선박 번호·지문은 새로 뽑음) |
+| **개발망 배포** | **아직 안 함.** 개발망 접속과 버전 확인까지 했다(SBPF v0 배포 가능). RPC 수도꼭지가 닫혀 있어 시험용 SOL을 받지 못했다. 배포에 약 4 SOL, 흐름 1회에 약 0.3 SOL이 든다 |
 | **선장 패스키(secp256r1) 서명** | **아직 안 함.** 지금은 선장 키(Ed25519)가 트랜잭션에 직접 서명한다 |
 | **웹 화면** | **아직 없음** |
-| **실제 데이터 연결**(공개 제재 명단, 입출항 기록) | 도구는 있고(`tools/`), 실제 데이터로 돌려 보지는 않았다 |
+| 실제 제재 명단 대조 | OpenSanctions 해사 데이터(2026-12-02 내려받음)로 확인. IMO가 있는 선박 9,517척 중 제재 등재 2,019척, 항만국통제 억류 이력 6,972척, 그림자 선단 표시 896척. 명단 파일은 라이선스 때문에 저장소에 넣지 않았다 |
+| **실제 입출항 기록 연결** | **아직 안 함.** 데모의 입항 시각은 검증자가 넣는 값이다 |
 | 업계 의견 | 문의 3건 발송(2026-12-02), **회신 없음** |
 
 ## 검증되지 않은 가정
@@ -133,14 +135,18 @@ scripts/local.sh
 
 흐름은 다섯 장면이다. 풀 만들기 → 제때 갚는 배(등록, 선장 서명, 선지급, 상환) → 제재 선박(거절) → 갚지 않는 배(연체, 재입항 경보, 상각, 선지급 차단) → 투자자 인출. 실제 검증기에서는 시간을 건너뛸 수 없어 만기 25초, 유예 5초, 상각 15초로 잡았다.
 
-개발망에서는 같은 스크립트에 주소만 바꾼다. **아직 실행해 확인하지 않았다.**
+개발망에서는 SOL이 든 키 파일이 필요하다([faucet.solana.com](https://faucet.solana.com)에서 약 5 SOL). 개발망은 SBPF v0 배포를 받으므로 기본 설정으로 구운 파일을 올린다. **아직 실행해 확인하지 않았다.**
 
 ```bash
-solana program deploy --program-id keys/hangjeok-keypair.json target/deploy/hangjeok.so -u devnet
+cargo build-sbf --manifest-path programs/hangjeok/Cargo.toml --sbf-out-dir target/deploy-v0
 ```
 
 ```bash
-node scripts/flow.mjs https://api.devnet.solana.com
+solana program deploy --program-id keys/hangjeok-keypair.json target/deploy-v0/hangjeok.so -u devnet -k <SOL이 든 키 파일>
+```
+
+```bash
+PAYER_KEYPAIR=<SOL이 든 키 파일> node scripts/flow.mjs https://api.devnet.solana.com
 ```
 
 프로그램 주소는 `BvgX3pdT45NXarWoRuEomSrrheWHjq5h8bVoAWcbVD2t`이고, 대응하는 키 파일은 저장소에 넣지 않았다(`keys/`, `.gitignore`).
