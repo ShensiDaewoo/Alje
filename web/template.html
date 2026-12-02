@@ -141,11 +141,16 @@ ol.flow{margin:8px 0 0;padding-left:20px} ol.flow li{margin:4px 0}
 
 <section id="debtors">
   <h2>같은 배, 다른 채무자</h2>
-  <p class="lead">배는 거래를 찾는 열쇠이고, 값은 돈 낼 회사의 이력으로 매깁니다. 세관 적재허가 한 건에 발주 회사가 다른 품목 두 줄이 적힌 경우입니다. A가 연체한 뒤에도 B는 처음 조건으로 매입됐고, 아래는 B가 전액 갚은 순간에 체인에서 읽은 기록입니다.</p>
+  <p class="lead">배는 거래를 찾는 열쇠이고, 값은 돈 낼 회사의 이력으로 매깁니다. 세관 적재허가 한 건에 발주 회사가 다른 품목 두 줄이 적힌 경우입니다. 두 줄은 만기가 같고 같은 날 같은 조건으로 매입됐습니다. 만기 뒤 A는 입금이 없어 연체가 됐고 B는 전액 갚았습니다. 아래는 그 순간 체인에서 읽은 기록이고, 맨 아래는 같은 배가 다시 왔을 때 올라온 송장 세 장의 조건입니다.</p>
   <div class="card">
     <p style="margin:0 0 8px"><span class="pill warn">합성 거래 · 실제 회사와 무관</span></p>
     <table id="debtorTable"></table>
     <p class="small" id="debtorNote" style="margin-bottom:0"></p>
+  </div>
+  <div class="card" style="margin-top:10px">
+    <p style="margin:0 0 8px"><b>같은 배의 다음 송장: A 앞, B 앞, 돈 낼 회사를 모를 때</b> <span class="pill warn">합성 거래 · 실제 회사와 무관</span></p>
+    <table id="nextTable"></table>
+    <p class="small" id="nextNote" style="margin-bottom:0"></p>
   </div>
   <div class="card" style="margin-top:10px">
     <p style="margin:0 0 8px"><b>심사자의 여섯 질문</b> <span class="pill warn">합성 거래 · 실제 회사와 무관</span></p>
@@ -240,7 +245,9 @@ const imoValid=s=>/^\d{7}$/.test(s)&&([...s.slice(0,6)].reduce((a,c,i)=>a+Number
 // ───────── 프로그램 규칙(logic.rs와 같음) ─────────
 const scoreOf=h=>Math.max(0,Math.min(1000,500+Math.min(h.onTime*40,400)-h.late*60-h.shortPaid*40-h.overdueOpen*150-h.defaults*300));
 const tierOf=s=>s>=700?'A':s>=500?'B':s>=300?'C':'D';
-const BASE={A:9000,B:8500,C:8000}, FEE={A:120,B:180,C:250};
+// 등급별 수수료는 실행 기록의 설정에서 읽는다(설정에 수수료 표가 없던 옛 기록이면 처음 조건)
+const FT=(DATA.snapshots.params&&DATA.snapshots.params.feeTierBps)||[120,180,250,0];
+const BASE={A:9000,B:8500,C:8000}, FEE={A:FT[0],B:FT[1],C:FT[2]};
 function advance(t,evidence,owner,flagOk,P,debtorKnown){
   if(t==='D') return null;
   let r=BASE[t]; if(evidence==='d') r=Math.max(0,r-P.docOnlyHaircutBps);
@@ -296,7 +303,7 @@ function calc(){
   out.innerHTML='<div class="grid"><div class="stat"><b>'+(bps/100).toFixed(bps%100?1:0)+'%</b><span>선지급 비율</span></div>'
    +'<div class="stat"><b>'+usd(adv)+'</b><span>다음 날 들어오는 돈(달러)</span></div>'
    +'<div class="stat"><b>'+(FEE[t]/100).toFixed(1)+'%</b><span>수수료(액면 기준) '+usd(fee)+'달러</span></div>'
-   +'<div class="stat"><b>'+(adv?((fee+Math.floor(face*P.reserveBps/10000))/adv*365/60*100).toFixed(1):'-')+'%</b><span>60일에 갚을 때 공급업체 비용(연 환산, 준비금 적립 포함)</span></div></div>'
+   +'<div class="stat"><b>'+(adv?((fee+Math.floor(face*P.reserveBps/10000))/adv*6*100).toFixed(1):'-')+'%</b><span>60일에 갚을 때 공급업체 비용(연 환산, 준비금 적립 포함)</span></div></div>'
    +'<p class="small" style="margin-bottom:0">'+lines.map(l=>l[2]?l[0]+' '+(l[1]/100)+'%':l[0]+' −'+Math.abs(l[1]/100)+'%p').join(' → ')+'</p>';
 }
 ['face','score','debtor','ev','flag','own'].forEach(id=>document.getElementById(id).addEventListener('input',calc)); calc();
@@ -397,9 +404,22 @@ document.getElementById('lossBars').innerHTML=
     ['매입 가능 여부',can],
   ]);
   const V=D.vessel, vt=tierOf(V.score), PM=D.permit;
-  nt.innerHTML='<b>배의 기록에는 연체 '+V.overdueOpen+'건이 남는다.</b> 배 점수('+V.score+'점, '+vt+'등급)로 값을 매겼다면 '+(vt==='D'?'B의 채권은 매입이 거절됐을 것입니다. ':'B도 수수료 '+(FEE[vt]/100).toFixed(1)+'%를 냈을 것입니다. ')
+  nt.innerHTML='<b>배의 기록에는 연체 '+V.overdueOpen+'건이 남는다(배 점수 '+V.score+'점, '+vt+'등급).</b> 두 줄은 만기가 같고 같은 날 '
+    +D.notes.map(n=>esc(n.who)+' '+pctOf(n)+'·수수료 '+(n.feeBps/100).toFixed(1)+'%').join(', ')+'로 매입됐습니다(둘 다 금융 이력이 없는 확인된 채무자). '
     +'허가 건 하나의 금액합계 '+money(PM.totalFace)+' 가운데 '+money(PM.allocated)+'이 '+PM.lines+'줄에 나뉘어 붙었고, 이 합을 넘는 줄은 등록되지 않습니다. '
-    +'미상환 선지급은 채무자별로 따로 셉니다('+D.notes.map(n=>esc(n.who)+' '+money(n.groupOutstanding)).join(', ')+'). 채무자를 모르는 채권은 배의 이력으로 값을 매기고 선지급 비율을 '+((P.unknownDebtorHaircutBps||0)/100)+'%p 더 깎습니다.';
+    +'미상환 선지급은 채무자별로 따로 셉니다('+D.notes.map(n=>esc(n.who)+' '+money(n.groupOutstanding)).join(', ')+'). 발주 회사 칸이 비었거나 대조되지 않은 채권은 배(관리회사가 확인된 배면 그 회사)의 이력으로 값을 매기고 선지급 비율을 '+((P.unknownDebtorHaircutBps||0)/100)+'%p 더 깎습니다.';
+
+  // 같은 배의 다음 기항에서 같은 공급업체가 올린 세 줄(액면 같음): A 앞, B 앞, 발주 회사 칸을 비운 줄
+  const NX=DATA.snapshots.nextInvoices, nx=document.getElementById('nextTable'), nn=document.getElementById('nextNote');
+  if(NX&&NX.length){
+    nx.innerHTML='<tr><th></th>'+NX.map(x=>'<th>'+esc(x.who)+'</th>').join('')+'</tr>'
+      +[['값을 매긴 이력',x=>x.priceSource==='debtor'?'채무자 '+esc(x.who.replace(' 앞',''))+'의 이력':'배의 이력(관리회사 미확인)'],
+        ['점수 · 등급',x=>x.score+'점 · '+esc(x.tier)+'등급'],
+        ['선지급 비율',x=>pctOf(x)],
+        ['수수료(액면 기준)',x=>(x.feeBps/100).toFixed(1)+'%'],
+        ['선지급 금액',x=>money(x.advance)]].map(r=>'<tr><td class="small">'+r[0]+'</td>'+NX.map(x=>'<td>'+r[1](x)+'</td>').join('')+'</tr>').join('');
+    nn.textContent='세 줄 모두 액면 '+money(NX[0].face)+'이고, 인수증을 검증자가 대조했으며 수신인이 선주가 아니라 '+(P.ownerHaircutBps/100)+'%p 깎였습니다. 발주 회사 칸을 비운 줄은 '+((P.unknownDebtorHaircutBps||0)/100)+'%p 더 깎입니다.';
+  } else nx.innerHTML='<tr><td class="small">이 실행 기록에는 이 장면이 없습니다.</td></tr>';
 
   // 심사자의 여섯 질문: 기록된 상태에서만 "확인"/"미확인"을 뽑는다
   const yes=t=>'<span class="pill ok">확인</span> <span class="small">'+t+'</span>', no=t=>'<span class="pill warn">미확인</span> <span class="small">'+t+'</span>';
@@ -407,7 +427,9 @@ document.getElementById('lossBars').innerHTML=
   six.innerHTML=head+body([
     ['① 그 배가 왔는가',()=>callOk?yes('검증자 '+D.call.arrivalVotes+'곳이 같은 입항에 서명'):no('입항 서명 '+D.call.arrivalVotes+'곳')],
     ['② 적재가 허가됐는가',n=>n.docVotes>=D.threshold?yes('검증자 '+n.docVotes+'곳이 허가서 대조 · 허가 건 <code>'+esc(n.permitKey.slice(0,8))+'</code> 줄 '+n.line):no('허가서 대조 서명 '+n.docVotes+'곳')],
-    ['③ 무엇을 받았는가',n=>n.receiptAttached||n.evidence===2?yes([n.receiptAttached?'인수증 해시 첨부':'', n.evidence===2?'선장 서명':'선장 서명 없음'].filter(Boolean).join(' · ')):no('인수증도 선장 서명도 없음')],
+    ['③ 무엇을 받았는가',n=>{const docOk=n.docVotes>=D.threshold; return docOk||n.evidence===2
+      ?yes([docOk?'인수증을 검증자 '+n.docVotes+'곳이 대조':'', n.evidence===2?'선장 서명':'선장 서명 없음'].filter(Boolean).join(' · '))
+      :no(n.receiptAttached?'인수증 사진만 있음(대조 전)':'인수증도 선장 서명도 없음');}],
     ['④ 실제로 실렸는가',()=>no('세관의 적재완료 자료를 대조하는 칸이 프로그램에 없다')],
     ['⑤ 누가 내기로 했는가',n=>n.debtorConfirmed&&!/^0+$/.test(n.debtor)?yes('발주 회사 <code>'+esc(n.debtor.slice(0,8))+'</code>'):'<span class="pill warn">채무자 미확인</span>'],
     ['⑥ 지금 얼마가 남았는가',n=>left(n)===0n?'<span class="pill ok">잔액 0</span> <span class="small">액면 '+money(n.face)+' 전액 입금</span>'
