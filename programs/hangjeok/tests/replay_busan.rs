@@ -1,8 +1,10 @@
 //! 공개 자료로 한 척을 처음부터 끝까지 재현한다.
 //!
 //! 기항 사실(입항·출항 시각)은 해양수산부 PORT-MIS 공개 조회에서 받은 `data/portmis/calls.csv`의
-//! 실제 기록을 그대로 읽는다(GSL NICOLETTA, 라이베리아 선적 컨테이너선, 2024-12 ~ 2025-10 부산 신항 6회).
-//! 채권(금액, 만기, 상환)과 선박 번호(IMO)는 합성이다. 이 배나 선사의 실제 결제 사실을 말하지 않는다.
+//! 실제 기록을 그대로 읽는다(라이베리아 선적 컨테이너선 한 척, 2024-12 ~ 2025-10 부산 신항 6회).
+//! 이 시험에서 그 배는 "시연선 V-01"이라고만 부른다. 실제 선명은 공개 파일에서 그 배의 줄을 찾는 열쇠로만 쓴다.
+//! 채권(금액, 만기, 상환, 연체)과 선박 번호(IMO)는 모두 합성이고 그 배와 무관하다.
+//! 그 배나 선사·대리점의 실제 결제 사실을 말하지 않는다.
 mod common;
 use common::*;
 use hangjeok::errors::HjError;
@@ -12,7 +14,11 @@ use solana_signer::Signer;
 
 /// 합성 IMO(체크섬만 맞춘 값). 실제 배의 IMO가 아니다.
 const IMO: u32 = 9074729;
-const VESSEL_NAME: &str = "GSL NICOLETTA";
+/// 공개 파일(calls.csv)에서 입항·출항 시각을 찾는 열쇠. 출력이나 채권·연체 기록에는 쓰지 않는다.
+/// 아래의 채권과 연체는 합성이고 이 이름의 배와 무관하다.
+const LOOKUP_NAME: &str = "GSL NICOLETTA";
+/// 시험 안에서 이 배를 부르는 이름
+const DEMO_NAME: &str = "시연선 V-01";
 
 /// "YYYY-MM-DD HH:MM"(한국 시각) → 유닉스 시각(UTC).
 fn kst(s: &str) -> i64 {
@@ -28,7 +34,7 @@ fn kst(s: &str) -> i64 {
     days * DAY + hh * 3_600 + mm * 60 - 9 * 3_600
 }
 
-/// calls.csv에서 그 배의 (입항, 출항)을 시간순으로 읽는다.
+/// calls.csv에서 시연선 V-01의 (입항, 출항)을 시간순으로 읽는다.
 fn calls() -> Vec<(i64, i64)> {
     let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../../data/portmis/calls.csv");
     let text = std::fs::read_to_string(path).expect("data/portmis/calls.csv가 없다");
@@ -38,7 +44,7 @@ fn calls() -> Vec<(i64, i64)> {
     let (i_name, i_arr, i_dep) = (col("name"), col("arr"), col("dep"));
     let mut out: Vec<(i64, i64)> = lines
         .map(|l| l.split(',').collect::<Vec<_>>())
-        .filter(|f| f.len() > i_dep && f[i_name] == VESSEL_NAME)
+        .filter(|f| f.len() > i_dep && f[i_name] == LOOKUP_NAME)
         .map(|f| (kst(f[i_arr]), kst(f[i_dep])))
         .collect();
     out.sort();
@@ -65,7 +71,7 @@ async fn depart(e: &mut Env, arrival: i64, departure: i64) {
 #[tokio::test]
 async fn replay_one_real_vessel_from_public_port_records() {
     let c = calls();
-    assert_eq!(c.len(), 6, "공개 자료에 이 배의 부산 입항이 6번 있다");
+    assert_eq!(c.len(), 6, "공개 자료에 {DEMO_NAME}의 부산 입항이 6번 있다");
     // 실제 체류 시간: 21.9, 28.0, 20.3, 31.7, 37.7, 33.9시간
     let stays: Vec<i64> = c.iter().map(|(a, d)| (d - a) / 60).collect();
     assert_eq!(stays, vec![1314, 1680, 1220, 1902, 2264, 2033]);
@@ -124,7 +130,8 @@ async fn replay_one_real_vessel_from_public_port_records() {
     let (a3, d3) = c[2];
     arrive(&mut e, a3).await;
     depart(&mut e, a3, d3).await;
-    // 기항 4(2025-04-28)에서 납품한 채권(합성)을 선지급하고, 이번에는 갚지 않았다고 가정한다
+    // 기항 4(2025-04-28)에서 납품한 채권(합성)을 선지급하고, 이번에는 갚지 않았다고 가정한다.
+    // 이 연체는 시연선 V-01에 얹은 가정이고 실제 배의 결제와 무관하다
     let (a4, d4) = c[3];
     arrive(&mut e, a4).await;
     let d4_delivery = a4 + 3_600 * 2;

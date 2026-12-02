@@ -12,6 +12,7 @@ pub const SEED_SHARE: &[u8] = b"share";
 pub const SEED_SRES: &[u8] = b"sres";
 pub const SEED_GROUP: &[u8] = b"group";
 pub const SEED_JUNIOR: &[u8] = b"junior";
+pub const SEED_PERMIT: &[u8] = b"permit";
 
 /// 선적국 등급: 선적국법이 수리·선용품 공급 채권에 선박우선특권을 주는지.
 pub const FLAG_UNKNOWN: u8 = 0;
@@ -80,6 +81,9 @@ pub struct Params {
     pub group_cap_bps: u16,
     /// 후순위가 빠져나갈 때 남아 있어야 하는 공동 준비금(미상환 원금 대비 bps)
     pub junior_min_bps: u16,
+    /// 채무자를 확인하지 못한 건(그룹 지문이 0이거나 적어 낸 발주 회사가 대조되지 않은 건)에서 깎는 폭(bps).
+    /// 수신인 삭감과 따로 더해진다. 운영 권장값은 500, 0이면 깎지 않는다
+    pub unknown_debtor_haircut_bps: u16,
 }
 
 #[account]
@@ -133,6 +137,25 @@ pub struct Group {
     pub overdue_open: u32,
     pub defaults: u32,
     pub score: u16,
+}
+
+/// 세관 적재허가 한 건. 허가서 한 장에 발주 회사가 다른 품목이 함께 적힐 수 있으므로,
+/// 허가 한 건에 채권(인보이스 한 줄)이 여럿 붙는다. 붙은 채권의 액면 합은 허가서의 금액합계를 넘지 못한다.
+#[account]
+#[derive(InitSpace)]
+pub struct Permit {
+    /// HMAC(등록부 비밀키, 적재허가번호 ‖ IMO). 체인 밖에서 만든다(tools/fingerprint.py)
+    pub permit_key: [u8; 32],
+    pub vessel_key: [u8; 32],
+    /// 이 허가 건의 첫 채권을 올린 공급업체. 다른 공급업체는 같은 허가 건에 채권을 붙일 수 없다
+    pub supplier: Pubkey,
+    /// 허가서의 금액합계. 첫 채권을 올릴 때 정해지고 바뀌지 않는다
+    pub total_face: u64,
+    /// 이 허가 건에 붙어 있는 채권의 액면 합. 이의가 받아들여져 취소된 채권의 액면만 빠진다
+    pub allocated: u64,
+    /// 등록된 줄 수(취소돼도 줄지 않는다. 같은 줄 번호는 다시 쓸 수 없다)
+    pub lines: u16,
+    pub bump: u8,
 }
 
 /// 후순위 지분. 토큰이 아니라 장부다(후순위는 여전사·정책 자금처럼 소수의 기관이 대는 돈이라 유통할 이유가 없다).
@@ -235,7 +258,7 @@ pub struct PortCall {
 #[account]
 #[derive(InitSpace)]
 pub struct Note {
-    /// HMAC(적재허가번호 ‖ IMO ‖ 공급자 사업자번호). 이 값이 PDA 시드라 같은 채권은 두 번 등록되지 않는다.
+    /// sha256(허가 지문 ‖ 줄 번호). 이 값이 PDA 시드라 같은 허가 건의 같은 줄은 두 번 등록되지 않는다.
     pub fingerprint: [u8; 32],
     pub supplier: Pubkey,
     pub vessel_key: [u8; 32],
@@ -271,4 +294,7 @@ pub struct Note {
     pub debtor_key: [u8; 32],
     /// 검증자 정족수가 서류(발주서 포함)를 원본과 대조했는가. 그래야 위 지문을 채무자로 쓴다
     pub debtor_confirmed: bool,
+    /// 이 채권이 붙은 허가 건의 지문과 그 안의 줄 번호
+    pub permit_key: [u8; 32],
+    pub line: u16,
 }

@@ -295,3 +295,54 @@ async fn debtor_history_follows_overdue_dispute_and_late_payment() {
     assert_eq!((g.overdue_open, g.late, g.on_time, g.score, g.outstanding), (0, 1, 0, 440, 0));
     assert_eq!((v.overdue_open, v.late, v.on_time, v.score), (0, 1, 0, 440));
 }
+
+#[tokio::test]
+async fn an_unconfirmed_debtor_costs_the_supplier_a_haircut() {
+    // 운영 권장값 5%p. 채무자를 숨기거나 확인받지 못한 건은 같은 증빙에서도 덜 받는다
+    let mut e = Env::with_params(params(|p| p.unknown_debtor_haircut_bps = 500)).await;
+    let arrival = e.vessel_in_port(IMO).await;
+    e.investor(100_000 * USDC).await;
+    let (s, s_token) = e.supplier().await;
+    let (master, _) = e.wallet(0).await;
+    e.enroll_master(IMO, arrival, &master.pubkey()).await.unwrap();
+    let (d, due) = (e.now, e.now + 60 * DAY);
+    let advance_of = |n: Note| (n.advance / USDC, n.fee_bps, n.group_key);
+
+    // 1) 발주 회사를 적고 검증자 대조를 받은 건: 인수증 증빙 75% 그대로
+    e.register_debtor(&s, 1, IMO, arrival, 10_000 * USDC, gkey(1)).await.unwrap();
+    e.receipt(&s, 1).await.unwrap();
+    e.advance(&s, &s_token, 1, IMO).await.unwrap();
+    assert_eq!(advance_of(e.note(1).await), (7_500, 180, gkey(1)));
+
+    // 2) 발주 회사를 적지 않은 건(배의 그룹도 모른다): 같은 증빙인데 5%p 덜 받는다. 수수료 등급은 배 점수 그대로다
+    e.register60(&s, 2, IMO, arrival, 10_000 * USDC).await.unwrap();
+    e.receipt(&s, 2).await.unwrap();
+    e.advance(&s, &s_token, 2, IMO).await.unwrap();
+    assert_eq!(advance_of(e.note(2).await), (7_000, 180, [0; 32]));
+
+    // 3) 수신인이 선주가 아닌 것과 채무자 미확인은 따로 깎인다: 75% − 5%p − 5%p
+    e.register_full(&s, 3, IMO, arrival, 10_000 * USDC, d, due, false, [0; 32]).await.unwrap();
+    e.receipt(&s, 3).await.unwrap();
+    e.advance(&s, &s_token, 3, IMO).await.unwrap();
+    assert_eq!(advance_of(e.note(3).await), (6_500, 180, [0; 32]));
+
+    // 4) 발주 회사를 적었지만 선장 서명만 있고 서류 대조가 없는 건: 85%에서 5%p 깎인다
+    e.register_debtor(&s, 4, IMO, arrival, 10_000 * USDC, gkey(2)).await.unwrap();
+    e.countersign(&master, 4, IMO, arrival).await.unwrap();
+    e.advance(&s, &s_token, 4, IMO).await.unwrap();
+    assert_eq!(advance_of(e.note(4).await), (8_000, 180, [0; 32]));
+
+    // 배의 확정 그룹(관리회사 M)을 아는 배에서도, 적어 낸 발주 회사가 대조되지 않았으면 깎인다.
+    // 아무 회사도 적지 않고 M의 것으로 세는 건은 채무자를 아는 건이라 깎이지 않는다
+    let m = gkey(3);
+    let arrival2 = vessel_in_group(&mut e, IMO2, m).await;
+    e.enroll_master(IMO2, arrival2, &master.pubkey()).await.unwrap();
+    e.register_debtor(&s, 5, IMO2, arrival2, 10_000 * USDC, gkey(4)).await.unwrap();
+    e.countersign(&master, 5, IMO2, arrival2).await.unwrap();
+    e.advance(&s, &s_token, 5, IMO2).await.unwrap();
+    assert_eq!(advance_of(e.note(5).await), (8_000, 180, m));
+    e.register60(&s, 6, IMO2, arrival2, 10_000 * USDC).await.unwrap();
+    e.countersign(&master, 6, IMO2, arrival2).await.unwrap();
+    e.advance(&s, &s_token, 6, IMO2).await.unwrap();
+    assert_eq!(advance_of(e.note(6).await), (8_500, 180, m));
+}

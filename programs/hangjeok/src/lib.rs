@@ -1,7 +1,8 @@
 //! 항적(航跡): 부산항 기항채권과 선박 결제 이력.
 //!
 //! 채권 한 건은 세 가지 독립된 증거에 묶인다.
-//!   1. 세관 적재허가번호에서 만든 지문(PDA 시드라 이중 등록이 불가능하다)
+//!   1. 세관 적재허가번호에서 만든 지문과 그 허가 건 안의 줄 번호(PDA 시드라 이중 등록이 불가능하다).
+//!      허가 한 건에 발주 회사가 다른 인보이스가 여럿 붙을 수 있고, 그 합은 허가서 금액합계를 넘지 못한다
 //!   2. 검증자 다수가 서명한 그 배의 부산 정박 시간
 //!   3. 정박 중에만 가능한 선장 서명(또는 직인된 인수증의 해시)
 //! 결제·연체는 선박(IMO) 계정과 채무자 그룹 계정 양쪽에 쌓인다. 선박 기록은 거래를 찾는 열쇠이자
@@ -76,6 +77,28 @@ pub fn debtor_group<'a>(n: &'a Note, v: &'a Vessel) -> &'a [u8; 32] {
         &n.debtor_key
     } else {
         &v.confirmed_group
+    }
+}
+
+/// 채권 지문 = sha256(허가 지문 ‖ 줄 번호). 체인에서는 시스템 호출로, 네이티브 실행에서는 같은 계산을 하는 순수 함수로 구한다.
+fn note_fingerprint(permit_key: &[u8; 32], line: u16) -> [u8; 32] {
+    #[cfg(target_os = "solana")]
+    {
+        let le = line.to_le_bytes();
+        let parts: [&[u8]; 2] = [permit_key, &le];
+        let mut out = [0u8; 32];
+        unsafe {
+            anchor_lang::compat::solana_define_syscall::definitions::sol_sha256(
+                parts.as_ptr() as *const u8,
+                parts.len() as u64,
+                out.as_mut_ptr(),
+            );
+        }
+        out
+    }
+    #[cfg(not(target_os = "solana"))]
+    {
+        logic::note_fingerprint(permit_key, line)
     }
 }
 
@@ -317,7 +340,8 @@ pub mod hangjeok {
                 && params.fee_period_secs > 0
                 && params.group_cap_bps > 0
                 && params.group_cap_bps <= 10_000
-                && params.junior_min_bps <= 10_000,
+                && params.junior_min_bps <= 10_000
+                && params.unknown_debtor_haircut_bps <= 5_000,
             HjError::BadParams
         );
         let c = &mut ctx.accounts.config;
@@ -608,6 +632,9 @@ pub mod hangjeok {
     pub fn register_note(
         ctx: Context<RegisterNote>,
         fingerprint: [u8; 32],
+        permit_key: [u8; 32],
+        line: u16,
+        permit_total: u64,
         face: u64,
         delivery_ts: i64,
         due_ts: i64,
@@ -623,6 +650,8 @@ pub mod hangjeok {
         require!(m.active, HjError::MemberInactive);
         require!(m.role == ROLE_SUPPLIER, HjError::WrongRole);
         require!(face > 0, HjError::ZeroAmount);
+        // 채권 지문은 허가 지문과 줄 번호에서 나온 값이어야 한다. 그래야 같은 허가 건의 같은 줄이 다른 지문으로 다시 올라오지 못한다.
+        require!(fingerprint == note_fingerprint(&permit_key, line), HjError::BadFingerprint);
 
         let v = &mut ctx.accounts.vessel;
         require_screened(v, cfg, now)?;
@@ -640,8 +669,29 @@ pub mod hangjeok {
         let tenor = due_ts - delivery_ts;
         require!(tenor >= p.min_tenor_secs as i64 && tenor <= p.max_tenor_secs as i64, HjError::BadTenor);
 
+        // 허가 한 건에 인보이스가 여럿 붙을 수 있다. 첫 채권이 허가 건을 열고, 뒤의 채권은 같은 공급업체·같은 배·같은 금액합계여야 한다.
+        // 붙은 채권의 액면 합은 허가서 금액합계를 넘지 못한다(허가서 한 장을 여러 인보이스의 증빙으로 부풀려 쓰지 못한다).
+        let pm = &mut ctx.accounts.permit;
+        if pm.supplier == Pubkey::default() {
+            pm.permit_key = permit_key;
+            pm.vessel_key = v.vkey;
+            pm.supplier = ctx.accounts.supplier.key();
+            pm.total_face = permit_total;
+            pm.bump = ctx.bumps.permit;
+        } else {
+            require!(
+                pm.supplier == ctx.accounts.supplier.key() && pm.vessel_key == v.vkey && pm.total_face == permit_total,
+                HjError::PermitMismatch
+            );
+        }
+        pm.allocated = pm.allocated.checked_add(face).ok_or(HjError::MathOverflow)?;
+        require!(pm.allocated <= pm.total_face, HjError::PermitOverAllocated);
+        pm.lines = pm.lines.saturating_add(1);
+
         let n = &mut ctx.accounts.note;
         n.fingerprint = fingerprint;
+        n.permit_key = permit_key;
+        n.line = line;
         n.supplier = ctx.accounts.supplier.key();
         n.vessel_key = v.vkey;
         n.owner_ordered = owner_ordered;
@@ -843,6 +893,10 @@ pub mod hangjeok {
             }
             refresh_score(&mut a.vessel);
         } else {
+            // 취소된 채권의 액면은 허가 건의 배정액에서 뺀다(고친 인보이스를 새 줄로 다시 올릴 수 있게).
+            // 배정액이 줄어드는 길은 이것 하나뿐이라 허가 건 계정이 꼭 와야 한다. 상환·감액·상각으로 닫힌 채권은 그대로 남는다.
+            let pm = a.permit.as_mut().ok_or(HjError::AccountMismatch)?;
+            pm.allocated = pm.allocated.saturating_sub(a.note.face);
             close_out(
                 &mut a.config, &mut a.vessel, &mut a.note, &mut a.supplier_reserve, &mut a.group, &a.mint, &a.vault,
                 &a.reserve_vault, &a.fee_vault, &a.supplier_token, &a.token_program, CLOSE_CANCEL, now,
@@ -963,8 +1017,13 @@ pub mod hangjeok {
         let score = if known { group_score(&ctx.accounts.group) } else { v.score };
         let t = logic::tier(score);
         // 소유자 명의 주문이 아니거나 선적국이 우대 대상이 아니면 같은 증빙에서도 덜 준다.
+        // 채무자를 확인하지 못한 건은 값을 깎는다. 숨기는 쪽이 이득을 보지 않게.
+        // 확인하지 못한 건이란 쓰인 그룹 지문이 0이거나, 적어 낸 발주 회사가 검증자 대조를 받지 못한 건이다.
+        // 이 삭감은 수신인(소유자 명의) 삭감과 별개라서 둘 다 해당하면 둘 다 더해진다.
+        let unconfirmed = !known || (n.debtor_key != [0u8; 32] && !n.debtor_confirmed);
         let extra = (if n.owner_ordered { 0 } else { p.owner_haircut_bps })
-            .saturating_add(if v.flag_tier == FLAG_FAVORED { 0 } else { p.flag_haircut_bps });
+            .saturating_add(if v.flag_tier == FLAG_FAVORED { 0 } else { p.flag_haircut_bps })
+            .saturating_add(if unconfirmed { p.unknown_debtor_haircut_bps } else { 0 });
         let bps = logic::advance_bps(t, n.evidence, p.doc_only_haircut_bps, extra)
             .ok_or(if known { HjError::DebtorNotEligible } else { HjError::VesselNotEligible })?;
         let amount = logic::advance_amount(n.face, bps);
@@ -1338,7 +1397,7 @@ pub struct AttestDeparture<'info> {
 }
 
 #[derive(Accounts)]
-#[instruction(fingerprint: [u8; 32])]
+#[instruction(fingerprint: [u8; 32], permit_key: [u8; 32])]
 pub struct RegisterNote<'info> {
     #[account(mut)]
     pub supplier: Signer<'info>,
@@ -1354,6 +1413,9 @@ pub struct RegisterNote<'info> {
     pub supplier_reserve: Box<Account<'info, SupplierReserve>>,
     #[account(init, payer = supplier, space = 8 + Note::INIT_SPACE, seeds = [SEED_NOTE, fingerprint.as_ref()], bump)]
     pub note: Account<'info, Note>,
+    /// 이 채권이 붙는 세관 적재허가 건. 첫 채권이 만들고, 같은 허가 건의 다른 줄은 여기에 더해진다.
+    #[account(init_if_needed, payer = supplier, space = 8 + Permit::INIT_SPACE, seeds = [SEED_PERMIT, permit_key.as_ref()], bump)]
+    pub permit: Box<Account<'info, Permit>>,
     pub system_program: Program<'info, System>,
 }
 
@@ -1449,6 +1511,9 @@ pub struct CloseNote<'info> {
     #[account(mut, token::mint = mint, token::authority = note.supplier, token::token_program = token_program)]
     pub supplier_token: Box<InterfaceAccount<'info, TokenAccount>>,
     pub token_program: Interface<'info, TokenInterface>,
+    /// 이의가 받아들여져 채권을 취소할 때 필수(그 채권이 붙은 허가 건). 감액 합의와 상각에서는 비워 둔다.
+    #[account(mut, seeds = [SEED_PERMIT, note.permit_key.as_ref()], bump = permit.bump)]
+    pub permit: Option<Box<Account<'info, Permit>>>,
 }
 
 #[derive(Accounts)]

@@ -13,31 +13,50 @@ SAMPLE = Path(__file__).parent / "sample" / "maritime_sample.csv"
 
 class Fingerprint(unittest.TestCase):
     def test_same_delivery_same_fingerprint_despite_formatting(self):
-        a = fp.fingerprint(KEY, "030-26-1234567", "IMO 9074729", "123-45-67890")
-        b = fp.fingerprint(KEY, " 030261234567 ", "9074729", "1234567890")
+        a = fp.permit_key(KEY, "030-26-1234567", "IMO 9074729", "123-45-67890")
+        b = fp.permit_key(KEY, " 030261234567 ", "9074729", "1234567890")
         self.assertEqual(a, b)
         self.assertEqual(len(a), 32)
 
     def test_any_field_change_changes_fingerprint(self):
-        base = fp.fingerprint(KEY, "030261234567", "9074729", "1234567890")
-        self.assertNotEqual(base, fp.fingerprint(KEY, "030261234568", "9074729", "1234567890"))
-        self.assertNotEqual(base, fp.fingerprint(KEY, "030261234567", "9321483", "1234567890"))
-        # 같은 허가 건을 다른 회원(사업자번호)이 올려도 지문이 같다 → 두 번 등록되지 않는다
-        self.assertEqual(base, fp.fingerprint(KEY, "030261234567", "9074729", "1234567891"))
+        base = fp.permit_key(KEY, "030261234567", "9074729", "1234567890")
+        self.assertNotEqual(base, fp.permit_key(KEY, "030261234568", "9074729", "1234567890"))
+        self.assertNotEqual(base, fp.permit_key(KEY, "030261234567", "9321483", "1234567890"))
+        # 같은 허가 건을 다른 회원(사업자번호)이 올려도 허가 지문이 같다 → 같은 줄은 두 번 등록되지 않는다
+        self.assertEqual(base, fp.permit_key(KEY, "030261234567", "9074729", "1234567891"))
 
     def test_key_matters(self):
         self.assertNotEqual(
-            fp.fingerprint(KEY, "A1", "9074729", "1234567890"),
-            fp.fingerprint(bytes(32), "A1", "9074729", "1234567890"),
+            fp.permit_key(KEY, "A1", "9074729", "1234567890"),
+            fp.permit_key(bytes(32), "A1", "9074729", "1234567890"),
         )
 
     def test_bad_inputs_are_refused(self):
         with self.assertRaises(ValueError):
-            fp.fingerprint(KEY, "A1", "9074728", "1234567890")  # IMO 체크섬 오류
+            fp.permit_key(KEY, "A1", "9074728", "1234567890")  # IMO 체크섬 오류
         with self.assertRaises(ValueError):
-            fp.fingerprint(KEY, "A1", "9074729", "12345")
+            fp.permit_key(KEY, "A1", "9074729", "12345")
         with self.assertRaises(ValueError):
-            fp.fingerprint(KEY, "--", "9074729", "1234567890")
+            fp.permit_key(KEY, "--", "9074729", "1234567890")
+
+    def test_note_fingerprint_depends_on_permit_and_line(self):
+        # programs/hangjeok/src/logic.rs의 같은 이름 시험과 같은 값이어야 한다(프로그램이 체인에서 다시 계산해 대조한다)
+        pk = bytes(range(32))
+        self.assertEqual(fp.note_fingerprint(pk, 1).hex(), "f111dba7ff399b0ec0f076b0859a035b8286d233517602d41a2dab7c7d1bbbca")
+        self.assertEqual(fp.note_fingerprint(pk, 258).hex(), "6f8f8aa9199ab9d6304d9eccef549d5cbb3a4dcbc129331879bb8f8739097457")
+        self.assertNotEqual(fp.note_fingerprint(pk, 1), fp.note_fingerprint(pk, 2))
+        self.assertNotEqual(fp.note_fingerprint(pk, 1), fp.note_fingerprint(bytes([9]) * 32, 1))
+        # 허가 한 건의 두 줄: 허가 지문은 같고 채권 지문은 다르다
+        k = fp.permit_key(KEY, "030261234567", "9074729", "1234567890")
+        self.assertEqual(len({k, fp.note_fingerprint(k, 1), fp.note_fingerprint(k, 2)}), 3)
+
+    def test_bad_line_or_permit_key_is_refused(self):
+        pk = bytes(range(32))
+        for bad in (-1, 65536):
+            with self.assertRaises(ValueError):
+                fp.note_fingerprint(pk, bad)
+        with self.assertRaises(ValueError):
+            fp.note_fingerprint(pk[:31], 1)
 
     def test_imo_rule_matches_program(self):
         self.assertTrue(fp.imo_valid(9074729))

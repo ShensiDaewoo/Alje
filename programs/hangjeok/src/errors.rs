@@ -78,4 +78,10 @@ pub enum HjError {
     JuniorLocked,
     #[msg("이 채무자는 결제 이력 때문에 선지급 대상이 아닙니다")]
     DebtorNotEligible,
+    #[msg("허가 건에 붙은 채권의 합이 허가서 금액합계를 넘습니다")]
+    PermitOverAllocated,
+    #[msg("같은 허가 건의 공급업체·선박·금액합계가 먼저 등록된 것과 다릅니다")]
+    PermitMismatch,
+    #[msg("채권 지문이 허가 지문과 줄 번호에서 나온 값이 아닙니다")]
+    BadFingerprint,
 }

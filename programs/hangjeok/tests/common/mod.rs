@@ -105,7 +105,20 @@ pub fn gkey(n: u8) -> [u8; 32] { [n.wrapping_mul(31).wrapping_add(1); 32] }
 pub fn note_pda(fp: &[u8; 32]) -> Pubkey { pda(&[SEED_NOTE, fp]) }
 pub fn token_program() -> Pubkey { spl_token_2022::ID }
 
-pub fn fp(n: u8) -> [u8; 32] { [n; 32] }
+pub fn permit_pda(k: &[u8; 32]) -> Pubkey { pda(&[SEED_PERMIT, k]) }
+
+/// 시험용 채권 번호 n이 가리키는 (허가 지문, 줄 번호).
+/// 127까지는 허가 한 건에 채권 하나(줄 1)다. 128부터는 여덟 개씩 한 허가 건의 줄 1~8이다(`line_no`로 만든다).
+pub fn permit_of(n: u8) -> ([u8; 32], u16) {
+    if n < 128 { ([n; 32], 1) } else { ([128 + (n - 128) / 8; 32], ((n - 128) % 8) as u16 + 1) }
+}
+/// 여러 줄짜리 허가 건 p(0~15)의 line번째 줄(1~8)을 가리키는 시험용 채권 번호
+pub fn line_no(p: u8, line: u8) -> u8 { 128 + p * 8 + (line - 1) }
+/// 채권 지문 = sha256(허가 지문 ‖ 줄 번호). 실제 허가 지문은 등록부 비밀키로 만든 HMAC이다(tools/fingerprint.py).
+pub fn fp(n: u8) -> [u8; 32] {
+    let (k, line) = permit_of(n);
+    hangjeok::logic::note_fingerprint(&k, line)
+}
 
 pub fn default_params() -> Params {
     Params {
@@ -130,6 +143,8 @@ pub fn default_params() -> Params {
         fee_period_secs: 60 * 86_400,
         group_cap_bps: 10_000,
         junior_min_bps: 0,
+        // 기존 시험의 숫자가 바뀌지 않게 0으로 둔다. 운영 권장값은 500이다(검증기 흐름과 debtor.rs의 시험이 500으로 돈다).
+        unknown_debtor_haircut_bps: 0,
     }
 }
 
@@ -283,6 +298,8 @@ impl Env {
     pub async fn note_of(&mut self, n: u8) -> Note { self.note(n).await }
     pub async fn sres(&mut self, supplier: &Pubkey) -> SupplierReserve { self.load(sres_pda(supplier)).await }
     pub async fn group(&mut self, g: &[u8; 32]) -> Group { self.load(group_pda(g)).await }
+    /// 채권 n이 붙은 허가 건
+    pub async fn permit(&mut self, n: u8) -> Permit { self.load(permit_pda(&permit_of(n).0)).await }
 
     pub async fn balance(&mut self, token_account: Pubkey) -> u64 {
         let d = self.data(token_account).await;
@@ -459,8 +476,24 @@ impl Env {
         self.register_full(sup, n, imo, arrival, face, d, due, true, debtor_key).await
     }
 
+    /// 허가 한 건에 채권 하나(허가서 금액합계 = 액면)로 등록한다.
     #[allow(clippy::too_many_arguments)]
     pub async fn register_full(&mut self, sup: &Keypair, n: u8, imo: u32, arrival: i64, face: u64, delivery: i64, due: i64, owner_ordered: bool, debtor_key: [u8; 32]) -> TxResult {
+        let (permit_key, line) = permit_of(n);
+        self.register_raw(sup, fp(n), permit_key, line, face, imo, arrival, face, delivery, due, owner_ordered, debtor_key).await
+    }
+
+    /// 여러 줄짜리 허가 건의 한 줄을 등록한다(납품은 지금, 만기는 `due_days`일 뒤). n은 `line_no`로 만든다.
+    #[allow(clippy::too_many_arguments)]
+    pub async fn register_line(&mut self, sup: &Keypair, n: u8, imo: u32, arrival: i64, face: u64, permit_total: u64, due_days: i64, debtor_key: [u8; 32]) -> TxResult {
+        let (permit_key, line) = permit_of(n);
+        let (d, due) = (self.now, self.now + due_days * DAY);
+        self.register_raw(sup, fp(n), permit_key, line, permit_total, imo, arrival, face, d, due, true, debtor_key).await
+    }
+
+    /// 지문·허가 지문·줄 번호·금액합계를 그대로 넘긴다(맞지 않는 조합이 거절되는지 볼 때 쓴다).
+    #[allow(clippy::too_many_arguments)]
+    pub async fn register_raw(&mut self, sup: &Keypair, fingerprint: [u8; 32], permit_key: [u8; 32], line: u16, permit_total: u64, imo: u32, arrival: i64, face: u64, delivery: i64, due: i64, owner_ordered: bool, debtor_key: [u8; 32]) -> TxResult {
         let i = ix(
             hangjeok::accounts::RegisterNote {
                 supplier: sup.pubkey(),
@@ -469,10 +502,11 @@ impl Env {
                 vessel: vessel_pda(imo),
                 port_call: call_pda(imo, arrival),
                 supplier_reserve: sres_pda(&sup.pubkey()),
-                note: note_pda(&fp(n)),
+                note: note_pda(&fingerprint),
+                permit: permit_pda(&permit_key),
                 system_program: anchor_lang::system_program::ID,
             },
-            hangjeok::instruction::RegisterNote { fingerprint: fp(n), face, delivery_ts: delivery, due_ts: due, doc_hash: [3; 32], owner_ordered, debtor_key },
+            hangjeok::instruction::RegisterNote { fingerprint, permit_key, line, permit_total, face, delivery_ts: delivery, due_ts: due, doc_hash: [3; 32], owner_ordered, debtor_key },
         );
         self.send(&[i], &[sup]).await
     }
@@ -707,7 +741,8 @@ impl Env {
     }
 
     /// 채권을 닫는 세 명령이 함께 쓰는 계정 묶음. 공급자 달러 계좌는 채권에서 찾지 않고 받아 온다.
-    async fn close_accounts(&mut self, authority: &Pubkey, n: u8, imo: u32, sup_token: &Pubkey) -> hangjeok::accounts::CloseNote {
+    /// 허가 건 계정은 이의 판정에서만 넘긴다(취소되면 배정액이 줄어든다).
+    async fn close_accounts(&mut self, authority: &Pubkey, n: u8, imo: u32, sup_token: &Pubkey, with_permit: bool) -> hangjeok::accounts::CloseNote {
         let nt = self.note_of(n).await;
         let (note_supplier, g) = (nt.supplier, nt.group_key);
         hangjeok::accounts::CloseNote {
@@ -723,6 +758,7 @@ impl Env {
             fee_vault: fee_pda(),
             supplier_token: *sup_token,
             token_program: token_program(),
+            permit: with_permit.then(|| permit_pda(&nt.permit_key)),
         }
     }
 
@@ -732,8 +768,15 @@ impl Env {
     }
 
     pub async fn resolve_dispute_by(&mut self, who: &Keypair, n: u8, imo: u32, sup_token: &Pubkey, upheld: bool) -> TxResult {
-        let acc = self.close_accounts(&who.pubkey(), n, imo, sup_token).await;
+        let acc = self.close_accounts(&who.pubkey(), n, imo, sup_token, true).await;
         self.send(&[ix2(acc, hangjeok::instruction::ResolveDispute { upheld })], &[who]).await
+    }
+
+    /// 허가 건 계정을 빼고 이의 인용을 시도한다(거절돼야 한다).
+    pub async fn uphold_dispute_without_permit(&mut self, n: u8, imo: u32, sup_token: &Pubkey) -> TxResult {
+        let admin = self.admin.insecure_clone();
+        let acc = self.close_accounts(&admin.pubkey(), n, imo, sup_token, false).await;
+        self.send(&[ix2(acc, hangjeok::instruction::ResolveDispute { upheld: true })], &[&admin]).await
     }
 
     pub async fn settle_short(&mut self, n: u8, imo: u32, sup_token: &Pubkey) -> TxResult {
@@ -742,14 +785,14 @@ impl Env {
     }
 
     pub async fn settle_short_by(&mut self, who: &Keypair, n: u8, imo: u32, sup_token: &Pubkey) -> TxResult {
-        let acc = self.close_accounts(&who.pubkey(), n, imo, sup_token).await;
+        let acc = self.close_accounts(&who.pubkey(), n, imo, sup_token, false).await;
         self.send(&[ix2(acc, hangjeok::instruction::SettleShort {})], &[who]).await
     }
 
     /// 상각은 누구나 부를 수 있다(여기서는 수수료를 내는 계정이 부른다).
     pub async fn write_off(&mut self, n: u8, imo: u32, sup_token: &Pubkey) -> TxResult {
         let payer = self.ctx.payer.pubkey();
-        let acc = self.close_accounts(&payer, n, imo, sup_token).await;
+        let acc = self.close_accounts(&payer, n, imo, sup_token, false).await;
         self.send(&[ix2(acc, hangjeok::instruction::WriteOff {})], &[]).await
     }
 

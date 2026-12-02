@@ -189,6 +189,68 @@ pub fn vessel_cap(nav: u64, cap_bps: u16) -> u64 {
     mul_bps(nav, cap_bps)
 }
 
+/// 채권 지문: sha256(허가 지문 ‖ 줄 번호(리틀엔디언 u16)).
+/// 허가 한 건에 인보이스가 여럿 붙을 수 있으므로 줄 번호까지 넣어야 채권 하나를 가리킨다.
+pub fn note_fingerprint(permit_key: &[u8; 32], line: u16) -> [u8; 32] {
+    let mut m = [0u8; 34];
+    m[..32].copy_from_slice(permit_key);
+    m[32..].copy_from_slice(&line.to_le_bytes());
+    sha256(&m)
+}
+
+/// SHA-256(FIPS 180-4). 체인에서는 시스템 호출을 쓰고(lib.rs), 이 구현은 네이티브 실행과 시험에서 쓴다.
+/// 둘의 결과가 같다는 것은 바이트코드 시험과 검증기 흐름이 확인한다.
+pub fn sha256(msg: &[u8]) -> [u8; 32] {
+    const K: [u32; 64] = [
+        0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,
+        0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174,
+        0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da,
+        0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967,
+        0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85,
+        0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070,
+        0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3,
+        0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2,
+    ];
+    let mut h: [u32; 8] =
+        [0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19];
+    // 덧붙임: 0x80, 0으로 채움, 마지막 8바이트에 비트 길이
+    let mut data = msg.to_vec();
+    data.push(0x80);
+    while data.len() % 64 != 56 {
+        data.push(0);
+    }
+    data.extend_from_slice(&((msg.len() as u64) * 8).to_be_bytes());
+    for block in data.chunks(64) {
+        let mut w = [0u32; 64];
+        for i in 0..16 {
+            w[i] = u32::from_be_bytes([block[4 * i], block[4 * i + 1], block[4 * i + 2], block[4 * i + 3]]);
+        }
+        for i in 16..64 {
+            let s0 = w[i - 15].rotate_right(7) ^ w[i - 15].rotate_right(18) ^ (w[i - 15] >> 3);
+            let s1 = w[i - 2].rotate_right(17) ^ w[i - 2].rotate_right(19) ^ (w[i - 2] >> 10);
+            w[i] = w[i - 16].wrapping_add(s0).wrapping_add(w[i - 7]).wrapping_add(s1);
+        }
+        let mut v = h;
+        for i in 0..64 {
+            let s1 = v[4].rotate_right(6) ^ v[4].rotate_right(11) ^ v[4].rotate_right(25);
+            let ch = (v[4] & v[5]) ^ (!v[4] & v[6]);
+            let t1 = v[7].wrapping_add(s1).wrapping_add(ch).wrapping_add(K[i]).wrapping_add(w[i]);
+            let s0 = v[0].rotate_right(2) ^ v[0].rotate_right(13) ^ v[0].rotate_right(22);
+            let mj = (v[0] & v[1]) ^ (v[0] & v[2]) ^ (v[1] & v[2]);
+            let t2 = s0.wrapping_add(mj);
+            v = [t1.wrapping_add(t2), v[0], v[1], v[2], v[3].wrapping_add(t1), v[4], v[5], v[6]];
+        }
+        for i in 0..8 {
+            h[i] = h[i].wrapping_add(v[i]);
+        }
+    }
+    let mut out = [0u8; 32];
+    for i in 0..8 {
+        out[4 * i..4 * i + 4].copy_from_slice(&h[i].to_be_bytes());
+    }
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -349,6 +411,31 @@ mod tests {
         assert_eq!(calls_within(&a, now, 365 * 86_400), 2);
         assert_eq!(calls_within(&a, now, 500 * 86_400), 3);
         assert_eq!(calls_within(&[0; 4], now, u32::MAX), 0);
+    }
+
+    fn hex(b: &[u8]) -> String {
+        b.iter().map(|x| format!("{x:02x}")).collect()
+    }
+
+    #[test]
+    fn sha256_matches_known_vectors() {
+        // FIPS 180-4 예제(빈 입력, "abc", 두 블록에 걸치는 56바이트)
+        assert_eq!(hex(&sha256(b"")), "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855");
+        assert_eq!(hex(&sha256(b"abc")), "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
+        assert_eq!(
+            hex(&sha256(b"abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq")),
+            "248d6a61d20638b8e5c026930c3e6039a33ce45964ff2167f6ecedd419db06c1"
+        );
+    }
+
+    #[test]
+    fn note_fingerprint_depends_on_permit_and_line() {
+        // tools/test_tools.py의 같은 이름 시험과 같은 값이어야 한다(체인 밖 도구와 프로그램이 같은 지문을 만든다)
+        let pk: [u8; 32] = core::array::from_fn(|i| i as u8);
+        assert_eq!(hex(&note_fingerprint(&pk, 1)), "f111dba7ff399b0ec0f076b0859a035b8286d233517602d41a2dab7c7d1bbbca");
+        assert_eq!(hex(&note_fingerprint(&pk, 258)), "6f8f8aa9199ab9d6304d9eccef549d5cbb3a4dcbc129331879bb8f8739097457");
+        assert_ne!(note_fingerprint(&pk, 1), note_fingerprint(&pk, 2));
+        assert_ne!(note_fingerprint(&pk, 1), note_fingerprint(&[9; 32], 1));
     }
 
     #[test]
