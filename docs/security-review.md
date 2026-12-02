@@ -4,32 +4,38 @@
 
 외부 감사 법인의 감사가 아니다. 2026-12-02에 **기획 내용을 전달받지 않은 별도의 AI 검토자**에게 프로그램 코드와 시험, 흐름 스크립트, 문서만 주고 "무엇이 틀렸는지 스스로 찾으라"고 했다. 검토자는 원본을 건드리지 않고 복사본에서 열 가지 공격을 실제로 돌려 수치를 냈다. 검토 대상은 커밋 `b79c678`이다.
 
+"이후 수정(사람 검토 없음)"이라고 적은 것은 그 뒤 AI 모의 채점과 반대 심문이 찾아 팀이 고친 것이다. 시험으로 고정했지만 이 검토자도 사람도 다시 보지 않았다.
+
 ## 발견과 처리
 
 | ID | 심각도 | 발견 | 처리 | 막는 시험 |
 |---|---|---|---|---|
-| F-01 | 치명 | 아무나 1단위만 갚아도 채권이 "상환 완료"로 닫히고 손실이 풀로 넘어간다. 한도 3%에서 한 공급업체가 16번 반복해 풀 100,000 중 37,938을 가져갔다 | 상환은 쌓이고, 액면을 채워야 닫힌다. 깎아서 끝내는 것은 관리자만(`settle_short`), 상각은 기한 뒤에만. 남은 액면까지만 받는다 | `hardening.rs`: a_token_payment_cannot_close_a_note, settle_short_needs_money_on_the_table |
+| F-01 | 치명 | 아무나 1단위만 갚아도 채권이 "상환 완료"로 닫히고 손실이 풀로 넘어간다. 한도 3%에서 한 공급업체가 16번 반복해 풀 100,000 중 37,938을 가져갔다 | 상환은 쌓이고, 액면을 채워야 닫힌다. 깎아서 끝내는 것은 관리자만(`settle_short`), 상각은 기한 뒤에만. 남은 액면까지만 받는다. **이후 수정(사람 검토 없음):** 상각(`write_off`)도 관리자만 한다(전에는 기한 뒤 누구나 부를 수 있었다) | `hardening.rs`: a_token_payment_cannot_close_a_note, settle_short_needs_money_on_the_table. `history.rs`: write_off_takes_reserve_first_then_senior |
 | F-02 | 치명 | 공급업체 혼자 채권을 지어낸다(해시만 붙이면 서류 증빙) | 서류 증빙은 검증자 정족수 대조(`verify_document`). 서류를 바꾸면 서명 무효. 공급업체당·채무자 그룹당 한도 | a_supplier_alone_cannot_create_evidence, one_supplier_cannot_take_the_whole_pool, one_owner_cannot_be_split_across_vessels |
-| F-03 | 높음 | 자기 신고로 배의 점수를 올리고, 가짜 채권의 연체로 남의 배 점수를 깎는다 | 자기 신고는 따로 적고 점수에 넣지 않는다. 증빙 없는 채권은 연체로 남길 수 없다 | self_reported_payments_are_shown_but_do_not_move_the_score, an_unverified_claim_cannot_hurt_a_vessel |
+| F-03 | 높음 | 자기 신고로 배의 점수를 올리고, 가짜 채권의 연체로 남의 배 점수를 깎는다 | 자기 신고는 따로 적고 점수에 넣지 않는다. 증빙 없는 채권은 연체로 남길 수 없다. **이후 수정(사람 검토 없음):** 첫 거래 규칙에서도 업체 자신의 신고는 세지 않는다. 금고를 거친 상환, 또는 검증 키 정족수가 은행 입금을 확인해 서명한(`attest_paid`) 건만 공급업체–채무자 쌍의 닫힌 거래로 센다(전에는 업체 신고 한 번으로 쌍이 열렸다) | self_reported_payments_are_shown_but_do_not_move_the_score, an_unverified_claim_cannot_hurt_a_vessel, first_deal_between_a_supplier_and_a_debtor_is_recorded_only |
 | F-04 | 높음 | 연체를 먼저 안 투자자가 제값에 빠져나가고 남은 사람이 손실을 진다 | 연체 원금을 인출용 순자산에서 뺀다. 후순위도 연체 원금만큼 묶인다 | leaving_after_an_overdue_does_not_dump_the_loss_on_others, junior_takes_losses_before_senior_and_cannot_run_first |
-| F-05 | 높음 | 검증자 한 곳이 확정된 출항을 되돌리고, 가짜 선장 키를 넣고, 심사를 지우고, 분쟁으로 채권을 묶는다 | 출항·심사는 확정 뒤 한 곳이 못 바꾼다. 선장 키와 분쟁 제기도 정족수 | one_attestor_cannot_undo_what_two_confirmed, one_attestor_cannot_plant_a_master_key, one_attestor_cannot_freeze_a_note_with_a_dispute |
+| F-05 | 높음 | 검증 키 하나가 확정된 출항을 되돌리고, 가짜 선장 키를 넣고, 심사를 지우고, 분쟁으로 채권을 묶는다 | 출항·심사는 확정 뒤 한 곳이 못 바꾼다. 선장 키와 분쟁 제기도 정족수. **이후 수정(사람 검토 없음):** 처음 고친 것은 같은 기준일만 막아서, 키 하나가 더 늦은 기준일로 확정된 제재 심사를 덮어쓰거나 다른 선장 키를 넣으면 확정 기록이 초기화됐다. 지금은 정족수로 확정된 심사와 선장 키를 다른 새 값이 정족수에 닿을 때까지 그대로 둔다 | one_attestor_cannot_undo_what_two_confirmed, one_attestor_cannot_plant_a_master_key, one_attestor_cannot_freeze_a_note_with_a_dispute, one_key_cannot_overturn_a_confirmed_screening_with_a_later_date, one_key_cannot_replace_a_confirmed_master_key |
 | F-06 | 중간 | 첫 예치자가 금고에 돈을 던져 넣어 다음 예치자의 지분을 깎는다 | 순자산을 장부로 계산 | money_thrown_into_the_vault_does_not_move_the_share_price |
 | F-07 | 중간 | 설정 선점, 운영 수단 없음, 관리자 단독 판정 | 멈춤, 검증자 교체, 관리자 두 단계 교체. 설정 선점은 **남음**(배포와 초기화를 한 번에) | pause_blocks_new_risk_but_never_traps_money, admin_handover_takes_two_steps_and_attestors_can_be_rotated |
 | F-08 | 중간 | 같은 정박을 시각만 바꿔 여러 번 센다. 한도가 동시 잔액만 본다 | 기항 사이 최소 간격, 최근 1년 안의 기항만. 그룹 한도 | only_recent_calls_count_and_calls_cannot_be_split |
 | F-09 | 중간 | 승인된 지분 계좌의 소유자를 바꿔 승인 목록을 우회한다 | 소유자 고정 확장이 있는 계좌만 승인 | share_accounts_must_have_a_fixed_owner |
-| F-10 | 낮음 | 수수료 금고·준비금을 꺼내는 길이 없다. 후순위에 청구권이 없다 | 후순위 장부(`junior_deposit`/`junior_withdraw`). 수수료 인출은 **남음** | junior_earns_the_reserve_accruals |
+| F-10 | 낮음 | 수수료 금고·준비금을 꺼내는 길이 없다. 후순위에 청구권이 없다 | 후순위 장부(`junior_deposit`/`junior_withdraw`). 수수료 인출은 **남음**. **이후 수정(사람 검토 없음):** 후순위가 손실로 바닥난 뒤 새 예치를 1:1로 받으면 가치 0인 옛 지분이 새 돈을 나눠 가졌다. 지금은 옛 지분을 0원에 소각해야 새 예치를 받는다(`JuniorWipedOut`) | junior_earns_the_reserve_accruals, new_junior_money_is_not_shared_with_wiped_out_shares |
 
 ## 남은 위험
 
 | 위험 | 왜 남겼나 | 운영 전제 |
 |---|---|---|
 | 설정 계정 선점 | 고치려면 배포 권한 계정을 읽어야 하고 로컬 시험 환경과 맞지 않는다 | 배포 거래와 초기화 거래를 같은 사람이 곧바로 보낸다 |
-| 관리자 키 하나가 검증자 두 자리를 바꿀 수 있다 | 교체에 유예가 없다 | 관리자 키는 매입 금융회사가 쥐고 운영자는 쥐지 않는다. 여러 서명 계정과 교체 유예는 설계 |
-| 검증자 두 곳이 짜면 증빙이 뚫린다 | 정족수의 본질적 한계 | 매입 단계의 서류 대조 정족수는 매입 금융회사 안의 두 사람 확인 기록이고 독립 확인이 아니다. 입항·출항 확정에는 공개 입항 기록 대조 자리가 반드시 들어간다(구현: `port_attestor_mask`). 선석 스케줄·공개 위치 신호 대조는 설계 |
-| "소유자 명의 발주"는 공급업체가 적는 값 | 대조 항목에 아직 없다 | 검증자 대조 때 함께 확인 |
-| 금액·만기가 보인다 | 프로그램이 한도·워터폴에 정확한 금액을 써야 한다 | 실제 운영은 허가 사업자를 거친다 |
+| 업그레이드 권한이 배포한 키에 있다 | 지금 배포 명령은 배포 키에 권한을 남긴다 | 관문 2는 매입 금융회사가 직접 배포해 권한을 쥐거나 배포 뒤 고정한다(`solana program set-upgrade-authority … --final`) |
+| 관리자 키 하나가 검증 키 두 자리를 바꿀 수 있고, 감액 종결·분쟁 판정·상각을 혼자 한다 | 교체에 유예가 없고 여러 서명 계정이 없다 | 관리자 키는 매입 금융회사가 쥐고 운영자는 쥐지 않는다. 감액 종결은 업체의 서면 동의가 있을 때만 한다(운영 규칙). 여러 서명 계정과 교체 유예는 설계 |
+| 검증 키 두 개를 쥔 쪽이 짜면 증빙이 뚫린다 | 정족수의 본질적 한계 | 매입 단계의 서류 대조 정족수는 매입 금융회사 안의 두 사람 확인 기록이고 독립 확인이 아니다. 입항·출항 확정에는 공개 입항 기록과 맞춰 본 운영자 자리가 반드시 들어간다(구현: `port_attestor_mask`). 자동 대조 스크립트, 선석 스케줄·공개 위치 신호 대조는 설계 |
+| 대조 서명(매입 승인)을 거둘 명령이 없다 | 승인 철회·유효 기간은 설계 | 두 사람은 사는 날에만 서명한다. 그 사이 채무자에게 일이 생기면 관리자가 멈춘다 |
+| 허가 지문, 허가 금액합계, 줄 번호, "소유자 명의 발주"는 공급업체가 적는 값 | 프로그램은 원본을 볼 수 없다 | 심사 담당이 원본 허가번호와 IMO로 지문을 다시 만들어 맞추고, 나머지도 대조 때 함께 확인한다 |
+| 금액·만기, 토큰 이체 금액, 기항 시각이 보인다 | 프로그램이 한도·워터폴에 정확한 금액을, 정박·재입항·만기 검사에 시각을 써야 한다 | 실제 데이터는 체인에 쓰지 않는다. 기항 시각만으로도 공개 입항 기록에서 배가 드러난다(입항·출항 시각 쌍으로 한 건이 정해지는 비율 99.7%, `data/portmis/time_identifiability.py`) |
+| 연체 표시는 만기와 유예 뒤 누구나 부르고, 지연은 체인에 올린 시각으로 센다 | 연체 표시 권한과 입금일 칸은 설계 | 실제 데이터는 체인에 쓰지 않는다. 그 전에는 매입 금융회사가 유예 안에 상환을 올린다 |
 | 선박 지문은 회원에게 익명이 아니다 | 설계상 회원은 배를 알아야 한다 | 키 교체, 열람 기록 |
-| 감액 합의가 점수에서 40점 깎인다 | 합의된 감액과 일방 감액을 프로그램이 구분하지 못한다 | 현장 관행 확인 뒤 조정 |
+| 감액 종결이 점수에 남는다 | 합의된 감액과 일방 감액을 프로그램이 구분하지 못한다. 유예 안이면 정상 +40과 감액 −40으로 변화 0(정상 상환보다 40점 낮다), 유예 뒤면 지연 −60과 감액 −40으로 −100 | 현장 관행 확인 뒤 조정 |
+| 되사기(업체 부채 계정)가 없다 | 감액·분쟁 인정·송장 정정의 손실은 유보금 → 후순위 → 선순위로 간다 | 체인 밖 계약으로 공급업체가 되산다(설계) |
 | 수수료 금고 인출, 설정 변경, 상각 뒤 회수 명령이 없다 | 운영 단계의 기능 | |
 
 ## 다시 검토할 때

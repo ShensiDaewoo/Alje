@@ -1,7 +1,7 @@
 [package]
 name = "hangjeok"
 version = "0.1.0"
-description = "항적: 부산항 기항채권과 선박 결제 이력"
+description = "항적: 부산항 외항선 납품 채권과 선박 결제 이력"
 edition = "2021"
 
 [lib]
