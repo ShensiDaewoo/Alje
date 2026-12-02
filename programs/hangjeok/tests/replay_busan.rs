@@ -2,7 +2,8 @@
 //!
 //! 기항 사실(입항·출항 시각)은 해양수산부 PORT-MIS 공개 조회에서 받은 `data/portmis/calls.csv`의
 //! 실제 기록을 그대로 읽는다(라이베리아 선적 컨테이너선 한 척, 2024-12 ~ 2025-10 부산 신항 6회).
-//! 이 시험에서 그 배는 "시연선 V-01"이라고만 부른다. 실제 선명은 공개 파일에서 그 배의 줄을 찾는 열쇠로만 쓴다.
+//! 이 시험에서 그 배는 "시연선 V-01"이라고만 부른다. 공개 파일에서 그 배의 줄은 PORT-MIS 선박 번호(`vessel` 열)로만 찾고,
+//! 선명은 시험 어디에도 적지 않는다.
 //! 채권(금액, 만기, 상환, 연체)과 선박 번호(IMO)는 모두 합성이고 그 배와 무관하다.
 //! 그 배나 선사·대리점의 실제 결제 사실을 말하지 않는다.
 mod common;
@@ -14,9 +15,9 @@ use solana_signer::Signer;
 
 /// 합성 IMO(체크섬만 맞춘 값). 실제 배의 IMO가 아니다.
 const IMO: u32 = 9074729;
-/// 공개 파일(calls.csv)에서 입항·출항 시각을 찾는 열쇠. 출력이나 채권·연체 기록에는 쓰지 않는다.
-/// 아래의 채권과 연체는 합성이고 이 이름의 배와 무관하다.
-const LOOKUP_NAME: &str = "GSL NICOLETTA";
+/// 공개 파일(calls.csv)에서 입항·출항 시각을 찾는 열쇠: PORT-MIS 선박 번호(`vessel` 열). 출력이나 채권·연체 기록에는 쓰지 않는다.
+/// 아래의 채권과 연체는 합성이고 이 번호의 배와 무관하다.
+const LOOKUP_ID: &str = "HOJY";
 /// 시험 안에서 이 배를 부르는 이름
 const DEMO_NAME: &str = "시연선 V-01";
 
@@ -41,10 +42,10 @@ fn calls() -> Vec<(i64, i64)> {
     let mut lines = text.lines();
     let header: Vec<&str> = lines.next().unwrap().split(',').collect();
     let col = |name: &str| header.iter().position(|h| *h == name).unwrap();
-    let (i_name, i_arr, i_dep) = (col("name"), col("arr"), col("dep"));
+    let (i_id, i_arr, i_dep) = (col("vessel"), col("arr"), col("dep"));
     let mut out: Vec<(i64, i64)> = lines
         .map(|l| l.split(',').collect::<Vec<_>>())
-        .filter(|f| f.len() > i_dep && f[i_name] == LOOKUP_NAME)
+        .filter(|f| f.len() > i_dep && f[i_id] == LOOKUP_ID)
         .map(|f| (kst(f[i_arr]), kst(f[i_dep])))
         .collect();
     out.sort();
