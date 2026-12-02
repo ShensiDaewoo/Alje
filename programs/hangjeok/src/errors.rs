@@ -76,4 +76,6 @@ pub enum HjError {
     OwnerNotImmutable,
     #[msg("후순위가 빠지면 공동 준비금이 최소 비율 아래로 내려갑니다")]
     JuniorLocked,
+    #[msg("이 채무자는 결제 이력 때문에 선지급 대상이 아닙니다")]
+    DebtorNotEligible,
 }

@@ -282,6 +282,7 @@ impl Env {
     pub async fn note(&mut self, n: u8) -> Note { self.load(note_pda(&fp(n))).await }
     pub async fn note_of(&mut self, n: u8) -> Note { self.note(n).await }
     pub async fn sres(&mut self, supplier: &Pubkey) -> SupplierReserve { self.load(sres_pda(supplier)).await }
+    pub async fn group(&mut self, g: &[u8; 32]) -> Group { self.load(group_pda(g)).await }
 
     pub async fn balance(&mut self, token_account: Pubkey) -> u64 {
         let d = self.data(token_account).await;
@@ -449,6 +450,17 @@ impl Env {
 
     #[allow(clippy::too_many_arguments)]
     pub async fn register_with(&mut self, sup: &Keypair, n: u8, imo: u32, arrival: i64, face: u64, delivery: i64, due: i64, owner_ordered: bool) -> TxResult {
+        self.register_full(sup, n, imo, arrival, face, delivery, due, owner_ordered, [0; 32]).await
+    }
+
+    /// 납품은 지금, 만기는 60일 뒤, 발주 회사(채무자) 지문을 적어 등록한다.
+    pub async fn register_debtor(&mut self, sup: &Keypair, n: u8, imo: u32, arrival: i64, face: u64, debtor_key: [u8; 32]) -> TxResult {
+        let (d, due) = (self.now, self.now + 60 * DAY);
+        self.register_full(sup, n, imo, arrival, face, d, due, true, debtor_key).await
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub async fn register_full(&mut self, sup: &Keypair, n: u8, imo: u32, arrival: i64, face: u64, delivery: i64, due: i64, owner_ordered: bool, debtor_key: [u8; 32]) -> TxResult {
         let i = ix(
             hangjeok::accounts::RegisterNote {
                 supplier: sup.pubkey(),
@@ -460,7 +472,7 @@ impl Env {
                 note: note_pda(&fp(n)),
                 system_program: anchor_lang::system_program::ID,
             },
-            hangjeok::instruction::RegisterNote { fingerprint: fp(n), face, delivery_ts: delivery, due_ts: due, doc_hash: [3; 32], owner_ordered },
+            hangjeok::instruction::RegisterNote { fingerprint: fp(n), face, delivery_ts: delivery, due_ts: due, doc_hash: [3; 32], owner_ordered, debtor_key },
         );
         self.send(&[i], &[sup]).await
     }
@@ -592,8 +604,19 @@ impl Env {
         (s, ta)
     }
 
+    /// 선지급에 쓰일 채무자 그룹: 검증자가 확인한 발주 회사가 있으면 그 회사, 없으면 배의 확정 그룹.
+    pub async fn debtor_group_of(&mut self, n: u8, imo: u32) -> [u8; 32] {
+        let nt = self.note_of(n).await;
+        if nt.debtor_confirmed && nt.debtor_key != [0; 32] { nt.debtor_key } else { self.vessel(imo).await.confirmed_group }
+    }
+
     pub async fn advance(&mut self, sup: &Keypair, sup_token: &Pubkey, n: u8, imo: u32) -> TxResult {
-        let g = self.vessel(imo).await.confirmed_group;
+        let g = self.debtor_group_of(n, imo).await;
+        self.advance_in_group(sup, sup_token, n, imo, &g).await
+    }
+
+    /// 그룹 계정을 직접 골라 선지급을 시도한다(맞지 않는 그룹 계정은 거절돼야 한다).
+    pub async fn advance_in_group(&mut self, sup: &Keypair, sup_token: &Pubkey, n: u8, imo: u32, g: &[u8; 32]) -> TxResult {
         let i = ix2(
             hangjeok::accounts::Advance {
                 supplier: sup.pubkey(),
@@ -602,7 +625,7 @@ impl Env {
                 vessel: vessel_pda(imo),
                 note: note_pda(&fp(n)),
                 supplier_reserve: sres_pda(&sup.pubkey()),
-                group: group_pda(&g),
+                group: group_pda(g),
                 mint: self.mint.pubkey(),
                 vault: vault_pda(),
                 supplier_token: *sup_token,
@@ -647,9 +670,21 @@ impl Env {
         self.send(&[i], &[sup]).await
     }
 
+    /// 선지급한 채권이면 그 채권의 채무자 그룹 계정, 아니면 없음.
+    async fn group_of_financed(&mut self, n: u8) -> Option<Pubkey> {
+        let nt = self.note_of(n).await;
+        (nt.advance > 0).then(|| group_pda(&nt.group_key))
+    }
+
     pub async fn mark_overdue(&mut self, n: u8, imo: u32) -> TxResult {
+        let group = self.group_of_financed(n).await;
+        self.mark_overdue_with(n, imo, group).await
+    }
+
+    /// 그룹 계정을 직접 골라(또는 빼고) 연체 표시를 시도한다.
+    pub async fn mark_overdue_with(&mut self, n: u8, imo: u32, group: Option<Pubkey>) -> TxResult {
         let i = ix(
-            hangjeok::accounts::MarkOverdue { config: config_pda(), vessel: vessel_pda(imo), note: note_pda(&fp(n)) },
+            hangjeok::accounts::MarkOverdue { config: config_pda(), vessel: vessel_pda(imo), note: note_pda(&fp(n)), group },
             hangjeok::instruction::MarkOverdue {},
         );
         self.send(&[i], &[]).await
@@ -663,8 +698,9 @@ impl Env {
 
     pub async fn open_dispute_by(&mut self, who: usize, n: u8, imo: u32) -> TxResult {
         let a = self.att[who].insecure_clone();
+        let group = self.group_of_financed(n).await;
         let i = ix(
-            hangjeok::accounts::OpenDispute { attestor: a.pubkey(), config: config_pda(), vessel: vessel_pda(imo), note: note_pda(&fp(n)) },
+            hangjeok::accounts::OpenDispute { attestor: a.pubkey(), config: config_pda(), vessel: vessel_pda(imo), note: note_pda(&fp(n)), group },
             hangjeok::instruction::OpenDispute {},
         );
         self.send(&[i], &[&a]).await

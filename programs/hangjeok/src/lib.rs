@@ -4,7 +4,8 @@
 //!   1. 세관 적재허가번호에서 만든 지문(PDA 시드라 이중 등록이 불가능하다)
 //!   2. 검증자 다수가 서명한 그 배의 부산 정박 시간
 //!   3. 정박 중에만 가능한 선장 서명(또는 직인된 인수증의 해시)
-//! 결제·연체·분쟁은 채무자가 아니라 선박(IMO) 계정에 쌓인다.
+//! 결제·연체는 선박(IMO) 계정과 채무자 그룹 계정 양쪽에 쌓인다. 선박 기록은 거래를 찾는 열쇠이자
+//! 입항 경보의 근거이고, 선지급 조건은 채무자를 알면 채무자 그룹의 이력으로 정한다.
 
 use anchor_lang::prelude::*;
 use anchor_spl::token_2022::Token2022;
@@ -54,6 +55,30 @@ fn refresh_score(v: &mut Vessel) {
     });
 }
 
+fn refresh_group(g: &mut Group) {
+    g.score = group_score(g);
+}
+
+/// 채무자 그룹의 점수. 저장된 값이 아니라 항목에서 다시 계산하므로 막 만들어진 그룹도 시작 점수(500)가 나온다.
+fn group_score(g: &Group) -> u16 {
+    logic::score(&logic::History {
+        on_time: g.on_time,
+        late: g.late,
+        short_paid: g.short_paid,
+        overdue_open: g.overdue_open,
+        defaults: g.defaults,
+    })
+}
+
+/// 선지급에 쓰는 채무자 그룹: 검증자 정족수가 서류로 확인한 발주 회사가 있으면 그 회사, 없으면 배의 확정 그룹.
+pub fn debtor_group<'a>(n: &'a Note, v: &'a Vessel) -> &'a [u8; 32] {
+    if n.debtor_confirmed && n.debtor_key != [0u8; 32] {
+        &n.debtor_key
+    } else {
+        &v.confirmed_group
+    }
+}
+
 fn require_screened(v: &Vessel, cfg: &Config, now: i64) -> Result<()> {
     require!(enough(v.screen_votes, cfg), HjError::ScreeningStale);
     require!(
@@ -97,6 +122,7 @@ pub struct Closing {
 }
 
 /// 채권을 닫는다. 그때까지 들어온 돈을 워터폴로 나누고, 모자란 원금은 3층으로 메우고, 선박 이력을 적는다.
+/// 선지급한 채권이면 같은 이력을 채무자 그룹에도 적는다.
 /// 닫는 길은 넷이다: 전액 상환, 감액 합의, 상각, 이의 인용(취소).
 #[allow(clippy::too_many_arguments)]
 fn close_out<'info>(
@@ -195,14 +221,21 @@ fn close_out<'info>(
     let was_overdue = n.status == ST_OVERDUE;
     let grace = p.grace_secs as i64;
     let days_late = match kind {
-        CLOSE_FULL => record_settlement(v, was_overdue, now, n.due_ts, grace, false),
-        CLOSE_SHORT => record_settlement(v, was_overdue, now, n.due_ts, grace, true),
+        CLOSE_FULL => record_settlement(v, g, was_overdue, now, n.due_ts, grace, false),
+        CLOSE_SHORT => record_settlement(v, g, was_overdue, now, n.due_ts, grace, true),
         CLOSE_WRITEOFF => {
             if was_overdue {
                 v.overdue_open = v.overdue_open.saturating_sub(1);
             }
             v.defaults = v.defaults.saturating_add(1);
             refresh_score(v);
+            if advance > 0 {
+                if was_overdue {
+                    g.overdue_open = g.overdue_open.saturating_sub(1);
+                }
+                g.defaults = g.defaults.saturating_add(1);
+                refresh_group(g);
+            }
             0
         }
         _ => {
@@ -220,10 +253,12 @@ fn close_out<'info>(
     Ok(Closing { loss: s.loss, from_reserve, senior_loss, days_late })
 }
 
-/// 상환이 들어왔을 때 선박 이력을 갱신하고 지연 일수를 돌려준다.
-fn record_settlement(v: &mut Vessel, was_overdue: bool, now: i64, due: i64, grace: i64, short: bool) -> u32 {
+/// 상환이 들어왔을 때 선박과 채무자 그룹의 이력을 갱신하고 지연 일수를 돌려준다.
+/// 금고를 거친 상환(선지급한 채권)에서만 불린다.
+fn record_settlement(v: &mut Vessel, g: &mut Group, was_overdue: bool, now: i64, due: i64, grace: i64, short: bool) -> u32 {
     if was_overdue {
         v.overdue_open = v.overdue_open.saturating_sub(1);
+        g.overdue_open = g.overdue_open.saturating_sub(1);
     }
     // 유예를 넘겼으면 지연이다. 지연 일수는 올림 없이 세되 최소 1일로 적는다.
     let is_late = now > due + grace;
@@ -231,13 +266,17 @@ fn record_settlement(v: &mut Vessel, was_overdue: bool, now: i64, due: i64, grac
     if is_late {
         v.late = v.late.saturating_add(1);
         v.total_days_late = v.total_days_late.saturating_add(days_late);
+        g.late = g.late.saturating_add(1);
     } else {
         v.on_time = v.on_time.saturating_add(1);
+        g.on_time = g.on_time.saturating_add(1);
     }
     if short {
         v.short_paid = v.short_paid.saturating_add(1);
+        g.short_paid = g.short_paid.saturating_add(1);
     }
     refresh_score(v);
+    refresh_group(g);
     days_late
 }
 
@@ -574,6 +613,7 @@ pub mod hangjeok {
         due_ts: i64,
         doc_hash: [u8; 32],
         owner_ordered: bool,
+        debtor_key: [u8; 32],
     ) -> Result<()> {
         let cfg = &mut ctx.accounts.config;
         let p = cfg.params;
@@ -605,6 +645,8 @@ pub mod hangjeok {
         n.supplier = ctx.accounts.supplier.key();
         n.vessel_key = v.vkey;
         n.owner_ordered = owner_ordered;
+        // 발주 회사(돈 낼 회사)의 지문. 공급업체가 적은 값이라 검증자 정족수가 서류를 대조하기 전에는 쓰지 않는다.
+        n.debtor_key = debtor_key;
         n.port_call = pc.key();
         n.face = face;
         n.delivery_ts = delivery_ts;
@@ -659,6 +701,7 @@ pub mod hangjeok {
             // 서류가 바뀌면 앞서 모인 대조 서명은 무효다.
             n.receipt_hash = receipt_hash;
             n.doc_votes = 0;
+            n.debtor_confirmed = false;
             if n.evidence == EVIDENCE_DOC {
                 n.evidence = EVIDENCE_NONE;
             }
@@ -669,6 +712,7 @@ pub mod hangjeok {
 
     /// 대체 경로 2단계: 검증자가 인수증과 세관 적재허가서 원본을 대조하고 서명한다.
     /// 정족수가 모여야 서류 증빙으로 인정된다. 공급업체 혼자서는 증빙을 만들 수 없다.
+    /// 채권에 적힌 발주 회사(채무자)도 이 정족수로만 확인된다.
     pub fn verify_document(ctx: Context<VerifyDocument>) -> Result<()> {
         let cfg = &ctx.accounts.config;
         let bit = attestor_bit(cfg, &ctx.accounts.attestor.key())?;
@@ -676,8 +720,12 @@ pub mod hangjeok {
         require!(n.status == ST_REGISTERED, HjError::BadStatus);
         require!(n.receipt_hash != [0u8; 32], HjError::DocNotAttached);
         n.doc_votes |= bit;
-        if enough(n.doc_votes, cfg) && n.evidence < EVIDENCE_DOC {
-            n.evidence = EVIDENCE_DOC;
+        if enough(n.doc_votes, cfg) {
+            // 검증자는 발주서도 함께 대조하므로, 정족수가 모이면 채권에 적힌 발주 회사(채무자)도 확인된 것으로 본다.
+            n.debtor_confirmed = true;
+            if n.evidence < EVIDENCE_DOC {
+                n.evidence = EVIDENCE_DOC;
+            }
         }
         emit!(NoteEvidence { fingerprint: n.fingerprint, evidence: n.evidence });
         Ok(())
@@ -714,6 +762,7 @@ pub mod hangjeok {
     /// 만기와 유예가 지나면 누구나 호출할 수 있다.
     /// 풀의 돈이 나가지 않은 채권은 증빙(선장 서명이나 검증자 대조)이 있어야 연체로 남길 수 있다.
     /// 증빙 없는 신고만으로 남의 배 점수를 깎을 수 없다.
+    /// 선지급한 채권이면 채무자 그룹 계정을 함께 넘겨야 한다(선지급하지 않은 채권은 선박 기록만 움직인다).
     pub fn mark_overdue(ctx: Context<MarkOverdue>) -> Result<()> {
         let now = Clock::get()?.unix_timestamp;
         let cfg = &mut ctx.accounts.config;
@@ -732,6 +781,12 @@ pub mod hangjeok {
         let v = &mut ctx.accounts.vessel;
         v.overdue_open = v.overdue_open.saturating_add(1);
         refresh_score(v);
+        if n.advance > 0 {
+            // 선지급한 채권의 연체는 그 채무자 그룹의 이력에도 남는다. 그래서 그룹 계정이 꼭 와야 한다.
+            let g = ctx.accounts.group.as_mut().ok_or(HjError::AccountMismatch)?;
+            g.overdue_open = g.overdue_open.saturating_add(1);
+            refresh_group(g);
+        }
         emit!(NoteOverdue { fingerprint: n.fingerprint, vessel_key: n.vessel_key, score_after: v.score });
         Ok(())
     }
@@ -753,6 +808,12 @@ pub mod hangjeok {
         let v = &mut ctx.accounts.vessel;
         if n.status == ST_OVERDUE {
             v.overdue_open = v.overdue_open.saturating_sub(1);
+            if n.advance > 0 {
+                // 연체로 적어 둔 채무자 그룹 이력도 함께 되돌린다.
+                let g = ctx.accounts.group.as_mut().ok_or(HjError::AccountMismatch)?;
+                g.overdue_open = g.overdue_open.saturating_sub(1);
+                refresh_group(g);
+            }
         }
         v.disputes_open = v.disputes_open.saturating_add(1);
         refresh_score(v);
@@ -775,6 +836,10 @@ pub mod hangjeok {
             a.note.status = a.note.prev_status;
             if a.note.status == ST_OVERDUE {
                 a.vessel.overdue_open = a.vessel.overdue_open.saturating_add(1);
+                if a.note.advance > 0 {
+                    a.group.overdue_open = a.group.overdue_open.saturating_add(1);
+                    refresh_group(&mut a.group);
+                }
             }
             refresh_score(&mut a.vessel);
         } else {
@@ -869,7 +934,8 @@ pub mod hangjeok {
         Ok(())
     }
 
-    /// 선지급. 증빙 등급과 선박 점수로 비율과 수수료가 정해진다.
+    /// 선지급. 증빙 등급과 점수로 비율과 수수료가 정해진다.
+    /// 점수는 채무자를 알면 채무자 그룹의 것, 모르면 선박의 것이다.
     pub fn advance(ctx: Context<Advance>) -> Result<()> {
         let now = Clock::get()?.unix_timestamp;
         let cfg = &ctx.accounts.config;
@@ -890,11 +956,17 @@ pub mod hangjeok {
             HjError::VesselNotRecurring
         );
 
-        let t = logic::tier(v.score);
+        // 채무자를 알면 채무자의 이력으로, 모르면 배의 이력으로 값을 매긴다. 배는 거래를 찾는 열쇠다.
+        // 채무자는 검증자가 서류로 확인한 발주 회사이고, 없으면 배의 확정 그룹이다. 둘 다 없으면(지문 0) 모르는 것이다.
+        let gk = *debtor_group(n, v);
+        let known = gk != [0u8; 32];
+        let score = if known { group_score(&ctx.accounts.group) } else { v.score };
+        let t = logic::tier(score);
         // 소유자 명의 주문이 아니거나 선적국이 우대 대상이 아니면 같은 증빙에서도 덜 준다.
         let extra = (if n.owner_ordered { 0 } else { p.owner_haircut_bps })
             .saturating_add(if v.flag_tier == FLAG_FAVORED { 0 } else { p.flag_haircut_bps });
-        let bps = logic::advance_bps(t, n.evidence, p.doc_only_haircut_bps, extra).ok_or(HjError::VesselNotEligible)?;
+        let bps = logic::advance_bps(t, n.evidence, p.doc_only_haircut_bps, extra)
+            .ok_or(if known { HjError::DebtorNotEligible } else { HjError::VesselNotEligible })?;
         let amount = logic::advance_amount(n.face, bps);
         require!(amount > 0, HjError::ZeroAmount);
         require!(amount <= cfg.pool_cash, HjError::InsufficientLiquidity);
@@ -909,7 +981,7 @@ pub mod hangjeok {
                 <= logic::vessel_cap(nav, p.supplier_cap_bps),
             HjError::SupplierCapExceeded
         );
-        // 채무자 그룹 한도: 같은 관리회사·실소유 회사의 배들은 합쳐서 센다. 그룹이 확인되지 않은 배들은 한 그룹으로 묶인다.
+        // 채무자 그룹 한도: 같은 회사가 낼 돈은 배가 달라도 합쳐서 센다. 채무자를 모르는 건들은 한 그룹으로 묶인다.
         require!(
             ctx.accounts.group.outstanding.checked_add(amount).ok_or(HjError::MathOverflow)?
                 <= logic::vessel_cap(nav, p.group_cap_bps),
@@ -933,7 +1005,6 @@ pub mod hangjeok {
         )?;
 
         let fee = logic::fee_bps(t);
-        let score = v.score;
         let n = &mut ctx.accounts.note;
         n.advance = amount;
         n.fee_bps = fee;
@@ -943,12 +1014,14 @@ pub mod hangjeok {
         v.outstanding += amount;
         ctx.accounts.supplier_reserve.outstanding += amount;
         let g = &mut ctx.accounts.group;
-        if g.group_key != v.confirmed_group || g.bump == 0 {
-            g.group_key = v.confirmed_group;
+        if g.group_key != gk || g.bump == 0 {
+            g.group_key = gk;
             g.bump = ctx.bumps.group;
         }
         g.outstanding += amount;
-        n.group_key = v.confirmed_group;
+        // 새로 만들어진 그룹에도 시작 점수가 적히게 한다.
+        refresh_group(g);
+        n.group_key = gk;
         let cfg = &mut ctx.accounts.config;
         cfg.pool_cash -= amount;
         cfg.outstanding_principal += amount;
@@ -1332,6 +1405,9 @@ pub struct MarkOverdue<'info> {
     pub vessel: Account<'info, Vessel>,
     #[account(mut, seeds = [SEED_NOTE, note.fingerprint.as_ref()], bump = note.bump)]
     pub note: Account<'info, Note>,
+    /// 선지급한 채권이면 필수(그 채권의 채무자 그룹). 선지급하지 않은 채권은 비워 둔다.
+    #[account(mut, seeds = [SEED_GROUP, note.group_key.as_ref()], bump = group.bump)]
+    pub group: Option<Box<Account<'info, Group>>>,
 }
 
 #[derive(Accounts)]
@@ -1343,6 +1419,9 @@ pub struct OpenDispute<'info> {
     pub vessel: Account<'info, Vessel>,
     #[account(mut, seeds = [SEED_NOTE, note.fingerprint.as_ref()], bump = note.bump)]
     pub note: Account<'info, Note>,
+    /// 선지급한 채권이 연체 상태에서 분쟁으로 넘어갈 때 필수(그 채권의 채무자 그룹). 그 밖에는 비워 둔다.
+    #[account(mut, seeds = [SEED_GROUP, note.group_key.as_ref()], bump = group.bump)]
+    pub group: Option<Box<Account<'info, Group>>>,
 }
 
 /// 채권을 닫는 세 명령(감액 합의, 상각, 이의 판정)이 함께 쓰는 계정 묶음.
@@ -1406,7 +1485,7 @@ pub struct Advance<'info> {
     pub note: Box<Account<'info, Note>>,
     #[account(mut, seeds = [SEED_SRES, supplier.key().as_ref()], bump = supplier_reserve.bump)]
     pub supplier_reserve: Box<Account<'info, SupplierReserve>>,
-    #[account(init_if_needed, payer = supplier, space = 8 + Group::INIT_SPACE, seeds = [SEED_GROUP, vessel.confirmed_group.as_ref()], bump)]
+    #[account(init_if_needed, payer = supplier, space = 8 + Group::INIT_SPACE, seeds = [SEED_GROUP, debtor_group(&note, &vessel).as_ref()], bump)]
     pub group: Box<Account<'info, Group>>,
     pub mint: Box<InterfaceAccount<'info, Mint>>,
     #[account(mut)]

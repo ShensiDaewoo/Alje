@@ -125,6 +125,14 @@ pub struct Group {
     pub group_key: [u8; 32],
     pub outstanding: u64,
     pub bump: u8,
+    /// 이 채무자의 결제 이력. 선지급한 채권에서만 쌓이고, 선박 계정의 같은 항목과 함께 움직인다.
+    /// 지문이 0이 아닌(알려진) 채무자의 선지급 조건은 선박 점수가 아니라 이 점수로 정한다
+    pub on_time: u32,
+    pub late: u32,
+    pub short_paid: u32,
+    pub overdue_open: u32,
+    pub defaults: u32,
+    pub score: u16,
 }
 
 /// 후순위 지분. 토큰이 아니라 장부다(후순위는 여전사·정책 자금처럼 소수의 기관이 대는 돈이라 유통할 이유가 없다).
@@ -254,8 +262,13 @@ pub struct Note {
     pub impaired: bool,
     /// 닫힐 때 실제로 붙은 수수료 기간 수
     pub fee_periods: u8,
-    /// 선지급할 때의 채무자 그룹. 나중에 배의 그룹이 바뀌어도 이 채권은 이 그룹 한도에서 빠진다
+    /// 선지급할 때 실제로 쓴 채무자 그룹(확인된 발주 회사, 없으면 배의 확정 그룹).
+    /// 나중에 배의 그룹이 바뀌어도 이 채권은 이 그룹 한도에서 빠진다
     pub group_key: [u8; 32],
     /// 분쟁 제기에 서명한 검증자 비트맵. 정족수가 되어야 분쟁 상태가 된다
     pub dispute_votes: u8,
+    /// 공급업체가 적은 발주 회사(돈 낼 회사)의 지문. 그룹 지문과 같은 방식의 HMAC이고 0이면 모름
+    pub debtor_key: [u8; 32],
+    /// 검증자 정족수가 서류(발주서 포함)를 원본과 대조했는가. 그래야 위 지문을 채무자로 쓴다
+    pub debtor_confirmed: bool,
 }
