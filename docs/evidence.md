@@ -58,16 +58,16 @@
 | KT ENS(2014): 허위 세금계산서·발주서·납품확인서로 가공 매출채권 담보대출 1조 8,335억 원 | 확 | [뉴스토마토 2014-08-27](https://newstomato.com/ReadNews.aspx?no=494291) |
 | Coastal Oil Singapore: 허위 계약·송장으로 8개 은행에서 약 3억 4천만 달러 | 확 | [Yahoo News](https://sg.news.yahoo.com/two-from-crude-oil-firm-charged-over-cheating-offences-involving-us-340-million-in-loans-045145356.html) |
 
-이 사건들의 공통점은 **서류만으로 채권을 만들 수 있었다**는 것이다. 항적은 검증자 정족수의 대조나 정박 중 선장 서명이 없으면 증빙이 서지 않게 해서 이 지점을 겨냥한다. 다만 검증자 두 곳이 공급업체와 짜면 뚫린다.
+이 사건들의 공통점은 **서류만으로 채권을 만들 수 있었다**는 것이다. 항적은 검증 키 정족수의 대조나 정박 중 선장 서명이 없으면 증빙이 서지 않게 해서 이 지점을 겨냥한다. 매입 단계에서는 선장 키를 등록하지 않고, 대조는 매입 금융회사의 심사 담당 두 사람이 한다. 이 정족수는 금융회사 안의 두 사람 확인 기록이고 독립 확인이 아니어서, 두 사람이 공급업체와 짜면 뚫린다. 허위 채권의 손실은 공급업체 한도 5%와 쌍의 첫 거래 규칙(구현. 업체 자신의 신고로 닫힌 거래도 세는 약점이 있다)으로 묶는다.
 
 ## 5. 먼저 실패한 것들
 
 | 사례 | 원인 | 항적의 대응 | 출처 |
 |---|---|---|---|
-| ConsolFreight (Centrifuge, 2023-08) | 270만 달러 풀의 최대 채무자가 청산 절차에 들어가 지급 동결. 단일 채무자 집중 | 선박·공급업체·채무자 그룹 한도를 프로그램이 강제(`vessel_cap_bps`, `supplier_cap_bps`, `group_cap_bps`). 권고는 그룹 한도 2%, 후순위 15%([텀시트](termsheet.md) 4·5절) | [CoinDesk](https://coindesk-coindesk-prod.cdn.arcpublishing.com/markets/2023/08/25/default-of-tokenized-loans-on-centrifuge-puts-makerdaos-investment-at-risk/) |
+| ConsolFreight (Centrifuge, 2023-08) | 270만 달러 풀의 최대 채무자가 청산 절차에 들어가 지급 동결. 단일 채무자 집중 | 선박·공급업체·채무자 그룹 한도를 프로그램이 강제(`vessel_cap_bps`, `supplier_cap_bps`, `group_cap_bps`). 첫 시범 풀(모의)은 채무자 한도 2%, 공급업체 5%, 후순위 20%이고 대형 채무자 한도는 등급 있는 채무자가 실제로 나올 때만 곳당 10%([텀시트](termsheet.md) 4·5절) | [CoinDesk](https://coindesk-coindesk-prod.cdn.arcpublishing.com/markets/2023/08/25/default-of-tokenized-loans-on-centrifuge-puts-makerdaos-investment-at-risk/) |
 | Harbor Trade (2023) | 단일 차입자 대상 210만 달러 대출 부도 | 위와 같음 | [Unchained](https://unchainedcrypto.com/makerdao-halts-lending-to-tokenized-credit-pool-after-2-million-default/) |
 | Goldfinch | 심사 부실과 정보 미공개 | 증빙·심사·이력이 모두 체인에 남는다 | [Protos](https://protos.com/goldfinch-africa-lending-dream-ends-in-defaults-and-99-8-token-crash/) |
-| we.trade, Marco Polo, Contour, TradeLens | 채택 부족, 수익 모델 부재, 경쟁사 간 데이터 공유 거부 | 금융 수요가 없어도 쓰이는 입구(선박 조회)부터 연다. 원문은 올리지 않고 지문만 올린다 | [GTR](https://www.gtreview.com/news/global/lessons-learned-from-industry-on-the-bumpy-road-to-trade-digitalisation/) |
+| we.trade, Marco Polo, Contour, TradeLens | 채택 부족, 수익 모델 부재, 경쟁사 간 데이터 공유 거부 | 금융 수요가 없어도 쓰이는 입구(증빙 도구)부터 연다. 원문은 올리지 않고 지문만 올리며, 실제 데이터는 금액 해시·지문 키·연체 표시 권한이 구현되기 전에는 체인에 쓰지 않는다 | [GTR](https://www.gtreview.com/news/global/lessons-learned-from-industry-on-the-bumpy-road-to-trade-digitalisation/) |
 
 ## 6. 새로움에 대해
 
