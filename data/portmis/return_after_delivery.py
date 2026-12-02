@@ -78,3 +78,22 @@ study_agent("신항 컨테이너선", lambda r: r['group'] == 'container' and '�
 study_agent("컨테이너선 아닌 배", lambda r: r['group'] != 'container')
 study_agent("감천항", lambda r: '감천' in r['berth'])
 study_agent("전체", lambda r: True)
+
+# 재입항 규칙(이번 입항 전 1년 안에 한 번 이상, 6시간 미만 간격 제외)이 "안 돌아오는 배"를 얼마나 거르나
+W = D(days=365)
+def by_rule(label, pick):
+    a = [0, 0]; b = [0, 0]
+    for v in by.values():
+        for i, r in enumerate(v):
+            if not (START <= r['_arr'] <= CUT) or not pick(r):
+                continue
+            prior = sum(1 for x in v[:i] if GAP <= r['_arr'] - x['_arr'] <= W)
+            never = not any(x['_arr'] > r['_arr'] + D(days=60) for x in v[i + 1:] if x['_arr'] - r['_arr'] >= GAP)
+            t = a if prior >= 1 else b
+            t[0] += 1; t[1] += never
+    print(f"{label}: 규칙을 채운 기항 {a[0]:,}건 중 만기 뒤 관측 끝까지 안 옴 {a[1] / a[0] * 100:.1f}% · 못 채운 기항 {b[0]:,}건 중 {b[1] / b[0] * 100:.1f}%")
+
+print()
+by_rule("전체", lambda r: True)
+by_rule("신항 컨테이너선", lambda r: r['group'] == 'container' and '신항' in r['berth'])
+by_rule("컨테이너선 아닌 배", lambda r: r['group'] != 'container')
