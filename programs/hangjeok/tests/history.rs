@@ -93,6 +93,10 @@ async fn write_off_takes_reserve_first_then_senior() {
     // 상각 기한(만기 후 90일) 전에는 상각할 수 없다
     assert_err(e.write_off(1, IMO, &s_token).await, HjError::NotYetDue);
     e.advance_days(90).await;
+    // 기한이 지나도 상각은 관리자(매입 금융회사)만 한다. 공급업체나 외부인은 손실을 확정하지 못한다
+    let (stranger, _) = e.wallet(0).await;
+    assert_err(e.write_off_by(&stranger, 1, IMO, &s_token).await, HjError::Unauthorized);
+    assert_err(e.write_off_by(&s, 1, IMO, &s_token).await, HjError::Unauthorized);
     e.write_off(1, IMO, &s_token).await.unwrap();
 
     // 손실 7,500: 준비금 1,000이 먼저, 나머지 6,500이 선순위

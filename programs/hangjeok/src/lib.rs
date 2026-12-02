@@ -537,29 +537,58 @@ pub mod hangjeok {
             && v.screened_as_of == as_of
             && v.flag_tier == flag_tier
             && v.group_key == group_key;
-        require!(!enough(v.screen_votes, cfg) || same || as_of > v.screened_as_of, HjError::ScreeningStale);
-        if v.screen_votes == 0
-            || v.sanction_listed != listed
-            || v.list_hash != list_hash
-            || v.screened_as_of != as_of
-            || v.flag_tier != flag_tier
-            || v.group_key != group_key
-        {
-            v.sanction_listed = listed;
-            v.list_hash = list_hash;
-            v.screened_as_of = as_of;
-            v.flag_tier = flag_tier;
-            v.group_key = group_key;
-            v.screen_votes = bit;
+        let confirmed = enough(v.screen_votes, cfg);
+        require!(!confirmed || same || as_of > v.screened_as_of, HjError::ScreeningStale);
+        let votes = if confirmed && !same {
+            // 확정된 심사는 새 심사가 정족수에 닿을 때까지 그대로 쓴다. 키 하나가 더 늦은 기준일로
+            // "명단에 있음"을 넣어 배를 멈추거나, 선적국 등급·그룹을 바꾸지 못한다. 새 심사는 따로 모은다.
+            let pending_same = v.pending_votes != 0
+                && v.pending_listed == listed
+                && v.pending_list_hash == list_hash
+                && v.pending_as_of == as_of
+                && v.pending_flag_tier == flag_tier
+                && v.pending_group_key == group_key;
+            if pending_same {
+                v.pending_votes |= bit;
+            } else {
+                v.pending_listed = listed;
+                v.pending_list_hash = list_hash;
+                v.pending_as_of = as_of;
+                v.pending_flag_tier = flag_tier;
+                v.pending_group_key = group_key;
+                v.pending_votes = bit;
+            }
+            let pv = v.pending_votes;
+            if enough(pv, cfg) {
+                v.sanction_listed = listed;
+                v.list_hash = list_hash;
+                v.screened_as_of = as_of;
+                v.flag_tier = flag_tier;
+                v.group_key = group_key;
+                v.screen_votes = pv;
+                v.pending_votes = 0;
+            }
+            pv
         } else {
-            v.screen_votes |= bit;
-        }
+            // 아직 확정되지 않은 심사(또는 확정된 심사와 같은 값)는 표를 더한다. 값이 다르면 새로 센다.
+            if v.screen_votes == 0 || !same {
+                v.sanction_listed = listed;
+                v.list_hash = list_hash;
+                v.screened_as_of = as_of;
+                v.flag_tier = flag_tier;
+                v.group_key = group_key;
+                v.screen_votes = bit;
+            } else {
+                v.screen_votes |= bit;
+            }
+            v.screen_votes
+        };
         // 정족수가 같은 그룹에 서명하면 그 그룹이 확정된다. 바뀌었으면 바뀐 시각을 남긴다(이력을 그 시각으로 나눠 본다).
         if enough(v.screen_votes, cfg) && v.confirmed_group != v.group_key {
             v.confirmed_group = v.group_key;
             v.group_since = as_of;
         }
-        emit!(ScreeningAttested { vessel_key: v.vkey, listed, as_of, votes: v.screen_votes });
+        emit!(ScreeningAttested { vessel_key: v.vkey, listed, as_of, votes });
         Ok(())
     }
 
@@ -627,7 +656,21 @@ pub mod hangjeok {
         require!(port_confirmed(pc.arrival_votes, cfg), HjError::PortCallUnattested);
         require!(!(pc.departure != 0 && port_confirmed(pc.departure_votes, cfg)), HjError::VesselDeparted);
         require!(master_key != Pubkey::default(), HjError::BadMasterKey);
-        if pc.master_key != master_key {
+        if enough(pc.master_votes, cfg) && pc.master_key != master_key {
+            // 확정된 선장 키는 다른 키가 정족수에 닿을 때까지 그대로 쓴다(한 곳이 키를 지우거나 바꾸지 못한다).
+            if pc.pending_master != master_key {
+                pc.pending_master = master_key;
+                pc.pending_master_votes = bit;
+            } else {
+                pc.pending_master_votes |= bit;
+            }
+            if enough(pc.pending_master_votes, cfg) {
+                pc.master_key = master_key;
+                pc.master_votes = pc.pending_master_votes;
+                pc.pending_master = Pubkey::default();
+                pc.pending_master_votes = 0;
+            }
+        } else if pc.master_key != master_key {
             pc.master_key = master_key;
             pc.master_votes = bit;
         } else {
@@ -792,7 +835,8 @@ pub mod hangjeok {
 
     /// 금융을 쓰지 않은 채권의 수금 사실을 공급자가 신고한다.
     /// 스스로 한 신고라 '신고 이력'으로만 남고 점수(선지급 조건)에는 들어가지 않는다.
-    /// 제때 받았다는 신고는 그 공급업체–채무자 쌍의 '입금으로 닫힌 거래'로 센다(첫 거래는 기록만 하는 규칙).
+    /// 첫 거래 규칙의 '입금으로 닫힌 거래'로도 세지 않는다. 제때 받았다는 신고에 검증 키 정족수가
+    /// 은행 입금 확인(`attest_paid`)을 서명해야 그 공급업체–채무자 쌍의 닫힌 거래가 된다.
     pub fn record_payment(ctx: Context<RecordPayment>, amount: u64) -> Result<()> {
         let cfg = &ctx.accounts.config;
         let now = Clock::get()?.unix_timestamp;
@@ -815,17 +859,35 @@ pub mod hangjeok {
         n.repaid = amount;
         n.settled_ts = now;
         n.status = ST_REPAID;
+        // 입금 확인 서명이 들어갈 쌍을 이때 정해 둔다
+        n.group_key = gk;
         let pr = &mut ctx.accounts.pair;
         if pr.supplier == Pubkey::default() {
             pr.supplier = n.supplier;
             pr.group_key = gk;
             pr.bump = ctx.bumps.pair;
         }
-        if !late {
-            pr.closed_paid = pr.closed_paid.saturating_add(1);
-        }
         close_note(&mut ctx.accounts.supplier_reserve);
         emit!(PaymentReported { fingerprint: n.fingerprint, vessel_key: n.vessel_key, amount, late });
+        Ok(())
+    }
+
+    /// 금융을 쓰지 않은 채권의 은행 입금을 검증 키가 확인한다. 공급업체가 제때 받았다고 신고한 채권에만 서명할 수 있고,
+    /// 정족수가 모이는 순간 그 공급업체–채무자 쌍의 '입금으로 닫힌 거래'가 한 번 늘어난다(첫 거래 규칙).
+    /// 같은 채권에 서명이 더 들어와도 다시 세지 않는다.
+    pub fn attest_paid(ctx: Context<AttestPaid>) -> Result<()> {
+        let cfg = &ctx.accounts.config;
+        let bit = attestor_bit(cfg, &ctx.accounts.attestor.key())?;
+        let n = &mut ctx.accounts.note;
+        require!(n.advance == 0 && n.status == ST_REPAID, HjError::BadStatus);
+        // 늦게 받았다고 신고한 건은 첫 거래 규칙에서 세지 않는다
+        require!(n.settled_ts <= n.due_ts + cfg.params.grace_secs as i64, HjError::BadStatus);
+        let before = enough(n.paid_votes, cfg);
+        n.paid_votes |= bit;
+        if !before && enough(n.paid_votes, cfg) {
+            let pr = &mut ctx.accounts.pair;
+            pr.closed_paid = pr.closed_paid.saturating_add(1);
+        }
         Ok(())
     }
 
@@ -1034,6 +1096,11 @@ pub mod hangjeok {
         // 채무자는 검증자가 서류로 확인한 발주 회사이고, 없으면 배의 확정 그룹이다. 둘 다 없으면(지문 0) 모르는 것이다.
         let gk = *debtor_group(n, v);
         let known = gk != [0u8; 32];
+        // 관문 2 설정: 돈 낼 회사를 서류 대조로 확인하지 못한 송장은 사지 않는다(배·관리회사 기록으로 값을 매기는 길을 닫는다).
+        require!(
+            !p.require_confirmed_debtor || (n.debtor_confirmed && n.debtor_key != [0u8; 32]),
+            HjError::DebtorNotConfirmed
+        );
         // 공급업체–채무자 쌍의 첫 거래는 기록만 하고, 그 쌍의 채권이 입금으로 닫힌 뒤부터 매입 후보로 본다.
         // 채무자를 모르는 건(지문 0)은 아래에서 값을 깎으므로 여기서는 보지 않는다.
         require!(
@@ -1194,9 +1261,10 @@ pub mod hangjeok {
         Ok(())
     }
 
-    /// 상각. 연체가 상각 기한을 넘기면 누구나 호출할 수 있다.
+    /// 상각. 연체가 상각 기한을 넘긴 채권을 관리자(매입 금융회사)가 닫는다.
     /// 그때까지 들어온 돈으로 정산하고, 모자란 원금은 공급업체 유보금 → 공동 준비금 → 선순위 순으로 메운다.
     pub fn write_off(ctx: Context<CloseNote>) -> Result<()> {
+        require!(ctx.accounts.authority.key() == ctx.accounts.config.admin, HjError::Unauthorized);
         let now = Clock::get()?.unix_timestamp;
         let a = ctx.accounts;
         require!(a.note.status == ST_OVERDUE, HjError::BadStatus);
@@ -1509,6 +1577,18 @@ pub struct RecordPayment<'info> {
 }
 
 #[derive(Accounts)]
+pub struct AttestPaid<'info> {
+    pub attestor: Signer<'info>,
+    #[account(seeds = [SEED_CONFIG], bump = config.bump)]
+    pub config: Box<Account<'info, Config>>,
+    #[account(mut, seeds = [SEED_NOTE, note.fingerprint.as_ref()], bump = note.bump)]
+    pub note: Box<Account<'info, Note>>,
+    /// 수금 신고 때 정한 공급업체–채무자 쌍 기록
+    #[account(mut, seeds = [SEED_PAIR, note.supplier.as_ref(), note.group_key.as_ref()], bump = pair.bump)]
+    pub pair: Box<Account<'info, PairRecord>>,
+}
+
+#[derive(Accounts)]
 pub struct MarkOverdue<'info> {
     #[account(mut, seeds = [SEED_CONFIG], bump = config.bump)]
     pub config: Box<Account<'info, Config>>,
@@ -1538,7 +1618,7 @@ pub struct OpenDispute<'info> {
 /// 채권을 닫는 세 명령(감액 합의, 상각, 이의 판정)이 함께 쓰는 계정 묶음.
 #[derive(Accounts)]
 pub struct CloseNote<'info> {
-    /// 감액 합의와 이의 판정은 관리자여야 하고(명령 안에서 검사), 상각은 누구나 된다.
+    /// 감액 합의, 상각, 이의 판정 모두 관리자여야 한다(명령 안에서 검사).
     pub authority: Signer<'info>,
     #[account(mut, seeds = [SEED_CONFIG], bump = config.bump, has_one = mint @ HjError::AccountMismatch, has_one = vault @ HjError::AccountMismatch, has_one = reserve_vault @ HjError::AccountMismatch, has_one = fee_vault @ HjError::AccountMismatch)]
     pub config: Box<Account<'info, Config>>,

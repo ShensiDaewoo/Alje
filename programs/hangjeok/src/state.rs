@@ -93,6 +93,9 @@ pub struct Params {
     pub port_attestor_mask: u8,
     /// 등급별 건당 수수료(bps, 액면 기준, A·B·C·D 순)
     pub fee_tier_bps: [u16; 4],
+    /// 관문 2 설정: 돈 낼 회사(발주 회사)가 서류 대조로 확인되지 않은 송장은 선지급하지 않는다.
+    /// 끄면 확인되지 않은 송장도 배·관리회사 쪽 기록으로 값을 매기고 `unknown_debtor_haircut_bps`만큼 깎아 산다
+    pub require_confirmed_debtor: bool,
 }
 
 #[account]
@@ -175,7 +178,8 @@ pub struct PairRecord {
     pub supplier: Pubkey,
     /// 채무자 그룹 지문(선지급 때 쓰는 것과 같은 값: 확인된 발주 회사, 없으면 배의 확정 그룹)
     pub group_key: [u8; 32],
-    /// 이 쌍의 채권 중 전액 입금으로 닫힌 건수: 금고로 전액 상환된 선지급 채권과, 제때 받았다고 신고한 금융 미사용 채권
+    /// 이 쌍의 채권 중 입금으로 닫힌 건수: 금고로 전액 상환된 선지급 채권과, 제때 받았다고 신고한 금융 미사용 채권 중
+    /// 검증 키 정족수가 은행 입금을 확인한 것. 공급업체 자신의 신고만으로는 세지 않는다
     pub closed_paid: u32,
     pub bump: u8,
 }
@@ -253,6 +257,14 @@ pub struct Vessel {
     pub confirmed_group: [u8; 32],
     /// 확정된 그룹이 바뀐 기준 시각. 이력 화면은 이 시각을 경계로 나눠 보여 준다
     pub group_since: i64,
+    /// 심사가 정족수로 확정된 뒤 들어온 새 심사(기준일이 더 뒤). 정족수가 같은 값에 서명해야 위의 확정 심사를 바꾼다.
+    /// 그 전까지 확정 심사(명단 여부, 선적국 등급, 그룹, 기준일)가 그대로 쓰인다
+    pub pending_listed: bool,
+    pub pending_list_hash: [u8; 32],
+    pub pending_as_of: i64,
+    pub pending_flag_tier: u8,
+    pub pending_group_key: [u8; 32],
+    pub pending_votes: u8,
 }
 
 /// 기항 기록. (IMO, 입항 시각)마다 하나.
@@ -274,6 +286,9 @@ pub struct PortCall {
     pub bump: u8,
     /// 같은 선장 키에 서명한 검증자 비트맵
     pub master_votes: u8,
+    /// 선장 키가 정족수로 확정된 뒤 들어온 다른 키. 정족수가 같은 키에 서명해야 위의 확정 키를 바꾼다
+    pub pending_master: Pubkey,
+    pub pending_master_votes: u8,
 }
 
 /// 외항선 납품 채권 한 건(허가 건의 줄 하나).
@@ -308,7 +323,8 @@ pub struct Note {
     /// 닫힐 때 실제로 붙은 수수료 기간 수
     pub fee_periods: u8,
     /// 선지급할 때 실제로 쓴 채무자 그룹(확인된 발주 회사, 없으면 배의 확정 그룹).
-    /// 나중에 배의 그룹이 바뀌어도 이 채권은 이 그룹 한도에서 빠진다
+    /// 나중에 배의 그룹이 바뀌어도 이 채권은 이 그룹 한도에서 빠진다.
+    /// 금융을 쓰지 않은 채권은 수금 신고 때 정한 공급업체–채무자 쌍의 채무자를 적는다(입금 확인 서명이 이 쌍에 들어간다)
     pub group_key: [u8; 32],
     /// 분쟁 제기에 서명한 검증자 비트맵. 정족수가 되어야 분쟁 상태가 된다
     pub dispute_votes: u8,
@@ -319,4 +335,6 @@ pub struct Note {
     /// 이 채권이 붙은 허가 건의 지문과 그 안의 줄 번호
     pub permit_key: [u8; 32],
     pub line: u16,
+    /// 금융을 쓰지 않은 채권의 은행 입금을 확인했다고 서명한 검증자 비트맵(정족수가 되면 첫 거래 규칙에서 센다)
+    pub paid_votes: u8,
 }

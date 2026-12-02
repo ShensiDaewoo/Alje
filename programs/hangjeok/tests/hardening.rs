@@ -81,6 +81,49 @@ async fn one_attestor_cannot_undo_what_two_confirmed() {
 }
 
 #[tokio::test]
+async fn one_key_cannot_overturn_a_confirmed_screening_with_a_later_date() {
+    let mut e = Env::new().await;
+    let arrival = e.vessel_in_port(IMO).await;
+    let (s, _) = e.supplier().await;
+    let confirmed_as_of = e.vessel(IMO).await.screened_as_of;
+    // 하루 뒤 키 하나가 더 늦은 기준일로 "명단에 있음"을 넣는다. 확정된 심사는 그대로 쓰이고 배는 멈추지 않는다
+    e.advance_days(1).await;
+    let later = e.now;
+    let a2 = e.att[2].insecure_clone();
+    e.screen_by(&a2, IMO, true, later).await.unwrap();
+    let v = e.vessel(IMO).await;
+    assert_eq!((v.sanction_listed, v.screened_as_of, v.screen_votes.count_ones()), (false, confirmed_as_of, 2));
+    e.register60(&s, 1, IMO, arrival, USDC).await.unwrap();
+    // 둘째 키가 같은 새 심사에 서명하면 그때 바뀐다
+    let a0 = e.att[0].insecure_clone();
+    e.screen_by(&a0, IMO, true, later).await.unwrap();
+    let v = e.vessel(IMO).await;
+    assert_eq!((v.sanction_listed, v.screened_as_of), (true, later));
+    assert_err(e.register60(&s, 2, IMO, arrival, USDC).await, HjError::VesselSanctioned);
+}
+
+#[tokio::test]
+async fn one_key_cannot_replace_a_confirmed_master_key() {
+    let mut e = Env::new().await;
+    let arrival = e.vessel_in_port(IMO).await;
+    let (s, _) = e.supplier().await;
+    e.register60(&s, 1, IMO, arrival, USDC).await.unwrap();
+    e.register60(&s, 2, IMO, arrival, USDC).await.unwrap();
+    let (real, other) = (Keypair::new(), Keypair::new());
+    e.enroll_master(IMO, arrival, &real.pubkey()).await.unwrap();
+    // 키 하나가 다른 선장 키를 올려도 확정된 키가 그대로 쓰인다(지우거나 바꾸지 못한다)
+    e.enroll_master_by(2, IMO, arrival, &other.pubkey()).await.unwrap();
+    let pc: PortCall = e.load(call_pda(IMO, arrival)).await;
+    assert_eq!((pc.master_key, pc.master_votes.count_ones()), (real.pubkey(), 2));
+    assert_err(e.countersign(&other, 1, IMO, arrival).await, HjError::BadMasterKey);
+    e.countersign(&real, 1, IMO, arrival).await.unwrap();
+    // 둘째 키가 같은 새 키에 서명하면 바뀐다(선장이 바뀐 경우)
+    e.enroll_master_by(0, IMO, arrival, &other.pubkey()).await.unwrap();
+    assert_err(e.countersign(&real, 2, IMO, arrival).await, HjError::BadMasterKey);
+    e.countersign(&other, 2, IMO, arrival).await.unwrap();
+}
+
+#[tokio::test]
 async fn settle_short_needs_money_on_the_table() {
     let mut e = Env::new().await;
     let arrival = e.vessel_in_port(IMO).await;

@@ -153,6 +153,8 @@ pub fn default_params() -> Params {
         port_attestor_mask: 0b111,
         // 처음 조건(A 1.2%, B 1.8%, C 2.5%). 검증기 흐름은 낮춘 조건으로 돈다
         fee_tier_bps: [120, 180, 250, 0],
+        // 돈 낼 회사를 확인하지 못한 송장도 사는 설정(기존 시험의 흐름이 바뀌지 않게). 검증기 흐름(관문 2 설정)은 켠다
+        require_confirmed_debtor: false,
     }
 }
 
@@ -725,6 +727,22 @@ impl Env {
         self.send(&[i], &[sup]).await
     }
 
+    /// 검증자 한 곳이 금융을 쓰지 않은 채권의 은행 입금을 확인했다고 서명한다(쌍은 수금 신고 때 정해진다).
+    pub async fn attest_paid(&mut self, who: usize, n: u8) -> TxResult {
+        let a = self.att[who].insecure_clone();
+        let nt = self.note_of(n).await;
+        let i = ix(
+            hangjeok::accounts::AttestPaid {
+                attestor: a.pubkey(),
+                config: config_pda(),
+                note: note_pda(&fp(n)),
+                pair: pair_pda(&nt.supplier, &nt.group_key),
+            },
+            hangjeok::instruction::AttestPaid {},
+        );
+        self.send(&[i], &[&a]).await
+    }
+
     /// 선지급한 채권이면 그 채권의 채무자 그룹 계정, 아니면 없음.
     async fn group_of_financed(&mut self, n: u8) -> Option<Pubkey> {
         let nt = self.note_of(n).await;
@@ -810,11 +828,15 @@ impl Env {
         self.send(&[ix2(acc, hangjeok::instruction::SettleShort {})], &[who]).await
     }
 
-    /// 상각은 누구나 부를 수 있다(여기서는 수수료를 내는 계정이 부른다).
+    /// 상각은 관리자가 부른다.
     pub async fn write_off(&mut self, n: u8, imo: u32, sup_token: &Pubkey) -> TxResult {
-        let payer = self.ctx.payer.pubkey();
-        let acc = self.close_accounts(&payer, n, imo, sup_token, false).await;
-        self.send(&[ix2(acc, hangjeok::instruction::WriteOff {})], &[]).await
+        let admin = self.admin.insecure_clone();
+        self.write_off_by(&admin, n, imo, sup_token).await
+    }
+
+    pub async fn write_off_by(&mut self, who: &Keypair, n: u8, imo: u32, sup_token: &Pubkey) -> TxResult {
+        let acc = self.close_accounts(&who.pubkey(), n, imo, sup_token, false).await;
+        self.send(&[ix2(acc, hangjeok::instruction::WriteOff {})], &[who]).await
     }
 
     pub async fn admin_ix(&mut self, who: &Keypair, data: impl InstructionData) -> TxResult {

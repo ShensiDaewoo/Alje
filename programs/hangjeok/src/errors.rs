@@ -90,4 +90,6 @@ pub enum HjError {
     JuniorBelowMinimum,
     #[msg("후순위가 손실로 바닥났습니다. 옛 지분을 먼저 소각해야 새 예치를 받습니다")]
     JuniorWipedOut,
+    #[msg("돈 낼 회사(발주 회사)가 서류 대조로 확인되지 않은 송장은 이 설정에서 선지급하지 않습니다")]
+    DebtorNotConfirmed,
 }

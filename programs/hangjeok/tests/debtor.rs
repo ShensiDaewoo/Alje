@@ -397,16 +397,28 @@ async fn first_deal_between_a_supplier_and_a_debtor_is_recorded_only() {
     e.register_debtor(&s, 1, IMO, arrival, 10_000 * USDC, a).await.unwrap();
     e.receipt(&s, 1).await.unwrap();
     assert_err(e.advance(&s, &s_token, 1, IMO).await, HjError::FirstDealNotClosed);
-    // 그 첫 거래는 금융 없이 기록만 하고, 제때 받았다는 신고로 닫힌다
+    // 그 첫 거래는 금융 없이 기록만 한다. 업체가 제때 받았다고 신고해도 그것만으로는 세지 않는다
     e.record_payment(&s, 1, IMO, 10_000 * USDC).await.unwrap();
     let pr = e.pair(&s.pubkey(), &a).await;
-    assert_eq!((pr.supplier, pr.group_key, pr.closed_paid), (s.pubkey(), a, 1));
-
-    // 2) 같은 쌍의 다음 채권은 매입 후보다
+    assert_eq!((pr.supplier, pr.group_key, pr.closed_paid), (s.pubkey(), a, 0));
     e.register_debtor(&s, 2, IMO, arrival, 10_000 * USDC, a).await.unwrap();
     e.receipt(&s, 2).await.unwrap();
+    assert_err(e.advance(&s, &s_token, 2, IMO).await, HjError::FirstDealNotClosed);
+    // 검증 키 한 곳의 입금 확인으로는 모자라고(같은 키가 두 번 서명해도 같다), 두 곳이 확인해야 닫힌 거래가 된다
+    e.attest_paid(1, 1).await.unwrap();
+    e.attest_paid(1, 1).await.unwrap();
+    assert_eq!(e.pair(&s.pubkey(), &a).await.closed_paid, 0);
+    e.attest_paid(2, 1).await.unwrap();
+    assert_eq!(e.pair(&s.pubkey(), &a).await.closed_paid, 1);
+    // 정족수가 찬 뒤 서명이 더 들어와도 다시 세지 않는다
+    e.attest_paid(0, 1).await.unwrap();
+    assert_eq!(e.pair(&s.pubkey(), &a).await.closed_paid, 1);
+
+    // 2) 같은 쌍의 다음 채권은 매입 후보다
     e.advance(&s, &s_token, 2, IMO).await.unwrap();
     assert_eq!(e.note(2).await.advance, 7_500 * USDC);
+    // 입금 확인 서명은 업체가 신고한 금융 미사용 채권에만 한다(선지급한 채권은 금고 상환으로 센다)
+    assert_err(e.attest_paid(1, 2).await, HjError::BadStatus);
 
     // 3) 같은 채무자라도 다른 공급업체는 자기 쌍의 닫힌 거래가 따로 있어야 한다
     e.register_debtor(&s2, 3, IMO, arrival, 10_000 * USDC, a).await.unwrap();
@@ -423,8 +435,39 @@ async fn first_deal_between_a_supplier_and_a_debtor_is_recorded_only() {
     e.advance(&s2, &s2_token, 4, IMO).await.unwrap();
     assert_eq!(e.note(4).await.group_key, [0; 32]);
 
-    // 6) 늦게 받았다는 신고는 닫힌 거래로 세지 않는다
+    // 6) 늦게 받았다는 신고는 입금 확인 서명도 받지 않고, 닫힌 거래로 세지 않는다
     e.advance_days(66).await;
     e.record_payment(&s2, 3, IMO, 10_000 * USDC).await.unwrap();
+    assert_err(e.attest_paid(1, 3).await, HjError::BadStatus);
     assert_eq!(e.pair(&s2.pubkey(), &a).await.closed_paid, 0);
+}
+
+#[tokio::test]
+async fn stage_two_setting_buys_only_invoices_with_a_confirmed_debtor() {
+    // 관문 2 설정: 돈 낼 회사를 서류 대조로 확인하지 못한 송장은 사지 않는다.
+    // 끈 설정(기본값)에서는 지금처럼 배·관리회사 기록으로 값을 매기고 깎아 산다(위의 두 시험)
+    let mut e = Env::with_params(params(|p| p.require_confirmed_debtor = true)).await;
+    // 이 배의 관리회사 M은 알고 있다
+    let (m, d) = (gkey(1), gkey(2));
+    let arrival = vessel_in_group(&mut e, IMO, m).await;
+    e.investor(100_000 * USDC).await;
+    let (s, s_token) = e.supplier().await;
+    let (master, _) = e.wallet(0).await;
+    e.enroll_master(IMO, arrival, &master.pubkey()).await.unwrap();
+    let (now, far) = (e.now, e.now + 60 * DAY);
+
+    // 1) 발주 회사 칸을 비운 송장: 서류 대조가 끝나도 관리회사 기록으로 사지 않는다
+    e.register60(&s, 1, IMO, arrival, 10_000 * USDC).await.unwrap();
+    e.receipt(&s, 1).await.unwrap();
+    assert_err(e.advance(&s, &s_token, 1, IMO).await, HjError::DebtorNotConfirmed);
+    // 2) 발주 회사를 적었지만 대조 정족수가 없는 송장: 선장 서명이 있어도 사지 않는다
+    e.register_full(&s, 2, IMO, arrival, 10_000 * USDC, now, far, true, d).await.unwrap();
+    e.countersign(&master, 2, IMO, arrival).await.unwrap();
+    e.attach_receipt(&s, 2, [5; 32]).await.unwrap();
+    e.verify_doc(1, 2).await.unwrap();
+    assert_err(e.advance(&s, &s_token, 2, IMO).await, HjError::DebtorNotConfirmed);
+    // 정족수가 대조하면 산다(선장 서명 85%, 삭감 없음)
+    e.verify_doc(2, 2).await.unwrap();
+    e.advance(&s, &s_token, 2, IMO).await.unwrap();
+    assert_eq!((e.note(2).await.advance, e.note(2).await.group_key), (8_500 * USDC, d));
 }
