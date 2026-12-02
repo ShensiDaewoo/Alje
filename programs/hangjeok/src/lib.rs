@@ -1219,6 +1219,9 @@ pub mod hangjeok {
         let cfg = &ctx.accounts.config;
         require!(!cfg.paused, HjError::Paused);
         let pooled = ctx.accounts.reserve_vault.amount.saturating_sub(cfg.supplier_reserve_total);
+        // 손실로 공동 준비금이 0이 된 뒤 새 예치를 1:1로 받으면 가치 0인 옛 지분이 새 돈을 나눠 갖는다.
+        // 옛 지분을 먼저 소각해야 새 예치를 받는다.
+        require!(cfg.junior_shares_total == 0 || pooled > 0, HjError::JuniorWipedOut);
         let shares = logic::shares_for_deposit(amount, cfg.junior_shares_total, pooled).ok_or(HjError::MathOverflow)?;
         require!(shares > 0, HjError::ZeroAmount);
         token_interface::transfer_checked(
@@ -1257,7 +1260,9 @@ pub mod hangjeok {
             .impaired_principal
             .checked_add(logic::vessel_cap(cfg.outstanding_principal, cfg.params.junior_min_bps))
             .ok_or(HjError::MathOverflow)?;
-        require!(pooled.saturating_sub(amount) >= floor, HjError::JuniorLocked);
+        // 공동 준비금이 손실로 0이 됐으면 지분 값도 0이라 소각해도 준비금이 줄지 않는다. 미상환 원금이 남아 있어도
+        // 옛 지분을 0원에 소각할 수 있어야 새 예치를 받는다(`junior_deposit`).
+        require!(pooled == 0 || pooled.saturating_sub(amount) >= floor, HjError::JuniorLocked);
         if amount > 0 {
             let seeds: &[&[u8]] = &[SEED_CONFIG, &[cfg.bump]];
             token_interface::transfer_checked(

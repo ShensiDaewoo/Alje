@@ -88,4 +88,6 @@ pub enum HjError {
     FirstDealNotClosed,
     #[msg("이 선지급 뒤 공동 준비금(후순위)이 미상환 원금의 최소 비율에 못 미칩니다")]
     JuniorBelowMinimum,
+    #[msg("후순위가 손실로 바닥났습니다. 옛 지분을 먼저 소각해야 새 예치를 받습니다")]
+    JuniorWipedOut,
 }

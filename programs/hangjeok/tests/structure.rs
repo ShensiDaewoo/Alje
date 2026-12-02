@@ -129,6 +129,48 @@ async fn junior_takes_losses_before_senior_and_cannot_run_first() {
 }
 
 #[tokio::test]
+async fn new_junior_money_is_not_shared_with_wiped_out_shares() {
+    // 손실로 공동 준비금이 0이 된 뒤 새 예치를 1:1로 받으면 가치 0인 옛 지분이 새 돈을 나눠 갖는다
+    let mut e = Env::with_params(params(|p| p.junior_min_bps = 1_500)).await;
+    let arrival = e.vessel_in_port(IMO).await;
+    e.investor(100_000 * USDC).await;
+    let (old, old_token) = e.junior(3_000 * USDC).await;
+    let (s, s_token) = e.supplier().await;
+    // 두 채권을 선지급하고(각 7,500), 첫째가 상각되어 후순위 3,000이 모두 손실로 나간다. 둘째는 만기 전이다
+    e.register60(&s, 1, IMO, arrival, 10_000 * USDC).await.unwrap();
+    e.receipt(&s, 1).await.unwrap();
+    e.advance(&s, &s_token, 1, IMO).await.unwrap();
+    let now = e.now;
+    e.register(&s, 2, IMO, arrival, 10_000 * USDC, now, now + 170 * DAY).await.unwrap();
+    e.receipt(&s, 2).await.unwrap();
+    e.advance(&s, &s_token, 2, IMO).await.unwrap();
+    e.advance_days(66).await;
+    e.mark_overdue(1, IMO).await.unwrap();
+    e.advance_days(90).await;
+    e.write_off(1, IMO, &s_token).await.unwrap();
+    assert_eq!(e.balance(reserve_pda()).await, 0);
+    let c = e.config().await;
+    assert_eq!((c.junior_shares_total, c.outstanding_principal), (3_000 * USDC, 7_500 * USDC));
+
+    // 옛 지분이 남아 있는 동안에는 새 예치를 받지 않는다
+    let (new, new_token) = e.junior(0).await;
+    e.mint_to(&new_token, 2_000 * USDC).await;
+    assert_err(e.junior_move(&new, &new_token, 2_000 * USDC, true).await, HjError::JuniorWipedOut);
+    // 옛 지분은 미상환 원금이 남아 있어도 0원에 소각할 수 있다
+    e.junior_move(&old, &old_token, 3_000 * USDC, false).await.unwrap();
+    assert_eq!((e.balance(old_token).await, e.config().await.junior_shares_total), (0, 0));
+    // 그 뒤 새로 넣은 돈은 온전히 새 예치자의 몫이다. 2,000을 넣고 최소 비율(7,500 × 15% = 1,125) 위의 875를 빼면 875가 나온다
+    e.junior_move(&new, &new_token, 2_000 * USDC, true).await.unwrap();
+    e.junior_move(&new, &new_token, 875 * USDC, false).await.unwrap();
+    assert_eq!(e.balance(new_token).await, 875 * USDC);
+    // 남은 채권이 만기 전에 갚아지면 나머지 1,125와 그 상환의 준비금 적립 100을 돌려받는다(넣은 2,000 + 100)
+    let (owner, owner_token) = e.wallet(10_000 * USDC).await;
+    e.repay(&owner, &owner_token, &s_token, 2, IMO, 10_000 * USDC).await.unwrap();
+    e.junior_move(&new, &new_token, 1_125 * USDC, false).await.unwrap();
+    assert_eq!(e.balance(new_token).await, 2_100 * USDC);
+}
+
+#[tokio::test]
 async fn junior_earns_the_reserve_accruals() {
     let mut e = Env::new().await;
     let arrival = e.vessel_in_port(IMO).await;
