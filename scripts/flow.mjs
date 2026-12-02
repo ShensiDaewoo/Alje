@@ -351,7 +351,7 @@ async function main() {
 
   section('[1] 풀 만들기');
   if (!configExists) {
-    await send('설정: 검증자 3곳 중 2곳 합의(입항·출항은 공개 기록 대조 자리 포함), 선박 한도 30%, 다시 오는 배만(기항 2회), 공급업체 유보 2%, 첫 거래는 기록만, 수수료 A 0.8%·B 1.2%·C 1.8%, 준비금 0.5%', [I.initialize(admin.publicKey, mint, [a0, a1, a2].map((k) => k.publicKey), P)], [admin]);
+    await send('설정: 검증 키 3개 중 2개 서명(입항·출항은 공개 기록 대조 자리 포함), 선박 한도 30%, 다시 오는 배만(기항 2회), 공급업체 유보 2%, 첫 거래는 기록만, 수수료 A 0.8%·B 1.2%·C 1.8%, 준비금 0.5%', [I.initialize(admin.publicKey, mint, [a0, a1, a2].map((k) => k.publicKey), P)], [admin]);
     await send('금고 3개와 선순위 지분 토큰(Token-2022, 기본 동결)', [I.initPool(admin.publicKey, mint)], [admin]);
   } else {
     console.log('  · 설정과 금고는 이전 실행에서 만든 것을 그대로 쓴다');
@@ -397,7 +397,7 @@ async function main() {
     const t = await chainNow();
     const asOf = t - 5; // 두 검증자는 같은 명단·기준 시각·선적국 등급에 서명해야 표가 합쳐진다
     await send(`선박 계정 열기 (체인에는 선박 지문만: ${vk.toString('hex').slice(0, 12)}…)`, [I.openVessel(a0.publicKey, vk)], [a0]);
-    await send(`제재 심사 2곳${listed ? '(명단에 있음)' : ''}, 선적국 등급 ${['미확인', '우대', '비우대'][flag]}`,
+    await send(`제재 심사 2곳${listed ? '(명단에 있음)' : ''}, 선적국 등급 ${['미확인', '우선특권 인정', '그 밖'][flag]}`,
       [I.attestScreening(a0.publicKey, vk, listed, LIST_HASH, asOf, flag, group), I.attestScreening(a1.publicKey, vk, listed, LIST_HASH, asOf, flag, group)], [a0, a1]);
     const arrivals = [];
     for (let k = 0; k < calls; k++) {
@@ -425,7 +425,7 @@ async function main() {
   const payFull = (v, n, face, sup, supTok) =>
     send(`선주가 전액 상환(${face / USDC})`, [I.repay(owner.publicKey, sup.publicKey, v.vk, fp(n), mint, ownerToken, supTok, face, v.group)], [owner]);
 
-  section('[2] 제때 갚는 배: 우대 선적국, 선장 서명, 소유자 명의');
+  section('[2] 제때 갚는 배: 우선특권 인정 선적국, 선장 서명, 소유자 명의');
   const OWNER_A = groupKey('IMO-COMPANY-0000001');   // 가상의 관리회사 번호
   const good = await setupVessel(GOOD, FLAG.favored, 2, { group: OWNER_A });
   await firstDeal(supplier, good, N.first2, 2_000n * USDC, '이 공급업체와 관리회사 A의 첫 거래: 금융 없이 등록하고 제때 받았다고 신고해 닫는다(액면 2000)');
@@ -481,7 +481,7 @@ async function main() {
   await send('선장 서명(정박 중)', [I.countersign(master.publicKey, trio.vk, trio.last, fp(2))], [master]);
   await send('선지급', [I.advance(supplier.publicKey, trio.vk, trio.group, fp(2), mint, supToken)], [supplier]);
   const nTrio = await readNote(fp(2));
-  check('선장 서명이 있어도 비우대 선적국(−5%p), 용선자 명의(−5%p), 채무자 미확인(−5%p)이면 70%', nTrio.advance, 7_000n * USDC);
+  check('선장 서명이 있어도 그 밖의 선적국(−5%p), 용선자 명의(−5%p), 채무자 미확인(−5%p)이면 70%', nTrio.advance, 7_000n * USDC);
   check('수신인이 선주가 아닌 주문으로 기록됨', nTrio.ownerOrdered, false);
   // 나눠 갚기: 4,000이 먼저 들어오면 그만큼 원금이 줄고, 나머지 6,000이 들어오는 순간 닫힌다
   await send('선주가 4,000 먼저 상환', [I.repay(owner.publicKey, supplier.publicKey, trio.vk, fp(2), mint, ownerToken, supToken, 4_000n * USDC, trio.group)], [owner]);
@@ -512,7 +512,7 @@ async function main() {
   check('공급업체 2의 유보금', (await readSres(supplier2.publicKey)).balance, 200n * USDC);
   check('같은 관리회사의 두 배는 한 그룹으로 센다(갚은 뒤 그룹 미상환 0)', (await readGroup(OWNER_A)).outstanding, 0n);
 
-  section('[7] 갚지 않는 배: 비우대 선적국, 용선자 명의, 인수증만');
+  section('[7] 갚지 않는 배: 그 밖의 선적국, 용선자 명의, 인수증만');
   const bad = await setupVessel(BAD, FLAG.unfavored, 2, { group: groupKey('IMO-COMPANY-0000002') });
   // 첫 거래 규칙: 이 공급업체와 이 배의 관리회사는 처음 거래한다. 증빙이 있어도 첫 건은 매입하지 않고 기록만 한다
   const t7 = await chainNow();
@@ -527,7 +527,7 @@ async function main() {
   await verifyDoc(5);
   await send('선지급', [I.advance(supplier.publicKey, bad.vk, bad.group, fp(5), mint, supToken)], [supplier]);
   const nBad = await readNote(fp(5));
-  check('인수증만(−10%p) + 비우대 선적국(−5%p) + 용선자 명의(−5%p) + 채무자 칸 비움(−5%p) = 60%', nBad.advance, 12_000n * USDC);
+  check('인수증만(−10%p) + 그 밖의 선적국(−5%p) + 용선자 명의(−5%p) + 채무자 칸 비움(−5%p) = 60%', nBad.advance, 12_000n * USDC);
   await send('위험이 나가 있는 동안 후순위가 먼저 빠져나가려는 시도(미상환 원금의 15%는 남아야 한다)', [I.junior('junior_withdraw', junior.publicKey, mint, jrToken, 10_000n * USDC)], [junior], { expectError: 'JuniorLocked' });
   const dueBad = Number(nBad.dueTs);
   await send('만기 전 연체 표시 시도', [I.markOverdue(bad.vk, fp(5), bad.group)], [payer], { expectError: 'NotYetDue' });
@@ -676,7 +676,8 @@ async function main() {
   section('[9] 같은 배의 다음 송장: A 앞, B 앞, 돈 낼 회사를 모를 때');
   // 같은 배가 다시 들어와 같은 공급업체가 새 허가 건(DEMO-PERMIT-02, 금액합계 9,000)으로 세 줄을 납품했다.
   // 줄마다 액면 3,000, 수신인은 선주가 아니다. A 앞, B 앞, 그리고 발주 회사 칸을 비운 줄.
-  const nextArr = (await chainNow()) - 2;
+  // 납품 시각은 등록 시각 − 3초로 적으므로, 입항 시각을 그보다 넉넉히 앞에 둔다(빠른 환경에서 정박 시간 밖으로 떨어지지 않게).
+  const nextArr = (await chainNow()) - 10;
   await send('같은 배가 다시 입항(검증자 1·2)', [I.attestPortCall(a0.publicKey, shared.vk, nextArr), I.attestPortCall(a1.publicKey, shared.vk, nextArr)], [a0, a1]);
   const next = { ...shared, last: nextArr };
   const LINE9 = 3_000n * USDC;
@@ -734,7 +735,7 @@ async function main() {
   await send('운영 재개', [I.setPaused(admin.publicKey, false)], [admin]);
 
   // 데모 화면용 스냅샷. 선박은 IMO가 아니라 선박 지문으로 적는다.
-  const names = { good: '제때 갚는 배', once: '한 번만 들어온 배', trio: '비우대 선적국·용선자 명의 배', listed: '제재 명단에 오른 배', bad: '갚지 않은 배', good2: '다른 공급업체의 정상 건', shared: '채무자가 둘인 배(합성선 S-08)' };
+  const names = { good: '제때 갚는 배', once: '한 번만 들어온 배', trio: '그 밖의 선적국·용선자 명의 배', listed: '제재 명단에 오른 배', bad: '갚지 않은 배', good2: '다른 공급업체의 정상 건', shared: '채무자가 둘인 배(합성선 S-08)' };
   const vs = [];
   for (const [k, imo] of Object.entries(record.vessels)) {
     const st = await readVessel(vesselKey(imo));
