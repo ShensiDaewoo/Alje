@@ -285,7 +285,9 @@ function showVessel(raw){
    +'<div class="stat"><b>'+v.overdueOpen+' / '+v.defaults+'</b><span>미결 연체 / 부도</span></div>'
    +'<div class="stat"><b>'+usd(fromRaw(v.outstanding))+'</b><span>미상환 선지급(달러)</span></div>'
    +'</div>';
-  h+='<p class="small">위 등급은 채무자를 모르는 채권에만 적용됩니다. 채무자가 확인된 채권은 배가 아니라 그 채무자의 이력으로 값을 매깁니다.</p>';
+  h+=P.requireConfirmedDebtor
+    ?'<p class="small">관문 2 설정에서는 배의 등급으로 값을 매기지 않습니다. 돈 낼 회사가 확인된 채권만 사고, 그 채무자의 이력으로 값을 매깁니다.</p>'
+    :'<p class="small">위 등급은 채무자를 모르는 채권에만 적용됩니다. 채무자가 확인된 채권은 배가 아니라 그 채무자의 이력으로 값을 매깁니다.</p>';
   if(v.callsConfirmed<P.minCallsForAdvance) h+='<p class="small">기항이 '+P.minCallsForAdvance+'회 미만이면 선지급하지 않습니다(다시 오는 배만).</p>';
   out.innerHTML=h;
 }
@@ -297,6 +299,7 @@ function calc(){
   const t=tierOf(sc); const ev=document.getElementById('ev').value; const own=document.getElementById('own').value==='y'; const flagOk=document.getElementById('flag').value==='f';
   const known=document.getElementById('debtor').value==='k';
   const bps=advance(t,ev,own,flagOk,P,known); const out=document.getElementById('calcRes');
+  if(!known&&P.requireConfirmedDebtor){ out.innerHTML='<span class="pill bad">관문 2 설정: 돈 낼 회사를 확인하지 못한 송장은 사지 않습니다</span>'; return; }
   if(bps===null){ out.innerHTML='<span class="pill bad">D등급(300점 미만): 선지급하지 않습니다</span>'; return; }
   const adv=Math.floor(face*bps/10000), fee=Math.floor(face*FEE[t]/10000);
   const lines=[ ['기본('+t+'등급)',BASE[t],true], ev==='d'?['인수증만',-P.docOnlyHaircutBps]:null, own?null:['용선자·관리회사 명의',-P.ownerHaircutBps], flagOk?null:['그 밖의 선적국',-P.flagHaircutBps], known||!P.unknownDebtorHaircutBps?null:['채무자 미확인',-P.unknownDebtorHaircutBps] ].filter(Boolean);
@@ -314,7 +317,7 @@ DATA.checks.forEach(c=>{const g=scenes.find(x=>x.name===c.scene); if(g) g.checks
 const rej=DATA.steps.filter(s=>s.rejected).length;
 document.getElementById('runLead').textContent='트랜잭션 '+DATA.steps.length+'건, 그중 프로그램이 일부러 거절한 것 '+rej+'건, 잔액·이력 확인 '+DATA.checks.length+'개가 모두 일치했습니다. 시간을 건너뛸 수 없어 만기를 25초로 줄여 돌렸습니다.';
 const box=document.getElementById('scenes');
-const WHY={'0x11':'승인 전 계좌(동결)','already in use':'이미 등록된 지문',NoEvidence:'증빙 없음',BadMasterKey:'선장 키가 아님',VesselSanctioned:'제재 선박',ScreeningStale:'심사 부족',NotYetDue:'만기 전',VesselNotEligible:'부도 이력 선박',DebtorNotEligible:'부도 이력 채무자',ConstraintSeeds:'다른 채무자의 그룹 계정',AccountMismatch:'계정이 맞지 않음',PermitOverAllocated:'허가서 금액합계 초과',PermitMismatch:'허가 건 불일치',BadFingerprint:'지문 불일치',VesselNotRecurring:'기항 횟수 부족',ReserveLocked:'열린 채권 있음',FirstDealNotClosed:'이 쌍의 첫 거래(입금으로 닫힌 거래 없음)',JuniorBelowMinimum:'후순위 비율 부족',PortCallUnattested:'공개 입항 기록 대조 없는 입항',
+const WHY={'0x11':'승인 전 계좌(동결)','already in use':'이미 등록된 지문',NoEvidence:'증빙 없음',BadMasterKey:'선장 키가 아님',VesselSanctioned:'제재 선박',ScreeningStale:'심사 부족',NotYetDue:'만기 전',VesselNotEligible:'부도 이력 선박',DebtorNotEligible:'부도 이력 채무자',ConstraintSeeds:'다른 채무자의 그룹 계정',AccountMismatch:'계정이 맞지 않음',PermitOverAllocated:'허가서 금액합계 초과',PermitMismatch:'허가 건 불일치',BadFingerprint:'지문 불일치',VesselNotRecurring:'기항 횟수 부족',ReserveLocked:'열린 채권 있음',FirstDealNotClosed:'이 쌍의 첫 거래(입금으로 닫힌 거래 없음)',JuniorBelowMinimum:'후순위 비율 부족',DebtorNotConfirmed:'돈 낼 회사 미확인(관문 2 설정)',PortCallUnattested:'공개 입항 기록 대조 없는 입항',
   NotAttestor:'검증자가 아님',BadArrivalOrder:'같은 정박 중복',Unauthorized:'권한 없음',Paused:'운영 멈춤',OwnerNotImmutable:'소유자 고정 아님',WrongRole:'역할이 다름',JuniorLocked:'후순위 최소 비율',Overpayment:'액면 초과'};
 const esc=s=>String(s).replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
 scenes.forEach((g,i)=>{
@@ -407,18 +410,23 @@ document.getElementById('lossBars').innerHTML=
   nt.innerHTML='<b>배의 기록에는 연체 '+V.overdueOpen+'건이 남는다(배 점수 '+V.score+'점, '+vt+'등급).</b> 두 줄은 만기가 같고 같은 날 '
     +D.notes.map(n=>esc(n.who)+' '+pctOf(n)+'·수수료 '+(n.feeBps/100).toFixed(1)+'%').join(', ')+'로 매입됐습니다(둘 다 금융 이력이 없는 확인된 채무자). '
     +'허가 건 하나의 금액합계 '+money(PM.totalFace)+' 가운데 '+money(PM.allocated)+'이 '+PM.lines+'줄에 나뉘어 붙었고, 이 합을 넘는 줄은 등록되지 않습니다. '
-    +'미상환 선지급은 채무자별로 따로 셉니다('+D.notes.map(n=>esc(n.who)+' '+money(n.groupOutstanding)).join(', ')+'). 발주 회사 칸이 비었거나 대조되지 않은 채권은 배(관리회사가 확인된 배면 그 회사)의 이력으로 값을 매기고 선지급 비율을 '+((P.unknownDebtorHaircutBps||0)/100)+'%p 더 깎습니다.';
+    +'미상환 선지급은 채무자별로 따로 셉니다('+D.notes.map(n=>esc(n.who)+' '+money(n.groupOutstanding)).join(', ')+'). '+(P.requireConfirmedDebtor
+      ?'관문 2 설정에서는 발주 회사 칸이 비었거나 대조되지 않은 송장은 사지 않습니다.'
+      :'발주 회사 칸이 비었거나 대조되지 않은 채권은 배(관리회사가 확인된 배면 그 회사)의 이력으로 값을 매기고 선지급 비율을 '+((P.unknownDebtorHaircutBps||0)/100)+'%p 더 깎습니다.');
 
   // 같은 배의 다음 기항에서 같은 공급업체가 올린 세 줄(액면 같음): A 앞, B 앞, 발주 회사 칸을 비운 줄
   const NX=DATA.snapshots.nextInvoices, nx=document.getElementById('nextTable'), nn=document.getElementById('nextNote');
   if(NX&&NX.length){
     nx.innerHTML='<tr><th></th>'+NX.map(x=>'<th>'+esc(x.who)+'</th>').join('')+'</tr>'
-      +[['값을 매긴 이력',x=>x.priceSource==='debtor'?'채무자 '+esc(x.who.replace(' 앞',''))+'의 이력':'배의 이력(관리회사 미확인)'],
-        ['점수 · 등급',x=>x.score+'점 · '+esc(x.tier)+'등급'],
-        ['선지급 비율',x=>pctOf(x)],
-        ['수수료(액면 기준)',x=>(x.feeBps/100).toFixed(1)+'%'],
+      +[['값을 매긴 이력',x=>x.refused?'<span class="pill bad">사지 않음</span> <span class="small">돈 낼 회사 미확인</span>':x.priceSource==='debtor'?'채무자 '+esc(x.who.replace(' 앞',''))+'의 이력':'배의 이력(관리회사 미확인)'],
+        ['점수 · 등급',x=>x.refused?'-':x.score+'점 · '+esc(x.tier)+'등급'],
+        ['선지급 비율',x=>x.refused?'-':pctOf(x)],
+        ['수수료(액면 기준)',x=>x.refused?'-':(x.feeBps/100).toFixed(1)+'%'],
         ['선지급 금액',x=>money(x.advance)]].map(r=>'<tr><td class="small">'+r[0]+'</td>'+NX.map(x=>'<td>'+r[1](x)+'</td>').join('')+'</tr>').join('');
-    nn.textContent='세 줄 모두 액면 '+money(NX[0].face)+'이고, 인수증을 검증자가 대조했으며 수신인이 선주가 아니라 '+(P.ownerHaircutBps/100)+'%p 깎였습니다. 발주 회사 칸을 비운 줄은 '+((P.unknownDebtorHaircutBps||0)/100)+'%p 더 깎입니다.';
+    nn.textContent='세 줄 모두 액면 '+money(NX[0].face)+'이고, 인수증을 심사 담당 두 사람이 대조했습니다. '
+      +(NX.some(x=>x.refused)
+        ?'산 두 줄은 수신인이 선주가 아니라 '+(P.ownerHaircutBps/100)+'%p 깎였고, 발주 회사 칸을 비운 줄은 관문 2 설정(돈 낼 회사를 확인한 송장만 산다)에서 거절되어 업체가 직접 받았습니다.'
+        :'수신인이 선주가 아니라 '+(P.ownerHaircutBps/100)+'%p 깎였습니다. 발주 회사 칸을 비운 줄은 '+((P.unknownDebtorHaircutBps||0)/100)+'%p 더 깎입니다.');
   } else nx.innerHTML='<tr><td class="small">이 실행 기록에는 이 장면이 없습니다.</td></tr>';
 
   // 심사자의 여섯 질문: 기록된 상태에서만 "확인"/"미확인"을 뽑는다
