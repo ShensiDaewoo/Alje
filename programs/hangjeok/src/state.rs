@@ -13,6 +13,7 @@ pub const SEED_SRES: &[u8] = b"sres";
 pub const SEED_GROUP: &[u8] = b"group";
 pub const SEED_JUNIOR: &[u8] = b"junior";
 pub const SEED_PERMIT: &[u8] = b"permit";
+pub const SEED_PAIR: &[u8] = b"pair";
 
 /// 선적국 등급: 선적국법이 수리·선용품 공급 채권에 선박우선특권을 주는지.
 pub const FLAG_UNKNOWN: u8 = 0;
@@ -21,7 +22,7 @@ pub const FLAG_UNFAVORED: u8 = 2;
 
 pub const ROLE_SUPPLIER: u8 = 1;
 pub const ROLE_INVESTOR: u8 = 2;
-/// 후순위(먼저 손실을 지는 자금)를 대는 회원. 여전사의 의무 보유분이나 정책 자금을 상정한다
+/// 후순위(먼저 손실을 지는 자금)를 대는 회원. 여전사의 의무 보유분과 스폰서(미정)를 상정한다. 공공 정책 자금은 기본 경로가 아니다.
 pub const ROLE_JUNIOR: u8 = 3;
 
 pub const ST_REGISTERED: u8 = 0;
@@ -84,6 +85,14 @@ pub struct Params {
     /// 채무자를 확인하지 못한 건(그룹 지문이 0이거나 적어 낸 발주 회사가 대조되지 않은 건)에서 깎는 폭(bps).
     /// 수신인 삭감과 따로 더해진다. 운영 권장값은 500, 0이면 깎지 않는다
     pub unknown_debtor_haircut_bps: u16,
+    /// 공급업체–채무자 쌍의 첫 거래는 기록만 한다: 그 쌍의 채권이 입금으로 닫힌 건수가 이만큼 있어야 선지급한다.
+    /// 채무자를 아는 건(그룹 지문이 0이 아닌 건)에만 적용한다. 0이면 보지 않는다
+    pub min_paid_deals_before_advance: u16,
+    /// 입항·출항 확정에 꼭 들어가야 하는 검증자 자리(비트맵). 공개 입항 기록을 대조하는 운영사 자리를 가리킨다.
+    /// 정족수에 더해 이 자리 중 한 곳 이상이 서명해야 확정된다
+    pub port_attestor_mask: u8,
+    /// 등급별 건당 수수료(bps, 액면 기준, A·B·C·D 순)
+    pub fee_tier_bps: [u16; 4],
 }
 
 #[account]
@@ -155,6 +164,18 @@ pub struct Permit {
     pub allocated: u64,
     /// 등록된 줄 수(취소돼도 줄지 않는다. 같은 줄 번호는 다시 쓸 수 없다)
     pub lines: u16,
+    pub bump: u8,
+}
+
+/// 공급업체–채무자 쌍의 거래 기록. 첫 거래는 기록만 하고, 그 쌍의 채권이 입금으로 닫힌 뒤부터 매입 후보로 본다.
+#[account]
+#[derive(InitSpace)]
+pub struct PairRecord {
+    pub supplier: Pubkey,
+    /// 채무자 그룹 지문(선지급 때 쓰는 것과 같은 값: 확인된 발주 회사, 없으면 배의 확정 그룹)
+    pub group_key: [u8; 32],
+    /// 이 쌍의 채권 중 전액 입금으로 닫힌 건수: 금고로 전액 상환된 선지급 채권과, 제때 받았다고 신고한 금융 미사용 채권
+    pub closed_paid: u32,
     pub bump: u8,
 }
 

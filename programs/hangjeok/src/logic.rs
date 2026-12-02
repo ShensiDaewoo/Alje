@@ -85,13 +85,13 @@ pub fn advance_bps(t: Tier, evidence: u8, doc_only_haircut_bps: u16, extra_hairc
     Some(rate.saturating_sub(extra_haircut_bps))
 }
 
-/// 건당 수수료(bps, 액면 기준).
-pub fn fee_bps(t: Tier) -> u16 {
+/// 건당 수수료(bps, 액면 기준). 등급별 요율은 설정에 있다(`Params::fee_tier_bps`, A·B·C·D 순).
+pub fn fee_bps(t: Tier, table: &[u16; 4]) -> u16 {
     match t {
-        Tier::A => 120,
-        Tier::B => 180,
-        Tier::C => 250,
-        Tier::D => 0,
+        Tier::A => table[0],
+        Tier::B => table[1],
+        Tier::C => table[2],
+        Tier::D => table[3],
     }
 }
 

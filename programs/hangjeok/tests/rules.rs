@@ -206,3 +206,47 @@ async fn the_suppliers_own_hold_absorbs_its_own_default_first() {
     assert_eq!(e.sres(&s.pubkey()).await.balance, 0);
     assert_eq!(e.balance(reserve_pda()).await, 0);
 }
+
+#[tokio::test]
+async fn tier_fees_and_the_reserve_rate_come_from_the_settings() {
+    // 수수료 표가 설정에 있어 시연을 낮춘 조건(A 0.8%, B 1.2%, C 1.8%, 준비금 0.5%)으로 돌릴 수 있다
+    let mut e = Env::with_params(params(|p| {
+        p.fee_tier_bps = [80, 120, 180, 0];
+        p.reserve_bps = 50;
+    }))
+    .await;
+    let arrival = e.vessel_in_port(IMO).await;
+    e.investor(100_000 * USDC).await;
+    let (s, s_token) = e.supplier().await;
+    let (owner, owner_token) = e.wallet(10_000 * USDC).await;
+    e.register60(&s, 1, IMO, arrival, 10_000 * USDC).await.unwrap();
+    e.receipt(&s, 1).await.unwrap();
+    e.advance(&s, &s_token, 1, IMO).await.unwrap(); // 이력 없는 배(B등급), 인수증만 → 75%
+    assert_eq!(e.note(1).await.fee_bps, 120);
+    e.repay(&owner, &owner_token, &s_token, 1, IMO, 10_000 * USDC).await.unwrap();
+    // 원금 7,500 → 수수료 120(운영 36, 선순위 84) → 준비금 50 → 공급업체 2,330
+    assert_eq!(e.balance(s_token).await, (7_500 + 2_330) * USDC);
+    assert_eq!(e.balance(fee_pda()).await, 36 * USDC);
+    assert_eq!(e.balance(reserve_pda()).await, 50 * USDC);
+    assert_eq!(e.config().await.pool_cash, 100_084 * USDC);
+
+    // 설정 검사: 등급 수수료는 20%를 넘을 수 없고, 입항 확정 자리는 하나 이상 있어야 한다
+    let mut e = Env::bare().await;
+    let admin = e.admin.insecure_clone();
+    let attestors = [e.att[0].pubkey(), e.att[1].pubkey(), e.att[2].pubkey()];
+    let init = |p: Params| {
+        ix(
+            hangjeok::accounts::Initialize {
+                admin: admin.pubkey(),
+                config: config_pda(),
+                mint: e.mint.pubkey(),
+                system_program: anchor_lang::system_program::ID,
+            },
+            hangjeok::instruction::Initialize { attestors, threshold: 2, port_code: *b"KRPUS", params: p },
+        )
+    };
+    let (too_dear, no_port_slot) = (params(|p| p.fee_tier_bps = [80, 120, 2_001, 0]), params(|p| p.port_attestor_mask = 0));
+    let (i1, i2) = (init(too_dear), init(no_port_slot));
+    assert_err(e.send(&[i1], &[&admin]).await, HjError::BadParams);
+    assert_err(e.send(&[i2], &[&admin]).await, HjError::BadParams);
+}

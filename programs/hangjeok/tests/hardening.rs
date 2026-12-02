@@ -421,3 +421,43 @@ async fn an_upheld_dispute_after_a_part_payment_settles_what_came_in() {
     assert_eq!((v.defaults, v.short_paid, v.on_time, v.score), (0, 0, 0, 500));
     assert_books(&mut e, 0).await;
 }
+
+#[tokio::test]
+async fn the_financiers_reviewers_alone_cannot_confirm_a_port_call() {
+    // 0번 자리는 운영사의 공개 입항 기록 대조기, 1·2번은 매입 금융사의 검토자다.
+    // 입항·출항은 정족수에 더해 0번 자리가 서명해야 확정된다
+    let mut e = Env::with_params(params(|p| p.port_attestor_mask = 0b001)).await;
+    e.open_vessel(IMO).await.unwrap();
+    e.screen(0, IMO, false).await.unwrap();
+    e.screen(1, IMO, false).await.unwrap();
+    let arrival = e.now - DAY;
+    let (s, _) = e.supplier().await;
+    let master = Keypair::new();
+
+    // 금융사 검토자 두 곳만 입항에 서명: 정족수(2)는 넘지만 확정되지 않는다
+    e.port_call(1, IMO, arrival).await.unwrap();
+    e.port_call(2, IMO, arrival).await.unwrap();
+    assert_eq!(e.vessel(IMO).await.calls_confirmed, 0);
+    assert_err(e.register60(&s, 1, IMO, arrival, 1_000 * USDC).await, HjError::PortCallUnattested);
+    assert_err(e.enroll_master_by(1, IMO, arrival, &master.pubkey()).await, HjError::PortCallUnattested);
+    // 공개 기록 대조 자리가 서명하면 확정된다
+    e.port_call(0, IMO, arrival).await.unwrap();
+    assert_eq!(e.vessel(IMO).await.calls_confirmed, 1);
+    e.register60(&s, 1, IMO, arrival, 1_000 * USDC).await.unwrap();
+    // 선장 키 등록은 입항·출항 확정과 다른 일이라 어느 두 곳이든 된다
+    e.enroll_master_by(1, IMO, arrival, &master.pubkey()).await.unwrap();
+    e.enroll_master_by(2, IMO, arrival, &master.pubkey()).await.unwrap();
+
+    // 출항도 같다: 금융사 검토자 두 곳만 출항에 서명하면 아직 정박 중으로 본다
+    let departure = e.now - 60;
+    e.depart(1, IMO, arrival, departure).await.unwrap();
+    e.depart(2, IMO, arrival, departure).await.unwrap();
+    e.countersign(&master, 1, IMO, arrival).await.unwrap();
+    let now = e.now;
+    e.register(&s, 2, IMO, arrival, 1_000 * USDC, now - 30, now + 60 * DAY).await.unwrap();
+    // 공개 기록 대조 자리가 같은 출항에 서명하면 떠난 것으로 확정되고, 그 뒤에는 선장 서명을 받을 수 없다
+    e.depart(0, IMO, arrival, departure).await.unwrap();
+    assert_err(e.countersign(&master, 2, IMO, arrival).await, HjError::VesselDeparted);
+    // 확정된 출항은 검토자 한 곳이 다른 시각으로 되돌리지 못한다
+    assert_err(e.depart(1, IMO, arrival, now).await, HjError::BadDeparture);
+}

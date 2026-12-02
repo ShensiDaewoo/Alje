@@ -106,6 +106,8 @@ pub fn note_pda(fp: &[u8; 32]) -> Pubkey { pda(&[SEED_NOTE, fp]) }
 pub fn token_program() -> Pubkey { spl_token_2022::ID }
 
 pub fn permit_pda(k: &[u8; 32]) -> Pubkey { pda(&[SEED_PERMIT, k]) }
+/// 공급업체–채무자 쌍의 거래 기록
+pub fn pair_pda(supplier: &Pubkey, g: &[u8; 32]) -> Pubkey { pda(&[SEED_PAIR, supplier.as_ref(), g]) }
 
 /// 시험용 채권 번호 n이 가리키는 (허가 지문, 줄 번호).
 /// 127까지는 허가 한 건에 채권 하나(줄 1)다. 128부터는 여덟 개씩 한 허가 건의 줄 1~8이다(`line_no`로 만든다).
@@ -145,6 +147,12 @@ pub fn default_params() -> Params {
         junior_min_bps: 0,
         // 기존 시험의 숫자가 바뀌지 않게 0으로 둔다. 운영 권장값은 500이다(검증기 흐름과 debtor.rs의 시험이 500으로 돈다).
         unknown_debtor_haircut_bps: 0,
+        // 첫 거래 규칙은 기본으로 끈다(기존 시험의 흐름이 바뀌지 않게). 검증기 흐름은 1로 돈다
+        min_paid_deals_before_advance: 0,
+        // 기존 시험에서는 어느 자리든 입항·출항 확정에 들어갈 수 있다. 검증기 흐름은 0번 자리(공개 입항 기록 대조)만 둔다
+        port_attestor_mask: 0b111,
+        // 처음 조건(A 1.2%, B 1.8%, C 2.5%). 검증기 흐름은 낮춘 조건으로 돈다
+        fee_tier_bps: [120, 180, 250, 0],
     }
 }
 
@@ -300,6 +308,7 @@ impl Env {
     pub async fn group(&mut self, g: &[u8; 32]) -> Group { self.load(group_pda(g)).await }
     /// 채권 n이 붙은 허가 건
     pub async fn permit(&mut self, n: u8) -> Permit { self.load(permit_pda(&permit_of(n).0)).await }
+    pub async fn pair(&mut self, supplier: &Pubkey, g: &[u8; 32]) -> PairRecord { self.load(pair_pda(supplier, g)).await }
 
     pub async fn balance(&mut self, token_account: Pubkey) -> u64 {
         let d = self.data(token_account).await;
@@ -660,8 +669,10 @@ impl Env {
                 note: note_pda(&fp(n)),
                 supplier_reserve: sres_pda(&sup.pubkey()),
                 group: group_pda(g),
+                pair: pair_pda(&sup.pubkey(), g),
                 mint: self.mint.pubkey(),
                 vault: vault_pda(),
+                reserve_vault: reserve_pda(),
                 supplier_token: *sup_token,
                 token_program: token_program(),
                 system_program: anchor_lang::system_program::ID,
@@ -682,6 +693,7 @@ impl Env {
                 note: note_pda(&fp(n)),
                 supplier_reserve: sres_pda(&note_supplier),
                 group: group_pda(&g),
+                pair: pair_pda(&note_supplier, &g),
                 mint: self.mint.pubkey(),
                 payer_token: *payer_token,
                 vault: vault_pda(),
@@ -697,8 +709,17 @@ impl Env {
 
     pub async fn record_payment(&mut self, sup: &Keypair, n: u8, imo: u32, amount: u64) -> TxResult {
         let note_supplier = self.note_of(n).await.supplier;
+        let g = self.debtor_group_of(n, imo).await;
         let i = ix(
-            hangjeok::accounts::RecordPayment { supplier: sup.pubkey(), config: config_pda(), vessel: vessel_pda(imo), note: note_pda(&fp(n)), supplier_reserve: sres_pda(&note_supplier) },
+            hangjeok::accounts::RecordPayment {
+                supplier: sup.pubkey(),
+                config: config_pda(),
+                vessel: vessel_pda(imo),
+                note: note_pda(&fp(n)),
+                supplier_reserve: sres_pda(&note_supplier),
+                pair: pair_pda(&note_supplier, &g),
+                system_program: anchor_lang::system_program::ID,
+            },
             hangjeok::instruction::RecordPayment { amount },
         );
         self.send(&[i], &[sup]).await

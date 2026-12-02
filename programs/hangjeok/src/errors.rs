@@ -84,4 +84,8 @@ pub enum HjError {
     PermitMismatch,
     #[msg("채권 지문이 허가 지문과 줄 번호에서 나온 값이 아닙니다")]
     BadFingerprint,
+    #[msg("이 공급업체와 이 채무자의 첫 거래입니다. 입금으로 닫힌 거래가 있어야 선지급합니다")]
+    FirstDealNotClosed,
+    #[msg("이 선지급 뒤 공동 준비금(후순위)이 미상환 원금의 최소 비율에 못 미칩니다")]
+    JuniorBelowMinimum,
 }

@@ -182,3 +182,29 @@ async fn share_accounts_must_have_a_fixed_owner() {
     ).unwrap();
     assert!(e.send(&[ix], &[&inv]).await.is_err());
 }
+
+#[tokio::test]
+async fn an_advance_needs_the_junior_minimum_behind_it() {
+    // 선지급 뒤의 미상환 원금 × 15%만큼 공동 준비금(후순위)이 있어야 새 선지급을 한다
+    let mut e = Env::with_params(params(|p| p.junior_min_bps = 1_500)).await;
+    let arrival = e.vessel_in_port(IMO).await;
+    e.investor(100_000 * USDC).await;
+    let (s, s_token) = e.supplier().await;
+    e.register60(&s, 1, IMO, arrival, 10_000 * USDC).await.unwrap();
+    e.receipt(&s, 1).await.unwrap();
+    // 후순위가 없으면 선지급 7,500의 15%(1,125)를 받칠 돈이 없다
+    assert_err(e.advance(&s, &s_token, 1, IMO).await, HjError::JuniorBelowMinimum);
+    let (j, j_token) = e.junior(1_124 * USDC).await;
+    assert_err(e.advance(&s, &s_token, 1, IMO).await, HjError::JuniorBelowMinimum);
+    e.mint_to(&j_token, 2_000 * USDC).await;
+    e.junior_move(&j, &j_token, USDC, true).await.unwrap();
+    e.advance(&s, &s_token, 1, IMO).await.unwrap();
+
+    // 둘째 채권: 미상환 합계 15,000의 15% = 2,250이 있어야 한다
+    e.register60(&s, 2, IMO, arrival, 10_000 * USDC).await.unwrap();
+    e.receipt(&s, 2).await.unwrap();
+    assert_err(e.advance(&s, &s_token, 2, IMO).await, HjError::JuniorBelowMinimum);
+    e.junior_move(&j, &j_token, 1_125 * USDC, true).await.unwrap();
+    e.advance(&s, &s_token, 2, IMO).await.unwrap();
+    assert_eq!(e.config().await.outstanding_principal, 15_000 * USDC);
+}

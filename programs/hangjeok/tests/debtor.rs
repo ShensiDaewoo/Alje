@@ -46,7 +46,7 @@ async fn rescreen(e: &mut Env, imo: u32) {
 /// 이력이 없는 채무자가 인수증 증빙으로 받는 조건: (선지급 비율 bps, 수수료 bps)
 fn fresh_terms() -> (u16, u16) {
     let t = logic::tier(logic::score(&logic::History::default()));
-    (logic::advance_bps(t, EVIDENCE_DOC, default_params().doc_only_haircut_bps, 0).unwrap(), logic::fee_bps(t))
+    (logic::advance_bps(t, EVIDENCE_DOC, default_params().doc_only_haircut_bps, 0).unwrap(), logic::fee_bps(t, &default_params().fee_tier_bps))
 }
 
 #[tokio::test]
@@ -333,7 +333,7 @@ async fn an_unconfirmed_debtor_costs_the_supplier_a_haircut() {
     assert_eq!(advance_of(e.note(4).await), (8_000, 180, [0; 32]));
 
     // 배의 확정 그룹(관리회사 M)을 아는 배에서도, 적어 낸 발주 회사가 대조되지 않았으면 깎인다.
-    // 아무 회사도 적지 않고 M의 것으로 세는 건은 채무자를 아는 건이라 깎이지 않는다
+    // 아무 회사도 적지 않은 건도 깎인다(값은 M의 이력으로 매기지만, 비워 두는 쪽이 이득을 보지 않게)
     let m = gkey(3);
     let arrival2 = vessel_in_group(&mut e, IMO2, m).await;
     e.enroll_master(IMO2, arrival2, &master.pubkey()).await.unwrap();
@@ -344,5 +344,87 @@ async fn an_unconfirmed_debtor_costs_the_supplier_a_haircut() {
     e.register60(&s, 6, IMO2, arrival2, 10_000 * USDC).await.unwrap();
     e.countersign(&master, 6, IMO2, arrival2).await.unwrap();
     e.advance(&s, &s_token, 6, IMO2).await.unwrap();
-    assert_eq!(advance_of(e.note(6).await), (8_500, 180, m));
+    assert_eq!(advance_of(e.note(6).await), (8_000, 180, m));
+}
+
+#[tokio::test]
+async fn an_empty_debtor_field_is_haircut_even_when_the_manager_is_known() {
+    // 채무자 칸을 비워 두는 쪽이 이득을 보지 않는다. 값은 지금처럼 배의 확정 그룹(관리회사 M)의 이력으로 매기되,
+    // 채권 자체의 발주 회사가 확인되지 않았으면 깎는다
+    let mut e = Env::with_params(params(|p| p.unknown_debtor_haircut_bps = 500)).await;
+    let m = gkey(3);
+    e.investor(100_000 * USDC).await;
+    let (s, s_token) = e.supplier().await;
+
+    // M이 다른 배(IMO2)에서 연체해 M의 점수는 350점(C등급)이다
+    let arrival2 = vessel_in_group(&mut e, IMO2, m).await;
+    e.register_debtor(&s, 1, IMO2, arrival2, 10_000 * USDC, m).await.unwrap();
+    e.receipt(&s, 1).await.unwrap();
+    e.advance(&s, &s_token, 1, IMO2).await.unwrap();
+    e.advance_days(66).await;
+    e.mark_overdue(1, IMO2).await.unwrap();
+    assert_eq!(e.group(&m).await.score, 350);
+
+    // M이 관리하는 이 배(IMO)는 기록이 깨끗하다(500점, B등급)
+    let arrival = vessel_in_group(&mut e, IMO, m).await;
+    assert_eq!(e.vessel(IMO).await.score, 500);
+    // 발주 회사 칸을 비운 채권과, 같은 서류에 M을 적고 대조받은 채권
+    e.register60(&s, 2, IMO, arrival, 10_000 * USDC).await.unwrap();
+    e.receipt(&s, 2).await.unwrap();
+    e.register_debtor(&s, 3, IMO, arrival, 10_000 * USDC, m).await.unwrap();
+    e.receipt(&s, 3).await.unwrap();
+    e.advance(&s, &s_token, 2, IMO).await.unwrap();
+    e.advance(&s, &s_token, 3, IMO).await.unwrap();
+    let advance_of = |n: Note| (n.advance / USDC, n.fee_bps, n.group_key);
+    // 둘 다 M의 이력(C등급: 인수증 70%, 수수료 2.5%)으로 값을 매긴다. 배 점수(B등급)가 아니다
+    assert_eq!(advance_of(e.note(3).await), (7_000, 250, m));
+    // 빈 칸은 그 위에서 5%p 더 깎인다
+    assert_eq!(advance_of(e.note(2).await), (6_500, 250, m));
+}
+
+#[tokio::test]
+async fn first_deal_between_a_supplier_and_a_debtor_is_recorded_only() {
+    // 공급업체–채무자 쌍의 첫 거래는 기록만 하고, 입금으로 닫힌 뒤부터 매입 후보로 본다
+    let mut e = Env::with_params(params(|p| p.min_paid_deals_before_advance = 1)).await;
+    let arrival = e.vessel_in_port(IMO).await;
+    e.investor(100_000 * USDC).await;
+    let (s, s_token) = e.supplier().await;
+    let (s2, s2_token) = e.supplier().await;
+    let (owner, owner_token) = e.wallet(100_000 * USDC).await;
+    let a = gkey(1);
+
+    // 1) 처음 거래하는 쌍(s, A): 증빙과 채무자 확인이 다 있어도 선지급하지 않는다
+    e.register_debtor(&s, 1, IMO, arrival, 10_000 * USDC, a).await.unwrap();
+    e.receipt(&s, 1).await.unwrap();
+    assert_err(e.advance(&s, &s_token, 1, IMO).await, HjError::FirstDealNotClosed);
+    // 그 첫 거래는 금융 없이 기록만 하고, 제때 받았다는 신고로 닫힌다
+    e.record_payment(&s, 1, IMO, 10_000 * USDC).await.unwrap();
+    let pr = e.pair(&s.pubkey(), &a).await;
+    assert_eq!((pr.supplier, pr.group_key, pr.closed_paid), (s.pubkey(), a, 1));
+
+    // 2) 같은 쌍의 다음 채권은 매입 후보다
+    e.register_debtor(&s, 2, IMO, arrival, 10_000 * USDC, a).await.unwrap();
+    e.receipt(&s, 2).await.unwrap();
+    e.advance(&s, &s_token, 2, IMO).await.unwrap();
+    assert_eq!(e.note(2).await.advance, 7_500 * USDC);
+
+    // 3) 같은 채무자라도 다른 공급업체는 자기 쌍의 닫힌 거래가 따로 있어야 한다
+    e.register_debtor(&s2, 3, IMO, arrival, 10_000 * USDC, a).await.unwrap();
+    e.receipt(&s2, 3).await.unwrap();
+    assert_err(e.advance(&s2, &s2_token, 3, IMO).await, HjError::FirstDealNotClosed);
+
+    // 4) 금고로 전액 상환되어 닫힌 선지급 채권도 그 쌍의 닫힌 거래로 센다
+    e.repay(&owner, &owner_token, &s_token, 2, IMO, 10_000 * USDC).await.unwrap();
+    assert_eq!(e.pair(&s.pubkey(), &a).await.closed_paid, 2);
+
+    // 5) 채무자를 모르는 건(그룹 지문 0)은 이 조건을 보지 않는다(대신 채무자 미확인 삭감이 붙는다)
+    e.register60(&s2, 4, IMO, arrival, 10_000 * USDC).await.unwrap();
+    e.receipt(&s2, 4).await.unwrap();
+    e.advance(&s2, &s2_token, 4, IMO).await.unwrap();
+    assert_eq!(e.note(4).await.group_key, [0; 32]);
+
+    // 6) 늦게 받았다는 신고는 닫힌 거래로 세지 않는다
+    e.advance_days(66).await;
+    e.record_payment(&s2, 3, IMO, 10_000 * USDC).await.unwrap();
+    assert_eq!(e.pair(&s2.pubkey(), &a).await.closed_paid, 0);
 }

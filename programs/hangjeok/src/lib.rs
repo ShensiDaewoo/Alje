@@ -46,6 +46,12 @@ fn enough(votes: u8, cfg: &Config) -> bool {
     votes.count_ones() >= cfg.threshold as u32
 }
 
+/// 입항·출항 확정: 정족수에 더해, 공개 입항 기록을 대조하는 자리(`port_attestor_mask`) 중 한 곳이 서명해야 한다.
+/// 금융사 쪽 검토자 키만으로는 배가 왔다거나 떠났다고 확정할 수 없다.
+fn port_confirmed(votes: u8, cfg: &Config) -> bool {
+    enough(votes, cfg) && votes & cfg.params.port_attestor_mask != 0
+}
+
 fn refresh_score(v: &mut Vessel) {
     v.score = logic::score(&logic::History {
         on_time: v.on_time,
@@ -341,7 +347,10 @@ pub mod hangjeok {
                 && params.group_cap_bps > 0
                 && params.group_cap_bps <= 10_000
                 && params.junior_min_bps <= 10_000
-                && params.unknown_debtor_haircut_bps <= 5_000,
+                && params.unknown_debtor_haircut_bps <= 5_000
+                && params.port_attestor_mask != 0
+                && params.port_attestor_mask < 8
+                && params.fee_tier_bps.iter().all(|&f| f <= 2_000),
             HjError::BadParams
         );
         let c = &mut ctx.accounts.config;
@@ -561,14 +570,14 @@ pub mod hangjeok {
         let now = Clock::get()?.unix_timestamp;
         require!(arrival > 0 && arrival <= now, HjError::BadDeliveryTime);
         let pc = &mut ctx.accounts.port_call;
-        let before = enough(pc.arrival_votes, cfg);
+        let before = port_confirmed(pc.arrival_votes, cfg);
         pc.vkey = vessel_key;
         pc.arrival = arrival;
         pc.bump = ctx.bumps.port_call;
         pc.arrival_votes |= bit;
         emit!(PortCallAttested { vessel_key, arrival, votes: pc.arrival_votes });
         let v = &mut ctx.accounts.vessel;
-        if !before && enough(pc.arrival_votes, cfg) {
+        if !before && port_confirmed(pc.arrival_votes, cfg) {
             // 입항이 확정되는 순간: 기항 횟수를 올리고, 그때 배에 남아 있던 연체를 기록에 남긴다.
             // 같은 정박을 시각만 바꿔 여러 번 세지 못하게, 직전 확정 기항과 일정 간격 이상 떨어져야 한다.
             let newest = v.recent_arrivals[3];
@@ -596,7 +605,7 @@ pub mod hangjeok {
         require!(departure >= pc.arrival && departure <= now, HjError::BadDeparture);
         // 정족수로 확정된 출항은 다른 시각을 넣어 되돌릴 수 없다(한 곳이 "아직 정박 중"으로 만들지 못한다).
         require!(
-            !(pc.departure != 0 && enough(pc.departure_votes, cfg)) || pc.departure == departure,
+            !(pc.departure != 0 && port_confirmed(pc.departure_votes, cfg)) || pc.departure == departure,
             HjError::BadDeparture
         );
         if pc.departure != departure {
@@ -615,8 +624,8 @@ pub mod hangjeok {
         let cfg = &ctx.accounts.config;
         let bit = attestor_bit(cfg, &ctx.accounts.attestor.key())?;
         let pc = &mut ctx.accounts.port_call;
-        require!(enough(pc.arrival_votes, cfg), HjError::PortCallUnattested);
-        require!(!(pc.departure != 0 && enough(pc.departure_votes, cfg)), HjError::VesselDeparted);
+        require!(port_confirmed(pc.arrival_votes, cfg), HjError::PortCallUnattested);
+        require!(!(pc.departure != 0 && port_confirmed(pc.departure_votes, cfg)), HjError::VesselDeparted);
         require!(master_key != Pubkey::default(), HjError::BadMasterKey);
         if pc.master_key != master_key {
             pc.master_key = master_key;
@@ -658,8 +667,8 @@ pub mod hangjeok {
 
         let pc = &ctx.accounts.port_call;
         require!(pc.vkey == v.vkey, HjError::AccountMismatch);
-        require!(enough(pc.arrival_votes, cfg), HjError::PortCallUnattested);
-        let departed = pc.departure != 0 && enough(pc.departure_votes, cfg);
+        require!(port_confirmed(pc.arrival_votes, cfg), HjError::PortCallUnattested);
+        let departed = pc.departure != 0 && port_confirmed(pc.departure_votes, cfg);
         let window_end = if departed { pc.departure } else { pc.arrival + p.max_stay_secs as i64 };
         require!(delivery_ts >= pc.arrival && delivery_ts <= window_end, HjError::OutsidePortCall);
         require!(
@@ -734,7 +743,7 @@ pub mod hangjeok {
                 && pc.master_key == ctx.accounts.master.key(),
             HjError::BadMasterKey
         );
-        let departed = pc.departure != 0 && enough(pc.departure_votes, cfg);
+        let departed = pc.departure != 0 && port_confirmed(pc.departure_votes, cfg);
         require!(!departed, HjError::VesselDeparted);
         require!(now <= pc.arrival + cfg.params.max_stay_secs as i64, HjError::VesselDeparted);
         n.evidence = EVIDENCE_MASTER;
@@ -783,9 +792,11 @@ pub mod hangjeok {
 
     /// 금융을 쓰지 않은 채권의 수금 사실을 공급자가 신고한다.
     /// 스스로 한 신고라 '신고 이력'으로만 남고 점수(선지급 조건)에는 들어가지 않는다.
+    /// 제때 받았다는 신고는 그 공급업체–채무자 쌍의 '입금으로 닫힌 거래'로 센다(첫 거래는 기록만 하는 규칙).
     pub fn record_payment(ctx: Context<RecordPayment>, amount: u64) -> Result<()> {
         let cfg = &ctx.accounts.config;
         let now = Clock::get()?.unix_timestamp;
+        let gk = *debtor_group(&ctx.accounts.note, &ctx.accounts.vessel);
         let n = &mut ctx.accounts.note;
         require!(n.advance == 0, HjError::BadStatus);
         require!(n.status == ST_REGISTERED || n.status == ST_OVERDUE, HjError::BadStatus);
@@ -804,6 +815,15 @@ pub mod hangjeok {
         n.repaid = amount;
         n.settled_ts = now;
         n.status = ST_REPAID;
+        let pr = &mut ctx.accounts.pair;
+        if pr.supplier == Pubkey::default() {
+            pr.supplier = n.supplier;
+            pr.group_key = gk;
+            pr.bump = ctx.bumps.pair;
+        }
+        if !late {
+            pr.closed_paid = pr.closed_paid.saturating_add(1);
+        }
         close_note(&mut ctx.accounts.supplier_reserve);
         emit!(PaymentReported { fingerprint: n.fingerprint, vessel_key: n.vessel_key, amount, late });
         Ok(())
@@ -1014,13 +1034,19 @@ pub mod hangjeok {
         // 채무자는 검증자가 서류로 확인한 발주 회사이고, 없으면 배의 확정 그룹이다. 둘 다 없으면(지문 0) 모르는 것이다.
         let gk = *debtor_group(n, v);
         let known = gk != [0u8; 32];
+        // 공급업체–채무자 쌍의 첫 거래는 기록만 하고, 그 쌍의 채권이 입금으로 닫힌 뒤부터 매입 후보로 본다.
+        // 채무자를 모르는 건(지문 0)은 아래에서 값을 깎으므로 여기서는 보지 않는다.
+        require!(
+            !known || ctx.accounts.pair.closed_paid >= p.min_paid_deals_before_advance as u32,
+            HjError::FirstDealNotClosed
+        );
         let score = if known { group_score(&ctx.accounts.group) } else { v.score };
         let t = logic::tier(score);
         // 소유자 명의 주문이 아니거나 선적국이 우대 대상이 아니면 같은 증빙에서도 덜 준다.
-        // 채무자를 확인하지 못한 건은 값을 깎는다. 숨기는 쪽이 이득을 보지 않게.
-        // 확인하지 못한 건이란 쓰인 그룹 지문이 0이거나, 적어 낸 발주 회사가 검증자 대조를 받지 못한 건이다.
+        // 채권 자체에 적힌 발주 회사가 검증자 대조로 확인되지 않은 건은 값을 깎는다. 비워 두는 쪽이 이득을 보지 않게.
+        // 배의 확정 그룹(관리회사)을 알아서 그 이력으로 값을 매기는 건이라도, 채권의 발주 회사가 비어 있으면 깎는다.
         // 이 삭감은 수신인(소유자 명의) 삭감과 별개라서 둘 다 해당하면 둘 다 더해진다.
-        let unconfirmed = !known || (n.debtor_key != [0u8; 32] && !n.debtor_confirmed);
+        let unconfirmed = !(n.debtor_confirmed && n.debtor_key != [0u8; 32]);
         let extra = (if n.owner_ordered { 0 } else { p.owner_haircut_bps })
             .saturating_add(if v.flag_tier == FLAG_FAVORED { 0 } else { p.flag_haircut_bps })
             .saturating_add(if unconfirmed { p.unknown_debtor_haircut_bps } else { 0 });
@@ -1046,6 +1072,11 @@ pub mod hangjeok {
                 <= logic::vessel_cap(nav, p.group_cap_bps),
             HjError::GroupCapExceeded
         );
+        // 후순위 비율: 이 선지급까지 더한 미상환 원금에 대해 공동 준비금(준비금 금고 − 공급업체별 적립)이
+        // 최소 비율 이상이어야 한다. 후순위 인출과 같은 값으로 센다.
+        let pooled = ctx.accounts.reserve_vault.amount.saturating_sub(cfg.supplier_reserve_total);
+        let outstanding_after = cfg.outstanding_principal.checked_add(amount).ok_or(HjError::MathOverflow)?;
+        require!(pooled >= logic::vessel_cap(outstanding_after, p.junior_min_bps), HjError::JuniorBelowMinimum);
 
         let seeds: &[&[u8]] = &[SEED_CONFIG, &[cfg.bump]];
         token_interface::transfer_checked(
@@ -1063,7 +1094,7 @@ pub mod hangjeok {
             ctx.accounts.mint.decimals,
         )?;
 
-        let fee = logic::fee_bps(t);
+        let fee = logic::fee_bps(t, &p.fee_tier_bps);
         let n = &mut ctx.accounts.note;
         n.advance = amount;
         n.fee_bps = fee;
@@ -1081,6 +1112,12 @@ pub mod hangjeok {
         // 새로 만들어진 그룹에도 시작 점수가 적히게 한다.
         refresh_group(g);
         n.group_key = gk;
+        let pr = &mut ctx.accounts.pair;
+        if pr.supplier == Pubkey::default() {
+            pr.supplier = n.supplier;
+            pr.group_key = gk;
+            pr.bump = ctx.bumps.pair;
+        }
         let cfg = &mut ctx.accounts.config;
         cfg.pool_cash -= amount;
         cfg.outstanding_principal += amount;
@@ -1133,6 +1170,8 @@ pub mod hangjeok {
                 &mut a.config, &mut a.vessel, &mut a.note, &mut a.supplier_reserve, &mut a.group, &a.mint, &a.vault,
                 &a.reserve_vault, &a.fee_vault, &a.supplier_token, &a.token_program, CLOSE_FULL, now,
             )?;
+            // 금고로 전액 들어와 닫힌 채권은 그 공급업체–채무자 쌍의 '입금으로 닫힌 거래'다(늦게 들어와도 센다).
+            a.pair.closed_paid = a.pair.closed_paid.saturating_add(1);
             emit!(NoteSettled { fingerprint: a.note.fingerprint, vessel_key: a.note.vessel_key, repaid: total, days_late: c.days_late, loss: c.loss, score_after: a.vessel.score });
         }
         Ok(())
@@ -1448,6 +1487,7 @@ pub struct VerifyDocument<'info> {
 
 #[derive(Accounts)]
 pub struct RecordPayment<'info> {
+    #[account(mut)]
     pub supplier: Signer<'info>,
     #[account(seeds = [SEED_CONFIG], bump = config.bump)]
     pub config: Box<Account<'info, Config>>,
@@ -1457,6 +1497,10 @@ pub struct RecordPayment<'info> {
     pub note: Account<'info, Note>,
     #[account(mut, seeds = [SEED_SRES, note.supplier.as_ref()], bump = supplier_reserve.bump)]
     pub supplier_reserve: Box<Account<'info, SupplierReserve>>,
+    /// 이 채권의 공급업체–채무자 쌍 기록(채무자는 선지급 때와 같은 방식으로 정한다)
+    #[account(init_if_needed, payer = supplier, space = 8 + PairRecord::INIT_SPACE, seeds = [SEED_PAIR, note.supplier.as_ref(), debtor_group(&note, &vessel).as_ref()], bump)]
+    pub pair: Box<Account<'info, PairRecord>>,
+    pub system_program: Program<'info, System>,
 }
 
 #[derive(Accounts)]
@@ -1542,7 +1586,7 @@ pub struct Advance<'info> {
     pub supplier: Signer<'info>,
     #[account(seeds = [SEED_MEMBER, supplier.key().as_ref()], bump = member.bump)]
     pub member: Account<'info, Member>,
-    #[account(mut, seeds = [SEED_CONFIG], bump = config.bump, has_one = mint @ HjError::AccountMismatch, has_one = vault @ HjError::AccountMismatch)]
+    #[account(mut, seeds = [SEED_CONFIG], bump = config.bump, has_one = mint @ HjError::AccountMismatch, has_one = vault @ HjError::AccountMismatch, has_one = reserve_vault @ HjError::AccountMismatch)]
     pub config: Box<Account<'info, Config>>,
     #[account(mut, seeds = [SEED_VESSEL, note.vessel_key.as_ref()], bump = vessel.bump)]
     pub vessel: Box<Account<'info, Vessel>>,
@@ -1552,9 +1596,14 @@ pub struct Advance<'info> {
     pub supplier_reserve: Box<Account<'info, SupplierReserve>>,
     #[account(init_if_needed, payer = supplier, space = 8 + Group::INIT_SPACE, seeds = [SEED_GROUP, debtor_group(&note, &vessel).as_ref()], bump)]
     pub group: Box<Account<'info, Group>>,
+    /// 이 공급업체와 이 채무자 그룹의 거래 기록. 첫 거래는 여기서 막는다
+    #[account(init_if_needed, payer = supplier, space = 8 + PairRecord::INIT_SPACE, seeds = [SEED_PAIR, supplier.key().as_ref(), debtor_group(&note, &vessel).as_ref()], bump)]
+    pub pair: Box<Account<'info, PairRecord>>,
     pub mint: Box<InterfaceAccount<'info, Mint>>,
     #[account(mut)]
     pub vault: Box<InterfaceAccount<'info, TokenAccount>>,
+    /// 후순위 비율을 보려고 읽기만 한다
+    pub reserve_vault: Box<InterfaceAccount<'info, TokenAccount>>,
     #[account(mut, token::mint = mint, token::authority = supplier, token::token_program = token_program)]
     pub supplier_token: Box<InterfaceAccount<'info, TokenAccount>>,
     pub token_program: Interface<'info, TokenInterface>,
@@ -1593,6 +1642,9 @@ pub struct RepayNote<'info> {
     pub supplier_reserve: Box<Account<'info, SupplierReserve>>,
     #[account(mut, seeds = [SEED_GROUP, note.group_key.as_ref()], bump = group.bump)]
     pub group: Box<Account<'info, Group>>,
+    /// 이 채권의 공급업체–채무자 쌍 기록(선지급할 때 만들어진다)
+    #[account(mut, seeds = [SEED_PAIR, note.supplier.as_ref(), note.group_key.as_ref()], bump = pair.bump)]
+    pub pair: Box<Account<'info, PairRecord>>,
     pub mint: Box<InterfaceAccount<'info, Mint>>,
     #[account(mut, token::mint = mint, token::authority = payer, token::token_program = token_program)]
     pub payer_token: Box<InterfaceAccount<'info, TokenAccount>>,
