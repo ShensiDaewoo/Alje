@@ -4,8 +4,10 @@
 //! 실제 기록을 그대로 읽는다(라이베리아 선적 컨테이너선 한 척, 2024-12 ~ 2025-10 부산 신항 6회).
 //! 이 시험에서 그 배는 "시연선 V-01"이라고만 부른다. 공개 파일에서 그 배의 줄은 PORT-MIS 선박 번호(`vessel` 열)로만 찾고,
 //! 선명은 시험 어디에도 적지 않는다.
-//! 채권(금액, 만기, 상환, 연체)과 선박 번호(IMO)는 모두 합성이고 그 배와 무관하다.
+//! 채권(금액, 만기, 상환)과 선박 번호(IMO)는 모두 합성이고 그 배와 무관하다.
 //! 그 배나 선사·대리점의 실제 결제 사실을 말하지 않는다.
+//! 이 배는 공개 파일(calls.csv)에서 찾을 수 있다. 그래서 이 시험에는 합성 연체를 붙이지 않는다.
+//! 연체가 남은 배의 입항 경보는 지어낸 시각의 합성선으로 history.rs에서 시험한다.
 mod common;
 use common::*;
 use hangjeok::errors::HjError;
@@ -16,7 +18,7 @@ use solana_signer::Signer;
 /// 합성 IMO(체크섬만 맞춘 값). 실제 배의 IMO가 아니다.
 const IMO: u32 = 9074729;
 /// 공개 파일(calls.csv)에서 입항·출항 시각을 찾는 열쇠: PORT-MIS 선박 번호(`vessel` 열). 출력이나 채권·연체 기록에는 쓰지 않는다.
-/// 아래의 채권과 연체는 합성이고 이 번호의 배와 무관하다.
+/// 아래의 채권은 합성이고 이 번호의 배와 무관하다.
 const LOOKUP_ID: &str = "HOJY";
 /// 시험 안에서 이 배를 부르는 이름
 const DEMO_NAME: &str = "시연선 V-01";
@@ -127,41 +129,16 @@ async fn replay_one_real_vessel_from_public_port_records() {
     let v = e.vessel(IMO).await;
     assert_eq!((v.on_time, v.reported_paid, v.score), (1, 1, 540));
 
-    // 기항 3(2025-03-11)
-    let (a3, d3) = c[2];
-    arrive(&mut e, a3).await;
-    depart(&mut e, a3, d3).await;
-    // 기항 4(2025-04-28)에서 납품한 채권(합성)을 선지급하고, 이번에는 갚지 않았다고 가정한다.
-    // 이 연체는 시연선 V-01에 얹은 가정이고 실제 배의 결제와 무관하다
-    let (a4, d4) = c[3];
-    arrive(&mut e, a4).await;
-    let d4_delivery = a4 + 3_600 * 2;
-    e.set_time(d4_delivery + 600).await;
-    e.register(&s, 4, IMO, a4, 10_000 * USDC, d4_delivery, d4_delivery + 60 * DAY).await.unwrap();
-    e.receipt(&s, 4).await.unwrap();
-    e.advance(&s, &s_token, 4, IMO).await.unwrap();
-    depart(&mut e, a4, d4).await;
-    e.set_time(d4_delivery + 66 * DAY).await;
-    e.mark_overdue(4, IMO).await.unwrap();
-
-    // 기항 5(2025-07-21): 연체가 남은 채로 다시 들어온다. 입항이 확정되는 순간 경보가 남는다.
-    let (a5, d5) = c[4];
-    arrive(&mut e, a5).await;
-    let pc: PortCall = e.load(call_pda(IMO, a5)).await;
-    assert_eq!((pc.overdue_at_arrival, pc.outstanding_at_arrival), (1, 7_500 * USDC));
-    // 업체가 이 경보를 보고 움직일 수 있는 시간은 실제 체류 37.7시간뿐이다
-    assert_eq!((d5 - a5) / 60, 2264);
-    depart(&mut e, a5, d5).await;
-    // 출항 뒤 늦게라도 갚으면 연체가 풀리고 '지연'으로 남는다
-    e.repay(&owner, &owner_token, &s_token, 4, IMO, 10_000 * USDC).await.unwrap();
-
-    // 기항 6(2025-10-14)
-    let (a6, d6) = c[5];
-    arrive(&mut e, a6).await;
-    depart(&mut e, a6, d6).await;
+    // 기항 3~6(2025-03-11, 04-28, 07-21, 10-14): 실제 입항·출항 시각으로 기항만 확정한다(채권은 붙이지 않는다)
+    for &(a, d) in &c[2..] {
+        arrive(&mut e, a).await;
+        let pc: PortCall = e.load(call_pda(IMO, a)).await;
+        assert_eq!((pc.overdue_at_arrival, pc.outstanding_at_arrival), (0, 0));
+        depart(&mut e, a, d).await;
+    }
     let v = e.vessel(IMO).await;
     assert_eq!(v.calls_confirmed, 6);
-    assert_eq!((v.on_time, v.late, v.overdue_open, v.defaults), (1, 1, 0, 0));
+    assert_eq!((v.on_time, v.late, v.overdue_open, v.defaults), (1, 0, 0, 0));
     // 최근 네 번의 확정 기항이 남아 있다(다시 오는 배 판정에 쓴다)
     assert_eq!(v.recent_arrivals, [c[2].0, c[3].0, c[4].0, c[5].0]);
 }
