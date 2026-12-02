@@ -46,7 +46,7 @@ async fn flag_state_and_owner_ordering_change_the_advance_rate() {
     let (s, s_token) = e.supplier().await;
     let master = solana_keypair::Keypair::new();
 
-    // 우대 선적국 + 소유자 명의 + 선장 서명 → 85%
+    // 우선특권 인정 선적국 + 소유자 명의 + 선장 서명 → 85%
     let arr_a = e.vessel_in_port_flag(IMO, FLAG_FAVORED).await;
     e.enroll_master(IMO, arr_a, &master.pubkey()).await.unwrap();
     e.register60(&s, 1, IMO, arr_a, 10_000 * USDC).await.unwrap();
@@ -54,7 +54,7 @@ async fn flag_state_and_owner_ordering_change_the_advance_rate() {
     e.advance(&s, &s_token, 1, IMO).await.unwrap();
     assert_eq!(e.note(1).await.advance, 8_500 * USDC);
 
-    // 우대 대상이 아닌 선적국 → 같은 증빙에서 5%p 덜 준다
+    // 그 밖의 선적국 → 같은 증빙에서 5%p 덜 준다
     let arr_b = e.vessel_in_port_flag(IMO2, FLAG_UNFAVORED).await;
     e.enroll_master(IMO2, arr_b, &master.pubkey()).await.unwrap();
     e.register60(&s, 2, IMO2, arr_b, 10_000 * USDC).await.unwrap();
@@ -71,7 +71,7 @@ async fn flag_state_and_owner_ordering_change_the_advance_rate() {
     assert!(!n.owner_ordered);
     assert_eq!(n.advance, 7_500 * USDC);
 
-    // 선적국이 확인되지 않은 배도 우대받지 못한다
+    // 선적국이 확인되지 않은 배도 그 밖의 선적국처럼 깎인다
     let imo3 = 9000015;
     let arr_c = e.vessel_in_port_flag(imo3, FLAG_UNKNOWN).await;
     e.register60(&s, 4, imo3, arr_c, 10_000 * USDC).await.unwrap();

@@ -62,7 +62,7 @@ pub struct Params {
     pub vessel_cap_bps: u16,
     /// 선장 서명 없이 서류만 있을 때 선지급 비율에서 깎는 폭(bps)
     pub doc_only_haircut_bps: u16,
-    /// 선적국이 우대 대상이 아니거나 확인되지 않았을 때 깎는 폭(bps)
+    /// 선적국이 우선특권 인정 선적국이 아니거나 확인되지 않았을 때 깎는 폭(bps)
     pub flag_haircut_bps: u16,
     /// 인보이스 수신인이 "선장 및 선주"가 아닐 때 깎는 폭(bps)
     pub owner_haircut_bps: u16,
@@ -99,7 +99,8 @@ pub struct Params {
 #[derive(InitSpace)]
 pub struct Config {
     pub admin: Pubkey,
-    /// 독립 검증자 3곳. 제재 심사와 정박 사실은 이 중 `threshold`곳이 같은 값에 서명해야 유효하다.
+    /// 검증 키 3개. 자리 0은 운영자의 공개 입항 기록 대조, 자리 1·2는 매입 금융회사 심사 담당. 독립 확인이 아니다.
+    /// 제재 심사와 정박 사실은 이 중 `threshold`개가 같은 값에 서명해야 유효하다.
     pub attestors: [Pubkey; 3],
     pub threshold: u8,
     /// UN/LOCODE (예: KRPUS)
@@ -275,7 +276,7 @@ pub struct PortCall {
     pub master_votes: u8,
 }
 
-/// 기항채권 한 건.
+/// 외항선 납품 채권 한 건(허가 건의 줄 하나).
 #[account]
 #[derive(InitSpace)]
 pub struct Note {

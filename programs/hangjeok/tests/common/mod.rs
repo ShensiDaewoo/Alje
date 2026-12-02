@@ -219,7 +219,7 @@ impl Env {
         e
     }
 
-    /// 설정·풀까지 끝낸 상태. 검증자 3곳 중 2곳 합의.
+    /// 설정·풀까지 끝낸 상태. 검증 키 3개 중 2개 합의.
     pub async fn new() -> Self {
         Self::with_params(default_params()).await
     }

@@ -52,7 +52,7 @@ fn calls() -> Vec<(i64, i64)> {
     out
 }
 
-/// 검증자 두 곳이 심사(우대 선적국)와 입항·출항을 증명한다. 출항은 나중에 따로 증명할 수 있게 뺀다.
+/// 검증자 두 곳이 심사(우선특권 인정 선적국)와 입항·출항을 증명한다. 출항은 나중에 따로 증명할 수 있게 뺀다.
 async fn arrive(e: &mut Env, arrival: i64) {
     e.set_time(arrival + 3_600).await;
     e.screen_flag(0, IMO, false, FLAG_FAVORED).await.unwrap();
@@ -114,7 +114,7 @@ async fn replay_one_real_vessel_from_public_port_records() {
     // 정박 중(실제 체류 28시간 안)에는 선장이 직접 서명할 수 있다
     e.countersign(&master, 2, IMO, a2).await.unwrap();
     e.advance(&s, &s_token, 2, IMO).await.unwrap();
-    assert_eq!(e.note(2).await.advance, 8_500 * USDC, "우대 선적국 + 선장 서명 = 85%");
+    assert_eq!(e.note(2).await.advance, 8_500 * USDC, "우선특권 인정 선적국 + 선장 서명 = 85%");
     // 출항 직전에 실은 다른 채권은 등록만 해 두고, 선장 서명은 미처 받지 못했다
     e.set_time(d2 - 3_600).await;
     e.register(&s, 3, IMO, a2, USDC, d2 - 7_200, d2 - 7_200 + 60 * DAY).await.unwrap();
