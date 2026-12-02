@@ -8,7 +8,9 @@
 //
 // 대상: README.md, docs/*.md(옛 판 보관본 docs/plan-internal.md는 뺀다), web/template.html.
 //       기획서 사본 docs/plan.md가 있으면 그것도 본다.
-// 건너뛰기: 근거 있는 비교 언급(예: "선장 서명 85%면 연 19.8%")은 같은 줄에 <!-- check:skip -->를 단다.
+//       코드 주석도 옛 말을 되풀이하지 않게 programs/hangjeok/src/*.rs, programs/hangjeok/tests/*.rs, tools/*.py에서는
+//       2번(옛 주장)만 검사한다(코드의 숫자는 문서의 개수 표현이 아니다).
+// 건너뛰기: 근거 있는 비교 언급(예: "선장 서명 85%면 연 19.8%")은 같은 줄에 <!-- check:skip -->를 단다(코드에서는 // check:skip, # check:skip).
 //       옛 말을 따옴표로 인용하면서 "쓰지 않는다", "하지 않는 말", "지웠다", "→ (대신 하는 말)"을 적은 줄도 건너뛴다.
 import { readFileSync, readdirSync, existsSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -68,11 +70,13 @@ const STALE = [
   ['첫 시범 풀 후순위 15%(→ 20%. 15%는 채무자가 흩어진 뒤의 비교안)', /(?:첫|시범|권고)[^\n|]{0,25}후순위\s*15%|후순위\s*15%\s*\(?권고|풀의\s*15%/],
   ['허수아비 비교("배만 보던 예전 방식")', /배만\s*보던|배의\s*이력만\s*봤다면|예전\s*방식이면/],
   ['단서 없는 212억 원(→ 75%·낮춘 조건 192억 원과 가동률 표)', /212\s*억/],
-  ['옛 손실 배분(13,000 = 600 + 10,400 + 2,000. 지금은 12,000 = 600 + 10,200 + 1,200)', /10,400|손실\s*13,000/],
+  ['옛 손실 배분(13,000 = 600 + 10,400 + 2,000)', /10,400/],
   ['통지를 채무자당 한 번으로 쓴 말(→ 매입 묶음마다 확정일자 있는 통지)', /고객확인(?:과|·)\s*통지는\s*채무자당|통지\s*수령과\s*지급처\s*확인\s*1회|통지는\s*채무자당\s*한\s*번/],
   ['리스채권 차주 조기경보 제안(채권을 사지 않는 쪽에 이력을 주는 것은 닫아 둔 기능)', /리스채권\s*차주[^\n]{0,30}조기경보|조기경보\s*후보/],
   ['선박 점수를 값의 근거로 쓴 말(→ 채무자 그룹 점수, 채무자를 모를 때만 배 쪽 기록)', /(?:선박|배의)\s*점수(?:\([^)]*\))?로\s*(?:등급|값)/],
   ['수리 대금을 첫 대상처럼 쓴 말(수리에는 적재허가서가 없다)', /수리를\s*해\s*(?:준|주고)|부산\s*수리\s*업계는/],
+  // 3회차 검토에서 더한 것
+  ['독립 검증자·독립된 증거(→ 검증 키 3개. 관문 2의 서류 대조는 매입 금융회사 안의 두 사람이다)', /독립\s*(?:된\s*)?(?:검증자|증거)/],
 ];
 
 // 옛 말을 따옴표 안에서 인용하며 쓰지 말라고 적은 줄인지
@@ -86,14 +90,17 @@ const quoted = (line, idx) => {
 
 // docs/plan.md(기획서 사본)는 docs/*.md에 들어 있으면 함께 보고, 없으면 건너뛴다. 옛 판 보관본은 뺀다.
 const docs = readdirSync(join(ROOT, 'docs')).filter((f) => f.endsWith('.md') && f !== 'plan-internal.md').map((f) => `docs/${f}`);
-const FILES = ['README.md', ...docs, ...(docs.includes('docs/plan.md') ? [] : ['docs/plan.md']), 'web/template.html'];
+const listDir = (dir, ext) => (existsSync(join(ROOT, dir)) ? readdirSync(join(ROOT, dir)).filter((f) => f.endsWith(ext)).map((f) => `${dir}/${f}`) : []);
+const CODE = [...listDir(`${prog}/src`, '.rs'), ...listDir(`${prog}/tests`, '.rs'), ...listDir('tools', '.py')];
+const FILES = ['README.md', ...docs, ...(docs.includes('docs/plan.md') ? [] : ['docs/plan.md']), 'web/template.html', ...CODE];
 const problems = [];
 for (const f of FILES) {
   if (!existsSync(join(ROOT, f))) continue;
+  const isCode = CODE.includes(f);
   const lines = read(f).split('\n');
   lines.forEach((line, i) => {
-    if (/<!--\s*check:skip\s*-->/.test(line)) return;
-    for (const [name, re, want] of RULES) {
+    if (/<!--\s*check:skip\s*-->|(?:\/\/|#)\s*check:skip/.test(line)) return;
+    for (const [name, re, want] of isCode ? [] : RULES) {
       for (const m of line.matchAll(re)) {
         if (Number(m[1]) !== want) problems.push(`${f}:${i + 1} ${name}: 문서 ${m[1]}, 실제 ${want}  | ${line.trim().slice(0, 90)}`);
       }
