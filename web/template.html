@@ -88,7 +88,7 @@ ol.flow{margin:8px 0 0;padding-left:20px} ol.flow li{margin:4px 0}
   <p class="notice" id="notice"></p>
 </header>
 <nav>
-  <a href="#supplier">업체 화면</a><a href="#lookup">배 조회</a><a href="#calc">선지급 계산</a><a href="#run">실행 기록</a><a href="#loss">손실은 누가</a><a href="#status">현재 상태</a>
+  <a href="#supplier">업체 화면</a><a href="#lookup">배 조회</a><a href="#debtors">같은 배, 다른 채무자</a><a href="#calc">선지급 계산</a><a href="#run">실행 기록</a><a href="#loss">손실은 누가</a><a href="#status">현재 상태</a>
 </nav>
 
 <section id="supplier">
@@ -136,6 +136,15 @@ ol.flow{margin:8px 0 0;padding-left:20px} ol.flow li{margin:4px 0}
     </form>
     <div class="chips" id="samples"></div>
     <div class="res" id="lookupRes"></div>
+  </div>
+</section>
+
+<section id="debtors">
+  <h2>같은 배, 다른 채무자</h2>
+  <p class="lead">배는 거래를 찾는 열쇠이고, 값은 돈 낼 회사의 이력으로 매깁니다. 한 배의 한 기항에 발주 회사가 다른 채권 두 건을 올리고, A가 연체한 뒤 B를 매입한 순간의 기록입니다.</p>
+  <div class="card">
+    <table id="debtorTable"></table>
+    <p class="small" id="debtorNote" style="margin-bottom:0"></p>
   </div>
 </section>
 
@@ -288,7 +297,7 @@ DATA.checks.forEach(c=>{const g=scenes.find(x=>x.name===c.scene); if(g) g.checks
 const rej=DATA.steps.filter(s=>s.rejected).length;
 document.getElementById('runLead').textContent='트랜잭션 '+DATA.steps.length+'건, 그중 프로그램이 일부러 거절한 것 '+rej+'건, 잔액·이력 확인 '+DATA.checks.length+'개가 모두 일치했습니다. 시간을 건너뛸 수 없어 만기를 25초로 줄여 돌렸습니다.';
 const box=document.getElementById('scenes');
-const WHY={'0x11':'승인 전 계좌(동결)','already in use':'이미 등록된 지문',NoEvidence:'증빙 없음',BadMasterKey:'선장 키가 아님',VesselSanctioned:'제재 선박',ScreeningStale:'심사 부족',NotYetDue:'만기 전',VesselNotEligible:'부도 이력 선박',VesselNotRecurring:'기항 횟수 부족',ReserveLocked:'열린 채권 있음',
+const WHY={'0x11':'승인 전 계좌(동결)','already in use':'이미 등록된 지문',NoEvidence:'증빙 없음',BadMasterKey:'선장 키가 아님',VesselSanctioned:'제재 선박',ScreeningStale:'심사 부족',NotYetDue:'만기 전',VesselNotEligible:'부도 이력 선박',DebtorNotEligible:'부도 이력 채무자',ConstraintSeeds:'다른 채무자의 그룹 계정',AccountMismatch:'계정이 맞지 않음',VesselNotRecurring:'기항 횟수 부족',ReserveLocked:'열린 채권 있음',
   NotAttestor:'검증자가 아님',BadArrivalOrder:'같은 정박 중복',Unauthorized:'권한 없음',Paused:'운영 멈춤',OwnerNotImmutable:'소유자 고정 아님',WrongRole:'역할이 다름',JuniorLocked:'후순위 최소 비율',Overpayment:'액면 초과'};
 const esc=s=>String(s).replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
 scenes.forEach((g,i)=>{
@@ -354,6 +363,29 @@ document.getElementById('lossBars').innerHTML=
 +'<div class="bar" style="height:26px;margin-top:14px"><i style="width:'+pct(a)+'%;background:#e0a526"></i><i style="width:'+pct(b)+'%;background:#2f8f6b"></i><i style="width:'+pct(c)+'%;background:#c4453b"></i></div>'
 +'<div class="legend"><span><i style="background:#e0a526"></i>공급업체 유보금</span><span><i style="background:#2f8f6b"></i>후순위</span><span><i style="background:#c4453b"></i>선순위</span></div>'
 +'<p class="small" style="margin-bottom:0">다른 공급업체가 쌓아 둔 유보금은 돌려줄 돈이라 건드리지 않았습니다. 그 공급업체는 이어서 유보금을 그대로 돌려받았습니다.</p>';
+
+// 같은 배, 다른 채무자: 실행 기록에서 B를 매입한 직후에 체인에서 읽은 두 채권
+(function(){
+  const D=DATA.snapshots.twoDebtors, tb=document.getElementById('debtorTable'), nt=document.getElementById('debtorNote');
+  if(!D){ tb.innerHTML='<tr><td class="small">이 실행 기록에는 이 장면이 없습니다.</td></tr>'; return; }
+  const pctOf=n=>{const b=Number(BigInt(n.advance)*10000n/BigInt(n.face)); return (b/100).toFixed(b%100?1:0)+'%';};
+  const due=n=>usd(fromRaw(String(BigInt(n.face)-BigInt(n.repaid))))+'달러';
+  const can=n=>{const t=tierOf(n.groupScore); return t==='D'
+    ?'<span class="pill bad">매입 불가 · D등급</span>'
+    :'<span class="pill '+(n.groupOverdueOpen?'warn':'ok')+'">매입 가능 · '+t+'등급</span> <span class="small">'+n.groupScore+'점, 다음 건 수수료 '+(FEE[t]/100).toFixed(1)+'%</span>';};
+  const rows=[
+    ['채무자(지문 앞 8자리)',n=>'<b>'+n.who+'</b> <code>'+esc(n.debtor.slice(0,8))+'</code>'+(n.status===3?' <span class="pill bad">연체</span>':'')],
+    ['미수 잔액',due],
+    ['적용 수수료',n=>(n.feeBps/100).toFixed(1)+'%'],
+    ['선지급 비율',pctOf],
+    ['매입 가능 여부',can],
+  ];
+  tb.innerHTML='<tr><th></th>'+D.notes.map(n=>'<th>채권 '+esc(n.who)+'</th>').join('')+'</tr>'
+    +rows.map(r=>'<tr><td class="small">'+r[0]+'</td>'+D.notes.map(n=>'<td>'+r[1](n)+'</td>').join('')+'</tr>').join('');
+  const V=D.vessel, vt=tierOf(V.score);
+  nt.innerHTML='<b>배의 기록에는 연체 '+V.overdueOpen+'건이 남는다.</b> 배 점수('+V.score+'점, '+vt+'등급)로 값을 매겼다면 '+(vt==='D'?'B의 채권은 매입이 거절됐을 것입니다. ':'B도 수수료 '+(FEE[vt]/100).toFixed(1)+'%를 냈을 것입니다. ')
+    +'미상환 선지급은 채무자별로 따로 셉니다('+D.notes.map(n=>n.who+' '+usd(fromRaw(n.groupOutstanding))+'달러').join(', ')+'). 채무자를 모르는 채권은 지금처럼 배의 이력으로 값을 매깁니다.';
+})();
 </script>
 </body>
 </html>
