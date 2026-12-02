@@ -73,7 +73,7 @@
 
 - 회사 단위 신용평가는 이미 있다: Infospectrum(지금은 Lloyd's List Intelligence Seasearcher), SeaCred. [확] [Infospectrum](https://infospectrum.net/products-access/counterparty-risk-appraisal-reports-ratings)
 - 선박별 수리 내역·금액·부품을 블록체인에 기록하는 등록특허가 있다: KR102103553B1(주식회사 요트북, 부산). 원본은 `data/sources/patents/`. [직]
-- **세관 허가 건·기항·송장·입금을 한 거래로 잇고 결제 결과를 선박(IMO)과 실제 채무자별로 나눠 쌓는 장부는 찾지 못했다.** 없다는 것을 입증한 것은 아니다. 특허 검색 24개 조합 중 건수까지 확인된 것은 둘이다.
+- **세관 허가 건·기항·송장·입금을 한 거래로 잇고 결제 결과를 선박(IMO)과 실제 채무자별로 나눠 쌓는 장부는 찾지 못했다.** 없다는 것을 입증한 것은 아니다. 특허 검색 24개 조합 중 건수까지 확인된 것은 열여섯이다.
 - 선용품·벙커 인보이스를 선지급하는 해외 회사는 있다(Finmarine, Marine Trade Finance 등). 규모는 확인하지 못했다. [단]
 - 가장 가까운 것과 차이는 [선행 사례와 특허](prior-art.md)에 정리했다.
 
