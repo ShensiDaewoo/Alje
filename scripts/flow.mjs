@@ -400,7 +400,7 @@ async function main() {
   async function setupVessel(imo, flag, calls, { listed = false, group = NO_GROUP } = {}) {
     const vk = vesselKey(imo);
     const t = await chainNow();
-    const asOf = t - 5; // 두 검증자는 같은 명단·기준 시각·선적국 등급에 서명해야 표가 합쳐진다
+    const asOf = t - 5; // 두 자리는 같은 명단·기준 시각·선적국 등급에 서명해야 표가 합쳐진다
     await send(`선박 계정 열기 (체인에는 선박 지문만: ${vk.toString('hex').slice(0, 12)}…)`, [I.openVessel(a0.publicKey, vk)], [a0]);
     await send(`제재 심사 2곳${listed ? '(명단에 있음)' : ''}, 선적국 등급 ${['미확인', '우선특권 인정', '그 밖'][flag]}`,
       [I.attestScreening(a0.publicKey, vk, listed, LIST_HASH, asOf, flag, group), I.attestScreening(a1.publicKey, vk, listed, LIST_HASH, asOf, flag, group)], [a0, a1]);
@@ -433,7 +433,7 @@ async function main() {
   const verifyDoc = (n, what = '인수증·적재허가서') =>
     send(`매입 금융회사 심사 담당 두 사람(자리 1·2)이 ${what}를 원본과 대조`, [I.verifyDocument(a1.publicKey, fp(n)), I.verifyDocument(a2.publicKey, fp(n))], [a1, a2]);
   const enrollMaster = (v) =>
-    send('선장 서명 키 등록(검증자 2곳)', [I.enrollMasterKey(a0.publicKey, v.vk, v.last, master.publicKey), I.enrollMasterKey(a1.publicKey, v.vk, v.last, master.publicKey)], [a0, a1]);
+    send('선장 서명 키 등록(자리 0·1)', [I.enrollMasterKey(a0.publicKey, v.vk, v.last, master.publicKey), I.enrollMasterKey(a1.publicKey, v.vk, v.last, master.publicKey)], [a0, a1]);
   const payFull = (v, n, face, sup, supTok, group = v.group) =>
     send(`선주가 전액 상환(${face / USDC})`, [I.repay(owner.publicKey, sup.publicKey, v.vk, fp(n), mint, ownerToken, supTok, face, group)], [owner]);
 
@@ -443,9 +443,9 @@ async function main() {
   await firstDeal(supplier, good, N.first2, 2_000n * USDC, '이 공급업체와 관리회사 A의 첫 거래: 금융 없이 등록하고 제때 받았다고 신고한다(액면 2000)');
   await reg(supplier, good, 0, 10_000n * USDC, { debtor: OWNER_A, receipt: true,
     label: '채권 등록과 인수증 해시 첨부: 액면 10000, 만기 25초, 수신인 선장 및 선주, 발주 회사 관리회사 A' });
-  await send('검증자 한 곳만 선장 키를 올린다', [I.enrollMasterKey(a0.publicKey, good.vk, good.last, master.publicKey)], [a0]);
-  await send('검증자 한 곳만 올린 키로 서명 시도', [I.countersign(master.publicKey, good.vk, good.last, fp(0))], [master], { expectError: 'BadMasterKey' });
-  await send('두 번째 검증자가 같은 키에 서명', [I.enrollMasterKey(a1.publicKey, good.vk, good.last, master.publicKey)], [a1]);
+  await send('한 자리(자리 0)만 선장 키를 올린다', [I.enrollMasterKey(a0.publicKey, good.vk, good.last, master.publicKey)], [a0]);
+  await send('한 자리만 올린 키로 서명 시도', [I.countersign(master.publicKey, good.vk, good.last, fp(0))], [master], { expectError: 'BadMasterKey' });
+  await send('두 번째 자리(자리 1)가 같은 키에 서명', [I.enrollMasterKey(a1.publicKey, good.vk, good.last, master.publicKey)], [a1]);
   await send('같은 지문으로 다시 등록 시도', [I.registerNote(supplier.publicKey, good.vk, good.last, fp(0), 10_000n * USDC, (await chainNow()) - 3, (await chainNow()) + 25, true)], [supplier], { expectError: 'already in use' });
   await send('증빙 없이 선지급 시도', [I.advance(supplier.publicKey, good.vk, good.group, fp(0), mint, supToken)], [supplier], { expectError: 'NoEvidence' });
   await send('가짜 선장 키로 서명 시도', [I.countersign(stranger.publicKey, good.vk, good.last, fp(0))], [stranger], { expectError: 'BadMasterKey' });
@@ -480,9 +480,9 @@ async function main() {
   const splitArr = once.last + 3;
   await send('같은 정박을 3초 뒤 시각으로 한 번 더 올려 횟수를 부풀리려는 시도', [I.attestPortCall(a0.publicKey, once.vk, splitArr), I.attestPortCall(a1.publicKey, once.vk, splitArr)], [a0, a1], { expectError: 'BadArrivalOrder' });
   const onceArr2 = (await chainNow()) - 2;
-  await send('같은 배가 다시 입항: 검증자 1', [I.attestPortCall(a0.publicKey, once.vk, onceArr2)], [a0]);
+  await send('같은 배가 다시 입항: 자리 0(공개 입항 기록 대조)', [I.attestPortCall(a0.publicKey, once.vk, onceArr2)], [a0]);
   check('한 곳만 서명한 입항은 세지 않는다', (await readVessel(once.vk)).callsConfirmed, 1);
-  await send('같은 배가 다시 입항: 검증자 2', [I.attestPortCall(a1.publicKey, once.vk, onceArr2)], [a1]);
+  await send('같은 배가 다시 입항: 자리 1', [I.attestPortCall(a1.publicKey, once.vk, onceArr2)], [a1]);
   check('입항이 확정되면 기항 2회', (await readVessel(once.vk)).callsConfirmed, 2);
   await send('선지급', [I.advance(supplier.publicKey, once.vk, OWNER_A, fp(1), mint, supToken)], [supplier]);
   check('인수증만(서류 대조) 75%, 발주 회사(관리회사 A) 확인', (await readNote(fp(1))).advance, 7_500n * USDC);
@@ -561,18 +561,18 @@ async function main() {
   check('연체 원금 13,000은 인출용 순자산에서 빠진다', cfgO.impairedPrincipal, 13_000n * USDC);
   check('인출용 순자산 = 풀 현금 + 미상환 원금 − 연체 원금', cfgO.poolCash + cfgO.outstandingPrincipal - cfgO.impairedPrincipal, cfgO.poolCash);
 
-  // 입항 확정에는 공개 입항 기록을 대조하는 자리(검증자 1)가 꼭 들어가야 한다. 금융사 검토자 두 곳만으로는 확정되지 않는다
+  // 입항 확정에는 공개 입항 기록을 대조하는 자리 0이 꼭 들어가야 한다. 매입 금융회사 심사 담당 두 사람(자리 1·2)만으로는 확정되지 않는다
   const fakeArr = bad.last + 7;
-  await send('공개 입항 기록 대조(검증자 1) 없이 금융사 검토자 두 곳(검증자 2·3)만 입항에 서명',
+  await send('공개 입항 기록 대조 자리(자리 0) 없이 매입 금융회사 심사 담당 두 사람(자리 1·2)만 입항에 서명',
     [I.attestPortCall(a1.publicKey, bad.vk, fakeArr), I.attestPortCall(a2.publicKey, bad.vk, fakeArr)], [a1, a2]);
   check('공개 기록 대조가 빠진 입항은 두 곳이 서명해도 세지 않는다(기항 2회 그대로)', (await readVessel(bad.vk)).callsConfirmed, 2);
   const t7b = await chainNow();
   await send('그 입항으로 채권 등록 시도', [I.registerNote(supplier.publicKey, bad.vk, fakeArr, fp(N.fake7), 1_000n * USDC, t7b - 1, t7b + 25, true)], [supplier], { expectError: 'PortCallUnattested' });
 
   const arrBack = (await chainNow()) - 2;
-  await send('그 배가 다시 입항: 검증자 1', [I.attestPortCall(a0.publicKey, bad.vk, arrBack)], [a0]);
+  await send('그 배가 다시 입항: 자리 0(공개 입항 기록 대조)', [I.attestPortCall(a0.publicKey, bad.vk, arrBack)], [a0]);
   check('한 곳만 서명하면 경보 없음', (await readCall(bad.vk, arrBack)).overdueAtArrival, 0);
-  await send('그 배가 다시 입항: 검증자 2', [I.attestPortCall(a1.publicKey, bad.vk, arrBack)], [a1]);
+  await send('그 배가 다시 입항: 자리 1', [I.attestPortCall(a1.publicKey, bad.vk, arrBack)], [a1]);
   const call = await readCall(bad.vk, arrBack);
   check('입항 확정 순간의 경보: 연체 건수', call.overdueAtArrival, 1);
   check('입항 확정 순간의 경보: 미상환 원금', call.outstandingAtArrival, 13_000n * USDC);
@@ -706,7 +706,7 @@ async function main() {
   // 관문 2 설정에서는 돈 낼 회사를 확인하지 못한 셋째 줄을 사지 않는다.
   // 납품 시각은 등록 시각 − 3초로 적으므로, 입항 시각을 그보다 넉넉히 앞에 둔다(빠른 환경에서 정박 시간 밖으로 떨어지지 않게).
   const nextArr = (await chainNow()) - 10;
-  await send('같은 배가 다시 입항(검증자 1·2)', [I.attestPortCall(a0.publicKey, shared.vk, nextArr), I.attestPortCall(a1.publicKey, shared.vk, nextArr)], [a0, a1]);
+  await send('같은 배가 다시 입항(자리 0·1)', [I.attestPortCall(a0.publicKey, shared.vk, nextArr), I.attestPortCall(a1.publicKey, shared.vk, nextArr)], [a0, a1]);
   const next = { ...shared, last: nextArr };
   const LINE9 = 3_000n * USDC;
   const due9 = (await chainNow()) + 60;
