@@ -128,6 +128,8 @@ cargo build-sbf --manifest-path programs/hangjeok/Cargo.toml --sbf-out-dir targe
 solana program deploy --program-id keys/hangjeok-keypair.json target/deploy-v0/hangjeok.so -u devnet -k <SOL이 든 키 파일>
 ```
 
+배포한 키가 업그레이드 권한을 쥔다. 관문 2에서는 매입 금융회사가 직접 배포해 권한을 쥐거나, 배포 뒤 `solana program set-upgrade-authority <프로그램 주소> --final`로 고정한다.
+
 ```bash
 PAYER_KEYPAIR=<SOL이 든 키 파일> node scripts/flow.mjs https://api.devnet.solana.com
 ```
