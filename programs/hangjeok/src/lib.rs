@@ -189,6 +189,13 @@ fn close_out<'info>(
     // 수수료는 선지급부터 닫힐 때까지 시작된 기간 수만큼 붙는다. 늦게 갚을수록 공급업체 몫에서 더 나간다.
     let periods = if advance > 0 { logic::fee_periods(now - n.advanced_ts, p.fee_period_secs) } else { 0 };
     let fee_total_bps = n.fee_bps.saturating_mul(periods as u16);
+    // 나누는 돈은 실제로 금고에 들어온 돈(`repaid`)이다. 전액 입금으로 닫는데 액면보다 적게 들어왔으면 은행 수수료 허용폭 안의
+    // 부족분이다(`repay_note`가 확인한다). 그 부족분은 업체 몫에서만 빠져야 하므로, 액면이 다 들어왔을 때의 업체 몫으로
+    // 메울 수 있는지 본다. 못 메우면(늦어서 수수료 기간이 많이 붙은 경우) 수수료·준비금이 줄어드니 감액 종결로 간다.
+    if kind == CLOSE_FULL && repaid < face {
+        let full = logic::waterfall(face, advance, face, fee_total_bps, p.protocol_fee_share_bps, p.reserve_bps);
+        require!(full.to_supplier >= face - repaid, HjError::BankChargeExceeded);
+    }
     let s = logic::waterfall(face, advance, repaid, fee_total_bps, p.protocol_fee_share_bps, p.reserve_bps);
     let hold = logic::supplier_hold(s.to_supplier, face, p.supplier_hold_bps);
 
@@ -902,8 +909,12 @@ pub mod hangjeok {
         require!(!gate2 || (n.debtor_confirmed && n.debtor_key != [0u8; 32]), HjError::DebtorNotConfirmed);
         require!(n.advance == 0 && n.status == ST_REPAID, HjError::BadStatus);
         require!(!gate2 || n.group_key == n.debtor_key, HjError::DebtorNotConfirmed);
-        // 액면 전액을 받았다고 신고한 건만 첫 거래로 센다(1단위만 받았다는 신고로 첫 거래 규칙을 열지 못한다)
-        require!(n.repaid >= n.face, HjError::BadStatus);
+        // 액면 전액을 받았다고 신고한 건만 첫 거래로 센다(1단위만 받았다는 신고로 첫 거래 규칙을 열지 못한다).
+        // 중계·수취 은행 수수료로 빠진 부족분은 허용폭(설정값과 액면의 0.5% 중 작은 쪽)까지 전액으로 본다
+        require!(
+            n.repaid.saturating_add(logic::bank_charge_allow(n.face, cfg.params.bank_charge_max)) >= n.face,
+            HjError::BadStatus
+        );
         // 늦게 받았다고 신고한 건은 첫 거래 규칙에서 세지 않는다
         require!(n.settled_ts <= n.due_ts + cfg.params.grace_secs as i64, HjError::BadStatus);
         let before = enough(n.paid_votes, cfg);
@@ -1250,7 +1261,10 @@ pub mod hangjeok {
     /// 여러 번에 나눠 들어와도 되고, 액면을 다 채우는 순간 채권이 닫힌다.
     /// 들어온 돈은 선지급 원금부터 채운다(그만큼은 바로 풀 현금이 된다). 원금을 넘는 부분은 닫힐 때
     /// 수수료 → 준비금 → 공급자 순으로 나눈다. 일부만 내고 채권을 닫아 버리는 길은 없다.
-    pub fn repay_note(ctx: Context<RepayNote>, amount: u64, paid_on: i64, remit_ref: [u8; 32]) -> Result<()> {
+    /// `bank_charge`는 은행 내역에서 확인한 중계·수취 은행 수수료로 빠진 부족분이다. 허용폭(설정값과 액면의 0.5% 중 작은 쪽) 안이고
+    /// 이 입금으로 받은 합계와 더해 액면이 될 때만(마지막 입금) 적는다. 그러면 전액 입금으로 닫고(정상·지연은 입금일로, 쌍의 닫힌 거래도 센다)
+    /// 부족분은 업체 몫에서 뺀다. 허용폭을 넘는 부족분은 감액 종결(`settle_short`)로 간다.
+    pub fn repay_note(ctx: Context<RepayNote>, amount: u64, paid_on: i64, remit_ref: [u8; 32], bank_charge: u64) -> Result<()> {
         require!(ctx.accounts.payer.key() == ctx.accounts.config.admin, HjError::Unauthorized);
         require!(amount > 0, HjError::ZeroAmount);
         let now = Clock::get()?.unix_timestamp;
@@ -1260,10 +1274,16 @@ pub mod hangjeok {
         // 입금일은 선지급 뒤(채권 계정에 등록 시각 칸이 없어 그보다 늦은 선지급 시각으로 본다)이고 지금보다 앞이어야 한다.
         require!(paid_on >= a.note.advanced_ts && paid_on <= now, HjError::BadPaidOn);
         msg!("송금 참조 해시 {} 입금일 {}", hex32(&remit_ref), paid_on);
+        require!(
+            bank_charge <= logic::bank_charge_allow(a.note.face, a.config.params.bank_charge_max),
+            HjError::BankChargeExceeded
+        );
         // 남은 액면까지만 받는다. 누가 먼저 조금 넣어 두어도 선주의 송금이 실패하지 않고, 넘는 돈은 빠져나가지 않는다.
         let amount = amount.min(a.note.face - a.note.repaid);
         require!(amount > 0, HjError::Overpayment);
         let total = a.note.repaid + amount;
+        // 은행 수수료 차감은 액면을 채우는 마지막 입금에만 적는다
+        require!(bank_charge == 0 || total + bank_charge == a.note.face, HjError::BankChargeExceeded);
 
         token_interface::transfer_checked(
             CpiContext::new(
@@ -1291,7 +1311,11 @@ pub mod hangjeok {
         a.note.repaid = total;
         emit!(NotePayment { fingerprint: a.note.fingerprint, vessel_key: a.note.vessel_key, amount, repaid_total: total });
 
-        if total == a.note.face {
+        if total + bank_charge == a.note.face {
+            if bank_charge > 0 {
+                msg!("중계·수취 은행 수수료로 빠진 부족분 {}: 전액 입금으로 닫고 업체 몫에서 뺀다", bank_charge);
+                a.note.bank_charge = bank_charge;
+            }
             // 정상·지연 판정은 은행 입금일로 한다(관리자가 늦게 넣었다고 채무자의 지연이 되지 않는다).
             let c = close_out(
                 &mut a.config, &mut a.vessel, &mut a.note, &mut a.supplier_reserve, &mut a.group, &a.mint, &a.vault,

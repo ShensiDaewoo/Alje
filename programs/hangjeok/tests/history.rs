@@ -3,6 +3,7 @@ mod common;
 use common::*;
 use hangjeok::errors::HjError;
 use hangjeok::state::*;
+use solana_signer::Signer;
 
 const IMO: u32 = 9074729;
 
@@ -261,4 +262,98 @@ async fn lateness_is_counted_from_the_bank_value_date() {
     let v = e.vessel(IMO).await;
     assert_eq!((v.on_time, v.late, v.overdue_open), (1, 0, 0));
     assert_eq!(e.config().await.impaired_principal, 0);
+}
+
+#[tokio::test]
+async fn a_payment_short_by_a_bank_charge_closes_as_paid() {
+    // 해외 송금은 중계·수취 은행 수수료가 빠진 채 들어오는 일이 많다. 허용폭(설정값 30과 액면의 0.5% 중 작은 쪽) 안의 부족분은
+    // 매입 금융회사가 마지막 입금에 적어 넣으면 전액 입금으로 닫는다. 부족분은 업체 몫에서만 빠진다
+    let mut p = default_params();
+    p.bank_charge_max = 30 * USDC;
+    let mut e = Env::with_params(p).await;
+    let arrival = e.vessel_in_port(IMO).await;
+    e.investor(100_000 * USDC).await;
+    let (s, s_token) = e.supplier().await;
+    let a = gkey(1);
+    for n in [1, 2] {
+        e.register_debtor(&s, n, IMO, arrival, 10_000 * USDC, a).await.unwrap();
+        e.receipt(&s, n).await.unwrap();
+        e.advance(&s, &s_token, n, IMO).await.unwrap();
+    }
+    let (fin, fin_token) = e.admin_wallet(20_000 * USDC).await;
+    // 비교용: 줄 1은 액면 전액이 들어왔다
+    e.repay(&fin, &fin_token, &s_token, 1, IMO, 10_000 * USDC).await.unwrap();
+    let after_full = e.balance(s_token).await;
+    let fee_after_full = e.balance(fee_pda()).await;
+    // 줄 2는 25가 빠진 9,975가 들어왔다. 허용폭을 넘게 적거나, 마지막 입금이 아닌데 적으면 받지 않는다
+    assert_err(e.repay_with_charge(&fin, &fin_token, &s_token, 2, IMO, 9_969 * USDC, 31 * USDC).await, HjError::BankChargeExceeded);
+    assert_err(e.repay_with_charge(&fin, &fin_token, &s_token, 2, IMO, 5_000 * USDC, 25 * USDC).await, HjError::BankChargeExceeded);
+    assert_err(e.repay_with_charge(&fin, &fin_token, &s_token, 2, IMO, 10_000 * USDC, 25 * USDC).await, HjError::BankChargeExceeded);
+    e.repay_with_charge(&fin, &fin_token, &s_token, 2, IMO, 9_975 * USDC, 25 * USDC).await.unwrap();
+    let n = e.note(2).await;
+    assert_eq!((n.status, n.repaid, n.bank_charge), (ST_REPAID, 9_975 * USDC, 25 * USDC));
+    // 업체는 줄 1보다 정확히 25 덜 받는다(잔액 2,220 대신 2,195). 수수료·준비금·풀 원금은 그대로다
+    assert_eq!(after_full - 15_000 * USDC, (10_000 - 7_500 - 180 - 100) * USDC);
+    assert_eq!(e.balance(s_token).await - after_full, (9_975 - 7_500 - 180 - 100) * USDC);
+    assert_eq!(e.balance(fee_pda()).await - fee_after_full, 54 * USDC);
+    let c = e.config().await;
+    assert_eq!((c.outstanding_principal, c.senior_loss_total), (0, 0));
+    // 감액이 아니라 전액 입금으로 닫혔다: 정상 2건, 감액 0건, 쌍의 닫힌 거래 2건
+    let g = e.group(&a).await;
+    assert_eq!((g.on_time, g.short_paid, g.score), (2, 0, 580));
+    assert_eq!(e.pair(&s.pubkey(), &a).await.closed_paid, 2);
+
+    // 금융을 쓰지 않은 첫 거래도 허용폭 안의 부족분은 전액으로 보고 입금 확인 서명을 받는다
+    let (s2, _) = e.supplier().await;
+    e.register_debtor(&s2, 3, IMO, arrival, 1_000 * USDC, a).await.unwrap();
+    e.receipt(&s2, 3).await.unwrap();
+    e.record_payment(&s2, 3, IMO, 995 * USDC).await.unwrap();
+    e.attest_paid(1, 3).await.unwrap();
+    e.attest_paid(2, 3).await.unwrap();
+    assert_eq!(e.pair(&s2.pubkey(), &a).await.closed_paid, 1);
+    // 액면 1,000의 허용폭은 5(0.5%)다. 6이 빠진 신고는 세지 않는다
+    e.register_debtor(&s2, 4, IMO, arrival, 1_000 * USDC, a).await.unwrap();
+    e.receipt(&s2, 4).await.unwrap();
+    e.record_payment(&s2, 4, IMO, 994 * USDC).await.unwrap();
+    assert_err(e.attest_paid(1, 4).await, HjError::BadStatus);
+}
+
+#[tokio::test]
+async fn a_shortfall_above_the_allowance_is_short() {
+    // 허용폭(액면 10,000의 0.5% = 50)을 넘는 부족분은 은행 수수료로 닫지 못하고 감액 종결로 간다
+    let mut p = default_params();
+    p.bank_charge_max = 100 * USDC;
+    // B등급 수수료를 2.5%로 올린다(아래에서 수수료 기간이 쌓이면 업체 몫이 바닥나게)
+    p.fee_tier_bps = [120, 250, 250, 0];
+    let mut e = Env::with_params(p).await;
+    let arrival = e.vessel_in_port(IMO).await;
+    e.investor(100_000 * USDC).await;
+    let (s, s_token) = e.supplier().await;
+    let a = gkey(1);
+    e.register_debtor(&s, 1, IMO, arrival, 10_000 * USDC, a).await.unwrap();
+    e.receipt(&s, 1).await.unwrap();
+    e.advance(&s, &s_token, 1, IMO).await.unwrap();
+    let (fin, fin_token) = e.admin_wallet(10_000 * USDC).await;
+    assert_err(e.repay_with_charge(&fin, &fin_token, &s_token, 1, IMO, 9_940 * USDC, 60 * USDC).await, HjError::BankChargeExceeded);
+    e.repay(&fin, &fin_token, &s_token, 1, IMO, 9_940 * USDC).await.unwrap();
+    assert_eq!(e.note(1).await.status, ST_ADVANCED);
+    e.settle_short(1, IMO, &s_token).await.unwrap();
+    let n = e.note(1).await;
+    assert_eq!((n.status, n.bank_charge), (ST_REPAID, 0));
+    let g = e.group(&a).await;
+    assert_eq!((g.on_time, g.short_paid, g.score), (1, 1, 500));
+    assert_eq!(e.balance(s_token).await, (9_940 - 250 - 100) * USDC);
+
+    // 허용폭 안이어도 업체 몫으로 메우지 못하면(늦게 들어와 수수료 기간이 쌓인 경우) 전액 입금으로 닫지 않는다
+    e.register_debtor(&s, 2, IMO, arrival, 10_000 * USDC, a).await.unwrap();
+    e.receipt(&s, 2).await.unwrap();
+    e.advance(&s, &s_token, 2, IMO).await.unwrap();
+    e.mint_to(&fin_token, 10_000 * USDC).await;
+    // 선지급 뒤 수수료 기간 12번(최대): 수수료 B 2.5% × 12 = 30%가 원금 뒤에 남는 2,500을 다 먹어 업체 몫이 0이다
+    e.advance_days(11 * 60 + 1).await;
+    let late = e.now;
+    assert_err(
+        e.repay_charge_fp(&fin, &fin_token, &s_token, fp(2), IMO, 9_975 * USDC, late, 25 * USDC).await,
+        HjError::BankChargeExceeded
+    );
 }

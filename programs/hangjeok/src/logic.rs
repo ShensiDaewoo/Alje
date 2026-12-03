@@ -141,6 +141,11 @@ pub fn waterfall(
     Split { pool_principal, senior_yield, protocol_fee, reserve, to_supplier: left, loss }
 }
 
+/// 중계·수취 은행 수수료로 볼 수 있는 부족분의 상한: 설정값(`bank_charge_max`)과 액면의 0.5% 중 작은 쪽.
+pub fn bank_charge_allow(face: u64, max: u64) -> u64 {
+    max.min(face / 200)
+}
+
 /// 상환 때 공급업체 몫에서 따로 쌓아 둘 금액.
 pub fn supplier_hold(to_supplier: u64, face: u64, hold_bps: u16) -> u64 {
     to_supplier.min(mul_bps(face, hold_bps))
@@ -364,6 +369,21 @@ mod tests {
         assert_eq!(cover_loss_layers(500, 200, 100), (200, 100, 200));
         assert_eq!(cover_loss_layers(500, 0, 0), (0, 0, 500));
         assert_eq!(cover_loss_layers(0, 50, 50), (0, 0, 0));
+    }
+
+    #[test]
+    fn bank_charge_allowance_is_the_smaller_of_the_setting_and_half_a_percent() {
+        assert_eq!(bank_charge_allow(10_000_000_000, 30_000_000), 30_000_000);
+        assert_eq!(bank_charge_allow(1_000_000_000, 30_000_000), 5_000_000);
+        assert_eq!(bank_charge_allow(10_000_000_000, 0), 0);
+        assert_eq!(bank_charge_allow(199, u64::MAX), 0);
+        // 허용폭 안의 부족분은 업체 몫에서만 빠진다(원금·수수료·준비금은 그대로)
+        let face = 10_000_000_000;
+        let adv = advance_amount(face, 7_500);
+        let full = waterfall(face, adv, face, 180, 3_000, 100);
+        let short = waterfall(face, adv, face - 25_000_000, 180, 3_000, 100);
+        assert_eq!((short.pool_principal, short.senior_yield, short.protocol_fee, short.reserve), (full.pool_principal, full.senior_yield, full.protocol_fee, full.reserve));
+        assert_eq!(short.to_supplier, full.to_supplier - 25_000_000);
     }
 
     #[test]

@@ -94,4 +94,6 @@ pub enum HjError {
     DebtorNotConfirmed,
     #[msg("은행 입금일이 선지급 전이거나 지금보다 뒤입니다")]
     BadPaidOn,
+    #[msg("은행 수수료로 볼 부족분은 허용폭 안에서, 액면을 채우는 마지막 입금에만, 업체 몫으로 메울 수 있을 때만 인정합니다(넘으면 감액 종결)")]
+    BankChargeExceeded,
 }

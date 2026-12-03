@@ -155,6 +155,8 @@ pub fn default_params() -> Params {
         fee_tier_bps: [120, 180, 250, 0],
         // 돈 낼 회사를 확인하지 못한 송장도 사는 설정(기존 시험의 흐름이 바뀌지 않게). 검증기 흐름(관문 2 설정)은 켠다
         require_confirmed_debtor: false,
+        // 은행 수수료 허용폭은 기본으로 끈다(기존 시험의 숫자가 바뀌지 않게). 검증기 흐름은 30으로 돈다
+        bank_charge_max: 0,
     }
 }
 
@@ -746,6 +748,18 @@ impl Env {
 
     #[allow(clippy::too_many_arguments)]
     pub async fn repay_fp(&mut self, payer: &Keypair, payer_token: &Pubkey, sup_token: &Pubkey, f: [u8; 32], imo: u32, amount: u64, paid_on: i64) -> TxResult {
+        self.repay_charge_fp(payer, payer_token, sup_token, f, imo, amount, paid_on, 0).await
+    }
+
+    /// 마지막 입금에 중계·수취 은행 수수료로 빠진 부족분을 적어 상환한다(입금일은 지금).
+    #[allow(clippy::too_many_arguments)]
+    pub async fn repay_with_charge(&mut self, payer: &Keypair, payer_token: &Pubkey, sup_token: &Pubkey, n: u8, imo: u32, amount: u64, bank_charge: u64) -> TxResult {
+        let paid_on = self.now;
+        self.repay_charge_fp(payer, payer_token, sup_token, fp(n), imo, amount, paid_on, bank_charge).await
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub async fn repay_charge_fp(&mut self, payer: &Keypair, payer_token: &Pubkey, sup_token: &Pubkey, f: [u8; 32], imo: u32, amount: u64, paid_on: i64, bank_charge: u64) -> TxResult {
         let nt = self.note_fp(f).await;
         let (note_supplier, g) = (nt.supplier, nt.group_key);
         let i = ix2(
@@ -765,7 +779,7 @@ impl Env {
                 supplier_token: *sup_token,
                 token_program: token_program(),
             },
-            hangjeok::instruction::RepayNote { amount, paid_on, remit_ref: [7; 32] },
+            hangjeok::instruction::RepayNote { amount, paid_on, remit_ref: [7; 32], bank_charge },
         );
         self.send(&[i], &[payer]).await
     }
