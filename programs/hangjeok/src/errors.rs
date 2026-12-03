@@ -106,6 +106,4 @@ pub enum HjError {
     LastSharesHoldRecovery,
     #[msg("후순위 지분이 없는데 연체 원금이 공동 준비금보다 많습니다. 새 후순위 돈이 옛 손실을 메우게 되므로 연체가 정리된 뒤 예치합니다")]
     JuniorDeficit,
-    #[msg("달러 토큰 민트에 동결 권한이 있습니다. 발행자가 금고를 동결하면 상환·인출이 멈추므로 받지 않습니다")]
-    MintFreezeAuthority,
 }

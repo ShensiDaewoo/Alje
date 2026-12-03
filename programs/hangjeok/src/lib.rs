@@ -445,7 +445,7 @@ pub mod hangjeok {
                 !st.get_extension_types()?.iter().any(|t| banned.contains(t)),
                 HjError::MintExtensionNotAllowed
             );
-            require!(st.base.freeze_authority.is_none(), HjError::MintFreezeAuthority);
+            // 동결 권한은 받는다. 규제받는 달러·원화 토큰은 대개 발행자 동결 권한이 있고, 그 위험은 운영 전제로 둔다(문서 10절).
         }
         let c = &mut ctx.accounts.config;
         c.admin = ctx.accounts.admin.key();

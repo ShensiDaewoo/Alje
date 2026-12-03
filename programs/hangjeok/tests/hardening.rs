@@ -649,12 +649,11 @@ async fn a_dollar_mint_with_risky_extensions_is_refused() {
     let fee_mint = make(&mut e, Some(ExtensionType::TransferFeeConfig), false).await;
     let pausable_mint = make(&mut e, Some(ExtensionType::Pausable), false).await;
     let freezable_mint = make(&mut e, None, true).await;
-    let plain_mint = make(&mut e, None, false).await;
     assert_err(e.initialize_with_mint(default_params(), delegate_mint).await, HjError::MintExtensionNotAllowed);
     assert_err(e.initialize_with_mint(default_params(), fee_mint).await, HjError::MintExtensionNotAllowed);
     assert_err(e.initialize_with_mint(default_params(), pausable_mint).await, HjError::MintExtensionNotAllowed);
-    assert_err(e.initialize_with_mint(default_params(), freezable_mint).await, HjError::MintFreezeAuthority);
-    e.initialize_with_mint(default_params(), plain_mint).await.unwrap();
+    // 동결 권한만 있는 민트는 받는다(규제받는 토큰의 일반 조건. 발행자 동결 위험은 운영 전제).
+    e.initialize_with_mint(default_params(), freezable_mint).await.unwrap();
 }
 
 #[tokio::test]
