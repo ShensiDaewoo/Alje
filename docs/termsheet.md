@@ -73,7 +73,7 @@
 | 대형 채무자 한도 | 신용등급이 확인된 대형 채무자가 실제로 나올 때만 곳당 10%·합계 50%. 나오지 않으면 곳당 2%만으로 돈다 | 곳당 2.4억 원 | **설계.** 그룹 한도 값은 하나다 |
 | 상위 5개 채무자 그룹 합계 | 30% 이하(대형 제외) | | **설계.** NICE신용평가 「기업매출채권」 2018년판 20쪽이 개별 채무자 3~5%, 상위 5개 25~30%를 적었다(원문 미보관, 현행 기준 아님) |
 | 선박 한도 | 그룹 한도 이하 | | `vessel_cap_bps` |
-| 후순위 최소 비율 | 선지급 뒤 공동 준비금이 미상환 원금 × 비율 이상. 인출 뒤에는 (연체 원금 + 미상환 원금 × 비율) 이상 | 시범 풀 비율은 정하지 않았다(흐름 15%) | `junior_min_bps`. 선지급 때 검사(구현, 거절 사유 `JuniorBelowMinimum`). 연체 원금은 선지급 검사에 더하지 않는다 |
+| 후순위 최소 비율 | 선지급 뒤 공동 준비금 − 연체 원금이 (이번 선지급까지 넣은) 미상환 원금 × 비율 이상. 인출 뒤에는 (연체 원금 + 미상환 원금 × 비율) 이상. 둘은 같은 값이다 | 시범 풀 비율은 정하지 않았다(흐름 15%) | `junior_min_bps`. 선지급 때 검사(구현, 거절 사유 `JuniorBelowMinimum`). 6회차 G6부터 선지급 검사도 연체 원금을 뺀다 |
 | 관문 2 설정 | 돈 낼 회사를 서류 대조로 확인한 송장만 선지급 | | `require_confirmed_debtor`(구현, 흐름 켬). 확인되지 않으면 `DebtorNotConfirmed`로 거절 |
 | 첫 거래 규칙 | 공급업체–채무자 쌍의 첫 거래는 기록만 하고, 그 쌍의 거래가 닫힌 뒤부터 선지급 | | `min_paid_deals_before_advance`(구현, 흐름 1). 닫힌 거래로 세는 것은 둘뿐이다: 관리자가 넣은 금고 상환, 또는 금융을 쓰지 않은 건을 업체가 액면 전액을 제때 받았다고 신고한 뒤 검증 키 정족수(관문 2에서는 심사 담당 두 사람)가 은행 입금을 확인해 서명한 것(`attest_paid`). 업체 자신의 신고만으로는 세지 않는다. 첫 거래(금융 없음)의 대조는 입금이 들어온 뒤에만 하고, 같은 날 업체의 수금 신고와 입금 확인 서명까지 마친다(관문 2 설정에서는 대조 전의 신고·서명을 `DebtorNotConfirmed`로 거절한다. 그룹 키는 확인된 채무자와 같아야 한다). 대조된 채 열려 있는 금융 미사용 채권은 쌍이 닫히면 선지급될 수 있다(금융 미사용 표시는 설계). 관문 2 설정에서는 모든 선지급 건에 확인된 채무자가 있으므로 이 규칙은 언제나 걸린다 |
 | 상각 | 연체가 상각 기한을 넘기면 관리자(매입 금융회사)만 상각한다 | 상각 기한: 만기 뒤 90일(시험 기본값), 흐름 15초 | `writeoff_secs`, `write_off`(관리자만, 선지급한 채권만, 구현). 상각 뒤 회수 명령은 없다 |
@@ -91,9 +91,9 @@
 | 2 | 후순위: 공동 준비금(장부 `junior_cash`. 금고 잔액이 아니다). 후순위 예치금과 상환 때 쌓인 준비금 적립이 여기에 있다. 후순위 지분이 하나도 없을 때의 적립은 수수료 금고로 간다 |
 | 3 | 선순위 |
 
-- 만기 + 유예(시험 기본값 5일)가 지나면 연체로 표시할 수 있다. 선지급한 채권은 관리자(매입 금융회사)가 만기 + 유예 뒤, 다른 사람은 입금 반영 기간(`posting_lag_secs`, 흐름 8초)이 더 지난 뒤에 표시한다(`PostingLagNotOver`). 선지급하지 않은 채권은 만기 + 유예 뒤 누구나 표시한다. 그 순간 선지급한 채권이면 채무자 그룹과 배 점수가, 선지급하지 않은 채권이면 배 점수만 150점 깎인다. 실제 데이터 전에 매입 금융회사만 부르게 바꿀 일이다. 만기 + 상각 기한(시험 기본값 90일)이 지나면 관리자만 상각한다.
+- 만기 + 유예(시험 기본값 5일)가 지나면 연체로 표시할 수 있다. 선지급한 채권은 그때부터 누가 부르든 돌아오지 않은 원금이 연체 원금에 들어가 인출 가격에서 빠진다. 상태와 점수는 관리자(매입 금융회사)가 만기 + 유예 뒤, 다른 사람은 입금 반영 기간(`posting_lag_secs`, 흐름 8초)이 더 지난 뒤에 바꾼다(반영 기간 안에 다시 부르면 `PostingLagNotOver`). 분쟁 중인 선지급 채권도 연체 원금으로 보고, 만기 + 유예 전에 기각되면 뺀다. 선지급하지 않은 채권은 만기 + 유예 뒤 누구나 표시한다. 그 순간 선지급한 채권이면 채무자 그룹과 배 점수가, 선지급하지 않은 채권이면 배 점수만 150점 깎인다. 실제 데이터 전에 매입 금융회사만 부르게 바꿀 일이다. 만기 + 상각 기한(시험 기본값 90일)이 지나면 관리자만 상각한다.
 - 연체로 표시된 원금은 선순위 인출용 순자산에서 빠지고, 후순위 인출 값에서도 빠진다. 연체를 먼저 안 쪽이 제값에 빠져나가지 못한다.
-- 흐름의 상각 장면(장면 7: 채무자는 그 배의 관리회사로 확인됨, 서류 대조 75%에서 그 밖의 선적국 5%p와 용선자 명의 5%p를 뺀 선지급 65%)에서는 관리자가 상각하자 손실 13,000이 공급업체 유보금 600, 공동 준비금 10,200, 선순위 2,200으로 나뉘었다(실행 기록 `runs/local-2026-12-03T10-02-44-110Z.json`의 `lossSplit`). 흐름은 후순위 약 9%, 한도 30%로 잡아 선순위까지 가는 경로를 일부러 보인다. 시범 조건이면 그 밖의 채무자 한 곳의 부도에서 선순위 손실은 0이다(아래 표). 장면 8에서는 이 상각으로 후순위가 빈 채 두 선지급이 후순위 비율 검사에 걸려 거절됐고, 바닥난 옛 후순위 지분을 0원에 소각하고 1,000을 새로 넣은 뒤 나갔다(옛 지분이 남아 있으면 새 예치는 `JuniorWipedOut`로 거절된다).
+- 흐름의 상각 장면(장면 7: 채무자는 그 배의 관리회사로 확인됨, 서류 대조 75%에서 그 밖의 선적국 5%p와 용선자 명의 5%p를 뺀 선지급 65%)에서는 관리자가 상각하자 손실 13,000이 공급업체 유보금 600, 공동 준비금 10,200, 선순위 2,200으로 나뉘었다(실행 기록 `runs/local-2026-12-03T18-21-39-606Z.json`의 `lossSplit`). 흐름은 후순위 약 9%, 한도 30%로 잡아 선순위까지 가는 경로를 일부러 보인다. 시범 조건이면 그 밖의 채무자 한 곳의 부도에서 선순위 손실은 0이다(아래 표). 장면 8에서는 이 상각으로 후순위가 빈 채 두 선지급이 후순위 비율 검사에 걸려 거절됐고, 바닥난 옛 후순위 지분을 0원에 소각하고 1,000을 새로 넣은 뒤 나갔다(옛 지분이 남아 있으면 새 예치는 `JuniorWipedOut`로 거절된다).
 - **희석과 되사기.** 감액 종결(`settle_short`)과 분쟁 인정(`resolve_dispute`)에서 돌아오지 않은 선지급도 같은 순서(그 공급업체의 유보금 → 후순위 → 선순위)로 간다. 업체가 되사는 경로(업체 부채 계정으로 다음 선지급에서 상계)는 프로그램에 없다. 되사기는 체인 밖 계약이고, 프로그램에서는 손실 순서로 먼저 처리된다(설계).
 
 **시범 풀 손실표(모의).** `sim/results/pilot_v6.md` 1-2절. 한도를 선순위 24억 원으로 센다. 잃는 원금은 한도로 정해지므로 선지급 비율과 상관없다. 첫 회전이라 유보금이 아직 쌓이지 않았다고 본 가장 나쁜 쪽이다. 전액 미지급, 회수 0, 상환청구 없음.
@@ -127,25 +127,27 @@
 | 관문 2의 첫 거래 | 관문 2 설정에서는 채무자가 확인된 송장만 수금 신고와 입금 확인 서명을 받는다(`DebtorNotConfirmed`). 그룹 키는 채무자 키와 같아야 한다 | `a_first_deal_needs_a_confirmed_debtor_in_gate_2` |
 | 은행 수수료 허용폭 | 부족분 ≤ min(설정값, 액면의 0.5%)이고 마지막 입금이면 전액 입금으로 닫고 업체 몫에서 뺀다. 넘으면 `BankChargeExceeded` | `a_payment_short_by_a_bank_charge_closes_as_paid`, `a_shortfall_above_the_allowance_is_short`, `bank_charge_allowance_is_the_smaller_of_the_setting_and_half_a_percent` |
 | 감액 종결의 시각 | 지연과 수수료 기간을 마지막 은행 입금일로 센다 | `a_short_settlement_counts_lateness_from_the_bank_date` |
-| 입금 반영 기간 | 선지급한 채권은 관리자가 아니면 만기 + 유예 + 반영 기간 뒤에야 연체로 표시한다(`PostingLagNotOver`) | `a_stranger_waits_out_the_posting_lag_before_marking_a_financed_line_overdue` |
-| 선지급 전 취소 | 관리자만. 선지급 0이고 등록·분쟁 상태일 때만(연체 줄은 정족수 분쟁을 거친다). 허가 건 배정액과 열린 채권 수를 되돌리고, 고친 줄을 같은 허가 건에 다시 올린다. 배정액이 0이 되면 고친 금액합계를 받는다 | `a_line_corrected_before_purchase_is_cancelled_and_reregistered`, `only_a_cancelled_line_frees_its_share_of_the_permit`, `an_overdue_unadvanced_line_is_cancelled_only_through_a_dispute`, `a_fully_cancelled_permit_takes_a_corrected_total` |
+| 입금 반영 기간 | 선지급한 채권의 상태·점수는 관리자가 아니면 만기 + 유예 + 반영 기간 뒤에야 연체로 바꾼다. 돌아오지 않은 원금은 만기 + 유예 뒤 누구나 바로 연체 원금에 넣는다(다시 부르면 `PostingLagNotOver`) | `a_stranger_waits_out_the_posting_lag_before_marking_a_financed_line_overdue`, `leaving_in_the_posting_lag_does_not_dump_the_loss_on_others` |
+| 분쟁 중인 선지급 채권 | 판정까지 돌아오지 않은 원금을 연체 원금으로 본다. 만기 + 유예 전에 기각되면 뺀다. 연체 원금에서 빠지는 길은 상환·종결·기각이고 한 번만 뺀다 | `leaving_during_a_dispute_does_not_dump_the_loss_on_others`, `every_way_out_of_impairment_releases_it_exactly_once` |
+| 선지급 전 취소 | 관리자만. 선지급 0이고 등록·분쟁 상태일 때만(연체 줄은 정족수 분쟁을 거친다). 허가 건 배정액과 열린 채권 수를 되돌리고, 고친 줄을 같은 허가 건에 다시 올린다. 배정액이 0이 되면 같은 공급업체만 고친 금액합계로 다시 연다 | `a_line_corrected_before_purchase_is_cancelled_and_reregistered`, `only_a_cancelled_line_frees_its_share_of_the_permit`, `an_overdue_unadvanced_line_is_cancelled_only_through_a_dispute`, `a_fully_cancelled_permit_takes_a_corrected_total` |
 | 선지급 전 분쟁 기각 | 관리자만(`dismiss_unadvanced_dispute`). 근거 없는 분쟁을 기각해 이전 상태(등록 또는 연체)와 배 계수를 되돌린다 | `a_dispute_on_an_unadvanced_line_can_be_dismissed` |
-| 허가 한 건에 여러 줄 | 줄마다 채권 하나. 액면 합이 금액합계를 넘는 줄, 같은 줄의 재등록, 다른 공급업체·다른 배의 붙이기는 거절 | `two_invoices_on_one_permit_are_priced_separately`, `a_line_that_would_exceed_the_permit_total_is_rejected`, `the_same_line_cannot_be_registered_twice` |
+| 허가 한 건에 여러 줄 | 줄마다 채권 하나. 액면 합이 금액합계를 넘는 줄, 같은 줄의 재등록, 다른 공급업체·다른 배의 붙이기는 거절 | `two_invoices_on_one_permit_are_priced_separately`, `a_line_that_would_exceed_the_permit_total_is_rejected`, `the_same_line_cannot_be_registered_twice`, `another_supplier_cannot_take_over_a_cleared_permit` |
 | 선적국 등급 | 심사 때 검증 키 정족수가 선적국 등급(우선특권 인정 / 그 밖 / 미확인)에 함께 서명. 인정이 아니면 5%p 삭감 | `flag_state_and_owner_ordering_change_the_advance_rate`, `attestors_must_agree_on_the_flag_state_too` |
 | 수신인 | 송장 수신인이 "선장 및 선주"가 아니면 5%p 삭감. 공급업체가 적는 값이다 | 같은 테스트 |
 | 채무자 그룹 | 같은 관리회사의 배들은 합쳐서 한도를 센다. 그룹 변경은 정족수가 필요하고 바뀐 시각이 남는다 | `one_owner_cannot_be_split_across_vessels`, `vessels_with_unknown_owners_share_one_bucket`, `a_change_of_manager_is_dated_and_needs_a_quorum` |
 | 등급별 수수료 | 설정값에서 읽는다 | `tier_fees_and_the_reserve_rate_come_from_the_settings` |
 | 공급업체별 유보금 | 상환 때 공급업체 몫에서 액면의 2%를 그 공급업체 이름으로 적립. 열린 채권이 없으면 돌려받는다 | `supplier_hold_is_kept_then_returned_when_no_note_is_open` |
 | 손실 순서 | 그 공급업체의 유보금 → 후순위(공동 준비금) → 선순위 | `a_default_uses_the_suppliers_own_hold_before_the_shared_reserve`, `junior_takes_losses_before_senior_and_cannot_run_first` |
-| 후순위 비율 | 선지급 뒤 후순위가 최소 비율 아래면 거절. 인출도 같은 하한 | `an_advance_needs_the_junior_minimum_behind_it` |
-| 바닥난 후순위 | 손실로 공동 준비금이 0이 되면 옛 지분을 0원에 소각해야 새 예치를 받는다(`JuniorWipedOut`). 예치도 인출처럼 `junior_cash − 연체 원금`으로 값을 매긴다 | `new_junior_money_is_not_shared_with_wiped_out_shares`, `a_junior_deposit_is_priced_like_a_withdrawal` |
-| 바닥난 선순위 | 선순위 순자산이 0이고 지분이 남아 있으면 새 예치를 거절한다(`SeniorWipedOut`) | `new_senior_money_is_not_shared_with_wiped_out_shares` |
+| 후순위 비율 | 선지급 뒤 후순위(연체 원금을 뺀 값)가 최소 비율 아래면 거절. 인출도 같은 하한 | `an_advance_needs_the_junior_minimum_behind_it`, `an_advance_counts_the_junior_after_impaired_principal` |
+| 바닥난 후순위 | 손실로 공동 준비금이 0이 되면 옛 지분을 0원에 소각해야 새 예치를 받는다(`JuniorWipedOut`). 값 0인 지분의 0원 소각은 바닥 검사 없이 되고, 주인이 버티면 누구나 정리한다(`write_down_worthless`). 예치도 인출처럼 `junior_cash − 연체 원금`으로 값을 매긴다. 지분이 없고 연체 원금이 공동 준비금보다 크면 새 예치를 거절한다(`JuniorDeficit`). 마지막 지분은 장부 값이 남은 동안 다 태우지 못한다(`LastSharesHoldRecovery`) | `new_junior_money_is_not_shared_with_wiped_out_shares`, `a_junior_deposit_is_priced_like_a_withdrawal`, `worthless_junior_shares_burn_at_zero_but_the_last_one_keeps_the_recovery`, `a_junior_holder_who_does_not_burn_cannot_block_the_pool`, `new_junior_money_does_not_fill_an_old_deficit` |
+| 바닥난 선순위 | 선순위 순자산이 0이고 지분이 남아 있으면 새 예치를 거절한다(`SeniorWipedOut`). 주인이 태우지 않는 지분은 누구나 정리한다(지분 민트의 영구 위임, 설정 PDA). 마지막 지분은 순자산이 남은 동안 다 태우지 못한다 | `new_senior_money_is_not_shared_with_wiped_out_shares`, `a_senior_holder_who_does_not_burn_cannot_block_new_money`, `a_senior_recovery_stays_with_the_last_shares` |
 | 후순위 장부 | 공동 준비금은 금고 잔액이 아니라 장부(`junior_cash`)로 센다. 금고에 먼지를 던져도 후순위 지분 값이 바뀌지 않는다 | `money_thrown_into_the_reserve_vault_does_not_move_junior_shares` |
 | 후순위 수익 | 상환 때 쌓이는 준비금 적립은 후순위 몫이 된다. 후순위 지분이 없으면 수수료 금고로 간다 | `junior_earns_the_reserve_accruals`, `a_reserve_accrual_with_no_junior_goes_to_the_fee_vault` |
 | 분쟁 | 분쟁 제기는 검증 키 정족수가 서명해야 성립한다 | `one_attestor_cannot_freeze_a_note_with_a_dispute` |
 | 확정된 심사와 선장 키 | 정족수로 확정된 제재 심사와 선장 키는 다른 새 값이 정족수에 닿을 때까지 그대로다. 키 하나가 더 늦은 기준일로 덮어쓰지 못한다 | `one_key_cannot_overturn_a_confirmed_screening_with_a_later_date`, `one_key_cannot_replace_a_confirmed_master_key` |
 | 지분 계좌 | 선순위 지분 계좌는 소유자 고정 확장(ImmutableOwner)이 있어야 승인된다. 투자자를 비활성으로 바꾸면 함께 받은 지분 계좌를 동결한다 | `share_accounts_must_have_a_fixed_owner`, `a_deactivated_investor_cannot_take_or_redeem_shares` |
-| 달러 토큰 민트 | 이체 수수료·이체 훅·영구 위임·기본 계좌 상태 확장이 있는 민트는 초기화에서 거절(`MintExtensionNotAllowed`) | `a_dollar_mint_with_risky_extensions_is_refused` |
+| 달러 토큰 민트 | 이체 수수료·이체 훅·영구 위임·기본 계좌 상태·멈춤(Pausable) 확장이 있는 민트는 초기화에서 거절(`MintExtensionNotAllowed`). 동결 권한은 받는다(규제받는 토큰의 일반 조건. 발행자가 금고를 동결하면 상환·인출이 멈추는 것은 운영 전제) | `a_dollar_mint_with_risky_extensions_is_refused` |
+| 업체의 수금 신고 | 신고는 배의 미결 연체와 점수를 바꾸지 않는다. 정족수의 액면 전액 입금 확인(`attest_paid`)이 미결 연체를 푼다 | `a_suppliers_own_report_does_not_clear_an_overdue_line` |
 
 삭감 폭은 설정값(`Params`)이고 근거 없는 가정이다. 재입항 기준(최근 1년 안 2회)과 정박·심사 기간은 부산항 PORT-MIS 자료로 정했다(`docs/busan-portcalls.md`). 시범 운영 자료로 다시 맞춘다.
 
@@ -268,7 +270,7 @@
 |---|---|---|
 | 공급업체 | 채권 등록, 선지급 명령, 수금 대리(계좌를 바꾸지 않는 길) | 부산항 선용품 업체 |
 | 검증 키 셋(정족수 2) | 자리 0: 운영자가 공개 입항 기록과 맞춰 본 뒤 서명한다(입항·출항 확정에 반드시 들어간다. 자동 대조 스크립트는 설계). 자리 1·2: 매입 금융회사의 심사 담당 두 사람(제재 심사, 선적국 등급, 채무자 그룹, 서류 대조와 채무자 확정, 첫 거래의 은행 입금 확인, 분쟁 제기). 정족수는 매입 금융회사 안의 두 사람 확인 기록이고 독립 확인이 아니다 | 지금은 시험용 키 |
-| 관리자 키 | 금고 상환 입력(은행 입금일, 송금 참조, 은행 수수료), 선지급 전 취소(등록·분쟁 상태), 선지급 전 분쟁 기각, 분쟁 판정, 감액 종결, 상각(선지급한 채권만), 입금 반영 기간 동안의 연체 표시, 회원 등록·비활성(투자자면 지분 계좌 동결), 지분 계좌 승인·재동결, 멈춤, 검증 키 교체, 관리자 넘기기 | 매입 금융회사. 운영자는 쥐지 않는다(관리자는 검증 키를 바로 바꿀 수 있다). 업그레이드 권한은 배포한 키가 쥐므로 매입 금융회사가 직접 배포하거나 배포 뒤 고정한다 |
+| 관리자 키 | 금고 상환 입력(은행 입금일, 송금 참조, 은행 수수료), 선지급 전 취소(등록·분쟁 상태), 선지급 전 분쟁 기각, 분쟁 판정, 감액 종결, 상각(선지급한 채권만), 입금 반영 기간 동안 상태·점수를 바꾸는 연체 표시, 회원 등록·비활성(투자자면 지분 계좌 동결), 지분 계좌 승인·재동결, 멈춤, 검증 키 교체, 관리자 넘기기 | 매입 금융회사. 운영자는 쥐지 않는다(관리자는 검증 키를 바로 바꿀 수 있다). 업그레이드 권한은 배포한 키가 쥐므로 매입 금융회사가 직접 배포하거나 배포 뒤 고정한다 |
 | 매입 주체 | 대조 서명으로 매입 승인, 자산보유자, 추심 | 부산 소재 여신전문금융회사. 설정 계정이 프로그램 한 벌에 하나라 지금 프로그램은 매입 금융회사 한 곳의 장부다 |
 | 후순위 | 먼저 손실을 지는 돈 | 여전사 의무 보유분(5%)과 미정 |
 | 발행·계좌관리 | 증권 구조, 투자자 관리 | 증권사 |
