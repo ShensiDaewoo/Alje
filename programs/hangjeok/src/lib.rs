@@ -136,13 +136,13 @@ fn close_note(sr: &mut SupplierReserve) {
     sr.open_notes = sr.open_notes.saturating_sub(1);
 }
 
-/// 취소된 채권의 액면을 허가 건 배정액에서 뺀다. 붙은 채권이 다 취소돼 배정액이 0이 되면 금액합계와 공급업체를 비워
-/// 다음 줄이 고친 금액합계로 허가 건을 다시 연다(금액합계를 잘못 친 허가서를 바로잡는 길). 줄 수(`lines`)는 그대로라
-/// 취소된 줄 번호는 다시 쓸 수 없고, 배는 허가 지문에 들어 있으므로 그대로 둔다.
+/// 취소된 채권의 액면을 허가 건 배정액에서 뺀다. 붙은 채권이 다 취소돼 배정액이 0이 되면 금액합계를 비워
+/// 같은 공급업체의 다음 줄이 고친 금액합계로 허가 건을 다시 연다(금액합계를 잘못 친 허가서를 바로잡는 길).
+/// 공급업체는 남긴다. 비워도 다른 공급업체가 그 허가 건을 가져가지 못한다(허가 지문은 체인에 공개다, 6회차 G7).
+/// 줄 수(`lines`)는 그대로라 취소된 줄 번호는 다시 쓸 수 없고, 배는 허가 지문에 들어 있으므로 그대로 둔다.
 fn release_permit(pm: &mut Permit, face: u64) {
     pm.allocated = pm.allocated.saturating_sub(face);
     if pm.allocated == 0 {
-        pm.supplier = Pubkey::default();
         pm.total_face = 0;
     }
 }
@@ -888,14 +888,21 @@ pub mod hangjeok {
         // 허가 한 건에 인보이스가 여럿 붙을 수 있다. 첫 채권이 허가 건을 열고, 뒤의 채권은 같은 공급업체·같은 배·같은 금액합계여야 한다.
         // 붙은 채권의 액면 합은 허가서 금액합계를 넘지 못한다(허가서 한 장을 여러 인보이스의 증빙으로 부풀려 쓰지 못한다).
         let pm = &mut ctx.accounts.permit;
-        if pm.supplier == Pubkey::default() {
-            // 새 허가 건이거나, 붙은 채권이 다 취소돼 비워진 허가 건이다. 비워진 허가 건은 같은 배에서만 다시 연다
+        if pm.lines == 0 || pm.supplier == Pubkey::default() {
+            // 새 허가 건이다(공급업체가 빈 것은 옛 판이 비운 허가 건뿐이고, 같은 배에서만 다시 연다)
             require!(pm.lines == 0 || pm.vessel_key == v.vkey, HjError::PermitMismatch);
             pm.permit_key = permit_key;
             pm.vessel_key = v.vkey;
             pm.supplier = ctx.accounts.supplier.key();
             pm.total_face = permit_total;
             pm.bump = ctx.bumps.permit;
+        } else if pm.allocated == 0 {
+            // 붙은 채권이 다 취소돼 비워진 허가 건: 같은 공급업체·같은 배만 고친 금액합계로 다시 연다(6회차 G7)
+            require!(
+                pm.supplier == ctx.accounts.supplier.key() && pm.vessel_key == v.vkey,
+                HjError::PermitMismatch
+            );
+            pm.total_face = permit_total;
         } else {
             require!(
                 pm.supplier == ctx.accounts.supplier.key() && pm.vessel_key == v.vkey && pm.total_face == permit_total,

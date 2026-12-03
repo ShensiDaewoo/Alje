@@ -276,8 +276,8 @@ async fn an_overdue_unadvanced_line_is_cancelled_only_through_a_dispute() {
 
 #[tokio::test]
 async fn a_fully_cancelled_permit_takes_a_corrected_total() {
-    // 금액합계를 잘못 친 허가 건: 붙은 줄이 다 취소되면 금액합계와 공급업체가 비워져 고친 금액합계로 다시 올린다.
-    // 줄 번호는 그대로 쓰인 것으로 남아 취소된 줄은 다시 쓸 수 없다
+    // 금액합계를 잘못 친 허가 건: 붙은 줄이 다 취소되면 금액합계가 비워져 같은 공급업체가 고친 금액합계로 다시 올린다.
+    // 공급업체는 남는다. 줄 번호는 그대로 쓰인 것으로 남아 취소된 줄은 다시 쓸 수 없다
     let mut e = Env::new().await;
     let arrival = e.vessel_in_port(IMO).await;
     let (s, _s_token) = e.supplier().await;
@@ -288,7 +288,7 @@ async fn a_fully_cancelled_permit_takes_a_corrected_total() {
     assert_err(e.register_line(&s, L2, IMO, arrival, 3_200 * USDC, TOTAL, 60, gkey(2)).await, HjError::PermitMismatch);
     e.cancel_unadvanced(L1).await.unwrap();
     let pm = e.permit(L1).await;
-    assert_eq!((pm.allocated, pm.total_face, pm.supplier, pm.lines), (0, 0, anchor_lang::prelude::Pubkey::default(), 1));
+    assert_eq!((pm.allocated, pm.total_face, pm.supplier, pm.lines), (0, 0, s.pubkey(), 1));
     // 다 취소된 허가 건도 다른 배로는 다시 열지 못한다
     let arrival2 = e.vessel_in_port(IMO2).await;
     assert_err(e.register_line(&s, L2, IMO2, arrival2, 3_200 * USDC, TOTAL, 60, gkey(2)).await, HjError::PermitMismatch);
@@ -299,4 +299,26 @@ async fn a_fully_cancelled_permit_takes_a_corrected_total() {
     let pm = e.permit(L1).await;
     assert_eq!((pm.allocated, pm.total_face, pm.supplier, pm.lines), (TOTAL, TOTAL, s.pubkey(), 3));
     assert_err(e.register_line(&s2, line_no(0, 4), IMO, arrival, USDC, TOTAL, 60, gkey(2)).await, HjError::PermitMismatch);
+}
+
+#[tokio::test]
+async fn another_supplier_cannot_take_over_a_cleared_permit() {
+    // 6회차 G7: 줄이 다 취소돼 비워진 허가 건은 같은 배이기만 하면 다른 공급업체가 자기 이름·자기 금액합계로 다시 열었고,
+    // 원래 업체는 고친 금액합계로 돌아오지 못했다. 이제 비워도 공급업체는 남고, 그 업체만 다시 연다
+    let mut e = Env::new().await;
+    let arrival = e.vessel_in_port(IMO).await;
+    let (s, _) = e.supplier().await;
+    let (rival, _) = e.supplier().await;
+    // 업체 s가 금액합계를 잘못 쳐서 관리자가 줄 1을 취소한다(허가 건이 비워진다)
+    e.register_line(&s, L1, IMO, arrival, 4_800 * USDC, 80_000 * USDC, 60, gkey(1)).await.unwrap();
+    e.cancel_unadvanced(L1).await.unwrap();
+    // 체인에서 허가 지문을 본 다른 업체는 같은 허가 건을 열지 못한다(어떤 금액합계로도)
+    assert_err(e.register_line(&rival, L2, IMO, arrival, USDC, 1_000_000 * USDC, 60, gkey(2)).await, HjError::PermitMismatch);
+    assert_err(e.register_line(&rival, L2, IMO, arrival, USDC, TOTAL, 60, gkey(2)).await, HjError::PermitMismatch);
+    let pm = e.permit(L1).await;
+    assert_eq!((pm.supplier, pm.total_face, pm.allocated), (s.pubkey(), 0, 0));
+    // 원래 업체는 고친 금액합계로 돌아온다
+    e.register_line(&s, L3, IMO, arrival, 4_800 * USDC, TOTAL, 60, gkey(1)).await.unwrap();
+    let pm = e.permit(L1).await;
+    assert_eq!((pm.supplier, pm.total_face, pm.allocated, pm.lines), (s.pubkey(), TOTAL, 4_800 * USDC, 2));
 }
