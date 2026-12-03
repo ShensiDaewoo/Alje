@@ -569,3 +569,28 @@ async fn lamports_sent_to_the_share_mint_address_do_not_block_the_pool() {
     e.init_pool().await.unwrap();
     e.investor(1_000 * USDC).await;
 }
+
+#[tokio::test]
+async fn an_unfinanced_line_is_not_written_off() {
+    // 풀의 돈이 나가지 않은 줄은 상각하지 않는다. 메울 손실이 없는데 배에 부도(−300)만 남기 때문이다(5회차 F9).
+    // 그 줄은 연체로 남고, 업체가 받았다고 신고하면 닫힌다
+    let mut e = Env::new().await;
+    let arrival = e.vessel_in_port(IMO).await;
+    e.investor(100_000 * USDC).await;
+    let (s, s_token) = e.supplier().await;
+    // 다른 줄의 선지급으로 '미확인' 그룹 [0;32] 계정이 생긴다(상각에 쓰는 그룹 계정이 있어도 막혀야 한다)
+    e.register60(&s, 1, IMO, arrival, 1_000 * USDC).await.unwrap();
+    e.receipt(&s, 1).await.unwrap();
+    e.advance(&s, &s_token, 1, IMO).await.unwrap();
+    e.register60(&s, 2, IMO, arrival, 10_000 * USDC).await.unwrap();
+    e.receipt(&s, 2).await.unwrap();
+    e.advance_days(66).await;
+    e.mark_overdue(2, IMO).await.unwrap();
+    e.advance_days(90).await;
+    assert_err(e.write_off(2, IMO, &s_token).await, HjError::BadStatus);
+    let v = e.vessel(IMO).await;
+    assert_eq!((e.note(2).await.status, v.defaults, v.overdue_open), (ST_OVERDUE, 0, 1));
+    e.record_payment(&s, 2, IMO, 10_000 * USDC).await.unwrap();
+    let v = e.vessel(IMO).await;
+    assert_eq!((e.note(2).await.status, v.defaults, v.overdue_open), (ST_REPAID, 0, 0));
+}

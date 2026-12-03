@@ -209,10 +209,18 @@ fn close_out<'info>(
     }
     let s = logic::waterfall(face, advance, repaid, fee_total_bps, p.protocol_fee_share_bps, p.reserve_bps);
     let hold = logic::supplier_hold(s.to_supplier, face, p.supplier_hold_bps);
+    // 준비금 적립은 후순위 지분이 있을 때만 공동 준비금(`junior_cash`)이 된다. 후순위 지분이 하나도 없으면 적립을 수수료 금고로
+    // 보낸다(운영 몫). 주인 없는 적립을 다음 후순위 예치자가 1단위로 다 가져가지 못하게 한다(5회차 F4).
+    // 이때 손실은 공급업체 유보금 다음 바로 선순위가 진다
+    let (to_fee, to_pooled) = if cfg.junior_shares_total > 0 {
+        (s.protocol_fee, s.reserve)
+    } else {
+        (s.protocol_fee.checked_add(s.reserve).ok_or(HjError::MathOverflow)?, 0)
+    };
 
     let outs = [
-        (s.protocol_fee, fee_vault.to_account_info()),
-        (s.reserve + hold, reserve_vault.to_account_info()),
+        (to_fee, fee_vault.to_account_info()),
+        (to_pooled + hold, reserve_vault.to_account_info()),
         (s.to_supplier - hold, supplier_token.to_account_info()),
     ];
     for (amt, to) in outs {
@@ -271,8 +279,8 @@ fn close_out<'info>(
         cfg.supplier_reserve_total = cfg.supplier_reserve_total.saturating_add(hold);
         sr.balance = sr.balance.saturating_add(hold);
     }
-    // 상환 때 떼는 준비금 적립은 공동 준비금(후순위의 몫)이 된다
-    cfg.junior_cash = cfg.junior_cash.checked_add(s.reserve).ok_or(HjError::MathOverflow)?;
+    // 상환 때 떼는 준비금 적립은 공동 준비금(후순위의 몫)이 된다(후순위 지분이 없으면 위에서 수수료 금고로 보냈다)
+    cfg.junior_cash = cfg.junior_cash.checked_add(to_pooled).ok_or(HjError::MathOverflow)?;
     close_note(sr);
 
     let was_overdue = n.status == ST_OVERDUE;
@@ -491,8 +499,33 @@ pub mod hangjeok {
         Ok(())
     }
 
+    /// 회원을 켜거나 끈다. 투자자를 끌 때는 그 지분 계좌를 함께 넘겨 다시 동결한다. 승인(동결 해제)이 그대로면 비활성
+    /// 투자자가 다른 투자자에게서 지분을 받고 인출할 수 있다(5회차 F8). 동결된 지분은 옮기지도 소각하지도 못하므로 인출도
+    /// 막힌다. 다시 켤 때 동결은 풀지 않는다(승인 `set_investor_approved`를 따로 한다).
+    /// 한 투자자에게 지분 계좌를 둘 이상 승인했다면 나머지 계좌는 승인 취소로 따로 동결해야 한다.
     pub fn set_member_active(ctx: Context<SetMemberActive>, active: bool) -> Result<()> {
-        ctx.accounts.member.active = active;
+        let a = ctx.accounts;
+        a.member.active = active;
+        if !active && a.member.role == ROLE_INVESTOR {
+            let share = a.investor_share.as_ref().ok_or(HjError::AccountMismatch)?;
+            let share_mint = a.share_mint.as_ref().ok_or(HjError::AccountMismatch)?;
+            let program = a.share_token_program.as_ref().ok_or(HjError::AccountMismatch)?;
+            require_keys_eq!(share_mint.key(), a.config.share_mint, HjError::AccountMismatch);
+            require_keys_eq!(share.mint, a.config.share_mint, HjError::AccountMismatch);
+            require_keys_eq!(share.owner, a.member.wallet, HjError::AccountMismatch);
+            if !share.is_frozen() {
+                let seeds: &[&[u8]] = &[SEED_CONFIG, &[a.config.bump]];
+                token_interface::freeze_account(CpiContext::new_with_signer(
+                    program.key(),
+                    FreezeAccount {
+                        account: share.to_account_info(),
+                        mint: share_mint.to_account_info(),
+                        authority: a.config.to_account_info(),
+                    },
+                    &[seeds],
+                ))?;
+            }
+        }
         Ok(())
     }
 
@@ -1137,6 +1170,9 @@ pub mod hangjeok {
         let cfg = &ctx.accounts.config;
         require!(!cfg.paused, HjError::Paused);
         let nav = nav_full(cfg)?;
+        // 손실로 선순위 순자산이 0이 된 뒤 새 예치를 1:1로 받으면 가치 0인 옛 지분이 새 돈을 나눠 갖는다(5회차 F3).
+        // 옛 지분을 먼저 0원에 소각해야(`withdraw`) 새 예치를 받는다
+        require!(ctx.accounts.share_mint.supply == 0 || nav > 0, HjError::SeniorWipedOut);
         let shares = logic::shares_for_deposit(amount, ctx.accounts.share_mint.supply, nav).ok_or(HjError::MathOverflow)?;
         require!(shares > 0, HjError::ZeroAmount);
         token_interface::transfer_checked(
@@ -1188,21 +1224,24 @@ pub mod hangjeok {
             ),
             shares,
         )?;
-        let seeds: &[&[u8]] = &[SEED_CONFIG, &[cfg.bump]];
-        token_interface::transfer_checked(
-            CpiContext::new_with_signer(
-                ctx.accounts.token_program.key(),
-                TransferChecked {
-                    from: ctx.accounts.vault.to_account_info(),
-                    mint: ctx.accounts.mint.to_account_info(),
-                    to: ctx.accounts.investor_token.to_account_info(),
-                    authority: ctx.accounts.config.to_account_info(),
-                },
-                &[seeds],
-            ),
-            amount,
-            ctx.accounts.mint.decimals,
-        )?;
+        // 순자산이 0이면 지분은 0원에 소각된다(옮길 돈이 없다)
+        if amount > 0 {
+            let seeds: &[&[u8]] = &[SEED_CONFIG, &[cfg.bump]];
+            token_interface::transfer_checked(
+                CpiContext::new_with_signer(
+                    ctx.accounts.token_program.key(),
+                    TransferChecked {
+                        from: ctx.accounts.vault.to_account_info(),
+                        mint: ctx.accounts.mint.to_account_info(),
+                        to: ctx.accounts.investor_token.to_account_info(),
+                        authority: ctx.accounts.config.to_account_info(),
+                    },
+                    &[seeds],
+                ),
+                amount,
+                ctx.accounts.mint.decimals,
+            )?;
+        }
         let cfg = &mut ctx.accounts.config;
         cfg.pool_cash -= amount;
         emit!(Withdrawn { investor: ctx.accounts.investor.key(), amount, shares });
@@ -1438,13 +1477,16 @@ pub mod hangjeok {
         Ok(())
     }
 
-    /// 상각. 연체가 상각 기한을 넘긴 채권을 관리자(매입 금융회사)가 닫는다.
+    /// 상각. 연체가 상각 기한을 넘긴 선지급 채권을 관리자(매입 금융회사)가 닫는다.
     /// 그때까지 들어온 돈으로 정산하고, 모자란 원금은 공급업체 유보금 → 공동 준비금 → 선순위 순으로 메운다.
     pub fn write_off(ctx: Context<CloseNote>) -> Result<()> {
         require!(ctx.accounts.authority.key() == ctx.accounts.config.admin, HjError::Unauthorized);
         let now = Clock::get()?.unix_timestamp;
         let a = ctx.accounts;
         require!(a.note.status == ST_OVERDUE, HjError::BadStatus);
+        // 풀의 돈이 나가지 않은 줄은 상각하지 않는다(메울 손실이 없고, 배에 부도만 남는다). 그 줄은 연체로 남고,
+        // 업체가 받았다고 신고하거나 분쟁을 거쳐 취소한다(5회차 F9)
+        require!(a.note.advance > 0, HjError::BadStatus);
         require!(now > a.note.due_ts + a.config.params.writeoff_secs as i64, HjError::NotYetDue);
         let c = close_out(
             &mut a.config, &mut a.vessel, &mut a.note, &mut a.supplier_reserve, &mut a.group, &a.mint, &a.vault,
@@ -1464,11 +1506,14 @@ pub mod hangjeok {
         let cfg = &ctx.accounts.config;
         require!(!cfg.paused, HjError::Paused);
         // 공동 준비금은 금고 잔액이 아니라 장부로 센다(금고에 먼지를 던져 넣어 아래 규칙을 건너뛰지 못한다).
-        let pooled = cfg.junior_cash;
-        // 손실로 공동 준비금이 0이 된 뒤 새 예치를 1:1로 받으면 가치 0인 옛 지분이 새 돈을 나눠 갖는다.
-        // 옛 지분을 먼저 소각해야 새 예치를 받는다.
-        require!(cfg.junior_shares_total == 0 || pooled > 0, HjError::JuniorWipedOut);
-        let shares = logic::shares_for_deposit(amount, cfg.junior_shares_total, pooled).ok_or(HjError::MathOverflow)?;
+        // 예치도 인출과 같은 값(공동 준비금 − 연체 원금)으로 매긴다. 연체 원금을 빼지 않고 받으면 옛 후순위가 그 차이만큼
+        // 새 예치를 가져가고, 상각 뒤 새 후순위가 손실을 나눠 진다(5회차 F11). 연체가 정상 상환으로 풀리면 그 차이는
+        // 새 예치 쪽이 얻는다(연체를 손실로 보고 매기는 쪽을 골랐다)
+        let priced = cfg.junior_cash.saturating_sub(cfg.impaired_principal);
+        // 손실로(또는 연체 원금이 공동 준비금 이상이라) 지분 값이 0이면 새 예치를 1:1로 받을 때 가치 0인 옛 지분이
+        // 새 돈을 나눠 갖는다. 옛 지분을 먼저 소각하거나 연체가 정리돼야 새 예치를 받는다.
+        require!(cfg.junior_shares_total == 0 || priced > 0, HjError::JuniorWipedOut);
+        let shares = logic::shares_for_deposit(amount, cfg.junior_shares_total, priced).ok_or(HjError::MathOverflow)?;
         require!(shares > 0, HjError::ZeroAmount);
         token_interface::transfer_checked(
             CpiContext::new(
@@ -1642,6 +1687,11 @@ pub struct SetMemberActive<'info> {
     pub config: Box<Account<'info, Config>>,
     #[account(mut, seeds = [SEED_MEMBER, member.wallet.as_ref()], bump = member.bump)]
     pub member: Account<'info, Member>,
+    /// 투자자를 끌 때 필수(지분 민트, 그 투자자의 지분 계좌, Token-2022). 그 밖에는 비워 둔다
+    pub share_mint: Option<Box<InterfaceAccount<'info, Mint>>>,
+    #[account(mut)]
+    pub investor_share: Option<Box<InterfaceAccount<'info, TokenAccount>>>,
+    pub share_token_program: Option<Program<'info, Token2022>>,
 }
 
 #[derive(Accounts)]

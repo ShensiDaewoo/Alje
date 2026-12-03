@@ -98,4 +98,6 @@ pub enum HjError {
     BankChargeExceeded,
     #[msg("입금 반영 기간이 아직 지나지 않았습니다. 그 전에는 매입 금융회사만 선지급한 채권을 연체로 표시합니다")]
     PostingLagNotOver,
+    #[msg("선순위가 손실로 바닥났습니다. 옛 지분을 먼저 소각해야 새 예치를 받습니다")]
+    SeniorWipedOut,
 }

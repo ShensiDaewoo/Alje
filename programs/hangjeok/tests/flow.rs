@@ -31,9 +31,11 @@ async fn full_cycle() {
     let (owner, owner_token) = e.admin_wallet(face).await;
     e.repay(&owner, &owner_token, &sup_token, 1, IMO, face).await.unwrap();
 
-    // 워터폴: 원금 8,500 → 수수료 180(운영 54, 선순위 126) → 준비금 100 → 공급자 1,220
-    assert_eq!(e.balance(fee_pda()).await, 54 * USDC);
-    assert_eq!(e.balance(reserve_pda()).await, 100 * USDC);
+    // 워터폴: 원금 8,500 → 수수료 180(운영 54, 선순위 126) → 준비금 100 → 공급자 1,220.
+    // 후순위 지분이 없으므로 준비금 적립 100은 공동 준비금이 아니라 수수료 금고로 간다(54 + 100)
+    assert_eq!(e.balance(fee_pda()).await, 154 * USDC);
+    assert_eq!(e.balance(reserve_pda()).await, 0);
+    assert_eq!(e.config().await.junior_cash, 0);
     assert_eq!(e.balance(sup_token).await, (8_500 + 1_220) * USDC);
     assert_eq!(e.balance(vault_pda()).await, (100_000 + 126) * USDC);
     assert_eq!(e.config().await.outstanding_principal, 0);

@@ -324,9 +324,10 @@ async fn a_payment_short_by_a_bank_charge_closes_as_paid() {
     let n = e.note(2).await;
     assert_eq!((n.status, n.repaid, n.bank_charge), (ST_REPAID, 9_975 * USDC, 25 * USDC));
     // 업체는 줄 1보다 정확히 25 덜 받는다(잔액 2,220 대신 2,195). 수수료·준비금·풀 원금은 그대로다
+    // (후순위 지분이 없어 준비금 적립 100도 수수료 금고로 간다: 54 + 100)
     assert_eq!(after_full - 15_000 * USDC, (10_000 - 7_500 - 180 - 100) * USDC);
     assert_eq!(e.balance(s_token).await - after_full, (9_975 - 7_500 - 180 - 100) * USDC);
-    assert_eq!(e.balance(fee_pda()).await - fee_after_full, 54 * USDC);
+    assert_eq!(e.balance(fee_pda()).await - fee_after_full, 154 * USDC);
     let c = e.config().await;
     assert_eq!((c.outstanding_principal, c.senior_loss_total), (0, 0));
     // 감액이 아니라 전액 입금으로 닫혔다: 정상 2건, 감액 0건, 쌍의 닫힌 거래 2건

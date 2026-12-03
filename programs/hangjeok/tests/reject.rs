@@ -200,12 +200,7 @@ async fn only_admin_and_only_owner() {
     // 아직 만기 전이면 연체로 표시할 수 없다
     assert_err(e.mark_overdue(1, IMO).await, HjError::NotYetDue);
     // 비활성 회원은 등록할 수 없다
-    let admin = e.admin.insecure_clone();
-    let i = ix(
-        hangjeok::accounts::SetMemberActive { admin: admin.pubkey(), config: config_pda(), member: member_pda(&s.pubkey()) },
-        hangjeok::instruction::SetMemberActive { active: false },
-    );
-    e.send(&[i], &[&admin]).await.unwrap();
+    e.set_member_active(&s.pubkey(), false, None).await.unwrap();
     assert_err(e.register60(&s, 2, IMO, arrival, USDC).await, HjError::MemberInactive);
     // 관리자가 아닌 사람은 회원을 등록할 수 없다
     let stranger = Keypair::new();

@@ -294,3 +294,89 @@ async fn an_advance_needs_the_junior_minimum_behind_it() {
     e.advance(&s, &s_token, 2, IMO).await.unwrap();
     assert_eq!(e.config().await.outstanding_principal, 15_000 * USDC);
 }
+
+#[tokio::test]
+async fn new_senior_money_is_not_shared_with_wiped_out_shares() {
+    // 손실로 선순위 순자산이 0이 된 뒤 새 예치를 1:1로 받으면 가치 0인 옛 지분이 새 돈을 나눠 갖는다(5회차 F3)
+    let mut e = Env::new().await;
+    let arrival = e.vessel_in_port(IMO).await;
+    let (old, old_token, old_share) = e.investor(7_500 * USDC).await;
+    let (s, s_token) = e.supplier().await;
+    // 예치 7,500이 모두 선지급되고, 후순위 없이 상각되어 선순위가 7,500을 모두 잃는다
+    e.register60(&s, 1, IMO, arrival, 10_000 * USDC).await.unwrap();
+    e.receipt(&s, 1).await.unwrap();
+    e.advance(&s, &s_token, 1, IMO).await.unwrap();
+    e.advance_days(66).await;
+    e.mark_overdue(1, IMO).await.unwrap();
+    e.advance_days(90).await;
+    e.write_off(1, IMO, &s_token).await.unwrap();
+    let c = e.config().await;
+    assert_eq!((c.pool_cash, c.outstanding_principal, c.senior_loss_total), (0, 0, 7_500 * USDC));
+    // 옛 지분이 남아 있는 동안에는 새 예치를 받지 않는다
+    let (new, new_token) = e.wallet(10_000 * USDC).await;
+    e.member(&new.pubkey(), ROLE_INVESTOR).await.unwrap();
+    let new_share = e.share_account(&new.pubkey()).await;
+    e.approve_investor(&new_share, &new.pubkey(), true).await.unwrap();
+    assert_err(e.deposit(&new, &new_token, &new_share, 10_000 * USDC).await, HjError::SeniorWipedOut);
+    // 옛 지분은 0원에 소각된다
+    e.withdraw(&old, &old_token, &old_share, 7_500 * USDC).await.unwrap();
+    assert_eq!((e.balance(old_token).await, e.supply(share_pda()).await), (0, 0));
+    // 그 뒤 새 예치는 1:1이고 온전히 새 예치자의 몫이다
+    e.deposit(&new, &new_token, &new_share, 10_000 * USDC).await.unwrap();
+    e.withdraw(&new, &new_token, &new_share, 10_000 * USDC).await.unwrap();
+    assert_eq!(e.balance(new_token).await, 10_000 * USDC);
+}
+
+#[tokio::test]
+async fn a_reserve_accrual_with_no_junior_goes_to_the_fee_vault() {
+    // 후순위 지분이 하나도 없을 때 쌓인 준비금 적립을 다음 후순위가 1단위 예치로 다 가져가지 못한다(5회차 F4).
+    // 지분이 없으면 적립은 공동 준비금이 아니라 수수료 금고로 간다
+    let mut e = Env::new().await;
+    let arrival = e.vessel_in_port(IMO).await;
+    e.investor(100_000 * USDC).await;
+    let (s, s_token) = e.supplier().await;
+    e.register60(&s, 1, IMO, arrival, 10_000 * USDC).await.unwrap();
+    e.receipt(&s, 1).await.unwrap();
+    e.advance(&s, &s_token, 1, IMO).await.unwrap();
+    let (fin, fin_token) = e.admin_wallet(10_000 * USDC).await;
+    e.repay(&fin, &fin_token, &s_token, 1, IMO, 10_000 * USDC).await.unwrap();
+    // 수수료 180 중 운영 54 + 준비금 적립 100
+    let c = e.config().await;
+    assert_eq!((c.junior_cash, c.junior_shares_total), (0, 0));
+    assert_eq!((e.balance(fee_pda()).await, e.balance(reserve_pda()).await), (154 * USDC, 0));
+    // 1단위를 넣고 빼면 1단위만 돌아온다
+    let (j, j_token) = e.junior(1).await;
+    e.junior_move(&j, &j_token, 1, false).await.unwrap();
+    assert_eq!(e.balance(j_token).await, 1);
+}
+
+#[tokio::test]
+async fn a_junior_deposit_is_priced_like_a_withdrawal() {
+    // 후순위 예치도 인출과 같은 값(공동 준비금 − 연체 원금)으로 매긴다(5회차 F11).
+    // 연체 원금을 빼지 않고 받으면 옛 후순위가 그 차이만큼 새 예치를 가져가고, 상각 뒤 새 후순위가 손실을 나눠 진다
+    let mut e = Env::new().await;
+    let arrival = e.vessel_in_port(IMO).await;
+    e.investor(100_000 * USDC).await;
+    let (old, old_token) = e.junior(1_000 * USDC).await;
+    let (s, s_token) = e.supplier().await;
+    e.register60(&s, 1, IMO, arrival, 1_000 * USDC).await.unwrap();
+    e.receipt(&s, 1).await.unwrap();
+    e.advance(&s, &s_token, 1, IMO).await.unwrap(); // 750
+    e.advance_days(66).await;
+    e.mark_overdue(1, IMO).await.unwrap();
+    let c = e.config().await;
+    assert_eq!((c.junior_cash, c.impaired_principal), (1_000 * USDC, 750 * USDC));
+    // 지분 값 250/1,000 = 0.25. 새 후순위 1,000은 지분 4,000이다(예전 값이면 1,000)
+    let (new, new_token) = e.junior(1_000 * USDC).await;
+    let pos: JuniorPosition = e.load(junior_pda(&new.pubkey())).await;
+    assert_eq!(pos.shares, 4_000 * USDC);
+    // 옛 후순위는 자기 몫 250만 빼 간다(예전 값이면 625)
+    e.junior_move(&old, &old_token, 1_000 * USDC, false).await.unwrap();
+    assert_eq!(e.balance(old_token).await, 250 * USDC);
+    // 상각: 손실 750은 공동 준비금 1,750에서 나간다. 새 후순위는 넣은 1,000을 그대로 돌려받는다(예전 값이면 625)
+    e.advance_days(90).await;
+    e.write_off(1, IMO, &s_token).await.unwrap();
+    assert_eq!(e.config().await.junior_cash, 1_000 * USDC);
+    e.junior_move(&new, &new_token, 4_000 * USDC, false).await.unwrap();
+    assert_eq!(e.balance(new_token).await, 1_000 * USDC);
+}

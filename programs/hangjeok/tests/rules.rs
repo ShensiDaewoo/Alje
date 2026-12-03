@@ -114,9 +114,11 @@ async fn supplier_hold_is_kept_then_returned_when_no_note_is_open() {
 
     let (owner, owner_token) = e.admin_wallet(10_000 * USDC).await;
     e.repay(&owner, &owner_token, &s_token, 1, IMO, 10_000 * USDC).await.unwrap();
-    // 원금 7,500 → 수수료 180(운영 54) → 준비금 100 → 공급업체 몫 2,220 중 200은 유보
+    // 원금 7,500 → 수수료 180(운영 54) → 준비금 100 → 공급업체 몫 2,220 중 200은 유보.
+    // 후순위 지분이 없어 준비금 적립 100은 수수료 금고로 가고, 준비금 금고에는 유보 200만 들어간다
     assert_eq!(e.balance(s_token).await, (7_500 + 2_020) * USDC);
-    assert_eq!(e.balance(reserve_pda()).await, 300 * USDC);
+    assert_eq!(e.balance(reserve_pda()).await, 200 * USDC);
+    assert_eq!(e.balance(fee_pda()).await, 154 * USDC);
     let sr = e.sres(&s.pubkey()).await;
     assert_eq!((sr.balance, sr.open_notes), (200 * USDC, 0));
     assert_eq!(e.config().await.supplier_reserve_total, 200 * USDC);
@@ -131,7 +133,7 @@ async fn supplier_hold_is_kept_then_returned_when_no_note_is_open() {
     assert!(e.release_hold(&other, &other_token).await.is_err());
     e.release_hold(&s, &s_token).await.unwrap();
     assert_eq!(e.balance(s_token).await, (7_500 + 2_020 + 200) * USDC);
-    assert_eq!(e.balance(reserve_pda()).await, 100 * USDC);
+    assert_eq!(e.balance(reserve_pda()).await, 0);
     assert_eq!(e.config().await.supplier_reserve_total, 0);
     assert_eq!(e.sres(&s.pubkey()).await.balance, 0);
     assert_err(e.release_hold(&s, &s_token).await, HjError::NothingToRelease);
@@ -224,10 +226,11 @@ async fn tier_fees_and_the_reserve_rate_come_from_the_settings() {
     e.advance(&s, &s_token, 1, IMO).await.unwrap(); // 이력 없는 배(B등급), 인수증만 → 75%
     assert_eq!(e.note(1).await.fee_bps, 120);
     e.repay(&owner, &owner_token, &s_token, 1, IMO, 10_000 * USDC).await.unwrap();
-    // 원금 7,500 → 수수료 120(운영 36, 선순위 84) → 준비금 50 → 공급업체 2,330
+    // 원금 7,500 → 수수료 120(운영 36, 선순위 84) → 준비금 50 → 공급업체 2,330.
+    // 후순위 지분이 없어 준비금 적립 50은 수수료 금고로 간다(36 + 50)
     assert_eq!(e.balance(s_token).await, (7_500 + 2_330) * USDC);
-    assert_eq!(e.balance(fee_pda()).await, 36 * USDC);
-    assert_eq!(e.balance(reserve_pda()).await, 50 * USDC);
+    assert_eq!(e.balance(fee_pda()).await, 86 * USDC);
+    assert_eq!(e.balance(reserve_pda()).await, 0);
     assert_eq!(e.config().await.pool_cash, 100_084 * USDC);
 
     // 설정 검사: 등급 수수료는 20%를 넘을 수 없고, 입항 확정 자리는 하나 이상 있어야 한다

@@ -57,3 +57,31 @@ async fn approval_is_admin_only_and_revocable() {
     e.withdraw(&inv, &inv_token, &inv_share, 1_000 * USDC).await.unwrap();
     assert_eq!(e.balance(inv_token).await, 1_000 * USDC);
 }
+
+#[tokio::test]
+async fn a_deactivated_investor_cannot_take_or_redeem_shares() {
+    // 투자자를 비활성으로 바꾸면 그 지분 계좌도 다시 동결된다(5회차 F8). 다른 투자자가 지분을 넘길 수 없고 인출도 막힌다
+    let mut e = Env::new().await;
+    let (inv1, _t1, share1) = e.investor(10_000 * USDC).await;
+    let (inv2, t2, share2) = e.investor(10_000 * USDC).await;
+    // 투자자를 끄려면 그 투자자의 지분 계좌를 넘겨야 한다
+    assert_err(e.set_member_active(&inv2.pubkey(), false, None).await, HjError::AccountMismatch);
+    assert_err(e.set_member_active(&inv2.pubkey(), false, Some(share1)).await, HjError::AccountMismatch);
+    e.set_member_active(&inv2.pubkey(), false, Some(share2)).await.unwrap();
+    let ix = spl_token_2022::instruction::transfer_checked(
+        &spl_token_2022::ID, &share1, &share_pda(), &share2, &inv1.pubkey(), &[], 5_000 * USDC, 6,
+    )
+    .unwrap();
+    assert_eq!(err_code(&e.send(&[ix], &[&inv1]).await), Some(TOKEN_ACCOUNT_FROZEN));
+    assert_eq!(err_code(&e.withdraw(&inv2, &t2, &share2, 10_000 * USDC).await), Some(TOKEN_ACCOUNT_FROZEN));
+    // 비활성인 동안에는 다시 승인하지 못한다. 다시 켜도 동결은 그대로고, 승인을 따로 받아야 인출한다
+    assert_err(e.approve_investor(&share2, &inv2.pubkey(), true).await, HjError::MemberInactive);
+    e.set_member_active(&inv2.pubkey(), true, None).await.unwrap();
+    assert_eq!(err_code(&e.withdraw(&inv2, &t2, &share2, 10_000 * USDC).await), Some(TOKEN_ACCOUNT_FROZEN));
+    e.approve_investor(&share2, &inv2.pubkey(), true).await.unwrap();
+    e.withdraw(&inv2, &t2, &share2, 10_000 * USDC).await.unwrap();
+    assert_eq!(e.balance(t2).await, 10_000 * USDC);
+    // 이미 동결된 계좌의 투자자도 끌 수 있다
+    e.approve_investor(&share1, &inv1.pubkey(), false).await.unwrap();
+    e.set_member_active(&inv1.pubkey(), false, Some(share1)).await.unwrap();
+}

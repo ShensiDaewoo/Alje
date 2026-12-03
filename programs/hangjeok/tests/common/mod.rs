@@ -623,6 +623,23 @@ impl Env {
         }
     }
 
+    /// 관리자가 회원을 켜거나 끈다. 투자자를 끌 때는 지분 계좌를 넘긴다.
+    pub async fn set_member_active(&mut self, wallet: &Pubkey, active: bool, share: Option<Pubkey>) -> TxResult {
+        let admin = self.admin.insecure_clone();
+        let i = ix(
+            hangjeok::accounts::SetMemberActive {
+                admin: admin.pubkey(),
+                config: config_pda(),
+                member: member_pda(wallet),
+                share_mint: share.map(|_| share_pda()),
+                investor_share: share,
+                share_token_program: share.map(|_| spl_token_2022::ID),
+            },
+            hangjeok::instruction::SetMemberActive { active },
+        );
+        self.send(&[i], &[&admin]).await
+    }
+
     pub async fn approve_investor(&mut self, inv_share: &Pubkey, owner: &Pubkey, approved: bool) -> TxResult {
         let admin = self.admin.insecure_clone();
         let i = ix2(
