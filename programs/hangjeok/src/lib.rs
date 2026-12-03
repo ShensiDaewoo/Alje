@@ -847,6 +847,8 @@ pub mod hangjeok {
     /// 스스로 한 신고라 '신고 이력'으로만 남고 점수(선지급 조건)에는 들어가지 않는다.
     /// 첫 거래 규칙의 '입금으로 닫힌 거래'로도 세지 않는다. 제때 받았다는 신고에 검증 키 정족수가
     /// 은행 입금 확인(`attest_paid`)을 서명해야 그 공급업체–채무자 쌍의 닫힌 거래가 된다.
+    /// 관문 2 설정에서는 서류 대조로 발주 회사가 확인된 송장만 신고를 받는다. 신고한 송장은 더는 대조할 수 없으므로
+    /// (대조는 등록 상태에서만 된다) 대조를 먼저 해야 그 송장이 첫 거래로 셀 수 있는 송장으로 남는다.
     pub fn record_payment(ctx: Context<RecordPayment>, amount: u64) -> Result<()> {
         let cfg = &ctx.accounts.config;
         let now = Clock::get()?.unix_timestamp;
@@ -854,6 +856,11 @@ pub mod hangjeok {
         let n = &mut ctx.accounts.note;
         require!(n.advance == 0, HjError::BadStatus);
         require!(n.status == ST_REGISTERED || n.status == ST_OVERDUE, HjError::BadStatus);
+        // 관문 2: 대조 전 신고를 받으면 그 송장은 돈 낼 회사를 영영 확인할 수 없는 채로 닫힌다
+        require!(
+            !cfg.params.require_confirmed_debtor || (n.debtor_confirmed && n.debtor_key != [0u8; 32]),
+            HjError::DebtorNotConfirmed
+        );
         require!(amount > 0, HjError::ZeroAmount);
         let v = &mut ctx.accounts.vessel;
         if n.status == ST_OVERDUE {
@@ -889,7 +896,12 @@ pub mod hangjeok {
         let cfg = &ctx.accounts.config;
         let bit = attestor_bit(cfg, &ctx.accounts.attestor.key())?;
         let n = &mut ctx.accounts.note;
+        // 관문 2: 돈 낼 회사(발주 회사)를 서류 대조로 확인한 송장만 첫 거래로 센다. 배의 관리회사 그룹으로 떨어진 신고가
+        // 그 관리회사와의 첫 거래 규칙을 열지 못하게, 쌍의 채무자가 확인된 발주 회사와 같아야 한다
+        let gate2 = cfg.params.require_confirmed_debtor;
+        require!(!gate2 || (n.debtor_confirmed && n.debtor_key != [0u8; 32]), HjError::DebtorNotConfirmed);
         require!(n.advance == 0 && n.status == ST_REPAID, HjError::BadStatus);
+        require!(!gate2 || n.group_key == n.debtor_key, HjError::DebtorNotConfirmed);
         // 액면 전액을 받았다고 신고한 건만 첫 거래로 센다(1단위만 받았다는 신고로 첫 거래 규칙을 열지 못한다)
         require!(n.repaid >= n.face, HjError::BadStatus);
         // 늦게 받았다고 신고한 건은 첫 거래 규칙에서 세지 않는다

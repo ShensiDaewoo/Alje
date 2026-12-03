@@ -490,3 +490,52 @@ async fn stage_two_setting_buys_only_invoices_with_a_confirmed_debtor() {
     e.advance(&s, &s_token, 2, IMO).await.unwrap();
     assert_eq!((e.note(2).await.advance, e.note(2).await.group_key), (8_500 * USDC, d));
 }
+
+#[tokio::test]
+async fn a_first_deal_needs_a_confirmed_debtor_in_gate_2() {
+    // 관문 2 설정: 첫 거래도 돈 낼 회사를 서류 대조로 확인한 송장만 센다.
+    // 대조하지 않은 송장은 수금 신고를 받지 않는다(신고한 송장은 더는 대조할 수 없다). 입금 확인 서명도 받지 않는다
+    let mut e = Env::with_params(params(|p| {
+        p.require_confirmed_debtor = true;
+        p.min_paid_deals_before_advance = 1;
+    }))
+    .await;
+    // 배의 관리회사 M은 확정돼 있다. 발주 회사 칸을 비운 송장이 M과의 첫 거래를 열지 못해야 한다
+    let (m, d) = (gkey(7), gkey(2));
+    let arrival = vessel_in_group(&mut e, IMO, m).await;
+    e.investor(100_000 * USDC).await;
+    let (s, s_token) = e.supplier().await;
+
+    // 1) 발주 회사 칸을 비운 송장: 대조 없이 신고하면 거절된다
+    e.register_debtor(&s, 1, IMO, arrival, 1_000 * USDC, [0; 32]).await.unwrap();
+    assert_err(e.record_payment(&s, 1, IMO, 1_000 * USDC).await, HjError::DebtorNotConfirmed);
+    // 칸이 빈 송장은 대조해도 돈 낼 회사가 확인되지 않는다
+    e.receipt(&s, 1).await.unwrap();
+    assert_err(e.record_payment(&s, 1, IMO, 1_000 * USDC).await, HjError::DebtorNotConfirmed);
+
+    // 2) 발주 회사 D를 적은 송장: 대조 전 신고는 거절, 입금이 들어온 날 대조한 뒤 같은 날 신고하고 입금 확인 서명
+    e.register_debtor(&s, 2, IMO, arrival, 1_000 * USDC, d).await.unwrap();
+    assert_err(e.record_payment(&s, 2, IMO, 1_000 * USDC).await, HjError::DebtorNotConfirmed);
+    e.receipt(&s, 2).await.unwrap();
+    e.record_payment(&s, 2, IMO, 1_000 * USDC).await.unwrap();
+    assert_eq!(e.note(2).await.group_key, d);
+
+    // 3) 규칙이 생기기 전에 기록된 신고(채무자 확인 없이 닫힌 송장)를 흉내 낸다: 입금 확인 서명을 받지 않는다
+    let mut legacy = e.note(2).await;
+    legacy.debtor_confirmed = false;
+    e.overwrite(note_pda(&fp(2)), &legacy).await;
+    assert_err(e.attest_paid(1, 2).await, HjError::DebtorNotConfirmed);
+    assert_err(e.attest_paid(2, 2).await, HjError::DebtorNotConfirmed);
+    legacy.debtor_confirmed = true;
+    e.overwrite(note_pda(&fp(2)), &legacy).await;
+
+    // 확인된 송장은 두 사람이 입금을 확인하면 D와의 쌍이 열린다. 관리회사 M과의 쌍은 열리지 않는다
+    e.attest_paid(1, 2).await.unwrap();
+    e.attest_paid(2, 2).await.unwrap();
+    assert_eq!(e.pair(&s.pubkey(), &d).await.closed_paid, 1);
+    assert!(e.ctx.banks_client.get_account(pair_pda(&s.pubkey(), &m)).await.unwrap().is_none());
+    // 그래서 M 앞 송장은 여전히 첫 거래다
+    e.register_debtor(&s, 3, IMO, arrival, 10_000 * USDC, m).await.unwrap();
+    e.receipt(&s, 3).await.unwrap();
+    assert_err(e.advance(&s, &s_token, 3, IMO).await, HjError::FirstDealNotClosed);
+}

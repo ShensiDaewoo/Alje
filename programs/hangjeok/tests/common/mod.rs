@@ -302,6 +302,16 @@ impl Env {
         T::try_deserialize(&mut &d[..]).unwrap()
     }
 
+    /// 계정 값을 직접 바꿔 쓴다. 지금 규칙으로는 만들 수 없는 옛 상태(규칙이 생기기 전에 기록된 채권 등)를 흉내 낼 때만 쓴다.
+    pub async fn overwrite<T: anchor_lang::AccountSerialize>(&mut self, k: Pubkey, v: &T) {
+        let mut acc = self.ctx.banks_client.get_account(k).await.unwrap().expect("계정 없음");
+        let mut data = Vec::new();
+        v.try_serialize(&mut data).unwrap();
+        assert!(data.len() <= acc.data.len());
+        acc.data[..data.len()].copy_from_slice(&data);
+        self.ctx.set_account(&k, &solana_account::AccountSharedData::from(acc));
+    }
+
     pub async fn config(&mut self) -> Config { self.load(config_pda()).await }
     pub async fn vessel(&mut self, imo: u32) -> Vessel { self.load(vessel_pda(imo)).await }
     pub async fn note(&mut self, n: u8) -> Note { self.load(note_pda(&fp(n))).await }

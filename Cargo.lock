@@ -2312,6 +2312,7 @@ version = "0.1.0"
 dependencies = [
  "anchor-lang",
  "anchor-spl",
+ "solana-account",
  "solana-clock 4.0.0",
  "solana-instruction 4.0.0",
  "solana-keypair",

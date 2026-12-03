@@ -12,7 +12,8 @@
 //! 시험은 둘이다. 같은 실제 기항 시각을 두 설정으로 돌린다.
 //! - `replay_on_the_captain_signature_path`: 관문 2에서는 쓰지 않는 경로(선장 서명, 85%). 예전 기본 설정 그대로 남겨 둔다.
 //! - `replay_on_gate2_settings`: 관문 2 설정(돈 낼 회사를 확인한 송장만, 입항 확정에 공개 기록 대조 자리 0 필수,
-//!   서류 대조는 심사 담당 두 사람(자리 1·2), 첫 거래는 은행 입금 확인 서명으로 닫힌 뒤에만 선지급)과
+//!   서류 대조는 심사 담당 두 사람(자리 1·2), 첫 거래는 은행 입금 확인 서명으로 닫힌 뒤에만 선지급.
+//!   첫 거래의 대조는 입금이 들어온 날 하고 같은 날 신고와 입금 확인까지 마친다(기획서 3.5))과
 //!   첫해 조건(B등급 수수료 1.2%, 준비금 0.5%, 수신인이 발주 법인이라 70%). 상환은 관리자가 은행 입금일을 적어 넣는다.
 mod common;
 use common::*;
@@ -216,22 +217,30 @@ async fn replay_on_gate2_settings() {
     let (r1, r2) = (e.att[1].insecure_clone(), e.att[2].insecure_clone());
     e.open_vessel(IMO).await.unwrap();
 
-    // 기항 1(2024-12-01): 이 업체와 이 발주 회사의 첫 거래. 서류는 심사 담당 두 사람(자리 1·2)이 대조하지만 금융은 쓰지 않는다
+    // 기항 1(2024-12-01): 이 업체와 이 발주 회사의 첫 거래. 금융은 쓰지 않는다. 서류(인수증·적재허가서·발주서)는 업체가 보관한다
     let (a1, d1) = c[0];
     arrive(&mut e, a1).await;
     let t1 = a1 + 3 * 3_600;
     e.set_time(t1).await;
     e.register_raw(&s, f1, pk1, 1, 2_000 * USDC, IMO, a1, 2_000 * USDC, t1 - 3_600, t1 - 3_600 + 60 * DAY, false, buyer).await.unwrap();
     e.attach_receipt_fp(&s, f1, [5; 32]).await.unwrap();
+    // 처음 보는 배이고, 서류 대조 전이라 증빙도 없다
+    assert_err(e.advance_fp(&s, &s_token, f1, IMO).await, HjError::NoEvidence);
+    depart(&mut e, a1, d1).await;
+    // 30일 뒤 입금이 들어온 날(기획서 3.5): 심사 담당 두 사람(자리 1·2)이 서류를 원본과 대조하고,
+    // 같은 날 업체가 받았다고 신고하고, 두 사람이 은행 입금을 확인한다
+    e.set_time(a1 + 30 * DAY).await;
     e.verify_doc_fp(&r1, f1).await.unwrap();
     e.verify_doc_fp(&r2, f1).await.unwrap();
     assert!(e.note_fp(f1).await.debtor_confirmed, "심사 담당 두 사람의 대조로 발주 회사가 확인된다");
+    // 대조가 끝나도 기항이 한 번뿐인 배라 사지 않는다
     assert_err(e.advance_fp(&s, &s_token, f1, IMO).await, HjError::VesselNotRecurring);
-    depart(&mut e, a1, d1).await;
-    // 30일 뒤 업체가 받았다고 신고한다. 업체 신고만으로는 입금으로 닫힌 거래가 아니다
-    e.set_time(a1 + 30 * DAY).await;
     e.record_payment_fp(&s, f1, IMO, 2_000 * USDC).await.unwrap();
+    // 업체 신고만으로는 입금으로 닫힌 거래가 아니다
     assert_eq!(e.pair(&s.pubkey(), &buyer).await.closed_paid, 0);
+    e.attest_paid_fp(1, f1).await.unwrap();
+    e.attest_paid_fp(2, f1).await.unwrap();
+    assert_eq!(e.pair(&s.pubkey(), &buyer).await.closed_paid, 1);
 
     // 기항 2(2025-01-19): 같은 업체가 같은 발주 회사 앞으로 허가 한 건(금액합계 11,000)에 두 줄을 납품했다
     let (a2, d2) = c[1];
@@ -251,12 +260,7 @@ async fn replay_on_gate2_settings() {
     e.enroll_master(IMO, a2, &master.pubkey()).await.unwrap();
     e.countersign_fp(&master, f3, IMO, a2).await.unwrap();
     assert_err(e.advance_fp(&s, &s_token, f3, IMO).await, HjError::DebtorNotConfirmed);
-    // 첫 거래의 은행 입금을 심사 담당 두 사람이 확인하기 전에는 줄 1도 사지 않는다
-    assert_err(e.advance_fp(&s, &s_token, f2, IMO).await, HjError::FirstDealNotClosed);
-    e.attest_paid_fp(1, f1).await.unwrap();
-    e.attest_paid_fp(2, f1).await.unwrap();
-    assert_eq!(e.pair(&s.pubkey(), &buyer).await.closed_paid, 1);
-    // 채무자 이력(첫 금융, 500점 B등급)으로 값을 매긴다: B 85% − 서류 대조 10%p − 수신인이 선장 및 선주가 아님 5%p = 70%, 수수료 1.2%
+    // 첫 거래가 은행 입금 확인으로 닫혀 있으므로 줄 1은 산다. 채무자 이력(첫 금융, 500점 B등급)으로 값을 매긴다: B 85% − 서류 대조 10%p − 수신인이 선장 및 선주가 아님 5%p = 70%, 수수료 1.2%
     e.advance_fp(&s, &s_token, f2, IMO).await.unwrap();
     let n2 = e.note_fp(f2).await;
     assert_eq!((n2.advance, n2.fee_bps, n2.group_key, n2.evidence), (7_000 * USDC, 120, buyer, EVIDENCE_DOC));

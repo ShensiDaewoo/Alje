@@ -34,4 +34,5 @@ solana-sysvar-v5 = { package = "solana-sysvar", version = "5" }
 solana-instruction-v4 = { package = "solana-instruction", version = "4" }
 solana-rent-v3 = { package = "solana-rent", version = "3" }
 solana-clock-v4 = { package = "solana-clock", version = "4" }
+solana-account = "5"
 tokio = { version = "1", features = ["macros"] }
