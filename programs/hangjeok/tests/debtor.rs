@@ -3,7 +3,7 @@
 mod common;
 use common::*;
 use hangjeok::errors::HjError;
-use hangjeok::logic::{self, EVIDENCE_DOC};
+use hangjeok::logic::{self, EVIDENCE_DOC, EVIDENCE_MASTER};
 use hangjeok::state::*;
 use solana_signer::Signer;
 
@@ -485,10 +485,40 @@ async fn stage_two_setting_buys_only_invoices_with_a_confirmed_debtor() {
     e.attach_receipt(&s, 2, [5; 32]).await.unwrap();
     e.verify_doc(1, 2).await.unwrap();
     assert_err(e.advance(&s, &s_token, 2, IMO).await, HjError::DebtorNotConfirmed);
-    // 정족수가 대조하면 산다(선장 서명 85%, 삭감 없음)
+    // 정족수가 대조하면 산다(관문 2에서는 선장 서명이 있어도 서류 대조 비율 75%, 삭감 없음)
     e.verify_doc(2, 2).await.unwrap();
     e.advance(&s, &s_token, 2, IMO).await.unwrap();
-    assert_eq!((e.note(2).await.advance, e.note(2).await.group_key), (8_500 * USDC, d));
+    assert_eq!((e.note(2).await.advance, e.note(2).await.group_key), (7_500 * USDC, d));
+}
+
+#[tokio::test]
+async fn a_master_signature_does_not_raise_the_rate_in_gate_2() {
+    // 관문 2 설정에서는 선장 서명이 대조된 줄의 선지급률을 올리지 않는다(5회차 F10).
+    // 끈 설정에서는 같은 줄이 선장 서명 비율(85%)로 나간다
+    for (gate2, expect) in [(true, 7_500 * USDC), (false, 8_500 * USDC)] {
+        let mut e = Env::with_params(params(|p| p.require_confirmed_debtor = gate2)).await;
+        let (m, d) = (gkey(1), gkey(2));
+        let arrival = vessel_in_group(&mut e, IMO, m).await;
+        e.investor(100_000 * USDC).await;
+        let (s, s_token) = e.supplier().await;
+        let (master, _) = e.wallet(0).await;
+        e.enroll_master(IMO, arrival, &master.pubkey()).await.unwrap();
+        let (now, far) = (e.now, e.now + 60 * DAY);
+        // 줄 1: 선장 서명 + 서류 대조. 줄 2: 서류 대조만
+        for n in [1u8, 2] {
+            e.register_full(&s, n, IMO, arrival, 10_000 * USDC, now, far, true, d).await.unwrap();
+        }
+        e.countersign(&master, 1, IMO, arrival).await.unwrap();
+        for n in [1u8, 2] {
+            e.attach_receipt(&s, n, [5; 32]).await.unwrap();
+            e.verify_doc(1, n).await.unwrap();
+            e.verify_doc(2, n).await.unwrap();
+            e.advance(&s, &s_token, n, IMO).await.unwrap();
+        }
+        let (n1, n2) = (e.note(1).await, e.note(2).await);
+        // 증빙 기록은 선장 서명으로 남는다. 비율만 서류 대조와 같다
+        assert_eq!((n1.evidence, n1.advance, n2.advance), (EVIDENCE_MASTER, expect, 7_500 * USDC), "관문 2 = {gate2}");
+    }
 }
 
 #[tokio::test]

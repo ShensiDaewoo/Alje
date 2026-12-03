@@ -1248,7 +1248,10 @@ pub mod hangjeok {
         let extra = (if n.owner_ordered { 0 } else { p.owner_haircut_bps })
             .saturating_add(if v.flag_tier == FLAG_FAVORED { 0 } else { p.flag_haircut_bps })
             .saturating_add(if unconfirmed { p.unknown_debtor_haircut_bps } else { 0 });
-        let bps = logic::advance_bps(t, n.evidence, p.doc_only_haircut_bps, extra)
+        // 관문 2 설정에서는 선장 서명이 있어도 서류 대조 비율로 산다. 선장 서명은 물건을 받았다는 증빙일 뿐이고,
+        // 관문 2가 사는 근거(돈 낼 회사를 확인한 서류 대조)는 같으므로 비율을 올리지 않는다. 채권의 증빙 기록은 그대로 둔다
+        let ev = if p.require_confirmed_debtor { n.evidence.min(EVIDENCE_DOC) } else { n.evidence };
+        let bps = logic::advance_bps(t, ev, p.doc_only_haircut_bps, extra)
             .ok_or(if known { HjError::DebtorNotEligible } else { HjError::VesselNotEligible })?;
         let amount = logic::advance_amount(n.face, bps);
         require!(amount > 0, HjError::ZeroAmount);
