@@ -13,6 +13,9 @@ use anchor_spl::token_2022::Token2022;
 use anchor_spl::token_2022_extensions::default_account_state::{
     default_account_state_initialize, DefaultAccountStateInitialize,
 };
+use anchor_spl::token_2022_extensions::permanent_delegate::{
+    permanent_delegate_initialize, PermanentDelegateInitialize,
+};
 use anchor_spl::token_interface::spl_token_2022::{
     extension::{BaseStateWithExtensions, ExtensionType, StateWithExtensions},
     state::{Account as SplAccount, AccountState, Mint as SplMint},
@@ -457,7 +460,9 @@ pub mod hangjeok {
 
         // 선순위 지분 토큰: Token-2022, 새 계좌는 기본 동결.
         // 관리자가 승인(동결 해제)한 투자자 계좌만 지분을 받을 수 있다.
-        let space = find_mint_account_size(Some(&vec![ExtensionType::DefaultAccountState]))?;
+        // 영구 위임(설정 PDA): 순자산이 0이 된 뒤 주인이 태우지 않는 지분을 `write_down_worthless`가 0원에 정리한다
+        // (6회차 G4). 프로그램 안에서 이 위임을 쓰는 길은 그것 하나다.
+        let space = find_mint_account_size(Some(&vec![ExtensionType::DefaultAccountState, ExtensionType::PermanentDelegate]))?;
         let lamports = Rent::get()?.minimum_balance(space);
         let share_seeds: &[&[u8]] = &[SEED_SHARE, &[ctx.bumps.share_mint]];
         let sys = ctx.accounts.system_program.key();
@@ -521,6 +526,16 @@ pub mod hangjeok {
             &AccountState::Frozen,
         )?;
         let config_key = ctx.accounts.config.key();
+        permanent_delegate_initialize(
+            CpiContext::new(
+                ctx.accounts.share_token_program.key(),
+                PermanentDelegateInitialize {
+                    token_program_id: ctx.accounts.share_token_program.to_account_info(),
+                    mint: ctx.accounts.share_mint.to_account_info(),
+                },
+            ),
+            &config_key,
+        )?;
         token_interface::initialize_mint2(
             CpiContext::new(
                 ctx.accounts.share_token_program.key(),
@@ -1589,8 +1604,12 @@ pub mod hangjeok {
         // 새 예치 쪽이 얻는다(연체를 손실로 보고 매기는 쪽을 골랐다)
         let priced = cfg.junior_cash.saturating_sub(cfg.impaired_principal);
         // 손실로(또는 연체 원금이 공동 준비금 이상이라) 지분 값이 0이면 새 예치를 1:1로 받을 때 가치 0인 옛 지분이
-        // 새 돈을 나눠 갖는다. 옛 지분을 먼저 소각하거나 연체가 정리돼야 새 예치를 받는다.
+        // 새 돈을 나눠 갖는다. 옛 지분을 먼저 소각하거나(0원 소각은 바닥 검사 없이 된다) 연체가 정리돼야 새 예치를 받는다.
+        // 공동 준비금이 0이면 남이 버티는 지분도 누구나 `write_down_worthless`로 정리할 수 있다(6회차 G4)
         require!(cfg.junior_shares_total == 0 || priced > 0, HjError::JuniorWipedOut);
+        // 지분이 하나도 없는데 연체 원금이 공동 준비금보다 많으면, 1:1로 받은 새 돈이 곧바로 이미 난 손실(선순위 몫)을
+        // 메운다. 연체가 상환이나 상각으로 정리된 뒤 받는다
+        require!(cfg.junior_shares_total > 0 || cfg.impaired_principal <= cfg.junior_cash, HjError::JuniorDeficit);
         let shares = logic::shares_for_deposit(amount, cfg.junior_shares_total, priced).ok_or(HjError::MathOverflow)?;
         require!(shares > 0, HjError::ZeroAmount);
         token_interface::transfer_checked(
@@ -1619,7 +1638,10 @@ pub mod hangjeok {
     }
 
     /// 후순위 인출. 연체로 표시된 원금은 후순위가 먼저 진다고 보고 그만큼 뺀 값으로 돌려준다.
-    /// 빠진 뒤에도 공동 준비금이 (연체 원금 + 미상환 원금 × 최소 비율) 이상 남아야 한다.
+    /// 빠진 뒤에도 공동 준비금이 (연체 원금 + 미상환 원금 × 최소 비율) 이상 남아야 한다. 돌려줄 돈이 0인 소각(값이 0인
+    /// 지분)은 준비금을 줄이지 않으므로 이 검사 없이 된다. 마지막 지분을 다 태울 때 공동 준비금이 남으면(연체 원금이
+    /// 남아 그만큼 덜 받는 경우) 그 돈이 지분 없이 남아 다음 예치자에게 가므로 `LastSharesHoldRecovery`로 막는다
+    /// (한 단위라도 남기면 회수된 돈은 그 지분으로 간다).
     pub fn junior_withdraw(ctx: Context<JuniorMove>, shares: u64) -> Result<()> {
         require!(shares > 0 && shares <= ctx.accounts.position.shares, HjError::ZeroAmount);
         let cfg = &ctx.accounts.config;
@@ -1630,9 +1652,13 @@ pub mod hangjeok {
             .impaired_principal
             .checked_add(logic::vessel_cap(cfg.outstanding_principal, cfg.params.junior_min_bps))
             .ok_or(HjError::MathOverflow)?;
-        // 공동 준비금이 손실로 0이 됐으면 지분 값도 0이라 소각해도 준비금이 줄지 않는다. 미상환 원금이 남아 있어도
-        // 옛 지분을 0원에 소각할 수 있어야 새 예치를 받는다(`junior_deposit`).
-        require!(pooled == 0 || pooled.saturating_sub(amount) >= floor, HjError::JuniorLocked);
+        // 돌려줄 돈이 0이면(공동 준비금이 손실로 0이거나 연체 원금이 공동 준비금 이상) 소각해도 준비금이 줄지 않는다.
+        // 미상환 원금이 남아 있어도 값 0인 지분을 0원에 소각할 수 있어야 새 예치를 받는다(6회차 G4)
+        require!(amount == 0 || pooled.saturating_sub(amount) >= floor, HjError::JuniorLocked);
+        require!(
+            shares < cfg.junior_shares_total || pooled == amount,
+            HjError::LastSharesHoldRecovery
+        );
         if amount > 0 {
             let seeds: &[&[u8]] = &[SEED_CONFIG, &[cfg.bump]];
             token_interface::transfer_checked(
@@ -1653,6 +1679,78 @@ pub mod hangjeok {
         ctx.accounts.position.shares -= shares;
         ctx.accounts.config.junior_shares_total -= shares;
         ctx.accounts.config.junior_cash -= amount;
+        Ok(())
+    }
+
+    /// 값이 0인 지분 정리(6회차 G4). 누구나 부른다. 지분이 손실로 0원이 됐는데 주인이 태우지 않으면(키 분실, 해산,
+    /// 버티기) 새 예치가 영영 막히므로, 그 지분을 0으로 만든다. 돈은 움직이지 않는다.
+    /// - 후순위: `position`을 넘긴다. 공동 준비금(장부 `junior_cash`)이 0일 때만 된다(값이 0이라도 공동 준비금이
+    ///   남아 있으면 연체가 회수될 때 그 지분 몫이 돌아오므로 정리하지 않는다).
+    /// - 선순위: `share_mint`, `holder_share`, `share_token_program`을 넘긴다. 순자산(풀 현금 + 미상환 원금)이 0일 때만
+    ///   된다. 지분 민트의 영구 위임(설정 PDA, `init_pool`이 둔다)으로 그 계좌의 지분을 모두 태운다. 동결된 계좌는
+    ///   풀었다가 다시 동결한다. 영구 위임이 없는 옛 지분 민트에서는 실패한다.
+    /// 둘 다 넘겨도 된다. 하나도 없으면 `AccountMismatch`, 값이 0이 아니면 `BadStatus`, 정리할 지분이 없으면 `ZeroAmount`다.
+    pub fn write_down_worthless(ctx: Context<WriteDownWorthless>) -> Result<()> {
+        let a = ctx.accounts;
+        require!(a.position.is_some() || a.holder_share.is_some(), HjError::AccountMismatch);
+        let mut holder = Pubkey::default();
+        let mut junior_shares = 0u64;
+        let mut senior_shares = 0u64;
+        if let Some(pos) = a.position.as_mut() {
+            require!(a.config.junior_cash == 0, HjError::BadStatus);
+            junior_shares = pos.shares;
+            require!(junior_shares > 0, HjError::ZeroAmount);
+            pos.shares = 0;
+            a.config.junior_shares_total = a.config.junior_shares_total.saturating_sub(junior_shares);
+            holder = pos.owner;
+        }
+        if let Some(share) = a.holder_share.as_ref() {
+            let share_mint = a.share_mint.as_ref().ok_or(HjError::AccountMismatch)?;
+            let program = a.share_token_program.as_ref().ok_or(HjError::AccountMismatch)?;
+            require_keys_eq!(share_mint.key(), a.config.share_mint, HjError::AccountMismatch);
+            require_keys_eq!(share.mint, a.config.share_mint, HjError::AccountMismatch);
+            require!(nav_full(&a.config)? == 0, HjError::BadStatus);
+            senior_shares = share.amount;
+            require!(senior_shares > 0, HjError::ZeroAmount);
+            let seeds: &[&[u8]] = &[SEED_CONFIG, &[a.config.bump]];
+            let frozen = share.is_frozen();
+            if frozen {
+                token_interface::thaw_account(CpiContext::new_with_signer(
+                    program.key(),
+                    ThawAccount {
+                        account: share.to_account_info(),
+                        mint: share_mint.to_account_info(),
+                        authority: a.config.to_account_info(),
+                    },
+                    &[seeds],
+                ))?;
+            }
+            token_interface::burn(
+                CpiContext::new_with_signer(
+                    program.key(),
+                    Burn {
+                        mint: share_mint.to_account_info(),
+                        from: share.to_account_info(),
+                        authority: a.config.to_account_info(),
+                    },
+                    &[seeds],
+                ),
+                senior_shares,
+            )?;
+            if frozen {
+                token_interface::freeze_account(CpiContext::new_with_signer(
+                    program.key(),
+                    FreezeAccount {
+                        account: share.to_account_info(),
+                        mint: share_mint.to_account_info(),
+                        authority: a.config.to_account_info(),
+                    },
+                    &[seeds],
+                ))?;
+            }
+            holder = share.owner;
+        }
+        emit!(WrittenDown { holder, junior_shares, senior_shares });
         Ok(())
     }
 
@@ -2040,6 +2138,23 @@ pub struct JuniorMove<'info> {
     pub provider_token: Box<InterfaceAccount<'info, TokenAccount>>,
     pub token_program: Interface<'info, TokenInterface>,
     pub system_program: Program<'info, System>,
+}
+
+/// 값이 0인 지분 정리. 후순위만, 선순위만, 둘 다 넘길 수 있다(빈 자리는 이 프로그램 주소를 넘긴다).
+#[derive(Accounts)]
+pub struct WriteDownWorthless<'info> {
+    #[account(mut, seeds = [SEED_CONFIG], bump = config.bump)]
+    pub config: Box<Account<'info, Config>>,
+    /// 정리할 후순위 위치(누구의 것이든)
+    #[account(mut)]
+    pub position: Option<Box<Account<'info, JuniorPosition>>>,
+    /// 선순위 지분 민트(설정의 `share_mint`)
+    #[account(mut)]
+    pub share_mint: Option<Box<InterfaceAccount<'info, Mint>>>,
+    /// 정리할 선순위 지분 계좌(누구의 것이든)
+    #[account(mut)]
+    pub holder_share: Option<Box<InterfaceAccount<'info, TokenAccount>>>,
+    pub share_token_program: Option<Program<'info, Token2022>>,
 }
 
 #[derive(Accounts)]

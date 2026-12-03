@@ -1056,6 +1056,23 @@ impl Env {
         self.send(&[i], &[j]).await
     }
 
+    /// 값이 0인 지분 정리(누구나 부른다. 서명자 계정이 없어 수수료 내는 쪽만 서명한다). 후순위 위치 주인, 선순위 지분 계좌 중
+    /// 넘긴 것만 정리한다
+    pub async fn write_down(&mut self, junior_owner: Option<Pubkey>, holder_share: Option<Pubkey>) -> TxResult {
+        let senior = holder_share.is_some();
+        let i = ix2(
+            hangjeok::accounts::WriteDownWorthless {
+                config: config_pda(),
+                position: junior_owner.map(|o| junior_pda(&o)),
+                share_mint: senior.then(share_pda),
+                holder_share,
+                share_token_program: senior.then_some(spl_token_2022::ID),
+            },
+            hangjeok::instruction::WriteDownWorthless {},
+        );
+        self.send(&[i], &[]).await
+    }
+
     pub async fn set_paused(&mut self, paused: bool) -> TxResult {
         let admin = self.admin.insecure_clone();
         self.admin_ix(&admin, hangjeok::instruction::SetPaused { paused }).await

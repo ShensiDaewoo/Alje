@@ -102,4 +102,8 @@ pub enum HjError {
     SeniorWipedOut,
     #[msg("달러 토큰 민트에 받지 않는 Token-2022 확장(이체 수수료, 이체 훅, 영구 위임, 기본 계좌 상태)이 있습니다")]
     MintExtensionNotAllowed,
+    #[msg("마지막 지분은 남은 장부 값(연체 원금 등 회수될 돈)이 있는 동안 다 태울 수 없습니다. 한 단위 이상 남기면 회수된 돈이 그 지분으로 갑니다")]
+    LastSharesHoldRecovery,
+    #[msg("후순위 지분이 없는데 연체 원금이 공동 준비금보다 많습니다. 새 후순위 돈이 옛 손실을 메우게 되므로 연체가 정리된 뒤 예치합니다")]
+    JuniorDeficit,
 }

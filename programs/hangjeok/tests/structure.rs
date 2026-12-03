@@ -111,17 +111,20 @@ async fn junior_takes_losses_before_senior_and_cannot_run_first() {
     e.advance(&s, &s_token, 1, IMO).await.unwrap(); // 7,500
     // 미상환 7,500의 15% = 1,125는 남아야 한다: 3,000 중 1,875까지만 빠질 수 있다
     assert_err(e.junior_move(&j, &j_token, 2_000 * USDC, false).await, HjError::JuniorLocked);
-    // 연체가 나면 연체 원금만큼 더 묶인다
+    // 연체가 나면 연체 원금만큼 값이 빠진다. 연체 7,500 ≥ 공동 준비금 3,000이라 지분 값은 0이고, 태우면 0원이다
+    // (돌려줄 돈이 없으니 바닥 검사 없이 된다). 마지막 지분을 다 태워 공동 준비금을 주인 없이 남기지는 못한다
     e.advance_days(66).await;
     e.mark_overdue(1, IMO).await.unwrap();
-    assert_err(e.junior_move(&j, &j_token, USDC, false).await, HjError::JuniorLocked);
+    assert_err(e.junior_move(&j, &j_token, 3_000 * USDC, false).await, HjError::LastSharesHoldRecovery);
+    e.junior_move(&j, &j_token, USDC, false).await.unwrap();
+    assert_eq!(e.balance(j_token).await, 0);
     // 상각: 손실 7,500 = 후순위 3,000 → 선순위 4,500
     e.advance_days(90).await;
     e.write_off(1, IMO, &s_token).await.unwrap();
     assert_eq!(e.config().await.senior_loss_total, 4_500 * USDC);
     assert_eq!(e.balance(reserve_pda()).await, 0);
     // 후순위 지분은 남아 있지만 가치는 0이다
-    e.junior_move(&j, &j_token, 3_000 * USDC, false).await.unwrap();
+    e.junior_move(&j, &j_token, 2_999 * USDC, false).await.unwrap();
     assert_eq!(e.balance(j_token).await, 0);
     // 선순위는 손실 4,500만 진다
     e.withdraw(&inv, &inv_token, &inv_share, 100_000 * USDC).await.unwrap();
@@ -168,6 +171,114 @@ async fn new_junior_money_is_not_shared_with_wiped_out_shares() {
     e.repay(&owner, &owner_token, &s_token, 2, IMO, 10_000 * USDC).await.unwrap();
     e.junior_move(&new, &new_token, 1_125 * USDC, false).await.unwrap();
     assert_eq!(e.balance(new_token).await, 2_100 * USDC);
+}
+
+#[tokio::test]
+async fn worthless_junior_shares_burn_at_zero_but_the_last_one_keeps_the_recovery() {
+    // 6회차 G4 장면 1: 연체 원금이 공동 준비금 이상이면 지분 값은 0인데, 0원 소각도 바닥 검사에 걸려 막혔다.
+    // 이제 돌려줄 돈이 0인 소각은 바닥 검사 없이 된다. 다만 마지막 지분을 다 태우면 공동 준비금이 지분 없이 남아
+    // 회수될 때 다음 예치자가 가져가므로(알려진 경계였다) 마지막 한 단위는 남겨야 한다
+    let mut e = Env::with_params(params(|p| p.junior_min_bps = 1_500)).await;
+    let arrival = e.vessel_in_port(IMO).await;
+    e.investor(100_000 * USDC).await;
+    let (j1, j1_token) = e.junior(2_000 * USDC).await;
+    let (j2, j2_token) = e.junior(1_000 * USDC).await;
+    let (s, s_token) = e.supplier().await;
+    e.register60(&s, 1, IMO, arrival, 10_000 * USDC).await.unwrap();
+    e.receipt(&s, 1).await.unwrap();
+    e.advance(&s, &s_token, 1, IMO).await.unwrap(); // 7,500
+    e.advance_days(66).await;
+    e.mark_overdue(1, IMO).await.unwrap(); // 연체 7,500 > 공동 준비금 3,000
+    // 새 후순위 돈은 받지 않는다(옛 지분이 있고 값이 0이다. 받으면 옛 손실을 메운다)
+    let (new, new_token) = e.junior(0).await;
+    e.mint_to(&new_token, 5_000 * USDC).await;
+    assert_err(e.junior_move(&new, &new_token, 5_000 * USDC, true).await, HjError::JuniorWipedOut);
+    // 값 0인 지분은 0원에 소각된다(예전에는 JuniorLocked)
+    e.junior_move(&j1, &j1_token, 2_000 * USDC, false).await.unwrap();
+    assert_eq!((e.balance(j1_token).await, e.config().await.junior_shares_total), (0, 1_000 * USDC));
+    // 마지막 지분을 다 태우면 공동 준비금 3,000이 주인 없이 남는다
+    assert_err(e.junior_move(&j2, &j2_token, 1_000 * USDC, false).await, HjError::LastSharesHoldRecovery);
+    e.junior_move(&j2, &j2_token, 1_000 * USDC - 1, false).await.unwrap();
+    assert_eq!(e.config().await.junior_shares_total, 1);
+    // 연체가 늦게라도 다 갚아지면 공동 준비금(3,000 + 이 상환의 준비금 적립)은 남은 한 단위의 몫이다
+    let (owner, owner_token) = e.admin_wallet(10_000 * USDC).await;
+    e.repay(&owner, &owner_token, &s_token, 1, IMO, 10_000 * USDC).await.unwrap();
+    let pooled = e.config().await.junior_cash;
+    assert!(pooled > 3_000 * USDC);
+    e.junior_move(&j2, &j2_token, 1, false).await.unwrap();
+    assert_eq!(e.balance(j2_token).await, pooled);
+    let c = e.config().await;
+    assert_eq!((c.junior_cash, c.junior_shares_total), (0, 0));
+    // 이제 새 후순위가 1:1로 들어온다
+    e.junior_move(&new, &new_token, 5_000 * USDC, true).await.unwrap();
+    assert_eq!(e.config().await.junior_shares_total, 5_000 * USDC);
+}
+
+#[tokio::test]
+async fn a_junior_holder_who_does_not_burn_cannot_block_the_pool() {
+    // 6회차 G4 장면 2: 상각으로 공동 준비금이 0이 된 뒤 옛 후순위 한 곳이 지분을 태우지 않으면 새 예치가 영영 막혔고,
+    // 최소 비율 때문에 선지급도 막혔다. 이제 공동 준비금이 0이면 누구나 그 지분을 0으로 정리한다(`write_down_worthless`)
+    let mut e = Env::with_params(params(|p| p.junior_min_bps = 1_500)).await;
+    let arrival = e.vessel_in_port(IMO).await;
+    e.investor(100_000 * USDC).await;
+    let (j1, j1_token) = e.junior(2_000 * USDC).await;
+    let (j2, j2_token) = e.junior(1_000 * USDC).await;
+    let (s, s_token) = e.supplier().await;
+    e.register60(&s, 1, IMO, arrival, 10_000 * USDC).await.unwrap();
+    e.receipt(&s, 1).await.unwrap();
+    e.advance(&s, &s_token, 1, IMO).await.unwrap();
+    // 공동 준비금이 남아 있는 동안에는 남의 지분을 정리하지 못한다
+    assert_err(e.write_down(Some(j2.pubkey()), None).await, HjError::BadStatus);
+    e.advance_days(66).await;
+    e.mark_overdue(1, IMO).await.unwrap();
+    assert_err(e.write_down(Some(j2.pubkey()), None).await, HjError::BadStatus);
+    e.advance_days(90).await;
+    e.write_off(1, IMO, &s_token).await.unwrap();
+    assert_eq!(e.config().await.junior_cash, 0);
+    // j1은 0원에 태우고 j2는 태우지 않는다(키 분실, 해산, 버티기)
+    e.junior_move(&j1, &j1_token, 2_000 * USDC, false).await.unwrap();
+    let (new, new_token) = e.junior(0).await;
+    e.mint_to(&new_token, 5_000 * USDC).await;
+    assert_err(e.junior_move(&new, &new_token, 5_000 * USDC, true).await, HjError::JuniorWipedOut);
+    // 아무나 j2의 값 0인 지분을 정리한다. 돈은 움직이지 않는다
+    assert_err(e.write_down(None, None).await, HjError::AccountMismatch);
+    e.write_down(Some(j2.pubkey()), None).await.unwrap();
+    let pos: JuniorPosition = e.load(junior_pda(&j2.pubkey())).await;
+    let c = e.config().await;
+    assert_eq!((pos.shares, c.junior_shares_total, c.junior_cash), (0, 0, 0));
+    assert_err(e.write_down(Some(j2.pubkey()), None).await, HjError::ZeroAmount);
+    assert_err(e.junior_move(&j2, &j2_token, 1, false).await, HjError::ZeroAmount);
+    // 새 후순위가 1:1로 들어오고, 새 배의 깨끗한 채권이 다시 선지급된다
+    e.junior_move(&new, &new_token, 5_000 * USDC, true).await.unwrap();
+    let arrival2 = e.vessel_in_port(IMO2).await;
+    e.register60(&s, 3, IMO2, arrival2, 1_000 * USDC).await.unwrap();
+    e.receipt(&s, 3).await.unwrap();
+    e.advance(&s, &s_token, 3, IMO2).await.unwrap();
+    // 값이 있는 지분은 정리하지 못한다
+    assert_err(e.write_down(Some(new.pubkey()), None).await, HjError::BadStatus);
+    let _ = arrival;
+}
+
+#[tokio::test]
+async fn new_junior_money_does_not_fill_an_old_deficit() {
+    // 후순위 지분이 하나도 없는데 연체 원금이 공동 준비금보다 많으면, 1:1로 받은 새 돈이 곧바로 이미 난 손실을
+    // 메운다(값 = 넣은 돈 − 모자란 만큼). 연체가 정리된 뒤 받는다
+    let mut e = Env::new().await;
+    let arrival = e.vessel_in_port(IMO).await;
+    e.investor(100_000 * USDC).await;
+    let (s, s_token) = e.supplier().await;
+    e.register60(&s, 1, IMO, arrival, 10_000 * USDC).await.unwrap();
+    e.receipt(&s, 1).await.unwrap();
+    e.advance(&s, &s_token, 1, IMO).await.unwrap();
+    e.advance_days(66).await;
+    e.mark_overdue(1, IMO).await.unwrap();
+    let (j, j_token) = e.junior(0).await;
+    e.mint_to(&j_token, 5_000 * USDC).await;
+    assert_err(e.junior_move(&j, &j_token, 5_000 * USDC, true).await, HjError::JuniorDeficit);
+    let (owner, owner_token) = e.admin_wallet(10_000 * USDC).await;
+    e.repay(&owner, &owner_token, &s_token, 1, IMO, 10_000 * USDC).await.unwrap();
+    e.junior_move(&j, &j_token, 5_000 * USDC, true).await.unwrap();
+    assert_eq!(e.config().await.junior_cash, 5_000 * USDC);
 }
 
 #[tokio::test]
@@ -316,8 +427,9 @@ async fn an_advance_counts_the_junior_after_impaired_principal() {
         // 연체 7,500 ≥ 공동 준비금 3,000이면 후순위 값은 0이다. 공동 준비금 9,000이어도 값 1,500 < (7,500 + 7,500) × 15%
         assert_err(e.advance(&s, &s_token, 2, IMO2).await, HjError::JuniorBelowMinimum);
         if top_up == 0 {
-            // 후순위는 한 푼도 뺄 수 없다(인출 바닥과 같은 값)
-            assert_err(e.junior_move(&j, &j_token, USDC, false).await, HjError::JuniorLocked);
+            // 후순위는 한 푼도 받아 갈 수 없다(인출 바닥과 같은 값). 태우면 0원이다
+            e.junior_move(&j, &j_token, USDC, false).await.unwrap();
+            assert_eq!(e.balance(j_token).await, 0);
             continue;
         }
         // 값 9,750 − 7,500 = 2,250이면 딱 된다
@@ -362,6 +474,50 @@ async fn new_senior_money_is_not_shared_with_wiped_out_shares() {
     assert_eq!((e.balance(old_token).await, e.supply(share_pda()).await), (0, 0));
     // 그 뒤 새 예치는 1:1이고 온전히 새 예치자의 몫이다
     e.deposit(&new, &new_token, &new_share, 10_000 * USDC).await.unwrap();
+    e.withdraw(&new, &new_token, &new_share, 10_000 * USDC).await.unwrap();
+    assert_eq!(e.balance(new_token).await, 10_000 * USDC);
+}
+
+#[tokio::test]
+async fn a_senior_holder_who_does_not_burn_cannot_block_new_money() {
+    // 6회차 G4(선순위): 순자산이 0이 된 뒤 옛 지분 하나가 남으면 새 예치가 영영 막혔다(선순위 지분은 토큰이라 프로그램이
+    // 태울 수 없었다). 이제 지분 민트의 영구 위임(설정 PDA)으로 누구나 그 지분을 0원에 정리한다. 동결된 계좌도 된다
+    let mut e = Env::new().await;
+    let arrival = e.vessel_in_port(IMO).await;
+    let (old1, old1_token, old1_share) = e.investor(5_000 * USDC).await;
+    let (old2, _old2_token, old2_share) = e.investor(2_500 * USDC).await;
+    let (s, s_token) = e.supplier().await;
+    e.register60(&s, 1, IMO, arrival, 10_000 * USDC).await.unwrap();
+    e.receipt(&s, 1).await.unwrap();
+    e.advance(&s, &s_token, 1, IMO).await.unwrap();
+    // 순자산이 남아 있는 동안에는 정리하지 못한다
+    assert_err(e.write_down(None, Some(old2_share)).await, HjError::BadStatus);
+    e.advance_days(66).await;
+    e.mark_overdue(1, IMO).await.unwrap();
+    e.advance_days(90).await;
+    e.write_off(1, IMO, &s_token).await.unwrap();
+    let c = e.config().await;
+    assert_eq!((c.pool_cash, c.outstanding_principal), (0, 0));
+    // old1은 0원에 태우고, old2는 태우지 않은 채 승인이 거둬져 계좌가 동결돼 있다
+    e.withdraw(&old1, &old1_token, &old1_share, 5_000 * USDC).await.unwrap();
+    e.approve_investor(&old2_share, &old2.pubkey(), false).await.unwrap();
+    let (new, new_token) = e.wallet(10_000 * USDC).await;
+    e.member(&new.pubkey(), ROLE_INVESTOR).await.unwrap();
+    let new_share = e.share_account(&new.pubkey()).await;
+    e.approve_investor(&new_share, &new.pubkey(), true).await.unwrap();
+    assert_err(e.deposit(&new, &new_token, &new_share, 10_000 * USDC).await, HjError::SeniorWipedOut);
+    // 남의 달러 계좌는 지분 계좌가 아니다
+    assert_err(e.write_down(None, Some(new_token)).await, HjError::AccountMismatch);
+    e.write_down(None, Some(old2_share)).await.unwrap();
+    assert_eq!((e.balance(old2_share).await, e.supply(share_pda()).await), (0, 0));
+    // 정리한 계좌는 다시 동결돼 있다
+    let acc = e.data(old2_share).await;
+    let st = spl_token_2022::extension::StateWithExtensions::<spl_token_2022::state::Account>::unpack(&acc).unwrap();
+    assert!(st.base.is_frozen());
+    assert_err(e.write_down(None, Some(old2_share)).await, HjError::ZeroAmount);
+    // 새 예치는 1:1이고 온전히 새 예치자의 몫이다. 값이 생긴 지분은 정리하지 못한다
+    e.deposit(&new, &new_token, &new_share, 10_000 * USDC).await.unwrap();
+    assert_err(e.write_down(None, Some(new_share)).await, HjError::BadStatus);
     e.withdraw(&new, &new_token, &new_share, 10_000 * USDC).await.unwrap();
     assert_eq!(e.balance(new_token).await, 10_000 * USDC);
 }

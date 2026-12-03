@@ -37,3 +37,6 @@ pub struct Withdrawn { pub investor: Pubkey, pub amount: u64, pub shares: u64 }
 pub struct NotePayment { pub fingerprint: [u8; 32], pub vessel_key: [u8; 32], pub amount: u64, pub repaid_total: u64 }
 #[event]
 pub struct PaymentReported { pub fingerprint: [u8; 32], pub vessel_key: [u8; 32], pub amount: u64, pub late: bool }
+/// 값이 0인 지분을 정리했다(`write_down_worthless`). 후순위는 공동 준비금이 0일 때, 선순위는 순자산이 0일 때만 된다.
+#[event]
+pub struct WrittenDown { pub holder: Pubkey, pub junior_shares: u64, pub senior_shares: u64 }
