@@ -93,7 +93,7 @@ ol.flow{margin:8px 0 0;padding-left:20px} ol.flow li{margin:4px 0}
 
 <section id="supplier">
   <h2>업체가 하는 일: 서랍 속 서류 한 장</h2>
-  <p class="lead">선용품을 실을 때마다 세관에 내는 <b>적재허가(신청)서</b>(「선박용품 등의 관리에 관한 고시」 별지 제3·8호)에 필요한 세 가지가 이미 들어 있습니다. 업체는 아래 칸만 옮겨 적고, 선장이 서명한 허가서 사진을 올립니다.</p>
+  <p class="lead">선용품을 실을 때마다 세관에 내는 <b>적재허가(신청)서</b>(「선박용품 및 항공기용품 등의 관리에 관한 고시」 별지 제3·8호)에 필요한 세 가지가 이미 들어 있습니다. 업체는 아래 칸만 옮겨 적고, 선장이 서명한 허가서 사진을 올립니다.</p>
   <div class="card">
     <div class="form-sheet" aria-label="적재허가서 서식 요약">
       <div class="fs-h">외국 선박용품등 적재허가(신청)서 <span class="small">(서식의 칸 이름 그대로)</span></div>
@@ -198,7 +198,7 @@ ol.flow{margin:8px 0 0;padding-left:20px} ol.flow li{margin:4px 0}
     <table>
       <tr><th>되는 것</th><th>아직 안 되는 것</th></tr>
       <tbody id="statusRows"></tbody>
-      <tr><td colspan="2" class="small">업계 문의 3건(2026-12-02 발송)은 회신이 없습니다. 선박·금액은 모두 합성 데이터이고, 검증 키 세 개는 시험용입니다. 실제 데이터는 체인에 쓰지 않습니다.</td></tr>
+      <tr><td colspan="2" class="small">문의를 세 곳에 보냈고, 한 곳(무역보험공사 부산지사)은 회신했지만 인용하지 말라고 해서 쓰지 않습니다. 두 곳은 회신이 없습니다. 선박·금액은 모두 합성 데이터이고, 검증 키 세 개는 시험용입니다. 실제 데이터는 체인에 쓰지 않습니다.</td></tr>
     </table>
   </div>
 </section>
@@ -327,7 +327,7 @@ const rej=DATA.steps.filter(s=>s.rejected).length;
 document.getElementById('runLead').textContent='트랜잭션 '+DATA.steps.length+'건, 그중 프로그램이 일부러 거절한 것 '+rej+'건, 잔액·이력 확인 '+DATA.checks.length+'개가 모두 일치했습니다. 시간을 건너뛸 수 없어 만기를 25초로 줄여 돌렸습니다.';
 const box=document.getElementById('scenes');
 const WHY={'0x11':'승인 전 계좌(동결)','already in use':'이미 등록된 지문',NoEvidence:'증빙 없음',BadMasterKey:'선장 키가 아님',VesselSanctioned:'제재 선박',ScreeningStale:'심사 부족',NotYetDue:'만기 전',VesselNotEligible:'부도 이력 선박',DebtorNotEligible:'부도 이력 채무자',ConstraintSeeds:'다른 채무자의 그룹 계정',AccountMismatch:'계정이 맞지 않음',PermitOverAllocated:'허가서 금액합계 초과',PermitMismatch:'허가 건 불일치',BadFingerprint:'지문 불일치',VesselNotRecurring:'기항 횟수 부족',ReserveLocked:'열린 채권 있음',FirstDealNotClosed:'이 쌍의 첫 거래(금고 상환이나 은행 입금 확인 서명으로 닫힌 거래 없음)',JuniorBelowMinimum:'후순위 비율 부족',DebtorNotConfirmed:'돈 낼 회사 미확인(관문 2 설정)',PortCallUnattested:'공개 입항 기록 대조 없는 입항',
-  NotAttestor:'검증 키가 아님',BadArrivalOrder:'같은 정박 중복',Unauthorized:'권한 없음',Paused:'운영 멈춤',OwnerNotImmutable:'소유자 고정 아님',WrongRole:'역할이 다름',JuniorLocked:'후순위 최소 비율',Overpayment:'액면 초과'};
+  NotAttestor:'검증 키가 아님',BadArrivalOrder:'같은 정박 중복',Unauthorized:'권한 없음',Paused:'운영 멈춤',OwnerNotImmutable:'소유자 고정 아님',WrongRole:'역할이 다름',JuniorLocked:'후순위 최소 비율',Overpayment:'액면 초과',BadPaidOn:'은행 입금일이 맞지 않음'};
 const esc=s=>String(s).replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
 scenes.forEach((g,i)=>{
   const d=document.createElement('details'); if(i===1||i===scenes.length-3) d.open=true;
@@ -348,6 +348,8 @@ document.getElementById('statusRows').innerHTML=[
   ['프로그램 명령 '+M.instructions+'개, 시험 '+(M.unitTests+M.integrationTests)+'개(그중 공격·구조 시험 '+M.attackTests+'개)와 도구 시험 '+M.toolTests+'개 통과','개발망 배포(웹 수도꼭지에서 시험용 SOL을 받아야 한다)'],
   ['로컬 검증기에서 위 기록 '+DATA.steps.length+'건 실행(거절 '+rej+'건, 확인 '+DATA.checks.length+'개 일치)','실제 입출항 기록·세관 시스템 연결'],
   ['선박 지문, 재입항 조건, 선적국·수신인 삭감, 돈 낼 회사를 확인한 송장만 매입, 첫 거래의 은행 입금 확인 서명, 공급업체 유보금, 후순위 장부, 채무자 그룹 한도','금액·만기와 기항 시각이 계정에 그대로 보임, 관리자 키가 하나, 업그레이드 권한은 배포한 키'],
+  ['금고 상환은 매입 금융회사(관리자)만 넣고 은행 입금일로 제때·지연을 센다, 선지급 전 취소','업체가 메운 돈을 받는 되사기 명령, 첫 거래 입금 확인 서명의 입금일'],
+  ['허가 목록·송장·은행 내역 대조 도구(관문 1, 합성 표본)','대조로 줄어드는 시간은 재지 않았다'],
   ['제재 명단 대조(실제 공개 데이터 9,517척)','선장 휴대폰(패스키) 서명'],
 ].map(r=>'<tr><td>'+r[0]+'</td><td>'+r[1]+'</td></tr>').join('');
 
@@ -373,13 +375,13 @@ document.getElementById('supForm').onsubmit=async e=>{
   const ph=await fileHash(document.getElementById('sPhoto').files[0]);
   const v=lab?byLabel[lab]:byKey[vesselKey(imo)];
   const own=document.getElementById('sOwn').value==='y';
-  let h='<div class="grid"><div class="stat"><b>'+fp.slice(0,12)+'…</b><span>허가 지문(허가번호+IMO. 시연용 키, 실제로는 매입 금융회사가 계산). 채권은 이 허가 건의 줄마다 하나다. 같은 허가번호와 IMO로 만든 지문이면 같은 줄은 누가 올려도 두 번 등록되지 않는다(업체가 다른 지문을 적어 내는 것은 매입 금융회사가 지문을 다시 만들어 맞춰야 막힌다)</span></div>'
-   +'<div class="stat"><b>'+(ph?ph.slice(0,12)+'…':'사진 없음')+'</b><span>허가서 사진의 해시. 사진은 올라가지 않고, 해시는 관문 2에서 매입할 때만 체인에 남는다</span></div>'
+  let h='<div class="grid"><div class="stat"><b>'+fp.slice(0,12)+'…</b><span>허가 지문(허가번호+IMO. 시연용: 이 화면이 매입 금융회사의 지문 계산을 대신한다. 실제로는 등록부 비밀키를 쥔 매입 금융회사가 계산해 업체에 준다). 채권은 이 허가 건의 줄마다 하나다. 같은 허가번호와 IMO로 만든 지문이면 같은 줄은 누가 올려도 두 번 등록되지 않는다(업체가 다른 지문을 적어 내는 것은 매입 금융회사가 지문을 다시 만들어 맞춰야 막힌다)</span></div>'
+   +'<div class="stat"><b>'+(ph?ph.slice(0,12)+'…':'사진 없음')+'</b><span>허가서 사진의 해시. 사진은 올라가지 않는다. 이 화면은 합성 값으로 프로그램을 돌린 것이고, 실제 거래의 해시는 체인에 올리지 않는다(첫 실증은 체인 밖, 기획서 5.1절의 네 조건이 풀리기 전까지)</span></div>'
    +'<div class="stat"><b>'+(v?v.score+'점 · '+v.callsConfirmed+'회':'기록 없음')+'</b><span>이 배의 점수(관문 2 설정에서는 값에 쓰지 않는다. 설정을 끈 배포에서 관리회사가 확인되지 않은 배에서만 쓴다) · 확정된 부산 기항</span></div></div>';
-  h+='<ol class="flow"><li>등록: 허가번호의 지문, 입항 기록, 액면, 만기는 관문 2에서 매입할 때만 체인에 남는다(서명 1번). 증빙 도구(관문 1)로만 쓰면 장부는 체인 밖에 둔다</li>'
+  h+='<ol class="flow"><li>등록: 이 화면은 합성 값으로 프로그램을 돌린 것이다. 실제 거래의 지문·액면·만기는 체인에 올리지 않는다(첫 실증은 체인 밖, 기획서 5.1절의 네 조건이 풀리기 전까지). 증빙 도구(관문 1)로만 쓰면 장부는 체인 밖에 둔다</li>'
    +'<li>매입 단계에서 매입 금융회사의 심사 담당 두 사람(자리 1·2)이 원본과 대조한다. 이 대조 서명이 매입 승인이고, 돈 낼 회사(발주 법인)를 확인한 송장만 산다. 입항은 공개 입항 기록과 맞춰 본 운영자 자리(검증 키 자리 0)가 서명해야 확정된다(자동 대조는 설계). 증빙 도구만 쓰면 검증자는 없다</li>'
    +'<li>'+(v&&v.callsConfirmed>=P.minCallsForAdvance?'다시 오는 배라 선지급 대상이다':'이 배는 확정 기항이 '+(v?v.callsConfirmed:0)+'회라 지금은 기록만 쌓는다(선지급은 '+P.minCallsForAdvance+'회부터)')+(own?'':' · 수신인이 선장 및 선주가 아니라 5%p 낮게')+'</li>'
-   +'<li>만기에 돈 낼 회사가 금고로 갚으면 나머지가 자동으로 나뉘어 들어온다</li></ol>';
+   +'<li>만기에 매입 금융회사가 은행 내역에서 돈 낼 회사의 송금을 확인해 금고에 넣으면 나머지가 규칙대로 나뉜다.</li></ol>';
   out.innerHTML=h;
   document.getElementById('sCount').textContent='입력 7칸 · 사진 1장 · 서명 1번. 한 건을 다 올리면 약 3분 5초(허가서 약 1분 16초 + 발주서·송장·입금·채무자 약 1분 49초, 키 입력 단위 모형, 서류 찾는 시간 제외)';
 };
