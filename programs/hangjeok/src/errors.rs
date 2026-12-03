@@ -96,4 +96,6 @@ pub enum HjError {
     BadPaidOn,
     #[msg("은행 수수료로 볼 부족분은 허용폭 안에서, 액면을 채우는 마지막 입금에만, 업체 몫으로 메울 수 있을 때만 인정합니다(넘으면 감액 종결)")]
     BankChargeExceeded,
+    #[msg("입금 반영 기간이 아직 지나지 않았습니다. 그 전에는 매입 금융회사만 선지급한 채권을 연체로 표시합니다")]
+    PostingLagNotOver,
 }

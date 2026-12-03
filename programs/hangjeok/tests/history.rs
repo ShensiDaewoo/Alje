@@ -388,3 +388,63 @@ async fn a_shortfall_above_the_allowance_is_short() {
         HjError::BankChargeExceeded
     );
 }
+
+#[tokio::test]
+async fn a_stranger_waits_out_the_posting_lag_before_marking_a_financed_line_overdue() {
+    // 둘째 길에서는 은행 입금이 들어왔어도 상환 입력이 늦을 수 있다. 그 사이 아무나 연체로 표시하면 같은 채무자의 다른 송장이
+    // 낮은 등급 조건으로 팔리고, 나중에 입금일로 정상 처리돼도 그 조건은 돌아오지 않는다(5회차 F7).
+    // 입금 반영 기간 동안 선지급한 채권은 매입 금융회사(관리자)만 연체로 표시한다
+    let mut p = default_params();
+    p.posting_lag_secs = 3 * DAY as u32;
+    let mut e = Env::with_params(p).await;
+    let arrival = e.vessel_in_port(IMO).await;
+    e.investor(100_000 * USDC).await;
+    let (s, s_token) = e.supplier().await;
+    let a = gkey(1);
+    // 줄 1·3·5: 60일 만기, 줄 2: 120일 만기. 줄 4: 선지급하지 않은 60일 만기
+    for (n, face) in [(1u8, 10_000 * USDC), (3, 1_000 * USDC), (5, 1_000 * USDC), (4, 1_000 * USDC)] {
+        e.register_debtor(&s, n, IMO, arrival, face, a).await.unwrap();
+        e.receipt(&s, n).await.unwrap();
+    }
+    let (d, due2) = (e.now, e.now + 120 * DAY);
+    e.register_full(&s, 2, IMO, arrival, 10_000 * USDC, d, due2, true, a).await.unwrap();
+    e.receipt(&s, 2).await.unwrap();
+    for n in [1u8, 3, 5] {
+        e.advance(&s, &s_token, n, IMO).await.unwrap();
+    }
+    let due1 = e.note(1).await.due_ts;
+
+    // 만기 + 유예 + 1일: 다른 사람은 선지급한 줄을 아직 표시하지 못한다. 선지급하지 않은 줄은 바로 표시한다
+    e.advance_days(66).await;
+    assert_err(e.mark_overdue(1, IMO).await, HjError::PostingLagNotOver);
+    assert_err(e.mark_overdue(5, IMO).await, HjError::PostingLagNotOver);
+    e.mark_overdue(4, IMO).await.unwrap();
+    // 그 사이 같은 채무자의 다른 송장은 B등급 조건(75%, 1.8%)으로 팔린다
+    e.screen(0, IMO, false).await.unwrap();
+    e.screen(1, IMO, false).await.unwrap();
+    e.advance(&s, &s_token, 2, IMO).await.unwrap();
+    let n2 = e.note(2).await;
+    assert_eq!((n2.advance, n2.fee_bps), (7_500 * USDC, 180));
+    // 매입 금융회사는 입금 반영 기간 안에도 표시한다(입금이 없는 것을 자기 계좌로 안다)
+    let admin = e.admin.insecure_clone();
+    e.mark_overdue_by(&admin, 3, IMO).await.unwrap();
+    assert_eq!(e.group(&a).await.overdue_open, 1);
+    // 줄 1은 만기 전날 들어온 입금을 늦게 넣었다. 연체 표시가 없었으므로 소급 입금으로 세지 않는다
+    let (fin, fin_token) = e.admin_wallet(10_000 * USDC).await;
+    e.repay_on(&fin, &fin_token, &s_token, 1, IMO, 10_000 * USDC, due1 - DAY).await.unwrap();
+    assert_eq!(e.note(1).await.status, ST_REPAID);
+    assert_eq!(e.config().await.backdated_repayments, 0);
+    // 입금 반영 기간이 지나면 누구나 표시한다
+    e.advance_days(3).await;
+    e.mark_overdue(5, IMO).await.unwrap();
+    let g = e.group(&a).await;
+    assert_eq!((g.on_time, g.overdue_open), (1, 2));
+
+    // 설정 검사: 유예 + 입금 반영 기간은 상각 기한보다 짧아야 한다
+    let mut e = Env::bare().await;
+    let mut p = default_params();
+    p.posting_lag_secs = p.writeoff_secs - p.grace_secs;
+    assert_err(e.initialize(p).await, HjError::BadParams);
+    p.posting_lag_secs -= 1;
+    e.initialize(p).await.unwrap();
+}

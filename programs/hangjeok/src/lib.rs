@@ -358,7 +358,7 @@ pub mod hangjeok {
         require!(
             params.min_tenor_secs > 0
                 && params.min_tenor_secs <= params.max_tenor_secs
-                && params.writeoff_secs > params.grace_secs
+                && params.writeoff_secs as u64 > params.grace_secs as u64 + params.posting_lag_secs as u64
                 && params.protocol_fee_share_bps <= 10_000
                 && params.reserve_bps <= 2_000
                 && params.vessel_cap_bps > 0
@@ -976,16 +976,24 @@ pub mod hangjeok {
         Ok(())
     }
 
-    /// 만기와 유예가 지나면 누구나 호출할 수 있다.
+    /// 만기와 유예가 지나면 누구나 호출할 수 있다(호출자가 서명한다).
+    /// 선지급한 채권은 매입 금융회사(관리자)만 만기와 유예 뒤 바로 표시하고, 다른 사람은 입금 반영 기간(`posting_lag_secs`)이
+    /// 더 지나야 표시한다. 둘째 길에서는 은행 입금이 들어왔어도 상환 입력이 늦을 수 있어서, 들어온 돈이 연체로 찍히지 않게 한다.
     /// 풀의 돈이 나가지 않은 채권은 증빙(선장 서명이나 검증자 대조)이 있어야 연체로 남길 수 있다.
     /// 증빙 없는 신고만으로 남의 배 점수를 깎을 수 없다.
     /// 선지급한 채권이면 채무자 그룹 계정을 함께 넘겨야 한다(선지급하지 않은 채권은 선박 기록만 움직인다).
     pub fn mark_overdue(ctx: Context<MarkOverdue>) -> Result<()> {
         let now = Clock::get()?.unix_timestamp;
+        let by_admin = ctx.accounts.caller.key() == ctx.accounts.config.admin;
         let cfg = &mut ctx.accounts.config;
         let n = &mut ctx.accounts.note;
         require!(n.status == ST_REGISTERED || n.status == ST_ADVANCED, HjError::BadStatus);
-        require!(now > n.due_ts + cfg.params.grace_secs as i64, HjError::NotYetDue);
+        let overdue_at = n.due_ts + cfg.params.grace_secs as i64;
+        require!(now > overdue_at, HjError::NotYetDue);
+        require!(
+            n.advance == 0 || by_admin || now > overdue_at + cfg.params.posting_lag_secs as i64,
+            HjError::PostingLagNotOver
+        );
         require!(n.advance > 0 || n.evidence != EVIDENCE_NONE, HjError::NoEvidence);
         if n.advance > 0 && !n.impaired {
             // 돌아오지 않은 원금을 인출용 순자산에서 뺀다.
@@ -1762,6 +1770,8 @@ pub struct AttestPaid<'info> {
 
 #[derive(Accounts)]
 pub struct MarkOverdue<'info> {
+    /// 표시하는 사람. 선지급한 채권은 관리자(매입 금융회사)가 아니면 입금 반영 기간이 더 지나야 한다
+    pub caller: Signer<'info>,
     #[account(mut, seeds = [SEED_CONFIG], bump = config.bump)]
     pub config: Box<Account<'info, Config>>,
     #[account(mut, seeds = [SEED_VESSEL, note.vessel_key.as_ref()], bump = vessel.bump)]

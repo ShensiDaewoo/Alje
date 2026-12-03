@@ -157,6 +157,7 @@ pub fn default_params() -> Params {
         require_confirmed_debtor: false,
         // 은행 수수료 허용폭은 기본으로 끈다(기존 시험의 숫자가 바뀌지 않게). 검증기 흐름은 30으로 돈다
         bank_charge_max: 0,
+        posting_lag_secs: 0,
     }
 }
 
@@ -848,13 +849,34 @@ impl Env {
         self.mark_overdue_with(n, imo, group).await
     }
 
-    /// 그룹 계정을 직접 골라(또는 빼고) 연체 표시를 시도한다.
+    /// 그룹 계정을 직접 골라(또는 빼고) 연체 표시를 시도한다. 표시하는 사람은 수수료를 내는 아무 지갑이다.
     pub async fn mark_overdue_with(&mut self, n: u8, imo: u32, group: Option<Pubkey>) -> TxResult {
+        let payer = self.ctx.payer.insecure_clone();
+        self.mark_overdue_as(&payer, n, imo, group).await
+    }
+
+    /// 정해진 사람(관리자나 다른 지갑)이 연체 표시를 시도한다.
+    pub async fn mark_overdue_by(&mut self, who: &Keypair, n: u8, imo: u32) -> TxResult {
+        let group = self.group_of_financed(n).await;
+        self.mark_overdue_as(who, n, imo, group).await
+    }
+
+    async fn mark_overdue_as(&mut self, who: &Keypair, n: u8, imo: u32, group: Option<Pubkey>) -> TxResult {
         let i = ix(
-            hangjeok::accounts::MarkOverdue { config: config_pda(), vessel: vessel_pda(imo), note: note_pda(&fp(n)), group },
+            hangjeok::accounts::MarkOverdue {
+                caller: who.pubkey(),
+                config: config_pda(),
+                vessel: vessel_pda(imo),
+                note: note_pda(&fp(n)),
+                group,
+            },
             hangjeok::instruction::MarkOverdue {},
         );
-        self.send(&[i], &[]).await
+        if who.pubkey() == self.ctx.payer.pubkey() {
+            self.send(&[i], &[]).await
+        } else {
+            self.send(&[i], &[who]).await
+        }
     }
 
     /// 검증자 두 곳(2번, 0번)이 분쟁 제기에 서명한다.
