@@ -1514,8 +1514,9 @@ pub mod hangjeok {
         Ok(())
     }
 
-    /// 후순위 예치. 돈은 준비금 금고로 들어가고, 공동 준비금(금고 잔액 − 공급업체별 적립)에 대한 지분이 장부에 적힌다.
-    /// 손실은 공급업체 유보금 다음, 선순위 앞에서 이 돈이 진다. 상환 때 떼는 준비금 적립도 이 몫으로 쌓인다.
+    /// 후순위 예치. 돈은 준비금 금고로 들어가고, 공동 준비금(장부 `junior_cash`, 금고 잔액이 아니다)에 대한 지분이 장부에 적힌다.
+    /// 손실은 공급업체 유보금 다음, 선순위 앞에서 이 돈이 진다. 상환 때 떼는 준비금 적립도 이 몫으로 쌓인다
+    /// (후순위 지분이 하나도 없을 때의 적립은 수수료 금고로 간다).
     pub fn junior_deposit(ctx: Context<JuniorMove>, amount: u64) -> Result<()> {
         require!(amount > 0, HjError::ZeroAmount);
         let m = &ctx.accounts.member;

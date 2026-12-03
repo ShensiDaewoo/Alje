@@ -23,7 +23,7 @@ use hangjeok::state::*;
 use solana_keypair::Keypair;
 use solana_signer::Signer;
 
-/// 합성 IMO(체크섬만 맞춘 값). 실제 배의 IMO가 아니다.
+/// 합성 IMO(체크섬만 맞춘 값). 실제 배와 겹치는지 확인하지 않았다.
 const IMO: u32 = 9074729;
 /// 공개 파일(calls.csv)에서 입항·출항 시각을 찾는 열쇠: PORT-MIS 선박 번호(`vessel` 열). 출력이나 채권·연체 기록에는 쓰지 않는다.
 /// 아래의 채권은 합성이고 이 번호의 배와 무관하다.
