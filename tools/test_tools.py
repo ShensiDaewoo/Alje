@@ -159,9 +159,25 @@ class Form7(unittest.TestCase):
 SAMPLES = Path(__file__).parent / "samples"
 
 
-def sample_reconcile():
-    r = lambda name: rc.read(SAMPLES / f"reconcile_{name}.csv")
-    return rc.reconcile(r("permits"), r("invoices"), r("bank"), r("aliases"), dt.date(2099, 4, 30))
+def sample_csv(name):
+    return rc.read(SAMPLES / f"reconcile_{name}.csv")
+
+
+def sample_reconcile(bank=None, bank_charge=0):
+    return rc.reconcile(sample_csv("permits"), sample_csv("invoices"), sample_csv("bank") if bank is None else bank, sample_csv("aliases"),
+                        dt.date(2099, 4, 30), bank_charge=bank_charge)
+
+
+def prow(no, line, amount, buyer, total=""):
+    return dict(permit_no=no, line_no=line, vessel="합성선 T-01", loaded_on="2099-01-01", amount=amount, buyer=buyer, permit_total=total)
+
+
+def irow(no, permit, line, debtor, amount, due="2099-02-28"):
+    return dict(invoice_no=no, permit_no=permit, line_no=line, debtor=debtor, amount=amount, issued_on="2099-01-02", due_on=due)
+
+
+def brow(date, remitter, amount, memo=""):
+    return dict(paid_on=date, remitter=remitter, amount=amount, memo=memo)
 
 
 class Reconcile(unittest.TestCase):
@@ -181,15 +197,16 @@ class Reconcile(unittest.TestCase):
         self.assertEqual((r["status"], r["kind"]), ("전액", "자동"))
         self.assertIn("합성대리점 K · 3,200 (별칭: 합성해운 B의 송금)", rc.paid_text(r))
         # 별칭 파일이 없으면 같은 입금은 이름이 달라 맞추지 않는다(그 송장은 만기가 지난 것으로 남는다)
-        r2 = lambda name: rc.read(SAMPLES / f"reconcile_{name}.csv")
-        res = rc.reconcile(r2("permits"), r2("invoices"), r2("bank"), [], dt.date(2099, 4, 30))
+        res = rc.reconcile(sample_csv("permits"), sample_csv("invoices"), sample_csv("bank"), [], dt.date(2099, 4, 30))
         self.assertEqual({x["no"]: x["status"] for x in res["rows"]}["INV-002"], "만기 지남")
         self.assertTrue(any(p["remitter"] == "합성대리점 K" and why.startswith("이름 불일치") for p, why in res["unmatched"]))
 
     def test_partial_payment(self):
+        # 2,000을 받은 뒤 잔금 3,000에 2,990이 들어왔다. 수수료 허용폭이 0(기본)이면 일부 입금으로 남는다
         r = self.row["INV-003"]
-        self.assertEqual((r["status"], r["kind"], str(r["rem"])), ("부분", "사람", "3000"))
-        self.assertEqual(r["reasons"], ["남은 3,000"])
+        self.assertEqual((r["status"], r["kind"], str(r["rem"]), r["charge"]), ("부분", "사람", "10", 0))
+        self.assertEqual([str(p["amount"]) for p in r["paid"]], ["2000", "2990"])
+        self.assertEqual(r["reasons"], ["남은 10"])
 
     def test_amount_only_match_is_marked(self):
         r = self.row["INV-004"]
@@ -208,26 +225,117 @@ class Reconcile(unittest.TestCase):
         self.assertEqual(self.row["INV-005"]["paid"], [])
         self.assertTrue(any("이름 불일치" in h for h in self.row["INV-005"]["reasons"]))
 
-    def test_overdue_invoice_goes_to_the_claim_bundle(self):
+    def test_overdue_invoice_named_by_an_unmatched_remittance_is_held_out_of_the_bundle(self):
+        # 적요가 INV-005인 1,800 입금이 들어와 있다(송금인이 달라 맞추지는 않았다). 그 송장을 "입금 미확인" 묶음으로 만들지 않는다
         r = self.row["INV-005"]
         self.assertEqual((r["status"], r["kind"]), ("만기 지남", "사람"))
-        self.assertEqual([x["no"] for x in self.res["bundle"]], ["INV-005"])
+        self.assertEqual(self.res["bundle"], [])
+        self.assertEqual([x["no"] for x in self.res["hold"]], ["INV-005"])
         out = rc.render(self.res)
+        hold = out.split("## 묶기 전에 볼 송장")[1].split("## 청구 증빙 묶음")[0]
+        self.assertIn("- 송장 INV-005 · 채무자 합성관리 D", hold)
+        self.assertIn("입금 2099-03-25 · 합성해운 B · 1,800 · 적요 INV-005: 적요에 이 송장번호가 있다. 맞추지 않은 이유: 이름 불일치", hold)
         bundle = out.split("## 청구 증빙 묶음")[1].split("## 요약")[0]
+        self.assertNotIn("INV-005", bundle)
+        self.assertNotIn(rc.NOTE, " / ".join(r["reasons"]))
+
+    def test_overdue_invoice_goes_to_the_claim_bundle(self):
+        # 그 1,800 입금이 없으면 INV-005는 청구 증빙 묶음에 들어간다
+        bank = [b for b in sample_csv("bank") if not (b["remitter"] == "합성해운 B" and b["amount"] == "1800")]
+        res = sample_reconcile(bank=bank)
+        self.assertEqual(([x["no"] for x in res["bundle"]], res["hold"]), (["INV-005"], []))
+        bundle = rc.render(res).split("## 청구 증빙 묶음")[1].split("## 요약")[0]
         self.assertIn("허가 2099-999Z9999-01-00004 줄 1 · 합성선 S-04", bundle)
+        self.assertIn("발주 회사(발주서) 합성관리 D", bundle)
         self.assertIn("입금 미확인(다른 계좌 수금·상계는 조사하지 않음)", bundle)
 
-    def test_permit_line_total_exceeded_or_missing(self):
-        self.assertEqual((self.row["INV-006"]["permit_state"], self.row["INV-006"]["kind"]), ("금액합계 초과", "사람"))
+    def test_same_debtor_amount_holds_overdue_invoices_out_of_the_bundle(self):
+        # 같은 채무자의 같은 금액 송장이 둘이라 별칭 송금을 맞추지 못했다. 둘 다 만기가 지났어도 묶음에 넣지 않는다
+        permits = [prow("P-1", "1", "1000", "합성해운 B"), prow("P-1", "2", "1000", "합성해운 B"), prow("P-2", "1", "700", "합성해운 B")]
+        invoices = [irow("T-1", "P-1", "1", "합성해운 B", "1000"), irow("T-2", "P-1", "2", "합성해운 B", "1000"),
+                    irow("T-3", "P-2", "1", "합성해운 B", "700")]
+        aliases = [dict(debtor="합성해운 B", remitter_alias="합성대리점 K")]
+        res = rc.reconcile(permits, invoices, [brow("2099-02-10", "합성대리점 K", "1000", "선용품")], aliases, dt.date(2099, 3, 31))
+        self.assertEqual(res["unmatched"][0][1], "송장번호 없음 · 같은 금액의 열린 송장이 여럿")
+        self.assertEqual(([x["no"] for x in res["hold"]], [x["no"] for x in res["bundle"]]), (["T-1", "T-2"], ["T-3"]))
+        self.assertIn("합성대리점 K · 1,000 · 적요 선용품: 채무자의 별칭이 남은 금액과 같은 금액을 보냈다", rc.render(res))
+        # 수수료 허용폭(5 = 1,000의 0.5%)을 주면 3 모자란 997도 그 송장들의 것일 수 있다
+        res = rc.reconcile(permits, invoices, [brow("2099-02-10", "합성대리점 K", "997")], aliases, dt.date(2099, 3, 31), bank_charge=5)
+        self.assertEqual(res["unmatched"][0][1], "송장번호 없음 · 같은 금액이거나 은행 수수료만큼 모자란 열린 송장이 여럿")
+        self.assertEqual([x["no"] for x in res["hold"]], ["T-1", "T-2"])
+        self.assertIn("남은 금액보다 3 적게 보냈다(은행 수수료 차감 추정)", rc.render(res))
+
+    def test_permit_line_amount_exceeded_or_missing(self):
+        # INV-006: 줄 금액 2,000에 송장 2,500. 그 허가의 금액합계(2,000)도 넘는다
+        r = self.row["INV-006"]
+        self.assertEqual((r["permit_state"], r["kind"]), ("줄 금액 초과 · 금액합계 초과", "사람"))
+        self.assertIn("줄 금액 초과(허가 줄 금액 2,000, 이 줄의 송장 합계 2,500)", r["reasons"])
         self.assertEqual((self.row["INV-008"]["permit_state"], self.row["INV-008"]["buyer_state"]), ("없음", "-"))
 
-    def test_debtor_differs_from_permit_buyer(self):
+    def test_permit_total_is_checked_per_permit_number(self):
+        # 줄 1은 줄 금액 안이지만, 허가 줄 파일에 없는 줄 2의 송장까지 더하면 허가서 금액합계를 넘는다
+        permits = [prow("P-1", "1", "3000", "합성상사 A", total="5000")]
+        invoices = [irow("T-1", "P-1", "1", "합성상사 A", "3000"), irow("T-2", "P-1", "2", "합성상사 A", "2500")]
+        res = rc.reconcile(permits, invoices, [], [], dt.date(2099, 1, 31))
+        rows = {x["no"]: x for x in res["rows"]}
+        self.assertEqual({k: x["permit_state"] for k, x in rows.items()}, {"T-1": "금액합계 초과", "T-2": "없음 · 금액합계 초과"})
+        self.assertIn("금액합계 초과(허가서 금액합계 5,000, 이 허가의 송장 합계 5,500)", rows["T-1"]["reasons"])
+        # 금액합계 칸은 선택이다. 없으면 줄 검사만 한다
+        bare = [{k: v for k, v in p.items() if k != "permit_total"} for p in permits]
+        res = rc.reconcile(bare, invoices, [], [], dt.date(2099, 1, 31))
+        self.assertEqual([x["permit_state"] for x in res["rows"]], ["맞음", "없음"])
+        # 같은 허가의 줄마다 금액합계가 다르면 대조하지 않는다
+        with self.assertRaises(ValueError):
+            rc.reconcile(permits + [prow("P-1", "2", "2000", "합성상사 A", total="5001")], invoices, [], [], dt.date(2099, 1, 31))
+
+    def test_debtor_differs_from_purchase_order_buyer(self):
         r = self.row["INV-007"]
-        self.assertEqual((r["status"], r["buyer_state"], r["kind"]), ("전액", "불일치(허가서의 발주 회사 합성상사 A)", "사람"))
+        self.assertEqual((r["status"], r["buyer_state"], r["kind"]), ("전액", "불일치(발주서의 발주 회사 합성상사 A)", "사람"))
+        self.assertNotIn("허가서의 발주 회사", rc.render(self.res))
+
+    def test_bank_charge_shortfall_is_matched_but_sent_to_a_person(self):
+        # 표본: INV-003 잔금 3,000에 2,990(적요에 송장번호). 허용폭 = min(--bank-charge, 3,000의 0.5% = 15)
+        res = sample_reconcile(bank_charge=20)
+        r = {x["no"]: x for x in res["rows"]}["INV-003"]
+        self.assertEqual((r["status"], r["kind"], r["rem"], r["charge"]), ("전액", "사람", 0, 10))
+        self.assertIn("은행 수수료 차감 추정 10(사람 확인)", r["reasons"])
+        self.assertIn("2099-04-20 · 합성선사 C · 2,990 (은행 수수료 차감 추정 10)", rc.paid_text(r))
+        self.assertEqual(res["summary"], dict(invoices=8, auto=3, review=5, waiting=0, unmatched=3, bank_charge=1, bundle=0, hold=1))
+        self.assertIn("사람이 볼 것 5건(은행 수수료 차감 추정 1건 포함)", rc.render(res))
+        # 허용폭이 부족분(10)보다 작으면 수수료로 보지 않고 일부 입금으로 남긴다
+        r = {x["no"]: x for x in sample_reconcile(bank_charge=5)["rows"]}["INV-003"]
+        self.assertEqual((r["status"], str(r["rem"]), r["charge"]), ("부분", "10", 0))
+
+    def test_bank_charge_by_remitter_and_the_half_percent_cap(self):
+        permits = [prow("P-1", "1", "1000", "합성상사 A")]
+        invoices = [irow("T-1", "P-1", "1", "합성상사 A", "1000")]
+
+        def run(amount, bank_charge, memo=""):
+            res = rc.reconcile(permits, invoices, [brow("2099-01-20", "합성상사 A", amount, memo)], [], dt.date(2099, 1, 31), bank_charge=bank_charge)
+            return res["rows"][0], [why for _, why in res["unmatched"]]
+        # 송장번호 없이 5 모자란 입금: 허용폭 min(100, 1,000의 0.5% = 5) 안이라 맞추고 사람에게 넘긴다
+        r, um = run("995", 100)
+        self.assertEqual((r["status"], r["kind"], r["charge"], [p["by_amount"] for p in r["paid"]], um), ("전액", "사람", 5, [True], []))
+        # 6 모자라면 0.5% 상한을 넘어 맞추지 않는다
+        r, um = run("994", 100)
+        self.assertEqual(r["paid"], [])
+        self.assertTrue(um[0].startswith("송장번호 없음 · 금액 불일치"))
+        # 적요에 송장번호가 있으면 6 모자란 입금은 일부 입금이다(수수료로 보지 않는다)
+        r, um = run("994", 100, "T-1 대금")
+        self.assertEqual((r["status"], str(r["rem"]), r["charge"]), ("부분", "6", 0))
+        # 허용폭 0(기본)이면 송장번호 없는 995는 맞추지 않는다
+        r, um = run("995", 0)
+        self.assertEqual((r["paid"], len(um)), ([], 1))
 
     def test_summary_line(self):
-        self.assertEqual(self.res["summary"], dict(invoices=8, auto=3, review=5, waiting=0, unmatched=3))
-        self.assertIn("송장 8건 중 자동으로 맞춘 것 3건, 사람이 볼 것 5건", rc.render(self.res))
+        self.assertEqual(self.res["summary"], dict(invoices=8, auto=3, review=5, waiting=0, unmatched=3, bank_charge=0, bundle=0, hold=1))
+        out = rc.render(self.res)
+        self.assertIn("송장 8건 중 자동으로 맞춘 것 3건, 사람이 볼 것 5건, 만기 전이라 입금을 기다리는 것 0건. 맞추지 못한 입금 3건. "
+                      "청구 증빙 묶음 0건, 묶기 전에 볼 송장 1건.", out)
+        # 도구는 시간 절감을 말하지 않는다(재지 않았다)
+        for word in ("시간", "절감", "아껴", "아낀"):
+            self.assertNotIn(word, rc.render(sample_reconcile(bank_charge=20)))
+            self.assertNotIn(word, out)
 
 
 if __name__ == "__main__":
