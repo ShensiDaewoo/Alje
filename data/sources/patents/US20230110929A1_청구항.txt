@@ -1,0 +1,46 @@
+# US20230110929A1 청구항
+명칭: Marine Blockchain Contract and System Connecting a Vessel and Its Engine to Stakeholders
+공개번호: US 2023/0110929 A1 (공개일 2023-04-13). 출원번호: US 17/964,923 (출원일 2022-10-13, 우선일 2021-10-13)
+출원인: 개인(발명자 3명). 청구항: 5항
+Google Patents 표시 상태: Abandoned (Google의 추정이고 미국 특허청 공식 상태가 아니다)
+읽은 곳: https://patents.google.com/patent/US20230110929A1/en (청구범위 절의 글자)
+대조한 공보: https://patentimages.storage.googleapis.com/a2/42/29/ab573d7134c26a/US20230110929A1.pdf (글자 층이 없어 대조하지 못했다)
+읽은 날: 2026-12-03
+받은 HTML sha256: fb30611b1d65a9068914e5760c552c3913a80aa0a558f4a0dff1daf71574edd5
+받은 공보 PDF sha256: 19fa49849a5817d81f7ad38af9908319f8b8678ffcb37b9b6fdddb7b61710f66
+본문 sha256: 0285b1d124b216e56e4a0beb601bb7e46d91f5472cdd8e31ddd5a80f6089adab ('==== 본문 ====' 다음 줄부터 파일 끝까지, UTF-8)
+비고: 독립항은 청구항 1 하나다. 2~5항은 앞 항을 인용한다.
+이 파일은 원문을 옮긴 것이고 권리 범위에 관한 의견이 아니다.
+==== 본문 ====
+[청구범위]
+
+1. A system comprising:
+a time/location service;
+a pulse generator;
+a distributed ledger at plurality of marine blockchain servers;
+a propulsive motor; and
+a maritime vessel, all communicatively coupled.
+
+2. The system of claim 1 further comprising an Engine Permission Switch (EPS) apparatus comprising:
+a cellular data unit;
+a satellite phone link; and
+a location data unit; configured to obtain control signals from at least one of the marine blockchain servers.
+
+3. The system of claim 1 further comprising a distributed blockchain contract (Marine Blockchain) process comprising:
+triggering an alert when location indicia of the propulsive motor and the maritime vessel diverge;
+decrementing a Sec counter based on time and location indicia received from EPS;
+initiating warnings, requests, and engine shutdown when Sec counter value decrements to trigger values;
+performing contract instructions agreed by stakeholders on location, operation, maintenance, finance, and safety which cause engine control processes, wherein Sec is a measure of time and of nautical location displacement.
+
+4. The system of claim 3 wherein said stakeholders comprise:
+at least two of owners, operators, manufacturers, maintainers, regulators, insurers, lien holders, location service providers, harbors, and dockyards of,
+at least one of a propulsive motor and a maritime vessel.
+
+5. The system of claim 1 wherein said propulsive motor comprises a location data unit.
+
+
+[참고: 청구항이 아닌 부분(명세서 문단). 청구항 대조에는 쓰지 않았다]
+
+[0061] Similarly, owners may find financing a used boat is easier with the boat being an MBC connected vessel. This could be due to the extensive owner's maintenance records regarding the last three years of boat maintenance history.
+
+[0062] From the viewpoint of the lender, if the owner is a borderline economic risk the lender may require an automatic “repossession of the financed boat” via the MBC system denial of electronic fuel due to non-payment of a loan payment when due. In such case, the owner would not be able to start the boat without lender release sent to MBC in a legal manner.
