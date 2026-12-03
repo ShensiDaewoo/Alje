@@ -1398,11 +1398,12 @@ pub mod hangjeok {
                 <= logic::vessel_cap(nav, p.group_cap_bps),
             HjError::GroupCapExceeded
         );
-        // 후순위 비율: 이 선지급까지 더한 미상환 원금에 대해 공동 준비금(장부 `junior_cash`)이
-        // 최소 비율 이상이어야 한다. 후순위 인출과 같은 값으로 센다.
-        let pooled = cfg.junior_cash;
+        // 후순위 비율: 이 선지급까지 더한 미상환 원금에 대해 후순위 값(장부 `junior_cash` − 연체 원금)이 최소 비율
+        // 이상이어야 한다. 후순위 인출 바닥(연체 원금 + 미상환 원금 × 최소 비율)과 같은 값이다. 연체 원금은 곧 공동
+        // 준비금에서 나갈 돈이라, 빼지 않으면 후순위가 이미 다 쓰인 풀에서도 새 선지급이 나간다(6회차 G6)
+        let junior_value = cfg.junior_cash.saturating_sub(cfg.impaired_principal);
         let outstanding_after = cfg.outstanding_principal.checked_add(amount).ok_or(HjError::MathOverflow)?;
-        require!(pooled >= logic::vessel_cap(outstanding_after, p.junior_min_bps), HjError::JuniorBelowMinimum);
+        require!(junior_value >= logic::vessel_cap(outstanding_after, p.junior_min_bps), HjError::JuniorBelowMinimum);
 
         let seeds: &[&[u8]] = &[SEED_CONFIG, &[cfg.bump]];
         token_interface::transfer_checked(
@@ -2014,7 +2015,7 @@ pub struct Advance<'info> {
     pub mint: Box<InterfaceAccount<'info, Mint>>,
     #[account(mut)]
     pub vault: Box<InterfaceAccount<'info, TokenAccount>>,
-    /// 쓰지 않는다. 후순위 비율은 장부(`junior_cash`)로 센다. 명령의 계정 목록을 바꾸지 않으려고 남겨 둔다
+    /// 쓰지 않는다. 후순위 비율은 장부(`junior_cash` − 연체 원금)로 센다. 명령의 계정 목록을 바꾸지 않으려고 남겨 둔다
     pub reserve_vault: Box<InterfaceAccount<'info, TokenAccount>>,
     #[account(mut, token::mint = mint, token::authority = supplier, token::token_program = token_program)]
     pub supplier_token: Box<InterfaceAccount<'info, TokenAccount>>,

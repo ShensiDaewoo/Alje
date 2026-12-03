@@ -296,6 +296,45 @@ async fn an_advance_needs_the_junior_minimum_behind_it() {
 }
 
 #[tokio::test]
+async fn an_advance_counts_the_junior_after_impaired_principal() {
+    // 6회차 G6: 선지급의 후순위 비율은 인출 바닥과 같은 값(공동 준비금 − 연체 원금)으로 센다. 연체가 공동 준비금을
+    // 넘어 후순위가 사실상 없는 풀에서는 새 선지급이 나가지 않는다(예전에는 공동 준비금 3,000만 보고 통과했다)
+    for (junior, top_up) in [(3_000u64, 0u64), (9_000, 750)] {
+        let mut e = Env::with_params(params(|p| p.junior_min_bps = 1_500)).await;
+        let arrival = e.vessel_in_port(IMO).await;
+        e.investor(100_000 * USDC).await;
+        let (j, j_token) = e.junior(junior * USDC).await;
+        let (s, s_token) = e.supplier().await;
+        e.register60(&s, 1, IMO, arrival, 10_000 * USDC).await.unwrap();
+        e.receipt(&s, 1).await.unwrap();
+        e.advance(&s, &s_token, 1, IMO).await.unwrap(); // 7,500
+        e.advance_days(66).await;
+        e.mark_overdue(1, IMO).await.unwrap();
+        let arrival2 = e.vessel_in_port(IMO2).await;
+        e.register60(&s, 2, IMO2, arrival2, 10_000 * USDC).await.unwrap();
+        e.receipt(&s, 2).await.unwrap();
+        // 연체 7,500 ≥ 공동 준비금 3,000이면 후순위 값은 0이다. 공동 준비금 9,000이어도 값 1,500 < (7,500 + 7,500) × 15%
+        assert_err(e.advance(&s, &s_token, 2, IMO2).await, HjError::JuniorBelowMinimum);
+        if top_up == 0 {
+            // 후순위는 한 푼도 뺄 수 없다(인출 바닥과 같은 값)
+            assert_err(e.junior_move(&j, &j_token, USDC, false).await, HjError::JuniorLocked);
+            continue;
+        }
+        // 값 9,750 − 7,500 = 2,250이면 딱 된다
+        e.mint_to(&j_token, top_up * USDC).await;
+        e.junior_move(&j, &j_token, top_up * USDC, true).await.unwrap();
+        e.advance(&s, &s_token, 2, IMO2).await.unwrap();
+        let c = e.config().await;
+        assert_eq!((c.junior_cash, c.impaired_principal, c.outstanding_principal), (9_750 * USDC, 7_500 * USDC, 15_000 * USDC));
+        // 첫 채권을 상각해도 새 선지급 뒤에는 최소 비율만큼 후순위가 남는다(예전에는 0이 될 수 있었다)
+        e.advance_days(90).await;
+        e.write_off(1, IMO, &s_token).await.unwrap();
+        let c = e.config().await;
+        assert_eq!((c.junior_cash, c.outstanding_principal, c.senior_loss_total), (2_250 * USDC, 7_500 * USDC, 0));
+    }
+}
+
+#[tokio::test]
 async fn new_senior_money_is_not_shared_with_wiped_out_shares() {
     // 손실로 선순위 순자산이 0이 된 뒤 새 예치를 1:1로 받으면 가치 0인 옛 지분이 새 돈을 나눠 갖는다(5회차 F3)
     let mut e = Env::new().await;
