@@ -31,6 +31,9 @@ h2{font-size:22px;margin:0 0 4px;letter-spacing:-.01em}
 .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
 input,select{font:inherit;color:inherit;background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:10px 12px;min-width:0}
 input[type=text]{flex:1 1 180px}
+/* 긴 선택지가 휴대폰 폭을 넘지 않게 */
+select{max-width:100%}
+.row>label{max-width:100%}
 button{font:inherit;border:0;border-radius:10px;padding:10px 16px;background:var(--brand);color:var(--brand-ink);cursor:pointer}
 button.ghost{background:var(--chip);color:var(--ink)}
 .chips{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}
@@ -75,9 +78,19 @@ footer{margin-top:48px;color:var(--sub);font-size:13px}
 .fs em{display:block;font-style:normal;color:var(--sub);font-size:12px}
 .fs.hl{border:2px solid var(--brand)}
 .fl{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--sub);flex:1 1 160px}
-.fl input{color:var(--ink)}
+/* 세로 묶음(.fl) 안의 입력 칸은 늘어나지 않는다(위의 flex:1 1 180px가 세로 방향에서는 높이가 된다) */
+.fl input,.fl select{color:var(--ink);flex:0 0 auto}
+.pill.mute{background:var(--chip);color:var(--ink);font-weight:500}
+.f7{margin-top:14px;border:1px solid var(--line);border-radius:10px;padding:12px;background:var(--bg)}
+.f7 .tw{overflow-x:auto}
+.f7 table{font-size:13px}
+.f7 td{word-break:break-all}
+.f7 .f7v{display:none}
+.f7 .f7v th{width:40%;border-top:1px solid var(--line)}
+.f7 .f7v tr:first-child th,.f7 .f7v tr:first-child td{border-top:0}
+td code{white-space:nowrap}
 ol.flow{margin:8px 0 0;padding-left:20px} ol.flow li{margin:4px 0}
-@media (max-width:520px){ .why{grid-column:2;justify-self:start;margin-top:3px} }
+@media (max-width:520px){ .why{grid-column:2;justify-self:start;margin-top:3px;white-space:normal} .f7 .f7h{display:none} .f7 .f7v{display:table} }
 </style>
 </head>
 <body>
@@ -93,12 +106,12 @@ ol.flow{margin:8px 0 0;padding-left:20px} ol.flow li{margin:4px 0}
 
 <section id="supplier">
   <h2>업체가 하는 일: 서랍 속 서류 한 장</h2>
-  <p class="lead">선용품을 실을 때마다 세관에 내는 <b>적재허가(신청)서</b>(「선박용품 및 항공기용품 등의 관리에 관한 고시」 별지 제3·8호)에 필요한 세 가지가 이미 들어 있습니다. 업체는 아래 칸만 옮겨 적고, 선장이 서명한 허가서 사진을 올립니다. 사진은 적재승선자의 주민등록번호·주소 칸을 가린 뒤 보냅니다. 매입 금융회사는 그 칸을 받지 않고, 원본 대조는 업체 사무실에서 원본을 보고 합니다.</p>
+  <p class="lead">선용품을 실을 때마다 세관에 내는 <b>적재허가(신청)서</b>(「선박용품 및 항공기용품 등의 관리에 관한 고시」 별지 제3·8호)에 필요한 칸이 이미 들어 있습니다(굵은 테두리 세 칸이 핵심). 업체는 아래 칸만 옮겨 적고, 선장이 서명한 허가서 사진을 고릅니다(사진은 이 컴퓨터를 떠나지 않고 지문만 남습니다). 실제로 매입 금융회사에 낼 때는 적재승선자의 주민등록번호·주소 칸을 가린 뒤 보냅니다. 매입 금융회사는 그 칸을 받지 않고, 원본 대조는 업체 사무실에서 원본을 보고 합니다.</p>
   <div class="card">
     <div class="form-sheet" aria-label="적재허가서 서식 요약">
       <div class="fs-h">외국 선박용품등 적재허가(신청)서 <span class="small">(서식의 칸 이름 그대로)</span></div>
       <div class="fs-g">
-        <div class="fs hl">① 신청번호(허가번호)<em>채권 지문의 재료. 전국에 하나</em></div>
+        <div class="fs hl">① 신청번호(허가번호)<em>채권 지문의 재료. 같은 허가 줄을 두 번 올리지 못하게 한다</em></div>
         <div class="fs">⑥ 사업자등록번호<em>회원 확인(심사 담당이 대조)</em></div>
         <div class="fs hl">⑨ 최종입항신고번호<em>그 배의 그 기항을 가리킨다</em></div>
         <div class="fs">⑩ 선명 · ⑬ 국적<em>선박 계정 · 선적국 등급</em></div>
@@ -142,7 +155,7 @@ ol.flow{margin:8px 0 0;padding-left:20px} ol.flow li{margin:4px 0}
 
 <section id="debtors">
   <h2>같은 배, 다른 채무자</h2>
-  <p class="lead">배는 거래를 찾는 열쇠이고, 값은 돈 낼 회사의 이력으로 매깁니다. 세관 적재허가 한 건에 발주 회사가 다른 품목 두 줄이 적힌 경우입니다. 두 줄은 만기가 같고 같은 날 같은 조건으로 매입됐습니다. 만기 뒤 A는 입금이 없어 연체가 됐고 B는 전액 갚았습니다. 아래는 로컬 검증기 실행 기록에 남은 그 순간의 계정 상태이고, 맨 아래는 같은 배가 다시 왔을 때 올라온 송장 세 장의 조건입니다.</p>
+  <p class="lead">배는 거래를 찾는 열쇠이고, 값은 돈 낼 회사의 이력으로 매깁니다. 세관 적재허가 한 건에 발주 회사가 다른 품목 두 줄이 적힌 경우를 가정했습니다(실무에서 이렇게 적는지는 확인하지 않았습니다). 두 줄은 만기가 같고 같은 날 같은 조건으로 매입됐습니다. 만기 뒤 A는 입금이 없어 연체가 됐고 B는 전액 갚았습니다. 아래는 로컬 검증기 실행 기록에 남은 그 순간의 계정 상태이고, 맨 아래는 같은 배가 다시 왔을 때 올라온 송장 세 장의 조건입니다.</p>
   <div class="card">
     <p style="margin:0 0 8px"><span class="pill warn">합성 거래 · 실제 회사와 무관</span></p>
     <table id="debtorTable"></table>
@@ -154,10 +167,10 @@ ol.flow{margin:8px 0 0;padding-left:20px} ol.flow li{margin:4px 0}
     <p class="small" id="nextNote" style="margin-bottom:0"></p>
   </div>
   <div class="card" style="margin-top:10px">
-    <p style="margin:0 0 8px"><b>심사자의 여섯 질문</b> <span class="pill warn">합성 거래 · 실제 회사와 무관</span></p>
+    <p style="margin:0 0 8px"><b>심사자의 일곱 질문</b> <span class="pill warn">합성 거래 · 실제 회사와 무관</span></p>
     <table id="sixTable"></table>
     <p id="sixNote" style="margin:10px 0 0"></p>
-    <p class="small" style="margin-bottom:0">"확인"과 "미확인"은 위 순간의 계정 상태에서만 뽑았습니다. 프로그램에 대조하는 칸이 없는 질문은 미확인으로 둡니다.</p>
+    <p class="small" style="margin-bottom:0">"확인"·"사본 대조"와 "미확인"은 위 순간의 계정 상태에서만 뽑았습니다. 프로그램에 대조하는 칸이 없는 질문은 미확인으로 둡니다. "사본 대조"는 업체가 낸 사본을 매입 금융회사 심사 담당 두 사람이 맞춰 봤다는 뜻이고, 세관·선장·발주자가 확인해 준 것이 아닙니다.</p>
   </div>
 </section>
 
@@ -182,6 +195,7 @@ ol.flow{margin:8px 0 0;padding-left:20px} ol.flow li{margin:4px 0}
 <section id="run">
   <h2>실행 기록</h2>
   <p class="lead" id="runLead"></p>
+  <p class="small" id="runNote" style="margin:-8px 0 12px"></p>
   <div class="row"><button class="ghost" id="openAll" type="button">전부 펼치기</button><button class="ghost" id="onlyNo" type="button">거절된 것만</button></div>
   <div id="scenes"></div>
 </section>
@@ -264,15 +278,43 @@ const FLAGS=['미확인','우선특권 인정','그 밖'];
 // ───────── 화면 ─────────
 const P=DATA.snapshots.params;
 document.getElementById('notice').textContent=
-  '이 화면은 로컬 검증기에서 실제로 실행한 기록('+DATA.steps.length+'건)을 재생합니다. 실서비스가 아니고, 선박·금액은 합성 데이터입니다. 지금 체인에 연결돼 있지 않습니다.';
+  '이 화면은 개발용 컴퓨터의 시험 블록체인에서 실제로 돌린 기록('+DATA.steps.length+'건)을 다시 보여 줍니다. 실서비스가 아니고, 선박·금액은 합성 데이터입니다. 지금 체인에 연결돼 있지 않습니다.';
 
+// 화면에 보일 때만 바꾸는 이름표(실행 기록의 원래 문구 → 화면 문구). 실행 기록 JSON은 그대로 두고, 바꾼 사실은 실행 기록 머리에 적는다.
+// 앞에서부터 한 번만 바꾼다(바꾼 결과를 다시 바꾸지 않는다).
+const RELABEL={
+  // 배가 갚는 것이 아니다. 갚는 것은 돈 낼 회사다
+  '제때 갚는 배':'채무자가 제때 갚은 배','갚지 않는 배':'채무자가 갚지 않은 배','갚지 않은 배':'채무자가 갚지 않은 배',
+  // 입항은 공개 입항 기록과 맞춰 본 서명이다(항만 당국의 증명이 아니다)
+  '부산 입항 증명 1/2':'부산 입항 서명 1/2(공개 입항 기록 대조)','부산 입항 증명 2/2':'부산 입항 서명 2/2(공개 입항 기록 대조)','부산 입항 증명 1/1':'부산 입항 서명 1/1(공개 입항 기록 대조)',
+  '(입금 반영 기간이 지나면 누구나 호출 가능)':'(입금 반영 기간이 지나면 호출 가능. 실서비스에서는 매입 금융회사만 부르게 할 설계)',
+  '(자리 0·1)':'(운영자·심사 담당)',
+  '서류 대조 전에는 적어 낸 발주 회사를 채무자로 쓰지 않는다':'서류 대조 전 채무자 확정 여부:',
+  '수신인이 선주가 아닌 주문으로 기록됨':'수신인이 "선장 및 선주"인 주문으로 기록됐나:',
+  '(선지급 금액, 비율, 수수료 bps)':'(선지급 금액, 비율, 수수료)',
+  '선지급 비율, 수수료 bps':'선지급 비율, 수수료',
+  '(상태 0 = 등록됨, 선지급 0)':'(상태, 선지급 금액)',
+  '셋째 줄은 취소됨(상태 6), 허가 건':'셋째 줄은 취소됨. 상태, 허가 건',
+  '줄 4는 업체 신고. 상태 2 = 닫힘, 6 = 취소)':'줄 4는 업체 신고)',
+};
+const RELABEL_RE=new RegExp(Object.keys(RELABEL).sort((a,b)=>b.length-a.length).map(k=>k.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')).join('|'),'g');
+const relabel=s=>String(s).replace(RELABEL_RE,m=>RELABEL[m]);
+// 값의 표기만 바꾸는 것(원래 이름표 → {원래 값: 화면 값}). 원래 값이 다르면 그대로 보인다
+const REVALUE={
+  'A와 B: 둘 다 금융 이력이 없는 확인된 채무자라 같은 조건(선지급 금액, 비율, 수수료 bps)':{'3360 70% 120 / 2240 70% 120':'3,360달러 70% 1.2% / 2,240달러 70% 1.2%'},
+  'A 앞: 값을 매긴 이력의 점수, 등급, 선지급 비율, 수수료 bps':{'440점 C 65% 180':'440점 C등급 65% 1.8%'},
+  'B 앞: 값을 매긴 이력의 점수, 등급, 선지급 비율, 수수료 bps':{'540점 B 70% 120':'540점 B등급 70% 1.2%'},
+  '발주 회사 칸 비움: 사지 않았다(상태 0 = 등록됨, 선지급 0)':{'0 0':'등록됨 · 0달러'},
+  '셋째 줄은 취소됨(상태 6), 허가 건 배정액과 줄 수':{'6 6000 3':'취소 · 6,000달러 · 3줄'},
+  '네 줄의 끝(줄 1·2는 금고 상환, 줄 3은 취소, 줄 4는 업체 신고. 상태 2 = 닫힘, 6 = 취소)':{'2 2 6 2':'닫힘 · 닫힘 · 취소 · 닫힘'},
+};
 const byKey=Object.fromEntries(DATA.snapshots.vessels.map(v=>[v.key,v]));
 // 실행 기록의 배는 합성선 이름(S-02~S-08)으로 찾는다. 지문의 재료는 IMO 형식이 아닌 합성 식별자라 화면에서 다시 만들지 않는다
 const byLabel=Object.fromEntries(DATA.snapshots.vessels.filter(v=>v.label).map(v=>[v.label,v]));
 const labelOf=s=>{const m=String(s).trim().toUpperCase().replace(/^합성선\s*/,''); return byLabel[m]?m:null;};
 const samples=document.getElementById('samples');
 DATA.snapshots.vessels.forEach(v=>{
-  const b=document.createElement('button'); b.type='button'; b.className='chip'; b.textContent=v.name+' · 합성선 '+v.label;
+  const b=document.createElement('button'); b.type='button'; b.className='chip'; b.textContent=relabel(v.name)+' · 합성선 '+v.label;
   b.onclick=()=>{document.getElementById('imo').value='합성선 '+v.label; showVessel(v.label);}; samples.appendChild(b);
 });
 function showVessel(raw){
@@ -287,7 +329,9 @@ function showVessel(raw){
   if(!v){ out.innerHTML=h+'<p><span class="pill warn">이 지문으로 열린 계정이 없습니다</span></p><p class="small">이 배에는 아직 기록이 없습니다. 첫 거래는 점수 500점(B등급)에서 시작합니다.</p>'; return; }
   }
   const t=tierOf(v.score); const ok=!v.sanctionListed&&t!=='D';
-  h+='<p style="margin:10px 0 0"><span class="pill '+(v.sanctionListed?'bad':ok?'ok':'bad')+'">'+(v.sanctionListed?'제재 명단 등재 · 등록 거절':ok?'선지급 가능 · '+t+'등급':'선지급 불가 · '+t+'등급')+'</span></p>';
+  // 관문 2 설정에서는 배의 등급으로 값을 매기지 않으므로 "선지급 가능"이라고 쓰지 않는다
+  h+='<p style="margin:10px 0 0"><span class="pill '+(v.sanctionListed?'bad':P.requireConfirmedDebtor?'mute':ok?'ok':'bad')+'">'
+    +(v.sanctionListed?'제재 명단 등재 · 등록 거절':P.requireConfirmedDebtor?'배 등급 '+t+' · 관문 2에서는 값에 쓰지 않음':ok?'선지급 가능 · '+t+'등급':'선지급 불가 · '+t+'등급')+'</span></p>';
   h+='<div class="grid">'
    +'<div class="stat"><b>'+v.score+'</b><span>선박 점수(0~1000). 관문 2 설정에서는 값에 쓰지 않는다. 설정을 끈 배포에서 관리회사가 확인되지 않은 배에서만, 채무자를 모를 때 쓴다</span></div>'
    +'<div class="stat"><b>'+v.callsConfirmed+'회</b><span>확정된 부산 기항</span></div>'
@@ -326,7 +370,9 @@ function calc(){
 const scenes=[]; DATA.steps.forEach(s=>{let g=scenes.find(x=>x.name===s.scene); if(!g){g={name:s.scene,steps:[],checks:[]};scenes.push(g);} g.steps.push(s);});
 DATA.checks.forEach(c=>{const g=scenes.find(x=>x.name===c.scene); if(g) g.checks.push(c);});
 const rej=DATA.steps.filter(s=>s.rejected).length;
-document.getElementById('runLead').textContent='트랜잭션 '+DATA.steps.length+'건, 그중 프로그램이 일부러 거절한 것 '+rej+'건, 잔액·이력 확인 '+DATA.checks.length+'개가 모두 일치했습니다. 시간을 건너뛸 수 없어 만기를 25초로 줄여 돌렸습니다.';
+// 흐름의 만기는 채권마다 22~90초다(장면 2는 25초, 장면 3·4·6과 첫 거래는 90초, 장면 7은 22초, 장면 8은 40초, 장면 9는 60초)
+document.getElementById('runLead').textContent='트랜잭션 '+DATA.steps.length+'건, 그중 프로그램이 일부러 거절한 것 '+rej+'건, 잔액·이력 확인 '+DATA.checks.length+'개가 모두 일치했습니다. 시간을 건너뛸 수 없어 만기를 22~90초로 줄여 돌렸습니다(장면 8은 40초).';
+document.getElementById('runNote').textContent='표시용으로 이름표와 값의 표기만 바꿨다. 원래 기록은 runs/'+(DATA.meta&&DATA.meta.run||'local-*.json')+'에 그대로 있다.';
 const box=document.getElementById('scenes');
 const WHY={'0x11':'승인 전 계좌(동결)','already in use':'이미 등록된 지문',NoEvidence:'증빙 없음',BadMasterKey:'선장 키가 아님',VesselSanctioned:'제재 선박',ScreeningStale:'심사 부족',NotYetDue:'만기 전',VesselNotEligible:'부도 이력 선박',DebtorNotEligible:'부도 이력 채무자',ConstraintSeeds:'다른 채무자의 그룹 계정',AccountMismatch:'계정이 맞지 않음',PermitOverAllocated:'허가서 금액합계 초과',PermitMismatch:'허가 건 불일치',BadFingerprint:'지문 불일치',VesselNotRecurring:'기항 횟수 부족',ReserveLocked:'열린 채권 있음',FirstDealNotClosed:'이 쌍의 첫 거래(금고 상환이나 은행 입금 확인 서명으로 닫힌 거래 없음)',JuniorBelowMinimum:'후순위 비율 부족',DebtorNotConfirmed:'돈 낼 회사 미확인(관문 2 설정)',PortCallUnattested:'공개 입항 기록 대조 없는 입항',
   NotAttestor:'검증 키가 아님',BadArrivalOrder:'같은 정박 중복',Unauthorized:'권한 없음',Paused:'운영 멈춤',OwnerNotImmutable:'소유자 고정 아님',WrongRole:'역할이 다름',JuniorLocked:'후순위 최소 비율',Overpayment:'액면 초과',BadPaidOn:'은행 입금일이 맞지 않음',BankChargeExceeded:'은행 수수료 허용폭 초과',PostingLagNotOver:'입금 반영 기간 안(매입 금융회사만 표시)',SeniorWipedOut:'선순위 바닥(옛 지분 소각 먼저)',MintExtensionNotAllowed:'허용하지 않는 토큰 확장'};
@@ -334,12 +380,19 @@ const esc=s=>String(s).replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[
 scenes.forEach((g,i)=>{
   const d=document.createElement('details'); if(i===1||i===scenes.length-3) d.open=true;
   const nr=g.steps.filter(s=>s.rejected).length;
-  d.innerHTML='<summary><span>'+esc(g.name.replace(/^\[\d+\]\s*/,''))+'</span><span class="n">'+g.steps.length+'건'+(nr?' · 거절 '+nr:'')+'</span></summary>'
-   +'<ul class="steps">'+g.steps.map(s=>'<li data-r="'+(s.rejected?1:0)+'"><span class="mk '+(s.rejected?'no':'ok')+'">'+(s.rejected?'✕':'✓')+'</span><span>'+esc(s.label)+'</span>'+(s.rejected?'<span class="why">'+esc(WHY[s.rejected]||s.rejected)+'</span>':'')+'</li>').join('')
-   +g.checks.map(c=>'<li class="chk" data-r="0"><span class="mk ok">≡</span><span>'+esc(c.label)+' <b>'+esc(fmtVal(c.actual))+'</b></span></li>').join('')+'</ul>';
+  d.innerHTML='<summary><span>'+esc(relabel(g.name.replace(/^\[\d+\]\s*/,'')))+'</span><span class="n">'+g.steps.length+'건'+(nr?' · 거절 '+nr:'')+'</span></summary>'
+   +'<ul class="steps">'+g.steps.map(s=>'<li data-r="'+(s.rejected?1:0)+'"><span class="mk '+(s.rejected?'no':'ok')+'">'+(s.rejected?'✕':'✓')+'</span><span>'+esc(relabel(s.label))+'</span>'+(s.rejected?'<span class="why">'+esc(WHY[s.rejected]||s.rejected)+'</span>':'')+'</li>').join('')
+   +g.checks.map(c=>'<li class="chk" data-r="0"><span class="mk ok">≡</span><span>'+esc(relabel(c.label))+' <b>'+esc(showVal(c.label,c.actual))+'</b></span></li>').join('')+'</ul>';
   box.appendChild(d);
 });
-function fmtVal(v){ return /^\d{7,}$/.test(v) ? (Number(BigInt(v))/1e6).toLocaleString('ko-KR',{maximumFractionDigits:2})+'달러' : v; }
+// 값 표기: 정해 둔 값이면 그 표기, 아니면 금액(원시 단위 7자리 이상)은 달러로, true/false는 예/아니오로
+function showVal(label,v){ const m=REVALUE[label]; return m&&m[v]!==undefined?m[v]:fmtVal(v); }
+function fmtVal(v){
+  v=String(v);
+  if(/^\d{7,}$/.test(v)) return (Number(BigInt(v))/1e6).toLocaleString('ko-KR',{maximumFractionDigits:2})+'달러';
+  if(/^(true|false)( (true|false))*$/.test(v)) return v.split(' ').map(x=>x==='true'?'예':'아니오').join(' · ');
+  return v;
+}
 document.getElementById('openAll').onclick=()=>document.querySelectorAll('#scenes details').forEach(d=>d.open=true);
 let only=false;
 document.getElementById('onlyNo').onclick=function(){ only=!only; this.textContent=only?'전부 보기':'거절된 것만'; document.querySelectorAll('#scenes details').forEach(d=>{d.open=true; d.querySelectorAll('li').forEach(li=>li.style.display=(only&&li.dataset.r!=='1')?'none':'');});};
@@ -349,13 +402,15 @@ const M=DATA.meta||{};
 document.getElementById('statusRows').innerHTML=[
   ['프로그램 명령 '+M.instructions+'개, 시험 '+(M.unitTests+M.integrationTests)+'개(그중 공격·구조 시험 '+M.attackTests+'개)와 도구 시험 '+M.toolTests+'개 통과','개발망 배포(웹 수도꼭지에서 시험용 SOL을 받아야 한다. 흐름 한 번에 약 0.70 SOL)'],
   ['로컬 검증기에서 위 기록 '+DATA.steps.length+'건 실행(거절 '+rej+'건, 확인 '+DATA.checks.length+'개 일치)','실제 입출항 기록·세관 시스템 연결'],
-  ['선박 지문, 재입항 조건, 선적국·수신인 삭감, 돈 낼 회사를 확인한 송장만 매입, 첫 거래의 은행 입금 확인 서명, 공급업체 유보금, 후순위 장부, 채무자 그룹 한도','금액·만기와 기항 시각이 계정에 그대로 보임, 관리자 키가 하나, 업그레이드 권한은 배포한 키'],
+  ['선박 지문, 재입항 조건, 선적국·수신인 삭감, 돈 낼 회사를 확인한 송장만 매입, 첫 거래의 은행 입금 확인 서명, 공급업체 유보금, 후순위 장부, 채무자 그룹 한도','체인에 올리면 금액·만기·기항 시각이 누구에게나 보인다(그래서 실제 거래는 올리지 않는다), 관리자 키가 하나, 업그레이드 권한은 배포한 키'],
   ['금고 상환은 매입 금융회사(관리자)만 넣고 은행 입금일로 제때·지연을 센다(감액 종결도), 선지급 전 취소와 분쟁 기각','업체가 메운 돈을 받는 되사기 명령, 첫 거래 입금 확인 서명의 입금일'],
   ['은행 수수료 허용폭(min(설정값, 액면의 0.5%)), 입금 반영 기간(선지급한 채권은 매입 금융회사가 아니면 그 기간 뒤에 연체 표시)','실제 해외 입금에서 빠지는 수수료의 빈도와 금액, 연체 표시는 여전히 체인 시각'],
   ['공용 등록부(별도 프로그램. 같은 송장 지문은 한 금융회사만 잡는다. 로컬 시험)','선지급과 묶기(설계), 배포, 둘째 금융회사, 등록부 키를 누가 쥘지'],
   ['허가 목록·송장·은행 내역 대조 도구(관문 1, 합성 표본)','대조로 줄어드는 시간은 재지 않았다'],
   ['제재 명단 대조(실제 공개 데이터 9,517척)','선장 휴대폰(패스키) 서명'],
-].map(r=>'<tr><td>'+r[0]+'</td><td>'+r[1]+'</td></tr>').join('');
+].map(r=>'<tr><td>'+r[0]+'</td><td>'+r[1]+'</td></tr>').join('')
+  // 연체로 표시된 채권에 만기+유예 안의 은행 입금일로 들어온 상환(프로그램이 따로 센다. 실행 기록의 마지막 상태)
+  +'<tr><td colspan="2">입금일 소급 상환 건수 <b>'+esc(String((DATA.snapshots.pool||{}).backdatedRepayments??'-'))+'건</b> <span class="small">(연체 표시 뒤에 넣었지만 은행 입금일이 만기·유예 안이라 제때로 센 상환. 0이 아니면 대사에서 본다)</span></td></tr>';
 
 // 업체 화면: 서식 칸에서 허가 지문과 다음 단계를 보인다. 허가 지문은 실제로는 매입 금융회사가 등록부 비밀키로
 // 원본 허가서의 허가번호와 IMO에서 계산해 업체에 건네거나, 업체가 낸 값을 다시 계산해 대조한다.
@@ -380,19 +435,30 @@ document.getElementById('supForm').onsubmit=async e=>{
   const v=lab?byLabel[lab]:byKey[vesselKey(imo)];
   const own=document.getElementById('sOwn').value==='y';
   let h='<div class="grid"><div class="stat"><b>'+fp.slice(0,12)+'…</b><span>허가 지문(허가번호+IMO. 시연용: 이 화면이 매입 금융회사의 지문 계산을 대신한다. 실제로는 등록부 비밀키를 쥔 매입 금융회사가 계산해 업체에 준다). 채권은 이 허가 건의 줄마다 하나다. 같은 허가번호와 IMO로 만든 지문이면 같은 줄은 누가 올려도 두 번 등록되지 않는다(업체가 다른 지문을 적어 내는 것은 매입 금융회사가 지문을 다시 만들어 맞춰야 막힌다)</span></div>'
-   +'<div class="stat"><b>'+(ph?ph.slice(0,12)+'…':'사진 없음')+'</b><span>허가서 사진의 해시. 사진은 올라가지 않는다. 이 화면은 합성 값으로 프로그램을 돌린 것이고, 실제 거래의 해시는 체인에 올리지 않는다(첫 실증은 체인 밖, 기획서 5.1절의 네 조건이 풀리기 전까지)</span></div>'
+   +'<div class="stat"><b>'+(ph?ph.slice(0,12)+'…':'사진 없음')+'</b><span>허가서 사진의 해시. 사진은 올라가지 않는다. 이 화면은 합성 값으로 프로그램을 돌린 것이고, 실제 거래의 해시는 체인에 올리지 않는다(첫 실증은 체인 밖에서 한다)</span></div>'
    +'<div class="stat"><b>'+(v?v.score+'점 · '+v.callsConfirmed+'회':'기록 없음')+'</b><span>이 배의 점수(관문 2 설정에서는 값에 쓰지 않는다. 설정을 끈 배포에서 관리회사가 확인되지 않은 배에서만 쓴다) · 확정된 부산 기항</span></div></div>';
-  h+='<ol class="flow"><li>등록: 이 화면은 합성 값으로 프로그램을 돌린 것이다. 실제 거래의 지문·액면·만기는 체인에 올리지 않는다(첫 실증은 체인 밖, 기획서 5.1절의 네 조건이 풀리기 전까지). 증빙 도구(관문 1)로만 쓰면 장부는 체인 밖에 둔다</li>'
-   +'<li>매입 단계에서 매입 금융회사의 심사 담당 두 사람(자리 1·2)이 원본과 대조한다. 이 대조 서명이 매입 승인이고, 돈 낼 회사(발주 법인)를 확인한 송장만 산다. 입항은 공개 입항 기록과 맞춰 본 운영자 자리(검증 키 자리 0)가 서명해야 확정된다(자동 대조는 설계). 증빙 도구만 쓰면 검증자는 없다</li>'
-   +'<li>'+(v&&v.callsConfirmed>=P.minCallsForAdvance?'다시 오는 배라 선지급 대상이다':'이 배는 확정 기항이 '+(v?v.callsConfirmed:0)+'회라 지금은 기록만 쌓는다(선지급은 '+P.minCallsForAdvance+'회부터)')+(own?'':' · 수신인이 선장 및 선주가 아니라 5%p 낮게')+'</li>'
+  h+='<ol class="flow"><li>등록: 이 화면은 합성 값으로 프로그램을 돌린 것이다. 실제 거래의 지문·액면·만기는 체인에 올리지 않는다(첫 실증은 체인 밖에서 한다). 증빙 도구(관문 1)로만 쓰면 장부는 체인 밖에 둔다</li>'
+   +'<li>매입 단계에서 매입 금융회사의 심사 담당 두 사람(자리 1·2)이 원본과 대조한다. 프로그램에서는 이 대조 서명을 매입 승인으로 쓰고(금융회사 내부 결재는 따로), 돈 낼 회사(발주 법인)를 확인한 송장만 산다. 입항은 공개 입항 기록과 맞춰 본 운영자 자리(검증 키 자리 0)가 서명해야 확정된다(자동 대조는 설계). 증빙 도구만 쓰면 검증자는 없다</li>'
+   +'<li>'+(v&&v.callsConfirmed>=P.minCallsForAdvance?'다시 오는 배라 규칙상 선지급 조건을 넘는다(지금 사 줄 금융회사는 없다)':'이 배는 확정 기항이 '+(v?v.callsConfirmed:0)+'회라 지금은 기록만 쌓는다(선지급은 '+P.minCallsForAdvance+'회부터)')+(own?'':' · 송장 수신인이 \'선장 및 선주\'가 아니라 '+(P.ownerHaircutBps/100)+'%p 낮게(우선특권이라는 회수 수단이 없어서. 돈 낼 회사 앞 송장이 기본이라 첫해 조건 70%에 이미 들어 있다)')+'</li>'
    +'<li>만기에 매입 금융회사가 은행 내역에서 돈 낼 회사의 송금을 확인해 금고에 넣으면 나머지가 규칙대로 나뉜다.</li></ol>';
+  // 양식 7(부산항만공사 「선용품 선적 실적 확인서」) 한 행. 칸 이름은 tools/form7.py의 출력과 같다
+  const now=new Date(), today=now.getFullYear()+'-'+String(now.getMonth()+1).padStart(2,'0')+'-'+String(now.getDate()).padStart(2,'0');
+  const permitRaw=document.getElementById('sPermit').value.trim();
+  const F7H=['순번','적재 허가 일자','적재허가서 신청번호','KRW(원)','USD($)','원본 위치'];
+  const F7V=['1',today,esc(permitRaw),'-',total.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2}),'업체 보관 폴더/'+esc(permitRaw)+'.jpg'];
+  // 넓은 화면은 양식처럼 가로 한 행, 휴대폰은 칸 이름과 값을 세로로
+  h+='<div class="f7"><div class="fs-h">양식 7 실적표 한 행 미리보기 <span class="small">(부산항만공사 「선용품 선적 실적 확인서」)</span></div><div class="tw">'
+   +'<table class="f7h"><tr>'+F7H.map(x=>'<th>'+x+'</th>').join('')+'</tr><tr>'+F7V.map(x=>'<td>'+x+'</td>').join('')+'</tr></table>'
+   +'<table class="f7v">'+F7H.map((x,k)=>'<tr><th>'+x+'</th><td>'+F7V[k]+'</td></tr>').join('')+'</table>'
+   +'</div><p class="small" style="margin:8px 0 0">이 표는 업체 장부(CSV)에서 <code>tools/form7.py</code>가 만든다. 업체가 스스로 만든 정리본이고 부산항만공사의 확인이나 인증이 아니다. 원본 적재허가서를 붙여야 한다. 시연이라 허가 일자는 오늘 날짜, 금액은 위의 허가 금액합계다. 원화 금액은 이 화면에 칸이 없어 비웠다(장부의 원화 칸에서 온다).</p></div>';
   out.innerHTML=h;
-  document.getElementById('sCount').textContent='입력 7칸 · 사진 1장 · 서명 1번. 한 건을 다 올리면 약 3분 5초(허가서 약 1분 16초 + 발주서·송장·입금·채무자 약 1분 49초, 키 입력 단위 모형, 서류 찾는 시간 제외)';
+  document.getElementById('sCount').textContent='이 화면은 입력 7칸 · 사진 1장. 허가서만 올리면 약 1분 16초(계산값, 실측 아님). 발주서·송장·입금·채무자 칸은 아직 이 화면에 없고, 넣으면 약 1분 49초가 더 든다';
 };
 
 // 손실 배분
 const L=DATA.lossSplit; const T=fromRaw(L.total), a=fromRaw(L.fromSupplierReserve), b=fromRaw(L.fromSharedReserve), c=fromRaw(L.senior);
-document.getElementById('lossLead').textContent='갚지 않은 배의 채권에서 선지급 '+usd(T)+'달러를 잃었을 때, 프로그램이 이 순서로 메웠습니다.';
+const lossV=DATA.snapshots.vessels.find(v=>v.defaults>0);
+document.getElementById('lossLead').textContent='돈 낼 회사가 갚지 않은 채권'+(lossV?'(합성선 '+lossV.label+')':'')+'에서 선지급 '+usd(T)+'달러를 잃었을 때, 프로그램이 이 순서로 메웠습니다.';
 const pct=x=>(T?x/T*100:0).toFixed(1);
 document.getElementById('lossBars').innerHTML=
  '<div class="b"><div class="t"><span>1. 그 공급업체가 쌓아 둔 유보금</span><b>'+usd(a)+'달러</b></div></div>'
@@ -400,7 +466,7 @@ document.getElementById('lossBars').innerHTML=
 +'<div class="b"><div class="t"><span>3. 선순위 투자자</span><b>'+usd(c)+'달러</b></div></div>'
 +'<div class="bar" style="height:26px;margin-top:14px"><i style="width:'+pct(a)+'%;background:#e0a526"></i><i style="width:'+pct(b)+'%;background:#2f8f6b"></i><i style="width:'+pct(c)+'%;background:#c4453b"></i></div>'
 +'<div class="legend"><span><i style="background:#e0a526"></i>공급업체 유보금</span><span><i style="background:#2f8f6b"></i>후순위</span><span><i style="background:#c4453b"></i>선순위</span></div>'
-+'<p class="small" style="margin-bottom:0">다른 공급업체가 쌓아 둔 유보금은 돌려줄 돈이라 건드리지 않았습니다. 그 공급업체는 이어서 유보금을 그대로 돌려받았습니다. 이 흐름은 후순위를 약 9%, 한도를 30%로 잡아 선순위까지 가는 경로를 일부러 보입니다. 시범 풀 조건(후순위 20%, 채무자 한도 2%)이면 그 밖의 채무자 한 곳의 부도에서 선순위 손실은 0입니다.</p>';
++'<p class="small" style="margin-bottom:0">다른 공급업체가 쌓아 둔 유보금은 돌려줄 돈이라 건드리지 않았습니다. 그 공급업체는 이어서 유보금을 그대로 돌려받았습니다. 이 흐름은 후순위를 약 9%, 한도를 30%로 잡아 선순위까지 가는 경로를 일부러 보입니다. 시범 풀 조건(후순위 20%, 채무자 한도 2%)이면 그 밖의 채무자 한 곳의 부도에서 선순위 손실은 0입니다. 대형 채무자(곳당 한도 10%) 세 곳이 함께 부도나면 모의 30억 원 풀에서 후순위 6억 원이 바닥나고 선순위가 1.2억 원을 잃습니다(회수 0, 유보금 없음으로 본 가장 나쁜 경우).</p>';
 
 // 같은 배, 다른 채무자: 실행 기록에 남은, B가 전액 갚은 직후의 두 채권(허가 한 건의 두 줄)
 (function(){
@@ -413,12 +479,12 @@ document.getElementById('lossBars').innerHTML=
   const overdue=n=>left(n)>0n&&(n.status===3||D.asOf>n.dueTs);
   const can=n=>{const t=tierOf(n.groupScore); return t==='D'
     ?'<span class="pill bad">매입 불가 · D등급</span>'
-    :'<span class="pill '+(n.groupOverdueOpen?'warn':'ok')+'">매입 가능 · '+t+'등급</span> <span class="small">'+n.groupScore+'점, 다음 건 수수료 '+(FEE[t]/100).toFixed(1)+'%</span>';};
+    :'<span class="pill '+(n.groupOverdueOpen?'warn':'ok')+'">규칙상 매입 가능 · '+t+'등급'+(n.groupOverdueOpen?' · 미결 연체 '+n.groupOverdueOpen+'건':'')+'</span> <span class="small">'+n.groupScore+'점, 다음 건 수수료 '+(FEE[t]/100).toFixed(1)+'%</span>';};
   const head='<tr><th></th>'+D.notes.map(n=>'<th>채권 '+esc(n.who)+'</th>').join('')+'</tr>';
   const body=rows=>rows.map(r=>'<tr><td class="small">'+r[0]+'</td>'+D.notes.map(n=>'<td>'+r[1](n)+'</td>').join('')+'</tr>').join('');
   tb.innerHTML=head+body([
     ['허가 건(지문 앞 8자리) · 줄',n=>'<code>'+esc(n.permitKey.slice(0,8))+'</code> 줄 '+n.line+' · 액면 '+money(n.face)],
-    ['채무자(지문 앞 8자리)',n=>'<b>'+esc(n.who)+'</b> <code>'+esc(n.debtor.slice(0,8))+'</code>'+(n.status===3?' <span class="pill bad">연체</span>':'')],
+    ['채무자(지문 앞 8자리)',n=>'<b>'+esc(n.who)+'</b> <code>'+esc(n.debtor.slice(0,8))+'</code>'+(n.status===3?' <span class="pill bad">연체 표시 · 입금 미확인</span>':'')],
     ['미수 잔액',n=>money(left(n))],
     ['적용 수수료',n=>(n.feeBps/100).toFixed(1)+'%'],
     ['선지급 비율',pctOf],
@@ -443,25 +509,30 @@ document.getElementById('lossBars').innerHTML=
         ['선지급 금액',x=>money(x.advance)]].map(r=>'<tr><td class="small">'+r[0]+'</td>'+NX.map(x=>'<td>'+r[1](x)+'</td>').join('')+'</tr>').join('');
     nn.textContent='세 줄 모두 액면 '+money(NX[0].face)+'이고, 인수증을 심사 담당 두 사람이 대조했습니다(흐름은 거절 사유를 보이려고 발주 회사 칸이 빈 줄에도 대조 서명을 했다. 실무에서는 그 줄에 서명하지 않는다). '
       +(NX.some(x=>x.refused)
-        ?'산 두 줄은 수신인이 선주가 아니라 '+(P.ownerHaircutBps/100)+'%p 깎였고, 발주 회사 칸을 비운 줄은 관문 2 설정(돈 낼 회사를 확인한 송장만 산다)에서 거절되었습니다. '
+        ?'산 두 줄은 송장 수신인이 \'선장 및 선주\'가 아니라 '+(P.ownerHaircutBps/100)+'%p 깎였고(우선특권이라는 회수 수단이 없어서. 돈 낼 회사 앞 송장이 기본이라 첫해 조건 70%에 이미 들어 있다), 발주 회사 칸을 비운 줄은 관문 2 설정(돈 낼 회사를 확인한 송장만 산다)에서 거절되었습니다. '
           +(NX.some(x=>x.cancelled)?'매입 금융회사가 선지급 전에 그 줄을 취소했고, 업체가 발주 회사 칸을 채운 줄을 같은 허가 건에 다시 올렸습니다(이 시연에서는 다시 올린 줄을 사지 않고 업체가 직접 받았습니다).':'그 줄은 업체가 직접 받았습니다.')
-        :'수신인이 선주가 아니라 '+(P.ownerHaircutBps/100)+'%p 깎였습니다. 발주 회사 칸을 비운 줄은 '+((P.unknownDebtorHaircutBps||0)/100)+'%p 더 깎입니다.');
+        :'송장 수신인이 \'선장 및 선주\'가 아니라 '+(P.ownerHaircutBps/100)+'%p 깎였습니다(우선특권이라는 회수 수단이 없어서. 돈 낼 회사 앞 송장이 기본이라 첫해 조건 70%에 이미 들어 있다). 발주 회사 칸을 비운 줄은 '+((P.unknownDebtorHaircutBps||0)/100)+'%p 더 깎입니다.');
   } else nx.innerHTML='<tr><td class="small">이 실행 기록에는 이 장면이 없습니다.</td></tr>';
 
-  // 심사자의 여섯 질문: 기록된 상태에서만 "확인"/"미확인"을 뽑는다
+  // 심사자의 일곱 질문: 기록된 상태에서만 "확인"·"사본 대조"/"미확인"을 뽑는다.
+  // ②③은 업체가 낸 사본을 매입 금융회사 심사 담당 두 사람이 맞춰 본 것이라 "확인"이 아니라 "사본 대조"로 쓴다(세관·선장·발주자의 확인이 아니다)
   const yes=t=>'<span class="pill ok">확인</span> <span class="small">'+t+'</span>', no=t=>'<span class="pill warn">미확인</span> <span class="small">'+t+'</span>';
+  const copy=t=>'<span class="pill ok">사본 대조</span> <span class="small">'+t+'</span>';
+  // 합성 채무자의 설명(실행 기록의 흐름 장면 8과 같다)
+  const WHO={A:'합성 외국 선박관리회사',B:'합성 외국 법인'};
   const REV=k=>k===2?'매입 금융회사 심사 담당 두 사람(자리 1·2)':'검증 키 '+k+'개';
   const callOk=D.call.arrivalVotes>=D.threshold;
   six.innerHTML=head+body([
     ['① 그 배가 왔는가',()=>callOk?yes('검증 키 '+D.call.arrivalVotes+'개가 같은 입항에 서명(입항 확정에는 공개 입항 기록과 맞춰 본 운영자 자리 0이 반드시 들어간다)'):no('입항 서명 '+D.call.arrivalVotes+'개')],
-    ['② 적재가 허가됐는가',n=>n.docVotes>=D.threshold?yes(REV(n.docVotes)+'이 허가서 대조 · 허가 건 <code>'+esc(n.permitKey.slice(0,8))+'</code> 줄 '+n.line):no('허가서 대조 서명 '+n.docVotes+'개')],
-    ['③ 무엇을 받았는가',n=>{const docOk=n.docVotes>=D.threshold; return docOk||n.evidence===2
-      ?yes([docOk?'인수증을 '+REV(n.docVotes)+'이 대조':'', n.evidence===2?'선장 서명':'선장 서명 없음'].filter(Boolean).join(' · '))
+    ['② 적재가 허가됐는가',n=>n.docVotes>=D.threshold?copy(REV(n.docVotes)+'이 허가서 대조 · 허가 건 <code>'+esc(n.permitKey.slice(0,8))+'</code> 줄 '+n.line):no('허가서 대조 서명 '+n.docVotes+'개')],
+    ['③ 무엇을 받았는가',n=>{const docOk=n.docVotes>=D.threshold; const t=[docOk?'인수증을 '+REV(n.docVotes)+'이 대조':'', n.evidence===2?'선장 서명':'선장 서명 없음'].filter(Boolean).join(' · ');
+      return docOk?copy(t):n.evidence===2?yes(t)
       :no(n.receiptAttached?'인수증 사진만 있음(대조 전)':'인수증도 선장 서명도 없음');}],
     ['④ 실제로 실렸는가',()=>no('세관의 적재완료 자료를 대조하는 칸이 프로그램에 없다')],
-    ['⑤ 누가 내기로 했는가',n=>n.debtorConfirmed&&!/^0+$/.test(n.debtor)?yes('발주 회사 <code>'+esc(n.debtor.slice(0,8))+'</code>'):'<span class="pill warn">채무자 미확인</span>'],
+    ['⑤ 누가 내기로 했는가',n=>n.debtorConfirmed&&!/^0+$/.test(n.debtor)?yes('발주 회사 '+esc(n.who)+(WHO[n.who]?'('+WHO[n.who]+')':'')+' · 지문 <code>'+esc(n.debtor.slice(0,8))+'</code>'):'<span class="pill warn">채무자 미확인</span>'],
     ['⑥ 지금 얼마가 남았는가',n=>left(n)===0n?'<span class="pill ok">잔액 0</span> <span class="small">액면 '+money(n.face)+' 전액 입금</span>'
       :'<b>'+money(left(n))+'</b> <span class="pill '+(overdue(n)?'bad">만기 경과':'warn">입금 미확인')+'</span>'+(overdue(n)?' <span class="pill warn">입금 미확인</span>':'')],
+    ['⑦ 넘길 수 있는 채권인가',()=>no('양도 제한 여부는 매입 금융회사가 체인 밖에서 본다(프로그램에 칸 없음) → 확인 전 매입 보류')],
   ]);
   const say=n=>left(n)===0n?esc(n.who)+'는 전액 들어와 닫혔다.':overdue(n)?esc(n.who)+'는 만기가 지났고 입금이 맞지 않는다.':esc(n.who)+'는 아직 만기 전이고 입금이 없다.';
   const order=[...D.notes].sort((x,y)=>(left(x)===0n?0:1)-(left(y)===0n?0:1));
