@@ -838,6 +838,28 @@ impl Env {
         self.send(&[ix2(acc, hangjeok::instruction::ResolveDispute { upheld: true })], &[&admin]).await
     }
 
+    /// 관리자가 선지급 전 채권을 취소한다.
+    pub async fn cancel_unadvanced(&mut self, n: u8) -> TxResult {
+        let admin = self.admin.insecure_clone();
+        self.cancel_unadvanced_by(&admin, n).await
+    }
+
+    pub async fn cancel_unadvanced_by(&mut self, who: &Keypair, n: u8) -> TxResult {
+        let nt = self.note_of(n).await;
+        let i = ix2(
+            hangjeok::accounts::CancelUnadvanced {
+                authority: who.pubkey(),
+                config: config_pda(),
+                vessel: pda(&[SEED_VESSEL, &nt.vessel_key]),
+                note: note_pda(&fp(n)),
+                supplier_reserve: sres_pda(&nt.supplier),
+                permit: permit_pda(&nt.permit_key),
+            },
+            hangjeok::instruction::CancelUnadvanced {},
+        );
+        self.send(&[i], &[who]).await
+    }
+
     pub async fn settle_short(&mut self, n: u8, imo: u32, sup_token: &Pubkey) -> TxResult {
         let admin = self.admin.insecure_clone();
         self.settle_short_by(&admin, n, imo, sup_token).await

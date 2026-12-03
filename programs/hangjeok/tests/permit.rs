@@ -176,3 +176,46 @@ async fn only_a_cancelled_line_frees_its_share_of_the_permit() {
     e.resolve_dispute(L2, IMO, &s_token, false).await.unwrap();
     assert_eq!(e.permit(L1).await.allocated, TOTAL);
 }
+
+#[tokio::test]
+async fn a_line_corrected_before_purchase_is_cancelled_and_reregistered() {
+    // 관문 2 설정: 발주 회사를 잘못 적은 줄은 사지 않는다. 적어 낸 지문은 바꿀 수 없고, 선지급하지 않은 줄에는
+    // 분쟁 판정에 필요한 채무자 그룹 계정이 생기지 않는다. 관리자가 선지급 전 취소로 배정액을 돌려주고, 업체는 고친 줄을 다시 올린다
+    let mut p = default_params();
+    p.require_confirmed_debtor = true;
+    let mut e = Env::with_params(p).await;
+    let arrival = e.vessel_in_port(IMO).await;
+    e.investor(100_000 * USDC).await;
+    let (s, s_token) = e.supplier().await;
+    // 줄 1은 맞게(A), 줄 2는 발주 회사를 잘못 적었다(B여야 하는데 다른 회사)
+    e.register_line(&s, L1, IMO, arrival, 4_800 * USDC, TOTAL, 60, gkey(1)).await.unwrap();
+    e.register_line(&s, L2, IMO, arrival, 3_200 * USDC, TOTAL, 60, gkey(3)).await.unwrap();
+    assert_eq!(e.sres(&s.pubkey()).await.open_notes, 2);
+    // 고친 줄을 그냥 더 올리면 금액합계를 넘는다
+    assert_err(e.register_line(&s, L3, IMO, arrival, 3_200 * USDC, TOTAL, 60, gkey(2)).await, HjError::PermitOverAllocated);
+    // 분쟁 정족수가 모여도 분쟁 판정으로는 취소할 수 없다(선지급하지 않은 줄의 채무자 그룹 계정이 없다)
+    e.open_dispute(L2, IMO).await.unwrap();
+    assert_eq!((e.note(L2).await.status, e.vessel(IMO).await.disputes_open), (ST_DISPUTED, 1));
+    assert!(e.resolve_dispute(L2, IMO, &s_token, true).await.is_err());
+    // 선지급 전 취소는 관리자만 한다
+    assert_err(e.cancel_unadvanced_by(&s, L2).await, HjError::Unauthorized);
+    e.cancel_unadvanced(L2).await.unwrap();
+    assert_eq!(e.note(L2).await.status, ST_CANCELLED);
+    let pm = e.permit(L1).await;
+    assert_eq!((pm.allocated, pm.lines), (4_800 * USDC, 2));
+    assert_eq!(e.sres(&s.pubkey()).await.open_notes, 1);
+    let v = e.vessel(IMO).await;
+    assert_eq!((v.disputes_open, v.overdue_open, v.score), (0, 0, 500));
+    // 취소된 줄은 다시 취소할 수 없다
+    assert_err(e.cancel_unadvanced(L2).await, HjError::BadStatus);
+    // 고친 줄(줄 3, 발주 회사 B)은 금액합계 안에 들어간다. 열린 채권은 두 건으로 돌아온다
+    e.register_line(&s, L3, IMO, arrival, 3_200 * USDC, TOTAL, 60, gkey(2)).await.unwrap();
+    let pm = e.permit(L1).await;
+    assert_eq!((pm.allocated, pm.lines), (TOTAL, 3));
+    assert_eq!(e.sres(&s.pubkey()).await.open_notes, 2);
+    // 고친 줄은 대조를 거쳐 산다. 선지급한 줄은 이 길로 취소하지 못한다
+    e.receipt(&s, L3).await.unwrap();
+    e.advance(&s, &s_token, L3, IMO).await.unwrap();
+    assert_eq!(e.note(L3).await.group_key, gkey(2));
+    assert_err(e.cancel_unadvanced(L3).await, HjError::BadStatus);
+}

@@ -1001,6 +1001,32 @@ pub mod hangjeok {
         Ok(())
     }
 
+    /// 선지급 전 송장 정정: 돈이 나가지 않은 채권을 관리자가 취소한다. 허가 건 배정액과 공급업체의 열린 채권 수에서 뺀다.
+    /// 적어 낸 발주 회사 지문은 바꿀 수 없고, 선지급하지 않은 줄에는 분쟁 판정에 쓰는 채무자 그룹 계정이 없을 수 있으므로
+    /// (관문 2 설정에서는 생기지 않는다) 채무자를 잘못 적은 줄도 이 길로 취소하고 새 줄로 다시 올린다.
+    /// 결제 이력에는 흠을 남기지 않는다. 선지급한 채권은 이 길로 취소하지 못한다(분쟁 판정과 손실 순서로 간다).
+    pub fn cancel_unadvanced(ctx: Context<CancelUnadvanced>) -> Result<()> {
+        let a = ctx.accounts;
+        require!(a.authority.key() == a.config.admin, HjError::Unauthorized);
+        require!(a.note.advance == 0, HjError::BadStatus);
+        match a.note.status {
+            ST_REGISTERED => {}
+            ST_OVERDUE => a.vessel.overdue_open = a.vessel.overdue_open.saturating_sub(1),
+            ST_DISPUTED => {
+                // 분쟁에 들어갈 때 연체였다면 그때 이미 미결 연체에서 뺐다
+                a.vessel.disputes_open = a.vessel.disputes_open.saturating_sub(1);
+                a.note.dispute_votes = 0;
+            }
+            _ => return err!(HjError::BadStatus),
+        }
+        a.permit.allocated = a.permit.allocated.saturating_sub(a.note.face);
+        close_note(&mut a.supplier_reserve);
+        a.note.status = ST_CANCELLED;
+        a.note.settled_ts = Clock::get()?.unix_timestamp;
+        refresh_score(&mut a.vessel);
+        Ok(())
+    }
+
     // ───────────────────────── 풀 ─────────────────────────
 
     pub fn deposit(ctx: Context<PoolMove>, amount: u64) -> Result<()> {
@@ -1666,6 +1692,23 @@ pub struct CloseNote<'info> {
     /// 이의가 받아들여져 채권을 취소할 때 필수(그 채권이 붙은 허가 건). 감액 합의와 상각에서는 비워 둔다.
     #[account(mut, seeds = [SEED_PERMIT, note.permit_key.as_ref()], bump = permit.bump)]
     pub permit: Option<Box<Account<'info, Permit>>>,
+}
+
+/// 선지급 전 취소(`cancel_unadvanced`)의 계정 묶음. 돈이 오가지 않으므로 금고와 채무자 그룹 계정이 없다.
+#[derive(Accounts)]
+pub struct CancelUnadvanced<'info> {
+    /// 관리자여야 한다(명령 안에서 검사)
+    pub authority: Signer<'info>,
+    #[account(seeds = [SEED_CONFIG], bump = config.bump)]
+    pub config: Box<Account<'info, Config>>,
+    #[account(mut, seeds = [SEED_VESSEL, note.vessel_key.as_ref()], bump = vessel.bump)]
+    pub vessel: Box<Account<'info, Vessel>>,
+    #[account(mut, seeds = [SEED_NOTE, note.fingerprint.as_ref()], bump = note.bump)]
+    pub note: Box<Account<'info, Note>>,
+    #[account(mut, seeds = [SEED_SRES, note.supplier.as_ref()], bump = supplier_reserve.bump)]
+    pub supplier_reserve: Box<Account<'info, SupplierReserve>>,
+    #[account(mut, seeds = [SEED_PERMIT, note.permit_key.as_ref()], bump = permit.bump)]
+    pub permit: Box<Account<'info, Permit>>,
 }
 
 #[derive(Accounts)]
