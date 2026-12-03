@@ -230,23 +230,35 @@ impl Env {
 
     pub async fn with_params(p: Params) -> Self {
         let mut e = Self::bare().await;
-        let admin = e.admin.insecure_clone();
-        let attestors = [e.att[0].pubkey(), e.att[1].pubkey(), e.att[2].pubkey()];
+        e.initialize(p).await.unwrap();
+        e.init_pool().await.unwrap();
+        e
+    }
+
+    /// 설정 계정을 만든다(달러 토큰은 `self.mint`).
+    pub async fn initialize(&mut self, p: Params) -> TxResult {
+        let mint = self.mint.pubkey();
+        self.initialize_with_mint(p, mint).await
+    }
+
+    pub async fn initialize_with_mint(&mut self, p: Params, mint: Pubkey) -> TxResult {
+        let admin = self.admin.insecure_clone();
+        let attestors = [self.att[0].pubkey(), self.att[1].pubkey(), self.att[2].pubkey()];
         let ix = ix(
-            hangjeok::accounts::Initialize {
-                admin: admin.pubkey(),
-                config: config_pda(),
-                mint: e.mint.pubkey(),
-                system_program: anchor_lang::system_program::ID,
-            },
+            hangjeok::accounts::Initialize { admin: admin.pubkey(), config: config_pda(), mint, system_program: anchor_lang::system_program::ID },
             hangjeok::instruction::Initialize { attestors, threshold: 2, port_code: *b"KRPUS", params: p },
         );
-        e.send(&[ix], &[&admin]).await.unwrap();
+        self.send(&[ix], &[&admin]).await
+    }
+
+    /// 금고 3개와 지분 민트를 만든다.
+    pub async fn init_pool(&mut self) -> TxResult {
+        let admin = self.admin.insecure_clone();
         let ix = ix2(
             hangjeok::accounts::InitPool {
                 admin: admin.pubkey(),
                 config: config_pda(),
-                mint: e.mint.pubkey(),
+                mint: self.mint.pubkey(),
                 vault: vault_pda(),
                 reserve_vault: reserve_pda(),
                 fee_vault: fee_pda(),
@@ -257,8 +269,7 @@ impl Env {
             },
             hangjeok::instruction::InitPool {},
         );
-        e.send(&[ix], &[&admin]).await.unwrap();
-        e
+        self.send(&[ix], &[&admin]).await
     }
 
     pub async fn send(&mut self, ixs: &[Instruction], signers: &[&Keypair]) -> TxResult {

@@ -390,19 +390,56 @@ pub mod hangjeok {
         let space = find_mint_account_size(Some(&vec![ExtensionType::DefaultAccountState]))?;
         let lamports = Rent::get()?.minimum_balance(space);
         let share_seeds: &[&[u8]] = &[SEED_SHARE, &[ctx.bumps.share_mint]];
-        anchor_lang::system_program::create_account(
-            CpiContext::new_with_signer(
-                ctx.accounts.system_program.key(),
-                anchor_lang::system_program::CreateAccount {
-                    from: ctx.accounts.admin.to_account_info(),
-                    to: ctx.accounts.share_mint.to_account_info(),
-                },
-                &[share_seeds],
-            ),
-            lamports,
-            space as u64,
-            &ctx.accounts.share_token_program.key(),
-        )?;
+        let sys = ctx.accounts.system_program.key();
+        let share_info = ctx.accounts.share_mint.to_account_info();
+        let have = share_info.lamports();
+        if have == 0 {
+            anchor_lang::system_program::create_account(
+                CpiContext::new_with_signer(
+                    sys,
+                    anchor_lang::system_program::CreateAccount {
+                        from: ctx.accounts.admin.to_account_info(),
+                        to: share_info.clone(),
+                    },
+                    &[share_seeds],
+                ),
+                lamports,
+                space as u64,
+                &ctx.accounts.share_token_program.key(),
+            )?;
+        } else {
+            // 지분 민트 주소는 배포 전에도 계산할 수 있다. 누가 그 주소에 lamport를 미리 보내 두면 계정 만들기가
+            // "이미 쓰는 주소"로 실패하므로, 모자란 임대료만 채우고 공간을 잡은 뒤 소유자를 Token-2022로 넘긴다
+            // (주소의 서명은 이 프로그램만 할 수 있어 남이 공간이나 소유자를 미리 정해 둘 수는 없다).
+            if have < lamports {
+                anchor_lang::system_program::transfer(
+                    CpiContext::new(
+                        sys,
+                        anchor_lang::system_program::Transfer {
+                            from: ctx.accounts.admin.to_account_info(),
+                            to: share_info.clone(),
+                        },
+                    ),
+                    lamports - have,
+                )?;
+            }
+            anchor_lang::system_program::allocate(
+                CpiContext::new_with_signer(
+                    sys,
+                    anchor_lang::system_program::Allocate { account_to_allocate: share_info.clone() },
+                    &[share_seeds],
+                ),
+                space as u64,
+            )?;
+            anchor_lang::system_program::assign(
+                CpiContext::new_with_signer(
+                    sys,
+                    anchor_lang::system_program::Assign { account_to_assign: share_info.clone() },
+                    &[share_seeds],
+                ),
+                &ctx.accounts.share_token_program.key(),
+            )?;
+        }
         default_account_state_initialize(
             CpiContext::new(
                 ctx.accounts.share_token_program.key(),

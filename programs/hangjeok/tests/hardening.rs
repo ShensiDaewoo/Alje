@@ -543,3 +543,29 @@ async fn a_supplier_cannot_repay_its_own_notes_into_the_debtor_record() {
     assert_eq!(e.pair(&s.pubkey(), &a).await.closed_paid, 1);
     assert_books(&mut e, 0).await;
 }
+
+#[tokio::test]
+async fn lamports_sent_to_the_share_mint_address_do_not_block_the_pool() {
+    // 지분 민트 주소(시드 "share")는 배포 전에도 계산된다. 누가 그 주소에 SOL을 미리 보내 두어도 풀은 만들어진다
+    let mut e = Env::bare().await;
+    e.initialize(default_params()).await.unwrap();
+    let payer = e.ctx.payer.pubkey();
+    e.send(&[transfer_sol(&payer, &share_pda(), 1_000_000)], &[]).await.unwrap();
+    e.init_pool().await.unwrap();
+    let c = e.config().await;
+    assert_eq!((c.vault, c.share_mint), (vault_pda(), share_pda()));
+    // 미리 들어온 lamport가 임대료보다 많아도 그대로 민트가 된다(지분 토큰은 기본 동결이라 승인한 계좌만 받는다)
+    let acc = e.ctx.banks_client.get_account(share_pda()).await.unwrap().unwrap();
+    assert_eq!(acc.owner, anchor_spl::token_2022::spl_token_2022::ID);
+    let (_inv, _t, share) = e.investor(1_000 * USDC).await;
+    assert_eq!(e.balance(share).await, 1_000 * USDC);
+    assert_eq!(e.supply(share_pda()).await, 1_000 * USDC);
+
+    // 임대료보다 많이 미리 보낸 경우도 막히지 않는다
+    let mut e = Env::bare().await;
+    e.initialize(default_params()).await.unwrap();
+    let payer = e.ctx.payer.pubkey();
+    e.send(&[transfer_sol(&payer, &share_pda(), 1_000_000_000)], &[]).await.unwrap();
+    e.init_pool().await.unwrap();
+    e.investor(1_000 * USDC).await;
+}
