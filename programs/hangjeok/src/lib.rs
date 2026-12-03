@@ -1294,7 +1294,8 @@ pub mod hangjeok {
     /// 관리자(매입 금융회사)만 넣는다. 매입 금융회사는 은행 입금 내역에서 송금인이 확인된 채무자(또는 그 지급 대리인)이고
     /// 금액이 그 송장과 맞을 때만 넣는다. 업체가 자기 돈으로 메운 돈은 상환이 아니다(그 채권은 연체·상각으로 둔다).
     /// `paid_on`은 은행 내역의 입금일이다. 정상·지연 판정과 수수료 기간은 관리자가 넣은 시각이 아니라 이 날로 센다.
-    /// `remit_ref`는 송금 참조의 해시이고 거래 로그에만 남는다(계정에는 칸이 없다).
+    /// `remit_ref`는 송금 참조의 해시다. 둘 다 채권 계정에 남는다(입금일은 가장 늦은 것, 송금 참조는 마지막 것).
+    /// 연체로 표시된 채권에 만기+유예 안의 입금일이 들어오면 정상으로 세되, 입금일 소급 건수(`backdated_repayments`)를 하나 센다.
     /// 여러 번에 나눠 들어와도 되고, 액면을 다 채우는 순간 채권이 닫힌다.
     /// 들어온 돈은 선지급 원금부터 채운다(그만큼은 바로 풀 현금이 된다). 원금을 넘는 부분은 닫힐 때
     /// 수수료 → 준비금 → 공급자 순으로 나눈다. 일부만 내고 채권을 닫아 버리는 길은 없다.
@@ -1336,6 +1337,13 @@ pub mod hangjeok {
             a.mint.decimals,
         )?;
 
+        // 입금일과 송금 참조를 채권에 남긴다. 연체 표시 뒤에 유예 안의 입금일이 들어오면 소급으로 따로 센다
+        if a.note.status == ST_OVERDUE && paid_on <= a.note.due_ts + a.config.params.grace_secs as i64 {
+            a.config.backdated_repayments = a.config.backdated_repayments.saturating_add(1);
+        }
+        a.note.paid_on = a.note.paid_on.max(paid_on);
+        a.note.remit_ref = remit_ref;
+
         let principal = total.min(a.note.advance) - a.note.repaid.min(a.note.advance);
         a.config.pool_cash = a.config.pool_cash.checked_add(principal).ok_or(HjError::MathOverflow)?;
         a.config.outstanding_principal = a.config.outstanding_principal.saturating_sub(principal);
@@ -1354,9 +1362,10 @@ pub mod hangjeok {
                 a.note.bank_charge = bank_charge;
             }
             // 정상·지연 판정은 은행 입금일로 한다(관리자가 늦게 넣었다고 채무자의 지연이 되지 않는다).
+            let last_paid_on = a.note.paid_on;
             let c = close_out(
                 &mut a.config, &mut a.vessel, &mut a.note, &mut a.supplier_reserve, &mut a.group, &a.mint, &a.vault,
-                &a.reserve_vault, &a.fee_vault, &a.supplier_token, &a.token_program, CLOSE_FULL, paid_on,
+                &a.reserve_vault, &a.fee_vault, &a.supplier_token, &a.token_program, CLOSE_FULL, last_paid_on,
             )?;
             // 금고로 전액 들어와 닫힌 채권은 그 공급업체–채무자 쌍의 '입금으로 닫힌 거래'다(늦게 들어와도 센다).
             a.pair.closed_paid = a.pair.closed_paid.saturating_add(1);
@@ -1367,16 +1376,19 @@ pub mod hangjeok {
 
     /// 감액 합의. 선주와 공급업체가 깎인 금액으로 끝내기로 했을 때 관리자가 닫는다.
     /// 그때까지 들어온 돈으로 정산하고, 선박 이력에는 '감액'으로 남는다.
+    /// 정상·지연과 수수료 기간은 관리자가 닫은 시각이 아니라 마지막 은행 입금일(`paid_on`)로 센다
+    /// (업체 동의를 받느라 늦게 닫았다고 채무자의 지연이 되지 않는다).
     pub fn settle_short(ctx: Context<CloseNote>) -> Result<()> {
         require!(ctx.accounts.authority.key() == ctx.accounts.config.admin, HjError::Unauthorized);
-        let now = Clock::get()?.unix_timestamp;
         let a = ctx.accounts;
         require!(a.note.advance > 0, HjError::BadStatus);
         require!(a.note.status == ST_ADVANCED || a.note.status == ST_OVERDUE, HjError::BadStatus);
         require!(a.note.repaid > 0, HjError::NothingPaid);
+        // 들어온 돈이 있으면 상환이 한 번 이상 들어왔으므로 입금일이 있다(선지급 시각 이후)
+        let last_paid_on = a.note.paid_on;
         let c = close_out(
             &mut a.config, &mut a.vessel, &mut a.note, &mut a.supplier_reserve, &mut a.group, &a.mint, &a.vault,
-            &a.reserve_vault, &a.fee_vault, &a.supplier_token, &a.token_program, CLOSE_SHORT, now,
+            &a.reserve_vault, &a.fee_vault, &a.supplier_token, &a.token_program, CLOSE_SHORT, last_paid_on,
         )?;
         emit!(NoteSettled { fingerprint: a.note.fingerprint, vessel_key: a.note.vessel_key, repaid: a.note.repaid, days_late: c.days_late, loss: c.loss, score_after: a.vessel.score });
         Ok(())

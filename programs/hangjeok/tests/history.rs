@@ -261,7 +261,38 @@ async fn lateness_is_counted_from_the_bank_value_date() {
     assert_eq!((g.on_time, g.late, g.overdue_open, g.score), (1, 0, 0, 540));
     let v = e.vessel(IMO).await;
     assert_eq!((v.on_time, v.late, v.overdue_open), (1, 0, 0));
-    assert_eq!(e.config().await.impaired_principal, 0);
+    // 입금일과 송금 참조는 채권에 남고, 연체 표시 뒤 유예 안으로 들어온 입금일은 소급 1건으로 따로 센다
+    assert_eq!((n.paid_on, n.remit_ref), (due - DAY, [7; 32]));
+    let c = e.config().await;
+    assert_eq!((c.impaired_principal, c.backdated_repayments), (0, 1));
+}
+
+#[tokio::test]
+async fn a_short_settlement_counts_lateness_from_the_bank_date() {
+    // 감액 종결도 관리자가 닫은 시각이 아니라 마지막 은행 입금일로 정상·지연과 수수료 기간을 센다
+    let mut e = Env::new().await;
+    let arrival = e.vessel_in_port(IMO).await;
+    e.investor(100_000 * USDC).await;
+    let (s, s_token) = e.supplier().await;
+    let a = gkey(1);
+    e.register_debtor(&s, 1, IMO, arrival, 10_000 * USDC, a).await.unwrap();
+    e.receipt(&s, 1).await.unwrap();
+    e.advance(&s, &s_token, 1, IMO).await.unwrap();
+    let due = e.note(1).await.due_ts;
+    let (fin, fin_token) = e.admin_wallet(10_000 * USDC).await;
+    // 채무자가 만기 하루 전에 합의한 감액 금액(9,500)을 냈고 관리자는 그날 넣는다
+    e.advance_days(59).await;
+    e.repay_on(&fin, &fin_token, &s_token, 1, IMO, 9_500 * USDC, due - DAY).await.unwrap();
+    // 업체 서면 동의를 받느라 7일 뒤(유예 5일 지남)에 감액 종결한다
+    e.advance_days(7).await;
+    e.settle_short(1, IMO, &s_token).await.unwrap();
+    let n = e.note(1).await;
+    assert_eq!((n.settled_ts, n.fee_periods), (due - DAY, 1));
+    // 입금일로 보면 제때 낸 감액이다: 정상 +40, 감액 −40 = 500(B). 지연으로 세면 400(C)이었다
+    let g = e.group(&a).await;
+    assert_eq!((g.on_time, g.late, g.short_paid, g.score), (1, 0, 1, 500));
+    // 소급이 아니다(연체로 표시된 적이 없다)
+    assert_eq!(e.config().await.backdated_repayments, 0);
 }
 
 #[tokio::test]
