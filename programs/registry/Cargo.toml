@@ -1,0 +1,35 @@
+[package]
+name = "registry"
+version = "0.1.0"
+description = "항적 공용 등록부(설계 시연): 한 송장을 먼저 잡은 매입 금융회사만 그 송장을 산다"
+edition = "2021"
+
+[lib]
+crate-type = ["cdylib", "lib"]
+name = "registry"
+
+[features]
+default = []
+no-entrypoint = []
+cpi = ["no-entrypoint"]
+idl-build = ["anchor-lang/idl-build"]
+anchor-debug = []
+custom-heap = []
+custom-panic = []
+
+[dependencies]
+anchor-lang = "1.2.2"
+
+[lints.rust]
+unexpected_cfgs = { level = "allow" }
+
+[dev-dependencies]
+solana-program-test = { version = "4", features = ["agave-unstable-api"] }
+solana-keypair = "4"
+solana-signer = "4"
+solana-transaction = { version = "5", features = ["wincode"] }
+solana-sysvar-v3 = { package = "solana-sysvar", version = "3" }
+solana-sysvar-v5 = { package = "solana-sysvar", version = "5" }
+solana-instruction-v4 = { package = "solana-instruction", version = "4" }
+solana-rent-v3 = { package = "solana-rent", version = "3" }
+tokio = { version = "1", features = ["macros"] }
