@@ -28,7 +28,7 @@ async fn short_payment_hits_the_supplier_not_the_pool() {
     e.register60(&s, 1, IMO, arrival, 10_000 * USDC).await.unwrap();
     e.receipt(&s, 1).await.unwrap();
     e.advance(&s, &s_token, 1, IMO).await.unwrap();
-    let (owner, owner_token) = e.wallet(9_500 * USDC).await;
+    let (owner, owner_token) = e.admin_wallet(9_500 * USDC).await;
     e.repay(&owner, &owner_token, &s_token, 1, IMO, 9_500 * USDC).await.unwrap();
     // 액면을 다 채우지 않은 돈은 채권을 닫지 못한다. 원금 7,500만 풀로 돌아가고 나머지는 금고에서 기다린다
     let n = e.note(1).await;
@@ -70,7 +70,7 @@ async fn overdue_vessel_raises_an_alert_when_it_comes_back() {
     assert_eq!((pc.overdue_at_arrival, pc.outstanding_at_arrival), (1, 7_500 * USDC));
 
     // 늦게라도 갚으면 연체는 풀리고 '지연' 이력이 남는다
-    let (owner, owner_token) = e.wallet(10_000 * USDC).await;
+    let (owner, owner_token) = e.admin_wallet(10_000 * USDC).await;
     e.repay(&owner, &owner_token, &s_token, 1, IMO, 10_000 * USDC).await.unwrap();
     let v = e.vessel(IMO).await;
     assert_eq!((v.overdue_open, v.late, v.on_time, v.total_days_late, v.score), (0, 1, 0, 6, 440));
@@ -193,7 +193,7 @@ async fn payments_through_the_vault_earn_a_better_rate() {
     let arrival = e.vessel_in_port(IMO).await;
     e.investor(100_000 * USDC).await;
     let (s, s_token) = e.supplier().await;
-    let (owner, owner_token) = e.wallet(100_000 * USDC).await;
+    let (owner, owner_token) = e.admin_wallet(100_000 * USDC).await;
     // 금고를 거쳐 제때 갚은 건이 다섯 번 쌓이면 A등급이 된다
     for n in 1..=5u8 {
         e.register60(&s, n, IMO, arrival, 1_000 * USDC).await.unwrap();
@@ -221,10 +221,44 @@ async fn later_investor_pays_for_accrued_yield() {
     e.register60(&s, 1, IMO, arrival, 100_000 * USDC).await.unwrap();
     e.receipt(&s, 1).await.unwrap();
     e.advance(&s, &s_token, 1, IMO).await.unwrap();
-    let (owner, owner_token) = e.wallet(100_000 * USDC).await;
+    let (owner, owner_token) = e.admin_wallet(100_000 * USDC).await;
     e.repay(&owner, &owner_token, &s_token, 1, IMO, 100_000 * USDC).await.unwrap();
     // 순자산 101,260 / 지분 100,000 → 같은 돈으로 받는 지분이 줄어든다
     let (_b, _b_token, b_share) = e.investor(101_260 * USDC).await;
     assert_eq!(e.balance(a_share).await, 100_000 * USDC);
     assert_eq!(e.balance(b_share).await, 100_000 * USDC);
+}
+
+#[tokio::test]
+async fn lateness_is_counted_from_the_bank_value_date() {
+    // 상환은 관리자(매입 금융회사)가 은행 입금 내역을 맞춘 뒤 넣는다.
+    // 정상·지연과 수수료 기간은 관리자가 넣은 시각이 아니라 은행 입금일로 센다
+    let mut e = Env::new().await;
+    let arrival = e.vessel_in_port(IMO).await;
+    e.investor(100_000 * USDC).await;
+    let (s, s_token) = e.supplier().await;
+    let a = gkey(1);
+    e.register_debtor(&s, 1, IMO, arrival, 10_000 * USDC, a).await.unwrap();
+    e.receipt(&s, 1).await.unwrap();
+    e.advance(&s, &s_token, 1, IMO).await.unwrap();
+    let (advanced, due) = (e.now, e.note(1).await.due_ts);
+    let (fin, fin_token) = e.admin_wallet(10_000 * USDC).await;
+    // 입금일이 선지급보다 앞이거나 지금보다 뒤면 받지 않는다
+    assert_err(e.repay_on(&fin, &fin_token, &s_token, 1, IMO, 10_000 * USDC, advanced - 1).await, HjError::BadPaidOn);
+    let now = e.now;
+    assert_err(e.repay_on(&fin, &fin_token, &s_token, 1, IMO, 10_000 * USDC, now + 1).await, HjError::BadPaidOn);
+
+    // 채무자는 만기 하루 전에 냈는데 관리자는 유예(5일)가 지난 뒤에야 넣는다. 그 사이 연체로 표시됐다
+    e.advance_days(66).await;
+    e.mark_overdue(1, IMO).await.unwrap();
+    assert_eq!(e.group(&a).await.overdue_open, 1);
+    e.repay_on(&fin, &fin_token, &s_token, 1, IMO, 10_000 * USDC, due - DAY).await.unwrap();
+    // 입금일로 보면 제때 낸 것이다: 연체가 풀리고 정상 1건, 수수료는 입금일까지 시작된 기간(1)만 붙는다
+    let n = e.note(1).await;
+    assert_eq!((n.status, n.settled_ts, n.fee_periods), (ST_REPAID, due - DAY, 1));
+    let g = e.group(&a).await;
+    assert_eq!((g.on_time, g.late, g.overdue_open, g.score), (1, 0, 0, 540));
+    let v = e.vessel(IMO).await;
+    assert_eq!((v.on_time, v.late, v.overdue_open), (1, 0, 0));
+    assert_eq!(e.config().await.impaired_principal, 0);
 }

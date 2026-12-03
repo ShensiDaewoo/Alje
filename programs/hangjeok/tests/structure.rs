@@ -53,7 +53,7 @@ async fn one_owner_cannot_be_split_across_vessels() {
     let g1: Group = e.load(group_pda(&gkey(1))).await;
     assert_eq!(g1.outstanding, 6_000 * USDC);
     // 갚으면 그룹 한도가 다시 열린다
-    let (owner, owner_token) = e.wallet(8_000 * USDC).await;
+    let (owner, owner_token) = e.admin_wallet(8_000 * USDC).await;
     e.repay(&owner, &owner_token, &s_token, 1, IMO, 8_000 * USDC).await.unwrap();
     let g1: Group = e.load(group_pda(&gkey(1))).await;
     assert_eq!(g1.outstanding, 0);
@@ -164,7 +164,7 @@ async fn new_junior_money_is_not_shared_with_wiped_out_shares() {
     e.junior_move(&new, &new_token, 875 * USDC, false).await.unwrap();
     assert_eq!(e.balance(new_token).await, 875 * USDC);
     // 남은 채권이 만기 전에 갚아지면 나머지 1,125와 그 상환의 준비금 적립 100을 돌려받는다(넣은 2,000 + 100)
-    let (owner, owner_token) = e.wallet(10_000 * USDC).await;
+    let (owner, owner_token) = e.admin_wallet(10_000 * USDC).await;
     e.repay(&owner, &owner_token, &s_token, 2, IMO, 10_000 * USDC).await.unwrap();
     e.junior_move(&new, &new_token, 1_125 * USDC, false).await.unwrap();
     assert_eq!(e.balance(new_token).await, 2_100 * USDC);
@@ -177,7 +177,7 @@ async fn junior_earns_the_reserve_accruals() {
     e.investor(100_000 * USDC).await;
     let (j, j_token) = e.junior(1_000 * USDC).await;
     let (s, s_token) = e.supplier().await;
-    let (owner, owner_token) = e.wallet(10_000 * USDC).await;
+    let (owner, owner_token) = e.admin_wallet(10_000 * USDC).await;
     e.register60(&s, 1, IMO, arrival, 10_000 * USDC).await.unwrap();
     e.receipt(&s, 1).await.unwrap();
     e.advance(&s, &s_token, 1, IMO).await.unwrap();
@@ -201,7 +201,7 @@ async fn one_attestor_cannot_freeze_a_note_with_a_dispute() {
     let n = e.note(1).await;
     assert_eq!((n.status, n.dispute_votes.count_ones()), (ST_ADVANCED, 1));
     // 그래서 선주의 상환도 그대로 받는다
-    let (owner, owner_token) = e.wallet(10_000 * USDC).await;
+    let (owner, owner_token) = e.admin_wallet(10_000 * USDC).await;
     e.repay(&owner, &owner_token, &s_token, 1, IMO, 10_000 * USDC).await.unwrap();
     assert_eq!(e.note(1).await.status, ST_REPAID);
 }

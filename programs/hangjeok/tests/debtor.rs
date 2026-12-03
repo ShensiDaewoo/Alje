@@ -161,7 +161,7 @@ async fn unknown_debtor_falls_back_to_vessel_history() {
     let arrival = e.vessel_in_port(IMO).await;
     e.investor(100_000 * USDC).await;
     let (s, s_token) = e.supplier().await;
-    let (owner, owner_token) = e.wallet(100_000 * USDC).await;
+    let (owner, owner_token) = e.admin_wallet(100_000 * USDC).await;
     let b = gkey(2);
     // 채무자 B가 이 배에서 다섯 번 제때 갚았다: 배도 B도 A등급(700점)이 된다
     for n in 1..=5u8 {
@@ -289,7 +289,7 @@ async fn debtor_history_follows_overdue_dispute_and_late_payment() {
     assert_eq!((g.overdue_open, g.score, v.overdue_open, v.score), (1, 350, 1, 350));
 
     // 늦게 갚으면 배와 채무자 양쪽에 '지연'이 남는다
-    let (owner, owner_token) = e.wallet(10_000 * USDC).await;
+    let (owner, owner_token) = e.admin_wallet(10_000 * USDC).await;
     e.repay(&owner, &owner_token, &s_token, 1, IMO, 10_000 * USDC).await.unwrap();
     let (g, v) = (e.group(&a).await, e.vessel(IMO).await);
     assert_eq!((g.overdue_open, g.late, g.on_time, g.score, g.outstanding), (0, 1, 0, 440, 0));
@@ -390,7 +390,7 @@ async fn first_deal_between_a_supplier_and_a_debtor_is_recorded_only() {
     e.investor(100_000 * USDC).await;
     let (s, s_token) = e.supplier().await;
     let (s2, s2_token) = e.supplier().await;
-    let (owner, owner_token) = e.wallet(100_000 * USDC).await;
+    let (owner, owner_token) = e.admin_wallet(100_000 * USDC).await;
     let a = gkey(1);
 
     // 1) 처음 거래하는 쌍(s, A): 증빙과 채무자 확인이 다 있어도 선지급하지 않는다
@@ -440,6 +440,25 @@ async fn first_deal_between_a_supplier_and_a_debtor_is_recorded_only() {
     e.record_payment(&s2, 3, IMO, 10_000 * USDC).await.unwrap();
     assert_err(e.attest_paid(1, 3).await, HjError::BadStatus);
     assert_eq!(e.pair(&s2.pubkey(), &a).await.closed_paid, 0);
+}
+
+#[tokio::test]
+async fn a_report_of_less_than_the_face_does_not_open_the_first_deal_rule() {
+    // 1단위만 받았다는 신고에 입금 확인 서명이 모여도 첫 거래로 세지 않는다(액면 전액을 받았다는 신고만 센다)
+    let mut e = Env::with_params(params(|p| p.min_paid_deals_before_advance = 1)).await;
+    let arrival = e.vessel_in_port(IMO).await;
+    e.investor(100_000 * USDC).await;
+    let (s, s_token) = e.supplier().await;
+    let a = gkey(1);
+    e.register_debtor(&s, 1, IMO, arrival, 10_000 * USDC, a).await.unwrap();
+    e.receipt(&s, 1).await.unwrap();
+    e.record_payment(&s, 1, IMO, 1).await.unwrap();
+    assert_err(e.attest_paid(1, 1).await, HjError::BadStatus);
+    assert_err(e.attest_paid(2, 1).await, HjError::BadStatus);
+    assert_eq!(e.pair(&s.pubkey(), &a).await.closed_paid, 0);
+    e.register_debtor(&s, 2, IMO, arrival, 10_000 * USDC, a).await.unwrap();
+    e.receipt(&s, 2).await.unwrap();
+    assert_err(e.advance(&s, &s_token, 2, IMO).await, HjError::FirstDealNotClosed);
 }
 
 #[tokio::test]

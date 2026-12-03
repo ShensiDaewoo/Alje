@@ -28,7 +28,7 @@ async fn full_cycle() {
 
     // 40일 뒤 선주 측이 액면 전액을 갚는다
     e.advance_days(40).await;
-    let (owner, owner_token) = e.wallet(face).await;
+    let (owner, owner_token) = e.admin_wallet(face).await;
     e.repay(&owner, &owner_token, &sup_token, 1, IMO, face).await.unwrap();
 
     // 워터폴: 원금 8,500 → 수수료 180(운영 54, 선순위 126) → 준비금 100 → 공급자 1,220

@@ -684,7 +684,27 @@ impl Env {
         self.send(&[i], &[sup]).await
     }
 
+    /// 매입 금융회사(관리자)의 달러 계좌(잔액 포함). 상환은 관리자만 넣는다: 은행 입금 내역에서 송금인(채무자)을 맞춘 뒤
+    /// 이 계좌에서 금고로 넣는다. 시험의 상환은 모두 이 계좌에서 나간다(변수 이름 owner는 돈을 낸 쪽을 가리킨다).
+    pub async fn admin_wallet(&mut self, usdc: u64) -> (Keypair, Pubkey) {
+        let admin = self.admin.insecure_clone();
+        let mint = self.mint.pubkey();
+        let ta = self.token_account(&admin.pubkey(), &mint).await;
+        if usdc > 0 {
+            self.mint_to(&ta, usdc).await;
+        }
+        (admin, ta)
+    }
+
+    /// 상환. 은행 입금일은 지금(시험 시계), 송금 참조 해시는 고정값.
     pub async fn repay(&mut self, payer: &Keypair, payer_token: &Pubkey, sup_token: &Pubkey, n: u8, imo: u32, amount: u64) -> TxResult {
+        let paid_on = self.now;
+        self.repay_on(payer, payer_token, sup_token, n, imo, amount, paid_on).await
+    }
+
+    /// 은행 입금일을 정해 상환한다.
+    #[allow(clippy::too_many_arguments)]
+    pub async fn repay_on(&mut self, payer: &Keypair, payer_token: &Pubkey, sup_token: &Pubkey, n: u8, imo: u32, amount: u64, paid_on: i64) -> TxResult {
         let nt = self.note_of(n).await;
         let (note_supplier, g) = (nt.supplier, nt.group_key);
         let i = ix2(
@@ -704,7 +724,7 @@ impl Env {
                 supplier_token: *sup_token,
                 token_program: token_program(),
             },
-            hangjeok::instruction::RepayNote { amount },
+            hangjeok::instruction::RepayNote { amount, paid_on, remit_ref: [7; 32] },
         );
         self.send(&[i], &[payer]).await
     }

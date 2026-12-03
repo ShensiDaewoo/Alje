@@ -118,6 +118,17 @@ fn require_screened(v: &Vessel, cfg: &Config, now: i64) -> Result<()> {
     Ok(())
 }
 
+/// 32바이트를 16진수 문자열로(로그용)
+fn hex32(b: &[u8; 32]) -> String {
+    const H: &[u8; 16] = b"0123456789abcdef";
+    let mut s = String::with_capacity(64);
+    for x in b {
+        s.push(H[(x >> 4) as usize] as char);
+        s.push(H[(x & 15) as usize] as char);
+    }
+    s
+}
+
 fn close_note(sr: &mut SupplierReserve) {
     sr.open_notes = sr.open_notes.saturating_sub(1);
 }
@@ -880,6 +891,8 @@ pub mod hangjeok {
         let bit = attestor_bit(cfg, &ctx.accounts.attestor.key())?;
         let n = &mut ctx.accounts.note;
         require!(n.advance == 0 && n.status == ST_REPAID, HjError::BadStatus);
+        // 액면 전액을 받았다고 신고한 건만 첫 거래로 센다(1단위만 받았다는 신고로 첫 거래 규칙을 열지 못한다)
+        require!(n.repaid >= n.face, HjError::BadStatus);
         // 늦게 받았다고 신고한 건은 첫 거래 규칙에서 세지 않는다
         require!(n.settled_ts <= n.due_ts + cfg.params.grace_secs as i64, HjError::BadStatus);
         let before = enough(n.paid_votes, cfg);
@@ -1192,15 +1205,24 @@ pub mod hangjeok {
         Ok(())
     }
 
-    /// 상환. 여러 번에 나눠 들어와도 되고, 액면을 다 채우는 순간 채권이 닫힌다.
+    /// 상환. 결제 이력(채무자 그룹의 정상·지연, 공급업체–채무자 쌍의 닫힌 거래)이 이 상환으로 쌓이므로
+    /// 관리자(매입 금융회사)만 넣는다. 매입 금융회사는 은행 입금 내역에서 송금인이 확인된 채무자(또는 그 지급 대리인)이고
+    /// 금액이 그 송장과 맞을 때만 넣는다. 업체가 자기 돈으로 메운 돈은 상환이 아니다(그 채권은 연체·상각으로 둔다).
+    /// `paid_on`은 은행 내역의 입금일이다. 정상·지연 판정과 수수료 기간은 관리자가 넣은 시각이 아니라 이 날로 센다.
+    /// `remit_ref`는 송금 참조의 해시이고 거래 로그에만 남는다(계정에는 칸이 없다).
+    /// 여러 번에 나눠 들어와도 되고, 액면을 다 채우는 순간 채권이 닫힌다.
     /// 들어온 돈은 선지급 원금부터 채운다(그만큼은 바로 풀 현금이 된다). 원금을 넘는 부분은 닫힐 때
     /// 수수료 → 준비금 → 공급자 순으로 나눈다. 일부만 내고 채권을 닫아 버리는 길은 없다.
-    pub fn repay_note(ctx: Context<RepayNote>, amount: u64) -> Result<()> {
+    pub fn repay_note(ctx: Context<RepayNote>, amount: u64, paid_on: i64, remit_ref: [u8; 32]) -> Result<()> {
+        require!(ctx.accounts.payer.key() == ctx.accounts.config.admin, HjError::Unauthorized);
         require!(amount > 0, HjError::ZeroAmount);
         let now = Clock::get()?.unix_timestamp;
         let a = ctx.accounts;
         require!(a.note.advance > 0, HjError::BadStatus);
         require!(a.note.status == ST_ADVANCED || a.note.status == ST_OVERDUE, HjError::BadStatus);
+        // 입금일은 선지급 뒤(채권 계정에 등록 시각 칸이 없어 그보다 늦은 선지급 시각으로 본다)이고 지금보다 앞이어야 한다.
+        require!(paid_on >= a.note.advanced_ts && paid_on <= now, HjError::BadPaidOn);
+        msg!("송금 참조 해시 {} 입금일 {}", hex32(&remit_ref), paid_on);
         // 남은 액면까지만 받는다. 누가 먼저 조금 넣어 두어도 선주의 송금이 실패하지 않고, 넘는 돈은 빠져나가지 않는다.
         let amount = amount.min(a.note.face - a.note.repaid);
         require!(amount > 0, HjError::Overpayment);
@@ -1233,9 +1255,10 @@ pub mod hangjeok {
         emit!(NotePayment { fingerprint: a.note.fingerprint, vessel_key: a.note.vessel_key, amount, repaid_total: total });
 
         if total == a.note.face {
+            // 정상·지연 판정은 은행 입금일로 한다(관리자가 늦게 넣었다고 채무자의 지연이 되지 않는다).
             let c = close_out(
                 &mut a.config, &mut a.vessel, &mut a.note, &mut a.supplier_reserve, &mut a.group, &a.mint, &a.vault,
-                &a.reserve_vault, &a.fee_vault, &a.supplier_token, &a.token_program, CLOSE_FULL, now,
+                &a.reserve_vault, &a.fee_vault, &a.supplier_token, &a.token_program, CLOSE_FULL, paid_on,
             )?;
             // 금고로 전액 들어와 닫힌 채권은 그 공급업체–채무자 쌍의 '입금으로 닫힌 거래'다(늦게 들어와도 센다).
             a.pair.closed_paid = a.pair.closed_paid.saturating_add(1);
@@ -1716,6 +1739,7 @@ pub struct JuniorMove<'info> {
 
 #[derive(Accounts)]
 pub struct RepayNote<'info> {
+    /// 관리자(매입 금융회사)여야 한다(명령 안에서 검사). 은행 입금을 맞춘 뒤 자기 계좌에서 금고로 넣는다
     pub payer: Signer<'info>,
     #[account(mut, seeds = [SEED_CONFIG], bump = config.bump, has_one = mint @ HjError::AccountMismatch, has_one = vault @ HjError::AccountMismatch, has_one = reserve_vault @ HjError::AccountMismatch, has_one = fee_vault @ HjError::AccountMismatch)]
     pub config: Box<Account<'info, Config>>,

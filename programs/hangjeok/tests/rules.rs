@@ -112,7 +112,7 @@ async fn supplier_hold_is_kept_then_returned_when_no_note_is_open() {
     // 열린 채권이 있는 동안에는 돌려받을 수 없다
     assert_err(e.release_hold(&s, &s_token).await, HjError::ReserveLocked);
 
-    let (owner, owner_token) = e.wallet(10_000 * USDC).await;
+    let (owner, owner_token) = e.admin_wallet(10_000 * USDC).await;
     e.repay(&owner, &owner_token, &s_token, 1, IMO, 10_000 * USDC).await.unwrap();
     // 원금 7,500 → 수수료 180(운영 54) → 준비금 100 → 공급업체 몫 2,220 중 200은 유보
     assert_eq!(e.balance(s_token).await, (7_500 + 2_020) * USDC);
@@ -151,7 +151,7 @@ async fn a_default_uses_the_suppliers_own_hold_before_the_shared_reserve() {
     e.register60(&a, 1, IMO, arrival, 10_000 * USDC).await.unwrap();
     e.receipt(&a, 1).await.unwrap();
     e.advance(&a, &a_token, 1, IMO).await.unwrap();
-    let (owner, owner_token) = e.wallet(10_000 * USDC).await;
+    let (owner, owner_token) = e.admin_wallet(10_000 * USDC).await;
     e.repay(&owner, &owner_token, &a_token, 1, IMO, 10_000 * USDC).await.unwrap();
     // 공급업체 B: 다른 배의 채권이 부도난다
     e.register60(&b, 2, IMO2, arrival2, 20_000 * USDC).await.unwrap();
@@ -189,7 +189,7 @@ async fn the_suppliers_own_hold_absorbs_its_own_default_first() {
     e.register60(&s, 1, IMO, arrival, 10_000 * USDC).await.unwrap();
     e.receipt(&s, 1).await.unwrap();
     e.advance(&s, &s_token, 1, IMO).await.unwrap();
-    let (owner, owner_token) = e.wallet(10_000 * USDC).await;
+    let (owner, owner_token) = e.admin_wallet(10_000 * USDC).await;
     e.repay(&owner, &owner_token, &s_token, 1, IMO, 10_000 * USDC).await.unwrap();
     assert_eq!(e.sres(&s.pubkey()).await.balance, 200 * USDC);
     // 같은 공급업체의 다른 배 채권이 부도: 손실 7,500
@@ -218,7 +218,7 @@ async fn tier_fees_and_the_reserve_rate_come_from_the_settings() {
     let arrival = e.vessel_in_port(IMO).await;
     e.investor(100_000 * USDC).await;
     let (s, s_token) = e.supplier().await;
-    let (owner, owner_token) = e.wallet(10_000 * USDC).await;
+    let (owner, owner_token) = e.admin_wallet(10_000 * USDC).await;
     e.register60(&s, 1, IMO, arrival, 10_000 * USDC).await.unwrap();
     e.receipt(&s, 1).await.unwrap();
     e.advance(&s, &s_token, 1, IMO).await.unwrap(); // 이력 없는 배(B등급), 인수증만 → 75%

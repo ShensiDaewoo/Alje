@@ -1,4 +1,4 @@
-//! 악의적인 참여자를 가정한 시험: 헐값 상환, 자기 신고, 혼자 만든 증빙, 한 곳뿐인 검증자,
+//! 악의적인 참여자를 가정한 시험: 헐값 상환, 업체가 자기 돈으로 하는 상환, 자기 신고, 혼자 만든 증빙, 한 곳뿐인 검증자,
 //! 금고에 돈 던져 넣기, 연체 뒤 먼저 빠져나가기, 한 공급업체 몰아주기.
 mod common;
 use common::*;
@@ -34,9 +34,12 @@ async fn a_token_payment_cannot_close_a_note() {
     e.receipt(&s, 1).await.unwrap();
     e.advance(&s, &s_token, 1, IMO).await.unwrap();
 
-    // 누군가(공급업체 자신일 수도 있다) 1단위만 넣고 채권을 닫아 손실을 풀에 넘기려 한다
+    // 누군가(공급업체 자신일 수도 있다) 1단위만 넣고 채권을 닫아 손실을 풀에 넘기려 한다. 상환은 관리자만 넣는다
     let (stranger, stranger_token) = e.wallet(10 * USDC).await;
-    e.repay(&stranger, &stranger_token, &s_token, 1, IMO, 1).await.unwrap();
+    assert_err(e.repay(&stranger, &stranger_token, &s_token, 1, IMO, 1).await, HjError::Unauthorized);
+    // 관리자가 1단위만 넣어도(은행에 먼저 들어온 일부) 채권은 닫히지 않는다
+    let (owner, owner_token) = e.admin_wallet(20_000 * USDC).await;
+    e.repay(&owner, &owner_token, &s_token, 1, IMO, 1).await.unwrap();
     let n = e.note(1).await;
     assert_eq!((n.status, n.repaid), (ST_ADVANCED, 1), "채권은 열려 있어야 한다");
     let c = e.config().await;
@@ -46,10 +49,9 @@ async fn a_token_payment_cannot_close_a_note() {
 
     // 감액 합의로 닫는 것은 관리자만 할 수 있다
     assert_err(e.settle_short_by(&s, 1, IMO, &s_token).await, HjError::Unauthorized);
-    // 선주는 그 1단위를 모른 채 액면 전액을 보낸다: 실패하지 않고, 남은 액면만큼만 빠져나간다
-    let (owner, owner_token) = e.wallet(20_000 * USDC).await;
+    // 나머지 송금이 들어와 관리자가 액면 전액을 넣으려 해도 실패하지 않고, 남은 액면만큼만 빠져나간다
     e.repay(&owner, &owner_token, &s_token, 1, IMO, 10_000 * USDC).await.unwrap();
-    assert_eq!(e.balance(owner_token).await, 10_000 * USDC + 1);
+    assert_eq!(e.balance(owner_token).await, 10_000 * USDC);
     let n = e.note(1).await;
     assert_eq!((n.status, n.repaid, n.fee_periods), (ST_REPAID, 10_000 * USDC, 1));
     assert_eq!(e.balance(s_token).await, (7_500 + 10_000 - 7_500 - 180 - 100) * USDC);
@@ -136,7 +138,7 @@ async fn settle_short_needs_money_on_the_table() {
     // 한 푼도 안 들어온 채권은 감액 합의로 닫을 수 없다(그건 상각의 길이다)
     assert_err(e.settle_short(1, IMO, &s_token).await, HjError::NothingPaid);
     // 원금에도 못 미치게 들어온 뒤 합의로 닫으면: 모자란 원금 1,500은 준비금 1,000 → 선순위 500
-    let (owner, owner_token) = e.wallet(6_000 * USDC).await;
+    let (owner, owner_token) = e.admin_wallet(6_000 * USDC).await;
     e.repay(&owner, &owner_token, &s_token, 1, IMO, 6_000 * USDC).await.unwrap();
     assert_eq!(e.config().await.outstanding_principal, 1_500 * USDC);
     e.settle_short(1, IMO, &s_token).await.unwrap();
@@ -283,7 +285,7 @@ async fn a_late_recovery_goes_to_those_who_stayed() {
     e.mark_overdue(1, IMO).await.unwrap();
     e.withdraw(&a, &a_token, &a_share, 50_000 * USDC).await.unwrap();
     // 배가 늦게라도 전액을 갚는다: 연체 표시가 풀리고, 남아 있던 B가 원금과 수수료를 모두 받는다
-    let (owner, owner_token) = e.wallet(10_000 * USDC).await;
+    let (owner, owner_token) = e.admin_wallet(10_000 * USDC).await;
     e.repay(&owner, &owner_token, &s_token, 1, IMO, 10_000 * USDC).await.unwrap();
     let c = e.config().await;
     assert_eq!((c.impaired_principal, c.outstanding_principal), (0, 0));
@@ -311,7 +313,7 @@ async fn one_supplier_cannot_take_the_whole_pool() {
     assert_err(e.advance(&s, &s_token, 2, IMO2).await, HjError::SupplierCapExceeded);
     assert_eq!(e.sres(&s.pubkey()).await.outstanding, 3_000 * USDC);
     // 갚고 나면 한도가 다시 열린다
-    let (owner, owner_token) = e.wallet(4_000 * USDC).await;
+    let (owner, owner_token) = e.admin_wallet(4_000 * USDC).await;
     e.repay(&owner, &owner_token, &s_token, 1, IMO, 4_000 * USDC).await.unwrap();
     assert_eq!(e.sres(&s.pubkey()).await.outstanding, 0);
     e.advance(&s, &s_token, 2, IMO2).await.unwrap();
@@ -367,7 +369,7 @@ async fn pause_blocks_new_risk_but_never_traps_money() {
     assert_err(e.advance(&s, &s_token, 2, IMO).await, HjError::Paused);
     assert_err(e.deposit(&inv, &inv_token, &inv_share, 1_000 * USDC).await, HjError::Paused);
     // 멈춘 동안에도 갚는 것과 빼는 것은 된다
-    let (owner, owner_token) = e.wallet(10_000 * USDC).await;
+    let (owner, owner_token) = e.admin_wallet(10_000 * USDC).await;
     e.repay(&owner, &owner_token, &s_token, 1, IMO, 10_000 * USDC).await.unwrap();
     e.withdraw(&inv, &inv_token, &inv_share, 100_000 * USDC).await.unwrap();
     assert_eq!(e.balance(inv_token).await, (1_000 + 100_000 + 126) * USDC);
@@ -417,7 +419,7 @@ async fn a_partly_paid_note_written_off_only_loses_what_is_missing() {
     e.register60(&s, 1, IMO, arrival, 10_000 * USDC).await.unwrap();
     e.receipt(&s, 1).await.unwrap();
     e.advance(&s, &s_token, 1, IMO).await.unwrap();
-    let (owner, owner_token) = e.wallet(10_000 * USDC).await;
+    let (owner, owner_token) = e.admin_wallet(10_000 * USDC).await;
     e.repay(&owner, &owner_token, &s_token, 1, IMO, 5_000 * USDC).await.unwrap();
     e.advance_days(66).await;
     e.mark_overdue(1, IMO).await.unwrap();
@@ -448,7 +450,7 @@ async fn an_upheld_dispute_after_a_part_payment_settles_what_came_in() {
     e.register60(&s, 1, IMO, arrival, 10_000 * USDC).await.unwrap();
     e.receipt(&s, 1).await.unwrap();
     e.advance(&s, &s_token, 1, IMO).await.unwrap();
-    let (owner, owner_token) = e.wallet(10_000 * USDC).await;
+    let (owner, owner_token) = e.admin_wallet(10_000 * USDC).await;
     e.repay(&owner, &owner_token, &s_token, 1, IMO, 4_000 * USDC).await.unwrap();
     e.open_dispute(1, IMO).await.unwrap();
     // 분쟁 중에는 돈을 받지 않는다
@@ -503,4 +505,41 @@ async fn the_financiers_reviewers_alone_cannot_confirm_a_port_call() {
     assert_err(e.countersign(&master, 2, IMO, arrival).await, HjError::VesselDeparted);
     // 확정된 출항은 검토자 한 곳이 다른 시각으로 되돌리지 못한다
     assert_err(e.depart(1, IMO, arrival, now).await, HjError::BadDeparture);
+}
+
+#[tokio::test]
+async fn a_supplier_cannot_repay_its_own_notes_into_the_debtor_record() {
+    // 업체가 자기 돈으로 작은 선지급 건을 갚아 채무자 이력을 끌어올리려 한다(제때 갚은 건 다섯이면 A등급).
+    // 결제 이력은 금고 상환으로 쌓이므로, 상환은 은행 입금 내역에서 송금인을 맞춘 관리자(매입 금융회사)만 넣는다
+    let mut e = Env::new().await;
+    let arrival = e.vessel_in_port(IMO).await;
+    e.investor(100_000 * USDC).await;
+    let (s, s_token) = e.supplier().await;
+    let a = gkey(1);
+    e.register_debtor(&s, 1, IMO, arrival, 1_000 * USDC, a).await.unwrap();
+    e.receipt(&s, 1).await.unwrap();
+    e.advance(&s, &s_token, 1, IMO).await.unwrap();
+    // 업체가 자기 돈(다른 계좌)으로 액면 전액을 넣으려 한다
+    let mint = e.mint.pubkey();
+    let own = e.token_account(&s.pubkey(), &mint).await;
+    e.mint_to(&own, 1_000 * USDC).await;
+    assert_err(e.repay(&s, &own, &s_token, 1, IMO, 1_000 * USDC).await, HjError::Unauthorized);
+    // 검증 키(심사 담당)도 상환을 넣지 못한다
+    let a1 = e.att[1].insecure_clone();
+    let a1_token = e.token_account(&a1.pubkey(), &mint).await;
+    e.mint_to(&a1_token, 1_000 * USDC).await;
+    assert_err(e.repay(&a1, &a1_token, &s_token, 1, IMO, 1_000 * USDC).await, HjError::Unauthorized);
+    // 채권은 열린 채로, 채무자 그룹과 쌍의 기록은 움직이지 않고, 업체의 돈도 그대로다
+    assert_eq!(e.note(1).await.status, ST_ADVANCED);
+    let g = e.group(&a).await;
+    assert_eq!((g.on_time, g.score), (0, 500));
+    assert_eq!(e.pair(&s.pubkey(), &a).await.closed_paid, 0);
+    assert_eq!(e.balance(own).await, 1_000 * USDC);
+    // 관리자가 넣은 상환만 채무자 이력과 쌍의 닫힌 거래가 된다
+    let (fin, fin_token) = e.admin_wallet(1_000 * USDC).await;
+    e.repay(&fin, &fin_token, &s_token, 1, IMO, 1_000 * USDC).await.unwrap();
+    let g = e.group(&a).await;
+    assert_eq!((g.on_time, g.score), (1, 540));
+    assert_eq!(e.pair(&s.pubkey(), &a).await.closed_paid, 1);
+    assert_books(&mut e, 0).await;
 }

@@ -92,4 +92,6 @@ pub enum HjError {
     JuniorWipedOut,
     #[msg("돈 낼 회사(발주 회사)가 서류 대조로 확인되지 않은 송장은 이 설정에서 선지급하지 않습니다")]
     DebtorNotConfirmed,
+    #[msg("은행 입금일이 선지급 전이거나 지금보다 뒤입니다")]
+    BadPaidOn,
 }

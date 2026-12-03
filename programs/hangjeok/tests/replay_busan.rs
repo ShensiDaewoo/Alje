@@ -85,7 +85,7 @@ async fn replay_one_real_vessel_from_public_port_records() {
     e.set_time(c[0].0).await;
     e.investor(100_000 * USDC).await;
     let (s, s_token) = e.supplier().await;
-    let (owner, owner_token) = e.wallet(100_000 * USDC).await;
+    let (owner, owner_token) = e.admin_wallet(100_000 * USDC).await;
     e.open_vessel(IMO).await.unwrap();
 
     // 기항 1(2024-12-01): 처음 보는 배. 선용품 채권(합성)은 등록되지만 선지급은 안 된다.

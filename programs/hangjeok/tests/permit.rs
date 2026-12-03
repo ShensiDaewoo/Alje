@@ -70,7 +70,7 @@ async fn two_invoices_on_one_permit_are_priced_separately() {
     assert_eq!(e.vessel(IMO).await.overdue_open, 1);
 
     // B가 갚아 줄 2가 닫혀도 허가 건의 배정액은 그대로다(갚은 채권도 그 허가 건의 채권이었다)
-    let (owner, owner_token) = e.wallet(3_200 * USDC).await;
+    let (owner, owner_token) = e.admin_wallet(3_200 * USDC).await;
     e.repay(&owner, &owner_token, &s_token, L2, IMO, 3_200 * USDC).await.unwrap();
     assert_eq!(e.note(L2).await.status, ST_REPAID);
     let pm = e.permit(L1).await;
