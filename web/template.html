@@ -112,7 +112,7 @@ ol.flow{margin:8px 0 0;padding-left:20px} ol.flow li{margin:4px 0}
         <label class="fl">최종입항신고번호 <input type="text" id="sEntry" value="01ABCD26123"></label>
       </div>
       <div class="row" style="margin-top:8px">
-        <label class="fl">IMO 번호 <input type="text" id="sImo" inputmode="numeric" value=""></label>
+        <label class="fl">IMO 번호(시연은 합성선 이름) <input type="text" id="sImo" value=""></label>
         <label class="fl">허가 금액합계(US$) <input type="text" id="sTotal" inputmode="numeric" value="10000"></label>
         <label class="fl">이 송장 줄의 액면(US$) <input type="text" id="sFace" inputmode="numeric" value="10000"></label>
         <label class="fl">만기(일) <input type="text" id="sDue" inputmode="numeric" value="60"></label>
@@ -129,10 +129,10 @@ ol.flow{margin:8px 0 0;padding-left:20px} ol.flow li{margin:4px 0}
 
 <section id="lookup">
   <h2>배를 조회한다</h2>
-  <p class="lead">체인에는 IMO 번호가 아니라 <b>회원 키로 만든 선박 지문</b>만 올라갑니다. 번호를 넣으면 이 화면이 같은 방식으로 지문을 만들어 계정을 찾습니다.</p>
+  <p class="lead">체인에는 IMO 번호가 아니라 <b>회원 키로 만든 선박 지문</b>만 올라갑니다. 실행 기록의 배는 IMO 번호가 없는 합성선(S-02~S-08)이라 이름으로 찾습니다. IMO 번호를 넣으면 이 화면이 같은 방식으로 지문을 만들어 계정을 찾습니다(실행 기록에는 실제 배의 계정이 없습니다).</p>
   <div class="card">
     <form class="row" id="lookupForm">
-      <input type="text" id="imo" inputmode="numeric" maxlength="12" placeholder="IMO 번호 7자리" aria-label="IMO 번호">
+      <input type="text" id="imo" maxlength="12" placeholder="합성선 S-02 또는 IMO 번호 7자리" aria-label="합성선 이름 또는 IMO 번호">
       <button type="submit">조회</button>
     </form>
     <div class="chips" id="samples"></div>
@@ -265,17 +265,25 @@ document.getElementById('notice').textContent=
   '이 화면은 로컬 검증기에서 실제로 실행한 기록('+DATA.steps.length+'건)을 재생합니다. 실서비스가 아니고, 선박·금액은 합성 데이터입니다. 지금 체인에 연결돼 있지 않습니다.';
 
 const byKey=Object.fromEntries(DATA.snapshots.vessels.map(v=>[v.key,v]));
+// 실행 기록의 배는 합성선 이름(S-02~S-08)으로 찾는다. 지문의 재료는 IMO 형식이 아닌 합성 식별자라 화면에서 다시 만들지 않는다
+const byLabel=Object.fromEntries(DATA.snapshots.vessels.filter(v=>v.label).map(v=>[v.label,v]));
+const labelOf=s=>{const m=String(s).trim().toUpperCase().replace(/^합성선\s*/,''); return byLabel[m]?m:null;};
 const samples=document.getElementById('samples');
 DATA.snapshots.vessels.forEach(v=>{
-  const b=document.createElement('button'); b.type='button'; b.className='chip'; b.textContent=v.name+' · '+v.imo;
-  b.onclick=()=>{document.getElementById('imo').value=v.imo; showVessel(String(v.imo));}; samples.appendChild(b);
+  const b=document.createElement('button'); b.type='button'; b.className='chip'; b.textContent=v.name+' · 합성선 '+v.label;
+  b.onclick=()=>{document.getElementById('imo').value='합성선 '+v.label; showVessel(v.label);}; samples.appendChild(b);
 });
 function showVessel(raw){
-  const imo=raw.replace(/\D/g,''); const out=document.getElementById('lookupRes');
-  if(!imoValid(imo)){ out.innerHTML='<span class="pill bad">IMO 번호가 올바르지 않습니다</span> <span class="small">7자리이고 마지막 자리가 체크섬과 맞아야 합니다.</span>'; return; }
-  const key=vesselKey(imo); const v=byKey[key];
-  let h='<div class="small">이 번호로 만든 선박 지문 <code>'+key.slice(0,24)+'…</code></div>';
+  const out=document.getElementById('lookupRes'); const lab=labelOf(raw);
+  let v, h;
+  if(lab){ v=byLabel[lab]; h='<div class="small">합성선 '+esc(lab)+'의 선박 지문 <code>'+v.key.slice(0,24)+'…</code></div>'; }
+  else {
+  const imo=raw.replace(/\D/g,'');
+  if(!imoValid(imo)){ out.innerHTML='<span class="pill bad">합성선 이름이나 IMO 번호가 올바르지 않습니다</span> <span class="small">실행 기록의 배는 S-02~S-08입니다. IMO 번호는 7자리이고 마지막 자리가 체크섬과 맞아야 합니다.</span>'; return; }
+  const key=vesselKey(imo); v=byKey[key];
+  h='<div class="small">이 번호로 만든 선박 지문 <code>'+key.slice(0,24)+'…</code></div>';
   if(!v){ out.innerHTML=h+'<p><span class="pill warn">이 지문으로 열린 계정이 없습니다</span></p><p class="small">이 배에는 아직 기록이 없습니다. 첫 거래는 점수 500점(B등급)에서 시작합니다.</p>'; return; }
+  }
   const t=tierOf(v.score); const ok=!v.sanctionListed&&t!=='D';
   h+='<p style="margin:10px 0 0"><span class="pill '+(v.sanctionListed?'bad':ok?'ok':'bad')+'">'+(v.sanctionListed?'제재 명단 등재 · 등록 거절':ok?'선지급 가능 · '+t+'등급':'선지급 불가 · '+t+'등급')+'</span></p>';
   h+='<div class="grid">'
@@ -343,27 +351,29 @@ document.getElementById('statusRows').innerHTML=[
   ['제재 명단 대조(실제 공개 데이터 9,517척)','선장 휴대폰(패스키) 서명'],
 ].map(r=>'<tr><td>'+r[0]+'</td><td>'+r[1]+'</td></tr>').join('');
 
-// 업체 화면: 서식 칸에서 채권 지문과 다음 단계를 만든다(브라우저 안에서만 계산하고 아무것도 보내지 않는다)
-const firstImo=String((DATA.snapshots.vessels[0]||{}).imo||'');
-document.getElementById('sImo').value=firstImo;
+// 업체 화면: 서식 칸에서 허가 지문과 다음 단계를 보인다. 허가 지문은 실제로는 매입 금융회사가 등록부 비밀키로
+// 원본 허가서의 허가번호와 IMO에서 계산해 업체에 건네거나, 업체가 낸 값을 다시 계산해 대조한다.
+// 이 화면은 시연용 키로 브라우저 안에서 계산하고 아무것도 보내지 않는다
+const firstLabel=String((DATA.snapshots.vessels[0]||{}).label||'');
+document.getElementById('sImo').value=firstLabel?'합성선 '+firstLabel:'';
 const DEMO_REGISTRY_KEY=enc.encode('hangjeok-demo-registry-key');
 async function fileHash(f){ if(!f) return null; const b=new Uint8Array(await f.arrayBuffer()); return hex(sha256(b)); }
 document.getElementById('supForm').onsubmit=async e=>{
   e.preventDefault();
   const permit=document.getElementById('sPermit').value.toUpperCase().replace(/[^0-9A-Z]/g,'');
-  const imo=document.getElementById('sImo').value.replace(/\D/g,'');
+  const rawV=document.getElementById('sImo').value; const lab=labelOf(rawV); const imo=rawV.replace(/\D/g,'');
   const face=Number(document.getElementById('sFace').value.replace(/\D/g,''))||0;
   const total=Number(document.getElementById('sTotal').value.replace(/\D/g,''))||0;
   const days=Number(document.getElementById('sDue').value.replace(/\D/g,''))||0;
   const entry=document.getElementById('sEntry').value.trim();
   const out=document.getElementById('supRes');
-  const errs=[]; if(!permit) errs.push('허가번호'); if(!imoValid(imo)) errs.push('IMO 번호(체크섬)'); if(!total) errs.push('허가 금액합계'); if(!face) errs.push('송장 액면'); if(face&&total&&face>total) errs.push('송장 액면(허가 금액합계를 넘는다)'); if(days<7||days>180) errs.push('만기(7~180일)'); if(!entry) errs.push('최종입항신고번호');
+  const errs=[]; if(!permit) errs.push('허가번호'); if(!lab&&!imoValid(imo)) errs.push('IMO 번호(체크섬) 또는 합성선 이름'); if(!total) errs.push('허가 금액합계'); if(!face) errs.push('송장 액면'); if(face&&total&&face>total) errs.push('송장 액면(허가 금액합계를 넘는다)'); if(days<7||days>180) errs.push('만기(7~180일)'); if(!entry) errs.push('최종입항신고번호');
   if(errs.length){ out.innerHTML='<span class="pill bad">확인할 칸: '+errs.join(', ')+'</span>'; return; }
-  const fp=hex(hmac(DEMO_REGISTRY_KEY,enc.encode(permit+'|'+imo)));
+  const fp=hex(hmac(DEMO_REGISTRY_KEY,enc.encode(permit+'|'+(lab||imo))));
   const ph=await fileHash(document.getElementById('sPhoto').files[0]);
-  const v=byKey[vesselKey(imo)];
+  const v=lab?byLabel[lab]:byKey[vesselKey(imo)];
   const own=document.getElementById('sOwn').value==='y';
-  let h='<div class="grid"><div class="stat"><b>'+fp.slice(0,12)+'…</b><span>허가 지문(허가번호+IMO). 채권은 이 허가 건의 줄마다 하나다. 같은 허가번호와 IMO로 만든 지문이면 같은 줄은 누가 올려도 두 번 등록되지 않는다(업체가 다른 지문을 적어 내는 것은 매입 금융회사가 지문을 다시 만들어 맞춰야 막힌다)</span></div>'
+  let h='<div class="grid"><div class="stat"><b>'+fp.slice(0,12)+'…</b><span>허가 지문(허가번호+IMO. 시연용 키, 실제로는 매입 금융회사가 계산). 채권은 이 허가 건의 줄마다 하나다. 같은 허가번호와 IMO로 만든 지문이면 같은 줄은 누가 올려도 두 번 등록되지 않는다(업체가 다른 지문을 적어 내는 것은 매입 금융회사가 지문을 다시 만들어 맞춰야 막힌다)</span></div>'
    +'<div class="stat"><b>'+(ph?ph.slice(0,12)+'…':'사진 없음')+'</b><span>허가서 사진의 해시. 사진은 올라가지 않고, 해시는 관문 2에서 매입할 때만 체인에 남는다</span></div>'
    +'<div class="stat"><b>'+(v?v.score+'점 · '+v.callsConfirmed+'회':'기록 없음')+'</b><span>이 배의 점수(관문 2 설정에서는 값에 쓰지 않는다. 설정을 끈 배포에서 관리회사가 확인되지 않은 배에서만 쓴다) · 확정된 부산 기항</span></div></div>';
   h+='<ol class="flow"><li>등록: 허가번호의 지문, 입항 기록, 액면, 만기는 관문 2에서 매입할 때만 체인에 남는다(서명 1번). 증빙 도구(관문 1)로만 쓰면 장부는 체인 밖에 둔다</li>'
@@ -425,9 +435,10 @@ document.getElementById('lossBars').innerHTML=
         ['선지급 비율',x=>x.refused?'-':pctOf(x)],
         ['수수료(액면 기준)',x=>x.refused?'-':(x.feeBps/100).toFixed(1)+'%'],
         ['선지급 금액',x=>money(x.advance)]].map(r=>'<tr><td class="small">'+r[0]+'</td>'+NX.map(x=>'<td>'+r[1](x)+'</td>').join('')+'</tr>').join('');
-    nn.textContent='세 줄 모두 액면 '+money(NX[0].face)+'이고, 인수증을 심사 담당 두 사람이 대조했습니다. '
+    nn.textContent='세 줄 모두 액면 '+money(NX[0].face)+'이고, 인수증을 심사 담당 두 사람이 대조했습니다(흐름은 거절 사유를 보이려고 발주 회사 칸이 빈 줄에도 대조 서명을 했다. 실무에서는 그 줄에 서명하지 않는다). '
       +(NX.some(x=>x.refused)
-        ?'산 두 줄은 수신인이 선주가 아니라 '+(P.ownerHaircutBps/100)+'%p 깎였고, 발주 회사 칸을 비운 줄은 관문 2 설정(돈 낼 회사를 확인한 송장만 산다)에서 거절되어 업체가 직접 받았습니다.'
+        ?'산 두 줄은 수신인이 선주가 아니라 '+(P.ownerHaircutBps/100)+'%p 깎였고, 발주 회사 칸을 비운 줄은 관문 2 설정(돈 낼 회사를 확인한 송장만 산다)에서 거절되었습니다. '
+          +(NX.some(x=>x.cancelled)?'매입 금융회사가 선지급 전에 그 줄을 취소했고, 업체가 발주 회사 칸을 채운 줄을 같은 허가 건에 다시 올렸습니다(이 시연에서는 다시 올린 줄을 사지 않고 업체가 직접 받았습니다).':'그 줄은 업체가 직접 받았습니다.')
         :'수신인이 선주가 아니라 '+(P.ownerHaircutBps/100)+'%p 깎였습니다. 발주 회사 칸을 비운 줄은 '+((P.unknownDebtorHaircutBps||0)/100)+'%p 더 깎입니다.');
   } else nx.innerHTML='<tr><td class="small">이 실행 기록에는 이 장면이 없습니다.</td></tr>';
 
