@@ -4,7 +4,9 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
+import datetime as dt  # noqa: E402
 import fingerprint as fp  # noqa: E402
+import form7  # noqa: E402
 import screen  # noqa: E402
 
 KEY = bytes(range(32))
@@ -105,6 +107,51 @@ class Screen(unittest.TestCase):
     def test_summary_counts_vessels_only(self):
         s = screen.summary(SAMPLE)
         self.assertEqual((s["vessels_with_imo"], s["sanctioned"], s["detained"], s["shadow_fleet"]), (2, 1, 1, 1))
+
+
+
+ASOF = dt.date(2026, 6, 24)
+
+
+def row(date, no, krw="1,000,000", usd="750.00", src="허가서/0001.pdf", page="1"):
+    return dict(permit_date=date, permit_no=no, krw=krw, usd=usd, source_file=src, source_page=page)
+
+
+class Form7(unittest.TestCase):
+    def test_valid_rows_are_kept_in_date_order(self):
+        kept, dropped = form7.build([row("2026-05-02", "B-2"), row("2026-01-15", "A-1", krw="2,500,000", usd="1,875.50", page="")], ASOF)
+        self.assertEqual(dropped, [])
+        self.assertEqual([k["no"] for k in kept], ["A-1", "B-2"])
+        self.assertEqual((kept[0]["date"], kept[0]["krw"], kept[0]["usd"], kept[0]["page"]), (dt.date(2026, 1, 15), 2_500_000, 1875.5, ""))
+        self.assertIn("| 1 | 2026-01-15 | A-1 | 2,500,000 | 1,875.50 | 허가서/0001.pdf |", form7.render(kept, dropped, ASOF))
+
+    def test_duplicate_permit_number_is_dropped(self):
+        kept, dropped = form7.build([row("2026-03-01", "A-1"), row("2026-03-02", " A-1 "), row("2026-03-03", "A-2")], ASOF)
+        self.assertEqual([k["no"] for k in kept], ["A-1", "A-2"])
+        self.assertEqual(dropped, [(3, "신청번호 A-1가 두 번 나온다")])
+
+    def test_rows_outside_the_one_year_window_are_dropped(self):
+        # 기준일 앞 1년: 365일 전 그날은 빠지고, 기준일 당일은 들어간다. 기준일 뒤도 빠진다
+        rows = [row("2025-06-24", "OLD"), row("2025-06-25", "FIRST"), row("2026-06-24", "LAST"), row("2026-06-25", "LATER")]
+        kept, dropped = form7.build(rows, ASOF)
+        self.assertEqual([k["no"] for k in kept], ["FIRST", "LAST"])
+        self.assertEqual([i for i, _ in dropped], [2, 5])
+        self.assertTrue(all("1년 밖" in why for _, why in dropped))
+
+    def test_row_without_source_path_is_dropped(self):
+        kept, dropped = form7.build([row("2026-03-01", "A-1", src="  "), row("2026-03-01", "A-2")], ASOF)
+        self.assertEqual([k["no"] for k in kept], ["A-2"])
+        self.assertEqual(dropped, [(2, "원본 파일 위치가 없다")])
+
+    def test_qualification_thresholds(self):
+        def verdict(n, krw_each):
+            kept, dropped = form7.build([row("2026-03-01", f"P-{i:03d}", krw=str(krw_each)) for i in range(n)], ASOF)
+            return form7.render(kept, dropped, ASOF).splitlines()[-1]
+        # 30건, 2,500만 원이면 둘 다 충족(경계 포함)
+        self.assertIn("건수 충족, 금액 충족", verdict(30, 25_000_000 // 30 + 1))
+        self.assertIn("건수 미달, 금액 충족", verdict(29, 1_000_000))
+        self.assertIn("건수 충족, 금액 미달", verdict(30, 833_333))  # 합계 24,999,990원
+        self.assertIn("건수 충족, 금액 충족", verdict(40, 625_000))  # 합계 정확히 2,500만 원
 
 
 if __name__ == "__main__":
