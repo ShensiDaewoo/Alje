@@ -523,6 +523,41 @@ async fn a_senior_holder_who_does_not_burn_cannot_block_new_money() {
 }
 
 #[tokio::test]
+async fn a_senior_recovery_stays_with_the_last_shares() {
+    // 6회차 G3: 미상환 원금 전부가 연체면 인출용 순자산은 풀 현금뿐이다. 마지막 투자자가 지분을 모두 태우고 나가면
+    // 나중에 회수된 원금과 수익이 지분 없이 남아 다음 예치자가 1단위로 다 가져갔다. 이제 순자산이 남는 동안에는
+    // 마지막 지분을 다 태우지 못한다. 한 단위를 남기면 회수된 돈은 그 지분의 몫이다
+    let mut e = Env::new().await;
+    let arrival = e.vessel_in_port(IMO).await;
+    let (a, a_token, a_share) = e.investor(10_000 * USDC).await;
+    let (s, s_token) = e.supplier().await;
+    e.register60(&s, 1, IMO, arrival, 10_000 * USDC).await.unwrap();
+    e.receipt(&s, 1).await.unwrap();
+    e.advance(&s, &s_token, 1, IMO).await.unwrap(); // 7,500
+    e.advance_days(66).await;
+    e.mark_overdue(1, IMO).await.unwrap();
+    assert_err(e.withdraw(&a, &a_token, &a_share, 10_000 * USDC).await, HjError::LastSharesHoldRecovery);
+    // 한 단위만 남기고 뺀다(인출용 순자산 2,500에서 거의 다)
+    e.withdraw(&a, &a_token, &a_share, 10_000 * USDC - 1).await.unwrap();
+    assert_eq!(e.supply(share_pda()).await, 1);
+    // 채무자가 늦게 전액을 낸다: 원금 7,500과 선순위 수익 252가 풀 현금이 된다
+    let (owner, owner_token) = e.admin_wallet(10_000 * USDC).await;
+    e.repay(&owner, &owner_token, &s_token, 1, IMO, 10_000 * USDC).await.unwrap();
+    // 다음 예치자가 1을 넣어도 그 돈은 남은 한 단위 지분의 값에 맞춰 매겨진다(지분 0이라 받지 않는다)
+    let (c, c_token) = e.wallet(USDC).await;
+    e.member(&c.pubkey(), ROLE_INVESTOR).await.unwrap();
+    let c_share = e.share_account(&c.pubkey()).await;
+    e.approve_investor(&c_share, &c.pubkey(), true).await.unwrap();
+    assert_err(e.deposit(&c, &c_token, &c_share, USDC).await, HjError::ZeroAmount);
+    // 회수된 돈은 끝까지 남은 A의 몫이다(넣은 10,000 + 수익 252)
+    e.withdraw(&a, &a_token, &a_share, 1).await.unwrap();
+    assert_eq!(e.balance(a_token).await, 10_252 * USDC);
+    let c = e.config().await;
+    assert_eq!((c.pool_cash, c.outstanding_principal, c.impaired_principal), (0, 0, 0));
+    assert_eq!(e.supply(share_pda()).await, 0);
+}
+
+#[tokio::test]
 async fn a_reserve_accrual_with_no_junior_goes_to_the_fee_vault() {
     // 후순위 지분이 하나도 없을 때 쌓인 준비금 적립을 다음 후순위가 1단위 예치로 다 가져가지 못한다(5회차 F4).
     // 지분이 없으면 적립은 공동 준비금이 아니라 수수료 금고로 간다

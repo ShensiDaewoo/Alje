@@ -1327,12 +1327,17 @@ pub mod hangjeok {
         Ok(())
     }
 
+    /// 선순위 인출. 연체 원금을 뺀 순자산(`nav_for_exit`)으로 값을 매긴다. 마지막 지분을 다 태울 때 순자산이 남으면
+    /// (연체 원금만큼 덜 받는 경우) 그 돈이 지분 없이 남아 회수될 때 다음 예치자가 1단위로 다 가져가므로
+    /// `LastSharesHoldRecovery`로 막는다(한 단위라도 남기면 회수된 돈은 그 지분으로 간다, 6회차 G3).
     pub fn withdraw(ctx: Context<PoolMove>, shares: u64) -> Result<()> {
         require!(shares > 0, HjError::ZeroAmount);
         let cfg = &ctx.accounts.config;
         let nav = nav_for_exit(cfg)?;
-        let amount = logic::amount_for_shares(shares, ctx.accounts.share_mint.supply, nav).ok_or(HjError::MathOverflow)?;
+        let supply = ctx.accounts.share_mint.supply;
+        let amount = logic::amount_for_shares(shares, supply, nav).ok_or(HjError::MathOverflow)?;
         require!(amount <= cfg.pool_cash, HjError::InsufficientLiquidity);
+        require!(shares < supply || nav_full(cfg)? == amount, HjError::LastSharesHoldRecovery);
         token_interface::burn(
             CpiContext::new(
                 ctx.accounts.share_token_program.key(),
