@@ -32,3 +32,34 @@ test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; fini
 Running tests/structure.rs 
 test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.23s
 TEST_EXIT=0
+
+── 추가 실행: 관문 2 설정의 실제 기항 재현 시험(replay_on_gate2_settings)을 더한 뒤 ──
+날짜: 2026-12-03T08:56:22Z
+소스: 커밋 4fe489a 위의 programs/ (programs/ 아래 커밋 안 된 변경 0개). 프로그램 소스는 위 실행과 같고 시험만 늘었다
+굽기: 위와 같은 명령. 결과: BUILD_EXIT=0, hangjeok.so 769536바이트, sha256 a00afe6713b366ce7a0556367b7fc9da300cb1d761f86b1f016b8a3b88049254
+시험: 위와 같은 명령
+요약: 통합 시험 83개(시험 파일 10개)가 모두 실제 바이트코드를 불러 통과했다(replay_busan.rs 2개). 순수 계산 15개는 네이티브로 돈다.
+아래는 시험 로그의 줄을 그대로 옮긴 것이다(빌드 경로만 지웠다).
+Running unittests src/lib.rs 
+test result: ok. 15 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+Running tests/debtor.rs 
+test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.48s
+Running tests/flow.rs 
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.66s
+Running tests/hardening.rs 
+test result: ok. 20 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.79s
+Running tests/history.rs 
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.39s
+Running tests/permit.rs 
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.81s
+Running tests/reject.rs 
+test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.95s
+Running tests/replay_busan.rs 
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.71s
+Running tests/rules.rs 
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.02s
+Running tests/shares.rs 
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.55s
+Running tests/structure.rs 
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.37s
+TEST_EXIT=0
