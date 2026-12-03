@@ -9,9 +9,10 @@ import { useData, useSession } from '../../lib/session';
 export function SupplierDashboard() {
   const { role, spd } = useSession();
   const pubkey = role?.kind === 'supplier' ? role.pubkey ?? undefined : undefined;
-  const { data: notes, error } = useData((api) => (pubkey ? api.notes({ supplier: pubkey }) : Promise.resolve([])), [pubkey]);
+  const { data: notes, error } = useData((api) => (pubkey ? api.notes({ supplier: pubkey }) : new Promise<never>(() => {})), [pubkey]);
 
   if (role && role.kind !== 'supplier') return <div className="page"><RoleHint kinds={['supplier']} label="업체" /></div>;
+  if (!role) return <div className="page"><Loading what="업체 정보" /></div>;
   const list = notes ?? [];
   const open = list.filter((n) => ['registered', 'advanced', 'overdue', 'disputed'].includes(n.status));
   const receivable = open.reduce((a, n) => a + (n.face.usd - n.repaid.usd), 0);

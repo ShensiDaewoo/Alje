@@ -4,14 +4,14 @@ import type { ApiError, PortCallView, TxResult, VesselX } from '../../api/types'
 import { Dialog } from '../../components/Dialog';
 import { RoleHint } from '../../components/Shell';
 import { ErrorBox, GradeBadge, Loading, Panel, Spinner, Tag } from '../../components/ui';
-import { chainTime, relDays, short } from '../../lib/format';
+import { chainTime, realAgo, short } from '../../lib/format';
 import { useChainNow, useData, useSession } from '../../lib/session';
 
 const FLAG_TIER = ['확인 안 됨(5%p 삭감)', '우선특권 인정 선적국', '그 밖 선적국(5%p 삭감)'];
 
 /** 배 심사(제재 명단)와 입항 확인(공개 입항 기록과 맞춰 보기) */
 export function VesselDesk() {
-  const { role, spd } = useSession();
+  const { role } = useSession();
   const now = useChainNow(3000);
   const { data, error } = useData((api) => api.vessels());
   const slot = role?.attestorIndex;
@@ -32,14 +32,14 @@ export function VesselDesk() {
         <>
           <Panel title="입항 확인 대기" meta={`${pending.length}건 · 공개 입항 기록은 합성 행입니다`} className="flush">
             {pending.length === 0 ? <p className="small sub" style={{ padding: '0 18px 16px' }}>확인할 입항이 없습니다.</p> : (
-              <ul className="list">{pending.map(({ v, c }) => <CallRow key={v.key + c.arrival} v={v} c={c} slot={slot} now={now} spd={spd} />)}</ul>
+              <ul className="list">{pending.map(({ v, c }) => <CallRow key={v.key + c.arrival} v={v} c={c} slot={slot} now={now} />)}</ul>
             )}
           </Panel>
-          <Panel title="배 목록" meta="제재 심사는 1,200일마다 다시 합니다(시연 배속)" className="flush">
+          <Panel title="배 목록" meta="제재 심사는 30일(실제 시간)마다 다시 합니다. 입항·심사 시각은 시연 배속으로 줄이지 않습니다." className="flush">
             <div className="tbl-wrap">
               <table className="tbl">
                 <thead><tr><th>배</th><th>선적국</th><th>제재 심사</th><th className="r">확정 기항</th><th>점수</th><th /></tr></thead>
-                <tbody>{vessels.map((v) => <VesselRow key={v.key} v={v} slot={slot} now={now} spd={spd} />)}</tbody>
+                <tbody>{vessels.map((v) => <VesselRow key={v.key} v={v} slot={slot} now={now} />)}</tbody>
               </table>
             </div>
           </Panel>
@@ -63,7 +63,7 @@ function useSend() {
   return { busy, err, run };
 }
 
-function CallRow({ v, c, slot, now, spd }: { v: VesselX; c: PortCallView; slot?: number; now: number; spd: number }) {
+function CallRow({ v, c, slot, now }: { v: VesselX; c: PortCallView; slot?: number; now: number }) {
   const { api } = useSession();
   const { busy, err, run } = useSend();
   const pr = c.publicRecord;
@@ -71,7 +71,7 @@ function CallRow({ v, c, slot, now, spd }: { v: VesselX; c: PortCallView; slot?:
   return (
     <li style={{ padding: '14px 18px' }} data-call={v.name}>
       <div className="row between">
-        <b>{v.name ?? v.label} · {chainTime(c.arrival)} 입항 <span className="small sub">({relDays(c.arrival, now, spd)})</span></b>
+        <b>{v.name ?? v.label} · {chainTime(c.arrival)} 입항 <span className="small sub">({realAgo(c.arrival, now)}, 실제 시간)</span></b>
         <span className={`chip ${c.votes.length >= 2 ? 'ok' : 'plain'}`}>서명 {c.votes.length}/2{c.votes.length ? ` · 자리 ${c.votes.join('·')}` : ''}</span>
       </div>
       {pr ? (
@@ -99,12 +99,13 @@ function CallRow({ v, c, slot, now, spd }: { v: VesselX; c: PortCallView; slot?:
   );
 }
 
-function VesselRow({ v, slot, now, spd }: { v: VesselX; slot?: number; now: number; spd: number }) {
+function VesselRow({ v, slot, now }: { v: VesselX; slot?: number; now: number }) {
   const { api } = useSession();
   const { busy, err, run } = useSend();
   const [confirmListed, setConfirmListed] = useState(false);
-  const votes = v.screeningVotes ?? v.pendingScreening?.votes ?? [];
-  const signed = slot !== undefined && votes.includes(slot);
+  const votes = v.screeningVotes ?? [];
+  const pendingVotes = v.pendingScreening?.votes ?? [];
+  const signed = slot !== undefined && (votes.includes(slot) || pendingVotes.includes(slot));
   return (
     <>
       <tr data-vessel={v.name}>
@@ -112,7 +113,7 @@ function VesselRow({ v, slot, now, spd }: { v: VesselX; slot?: number; now: numb
         <td>{v.flag ?? '-'}<div className="small sub">{FLAG_TIER[v.flagTier] ?? `등급 ${v.flagTier}`}</div></td>
         <td>
           {v.sanctionListed ? <span className="chip bad">명단에 있음</span> : <span className="chip ok">명단에 없음</span>}
-          <div className="small sub">{relDays(v.screenedAsOf, now, spd)} 심사{votes.length ? ` · 새 심사 서명 ${votes.length}/2` : ''}</div>
+          <div className="small sub">{v.screenedAsOf ? `${realAgo(v.screenedAsOf, now)} 심사` : '심사 전'}{votes.length ? ` · 자리 ${votes.join('·')}` : ''}{pendingVotes.length ? ` · 새 심사 서명 ${pendingVotes.length}/2` : ''}</div>
         </td>
         <td className="r num">{v.callsConfirmed}</td>
         <td><GradeBadge grade={v.grade} score={v.score} /></td>

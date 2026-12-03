@@ -2,8 +2,10 @@ import type { ReactNode } from 'react';
 import { STATUS_LABEL, type ApiError, type Grade, type NoteStatus } from '../api/types';
 import type { NoteX } from '../api/types';
 
-export function StatusChip({ status }: { status: NoteStatus }) {
-  return <span className={`chip ${status}`}>{STATUS_LABEL[status]}</span>;
+export function StatusChip({ status, impaired }: { status: NoteStatus; impaired?: boolean }) {
+  const chip = <span className={`chip ${status}`}>{STATUS_LABEL[status]}</span>;
+  if (!impaired || (status !== 'advanced' && status !== 'disputed')) return chip;
+  return <>{chip}<span className="chip warn" data-impaired title="연체 원금(손상)에 들어갔습니다. 환매 가격에서 뺍니다">손상</span></>;
 }
 
 /** 합성 = 합성 자료, 시연 = 시연용, 설계 = 아직 만들지 않음, 체인 = 체인 위 값, 체인 밖 = 앱 서버 저장소 */
@@ -54,7 +56,7 @@ export function Empty({ title, children }: { title: string; children?: ReactNode
 
 export function Panel({ title, meta, children, className, actions, id }: { title?: ReactNode; meta?: ReactNode; children: ReactNode; className?: string; actions?: ReactNode; id?: string }) {
   return (
-    <section className={`panel ${className ?? ''}`} aria-labelledby={id ? id + '-h' : undefined}>
+    <section className={`panel ${className ?? ''}`} id={id} aria-labelledby={id ? id + '-h' : undefined}>
       {(title || actions) && (
         <div className="ph">
           <div className="stack" style={{ ['--gap' as string]: '2px' }}>

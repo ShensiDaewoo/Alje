@@ -97,7 +97,7 @@ export async function createPermit(ctx: Ctx, role: RoleId, p: PermitInput): Prom
   if (p.maskedImage?.dataUrl) {
     const f = saveDataUrl(ctx, p.maskedImage.dataUrl, p.maskedImage.sha256);
     imageSha = f.sha;
-    ctx.store.addFile({ fp: null, permit_key: key, kind: 'permit', name: '적재허가서(가림).png', sha256: f.sha, masked: 1, mime: f.mime, path: f.path, ts: now });
+    ctx.store.addFile({ fp: null, permit_key: key, kind: 'permit', name: `적재허가서(가림).${f.mime === 'image/jpeg' ? 'jpg' : f.mime === 'image/webp' ? 'webp' : 'png'}`, sha256: f.sha, masked: 1, mime: f.mime, path: f.path, ts: now });
   }
   const masked = maskPermitNo(p.permitNo);
   const fields = {
@@ -199,7 +199,8 @@ export async function registerNote(ctx: Ctx, role: RoleId, input: NoteInput): Pr
   if (r.ok) {
     ctx.store.upsertNote({
       fp, permit_key: permitKey, line, supplier: supplier.publicKey.toBase58(), debtor_name: debtorName || null, debtor_key: debtorKey,
-      recipient, invoice_no: input.invoiceNo?.trim() || null, arrival, created_ts: now,
+      // 송장번호를 비우면 지문 앞 8자로 만든다(은행 내역 대조가 같은 번호를 쓴다)
+      recipient, invoice_no: input.invoiceNo?.trim() || `HJ-${fp.slice(0, 8).toUpperCase()}`, arrival, created_ts: now,
     });
     // 시간선은 저장 뒤에 다시 그린다(등록 줄이 채권 지문에 붙도록)
     const s2 = await ctx.chain.snapshot(0);

@@ -31,7 +31,9 @@ export function plannedSteps(n: NoteX): Planned[] {
     }
     case 'advanced':
       return [
-        { who: '채무자', what: n.dueInDays !== undefined && n.dueInDays < 0 ? '만기가 지났습니다. 입금을 기다립니다' : '만기에 송금합니다' },
+        n.impaired
+          ? { who: '운영자', what: '만기와 유예가 지나 연체 원금에 넣었습니다. 입금 반영 기간이 끝나면 연체 표시를 합니다. 그 전에 입금이 들어오면 상환을 넣습니다' }
+          : { who: '채무자', what: n.dueInDays !== undefined && n.dueInDays < 0 ? '만기가 지났습니다. 입금을 기다립니다' : '만기에 송금합니다' },
         { who: '운영자', what: '은행 내역과 맞춰 금고에 상환을 넣습니다(입금일로 제때·지연을 셉니다)' },
         { who: '체인', what: '수수료 → 준비금 → 업체 몫으로 나누고 닫습니다' },
       ];

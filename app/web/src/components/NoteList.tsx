@@ -47,7 +47,7 @@ export function NoteList({ notes, showActions = false, showSupplier = false, fil
           {list.map((n) => (
             <li key={n.fp}>
               <Link href={`/notes/${n.fp}`} className="nrow" data-fp={n.fp}>
-                <span><StatusChip status={n.status} /></span>
+                <span><StatusChip status={n.status} impaired={n.impaired} /></span>
                 <span>
                   <span className="t">{n.vessel.label ?? '배'} · 줄 {n.line}</span>
                   <span className="s" style={{ display: 'block' }}>{showSupplier && n.supplier.label ? n.supplier.label + ' · ' : ''}<span className="mono">{n.offchain?.permitNoMasked ?? n.permitKey.slice(0, 10)}</span></span>

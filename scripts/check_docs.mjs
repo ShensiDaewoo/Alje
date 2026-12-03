@@ -70,8 +70,6 @@ const namedRun = (line) => {
 
 // 미룬 것: [파일, 규칙 이름, 이유]. 이 검사를 고치는 쪽이 손댈 수 없는 문서의 어긋남만 둔다
 const DEFER = [
-  ['docs/app-design.md', '명령 개수', '앱 설계 문서는 앱 작업이 고친다(app/README.md는 이미 명령 35개)'],
-  ['docs/app-design.md', '오류 코드 개수', '앱 설계 문서는 앱 작업이 고친다(오류 표는 errors.rs에서 생성)'],
 ];
 
 // 다시 나타나면 안 되는 옛 주장

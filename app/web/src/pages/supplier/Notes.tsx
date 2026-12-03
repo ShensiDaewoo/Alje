@@ -7,8 +7,9 @@ import { useData, useSession } from '../../lib/session';
 export function SupplierNotes() {
   const { role } = useSession();
   const pubkey = role?.kind === 'supplier' ? role.pubkey ?? undefined : undefined;
-  const { data, error } = useData((api) => (pubkey ? api.notes({ supplier: pubkey }) : Promise.resolve([])), [pubkey]);
+  const { data, error } = useData((api) => (pubkey ? api.notes({ supplier: pubkey }) : new Promise<never>(() => {})), [pubkey]);
   if (role && role.kind !== 'supplier') return <div className="page"><RoleHint kinds={['supplier']} label="업체" /></div>;
+  if (!role) return <div className="page"><Loading what="업체 정보" /></div>;
   return (
     <div className="page">
       <div className="page-head">

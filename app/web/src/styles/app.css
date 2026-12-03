@@ -429,7 +429,7 @@ input[type="range"] { width: 100%; accent-color: var(--route); min-height: 32px;
 .toast .b { grid-column: 1; color: var(--ink-2); font-size: 13px; }
 .toast .x { grid-row: 1; grid-column: 2; background: none; border: 0; color: var(--sub); cursor: pointer; font-size: 18px; line-height: 1; padding: 2px 4px; min-width: 32px; min-height: 32px; }
 .toast .m { grid-column: 1 / -1; display: flex; gap: 10px; flex-wrap: wrap; font-size: 12.5px; color: var(--sub); align-items: center; }
-@media (max-width: 860px) { .toasts { right: 12px; left: 12px; bottom: calc(72px + env(safe-area-inset-bottom)); width: auto; } }
+@media (max-width: 860px) { .toasts { right: 12px; left: 12px; bottom: auto; top: calc(var(--bridge-h, 92px) + 8px); width: auto; } /* 휴대폰: 아래쪽 단추를 가리지 않게 위에 띄운다 */ }
 
 dialog.dlg { border: 1px solid var(--line); border-radius: var(--r-l); padding: 0; width: min(560px, calc(100vw - 24px)); background: var(--surface); color: var(--ink); box-shadow: 0 30px 80px -20px rgba(0, 0, 0, 0.45); }
 dialog.dlg::backdrop { background: rgba(10, 21, 30, 0.5); }

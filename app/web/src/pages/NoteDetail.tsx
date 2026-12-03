@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link } from 'wouter';
 import type { ApiError, FileRef, NoteDetail } from '../api/types';
 import { ActionBar } from '../components/ActionBar';
@@ -24,8 +24,16 @@ export function useTxHref() {
 export function NoteDetailPage({ fp }: { fp: string }) {
   const { role, spd } = useSession();
   const now = useChainNow(2000);
-  const { data: n, error } = useData((api) => api.note(fp), [fp]);
+  const { data: n, error, reload } = useData((api) => api.note(fp), [fp]);
   const txHref = useTxHref();
+  // 시각으로 열리고 닫히는 단추(만기·유예·입금 반영 기간)가 있으면 시연 반나절마다 다시 읽는다. 거래 알림(SSE)은 시각이 지나는 것을 알려 주지 않는다
+  const timeGated = !!n?.actions.some((a) => (!a.enabled && (a.code === 'NotYetDue' || a.code === 'PostingLagNotOver')) || (a.id === 'markOverdue' && a.enabled && /연체 원금에만/.test(a.label)));
+  useEffect(() => {
+    if (!timeGated) return;
+    const t = setInterval(() => { if (document.visibilityState === 'visible') reload(); }, Math.max(1, spd / 2) * 1000);
+    return () => clearInterval(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [timeGated, spd, fp]);
   if (error && !n) return <div className="page"><ErrorBox error={error} title="채권을 읽지 못했습니다" /></div>;
   if (!n) return <div className="page"><Loading what="채권" /></div>;
   const plan = plannedSteps(n);
@@ -39,7 +47,7 @@ export function NoteDetailPage({ fp }: { fp: string }) {
       <div className="page-head">
         <div>
           <div className="crumb"><Link href={back}>채권 목록</Link><span>/</span><span className="mono">{short(n.fp, 8, 6)}</span></div>
-          <h1 className="row" style={{ gap: 12 }}>{n.vessel.label ?? '배'} · 줄 {n.line} <StatusChip status={n.status} /></h1>
+          <h1 className="row" style={{ gap: 12 }}>{n.vessel.label ?? '배'} · 줄 {n.line} <StatusChip status={n.status} impaired={n.impaired} /></h1>
           <p className="lead">
             {n.supplier.label ?? short(n.supplier.pubkey)} → {n.debtor.label ?? '발주 회사 칸 비움'} · 허가 <span className="mono">{n.offchain?.permitNoMasked ?? n.permitNo ?? short(n.permitKey, 8, 4)}</span> <Tag kind="synthetic" />
           </p>
@@ -48,7 +56,7 @@ export function NoteDetailPage({ fp }: { fp: string }) {
       </div>
 
       {next && (
-        <div className={`callout ${n.status === 'overdue' || n.status === 'disputed' ? 'warn' : ''}`} data-testid="next-step">
+        <div className={`callout ${n.status === 'overdue' || n.status === 'disputed' || n.impaired ? 'warn' : ''}`} data-testid="next-step">
           <div className="t">다음 할 일</div>
           <p style={{ marginTop: 2 }}>{next}</p>
         </div>

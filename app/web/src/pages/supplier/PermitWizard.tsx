@@ -4,7 +4,7 @@ import type { ApiError, PermitResult, Quote, TxResult } from '../../api/types';
 import { MaskTool, type MaskedImage } from '../../components/MaskTool';
 import { RoleHint } from '../../components/Shell';
 import { ErrorBox, GradeBadge, Panel, Spinner, Tag } from '../../components/ui';
-import { daysLabel, pct, relDays, short, usd } from '../../lib/format';
+import { daysLabel, pct, realAgo, short, usd } from '../../lib/format';
 import { useData, useSession } from '../../lib/session';
 
 type Line = { id: number; line: string; debtorName: string; face: string; dueDays: string; recipient: 'buyer' | 'owner' | 'charterer'; invoiceNo: string };
@@ -43,7 +43,7 @@ export function PermitWizard() {
   if (!f.bizRegNo.trim()) errs.bizRegNo = '사업자등록번호를 적으세요';
   if (!f.entryNo.trim()) errs.entryNo = '최종입항신고번호를 적으세요';
   if (!f.vesselName.trim()) errs.vesselName = '선명을 적으세요';
-  else if (!vessel) errs.vesselName = '이 이름의 선박 계정이 없습니다(시연: 합성선 S-02~S-08)';
+  else if (!vessel) errs.vesselName = vessels.length ? `이 이름의 배가 없습니다. 목록에서 고르세요(예: ${vessels[0].name ?? vessels[0].label})` : '배 목록을 읽는 중입니다';
   if (!f.nationality.trim()) errs.nationality = '국적을 적으세요';
   if (!(num(f.totalUsd) > 0)) errs.totalUsd = '금액합계(US$)를 적으세요';
   if (!f.masterName.trim()) errs.masterName = '선장 성명을 옮겨 적으세요';
@@ -58,7 +58,7 @@ export function PermitWizard() {
       entryNo: `2026-${n}-SYN`, vesselName: '합성선 S-03', nationality: '마셜제도', totalUsd: '9600', masterTitle: '선장',
       masterName: 'MASTER S-03(합성)', receivedAt: '', stamp: true,
     });
-    setLines([{ id: 1, line: '1', debtorName: '관리회사 M(합성)', face: '6400', dueDays: '60', recipient: 'buyer', invoiceNo: '' }, { id: 2, line: '2', debtorName: '합성 외국 법인 B', face: '3200', dueDays: '60', recipient: 'buyer', invoiceNo: '' }]);
+    setLines([{ id: 1, line: '1', debtorName: '관리회사 M(합성)', face: '6400', dueDays: '60', recipient: 'buyer', invoiceNo: '' }, { id: 2, line: '2', debtorName: '외국 법인 B(합성)', face: '3200', dueDays: '60', recipient: 'buyer', invoiceNo: '' }]);
   };
 
   const total = num(f.totalUsd) || 0;
@@ -134,7 +134,7 @@ export function PermitWizard() {
                 {vessel.sanctionListed
                   ? <span className="chip bad">제재 명단 · 등록 거절</span>
                   : <span className={`chip ${vessel.callsConfirmed >= 2 ? 'info' : 'warn'}`}>확정 기항 {vessel.callsConfirmed}회{vessel.callsConfirmed < 2 ? ' · 선지급은 2회부터' : ''}</span>}
-                {' '}<span className="sub">제재 심사 {relDays(vessel.screenedAsOf, chainNow(), spd)} · 배 점수 {vessel.score}점(관문 2에서는 값에 쓰지 않음)</span>
+                {' '}<span className="sub">제재 심사 {realAgo(vessel.screenedAsOf, chainNow())}(실제 시간) · 배 점수 {vessel.score}점(관문 2에서는 값에 쓰지 않음)</span>
               </div>
             )}
           </div>

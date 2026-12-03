@@ -81,6 +81,7 @@ function MyShares({ junior, sharePrice, paused }: { junior: boolean; sharePrice:
   const sharesRaw = Number((junior ? b?.juniorShares : b?.seniorShares) ?? 0);
   const value = (sharesRaw / 1e6) * sharePrice;
   const cash = b?.usd?.usd ?? 0;
+  const unapproved = !junior && role?.member?.investorApproved === false;
   const n = Number(amt.replace(/[,$\s]/g, '')) || 0;
   const kind: PoolMoveKind = ask === 'in' ? (junior ? 'junior-deposit' : 'deposit') : (junior ? 'junior-withdraw' : 'withdraw');
   const outShares = Math.min(sharesRaw, Math.floor((n * 1e6) / (sharePrice || 1)));
@@ -104,12 +105,15 @@ function MyShares({ junior, sharePrice, paused }: { junior: boolean; sharePrice:
         <span className="help">환매는 이 금액만큼의 지분({(outShares / 1e6).toLocaleString('en-US', { maximumFractionDigits: 2 })}좌)을 지금 가격으로 돌려받습니다.</span>
       </div>
       <div className="row" style={{ marginTop: 10 }}>
-        <button type="button" className="btn route" disabled={busy || n <= 0} onClick={() => setAsk('in')} title={paused ? '멈춤 중이라 프로그램이 거절합니다' : undefined}>{busy && <Spinner />}예치</button>
-        <button type="button" className="btn secondary" disabled={busy || n <= 0 || sharesRaw <= 0} onClick={() => setAsk('out')}>환매</button>
+        <button type="button" className="btn route" disabled={busy || n <= 0} onClick={() => setAsk('in')} data-testid="deposit"
+          title={paused ? '멈춤 중이라 프로그램이 거절합니다' : unapproved ? '승인 전이라 프로그램이 거절합니다' : undefined}>{busy && <Spinner />}예치</button>
+        <button type="button" className="btn secondary" disabled={busy || n <= 0 || sharesRaw <= 0} onClick={() => setAsk('out')} data-testid="withdraw"
+          title={sharesRaw <= 0 ? '지분이 없습니다' : undefined}>환매</button>
       </div>
+      {unapproved && <p className="small" style={{ color: 'var(--warn)', marginTop: 8 }}>운영자 승인 전입니다. 예치하면 프로그램이 거절합니다(AccountFrozen). 눌러서 거절을 볼 수 있습니다.</p>}
       <ErrorBox error={err} title="거절" />
       <Dialog open={!!ask} title={ask === 'in' ? `${usd(n)} 예치` : `${usd(n)}어치 환매`} onClose={() => setAsk(null)}
-        footer={<><button type="button" className="btn secondary" onClick={() => setAsk(null)}>그만두기</button><button type="button" className="btn route" onClick={go}>{ask === 'in' ? '예치하기' : '환매하기'}</button></>}>
+        footer={<><button type="button" className="btn secondary" onClick={() => setAsk(null)}>그만두기</button><button type="button" className="btn route" onClick={go} data-confirm={ask === 'in' ? 'deposit' : 'withdraw'}>{ask === 'in' ? '예치하기' : '환매하기'}</button></>}>
         <MoneyMove rows={ask === 'in' ? [
           ['내 달러 토큰 →', junior ? '후순위 준비금' : '풀 현금'], ['금액', <b className="num" key="a">{usd(n)}</b>], ['받는 지분', `약 ${(n / (sharePrice || 1)).toLocaleString('en-US', { maximumFractionDigits: 2 })}좌(지금 가격 $${sharePrice.toFixed(4)})`],
         ] : [

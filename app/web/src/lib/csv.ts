@@ -35,7 +35,7 @@ export function toCsv(rows: (string | number)[][]): string {
 
 /** 글을 파일로 내려받는다(엑셀이 한글을 읽게 BOM을 붙인다) */
 export function downloadText(filename: string, text: string, type = 'text/csv;charset=utf-8') {
-  const blob = new Blob(['﻿' + text], { type });
+  const blob = new Blob(['\ufeff' + text.replace(/^\ufeff/, '')], { type });
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
   a.download = filename;

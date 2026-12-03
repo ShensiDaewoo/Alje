@@ -58,7 +58,7 @@ function Row({ n, now, spd }: { n: NoteX; now: number; spd: number }) {
       <div className="row between" style={{ alignItems: 'flex-start' }}>
         <div style={{ minWidth: 0 }}>
           <div className="row" style={{ gap: 8 }}>
-            <StatusChip status={n.status} />
+            <StatusChip status={n.status} impaired={n.impaired} />
             <Link href={`/notes/${n.fp}`}><b>{n.vessel.label} · 줄 {n.line}</b></Link>
             <span className="small sub">{n.supplier.label}</span>
           </div>
@@ -71,7 +71,7 @@ function Row({ n, now, spd }: { n: NoteX; now: number; spd: number }) {
         </div>
       </div>
       {(() => { const a = n.actions.find((x) => x.id === 'advance'); return a && !a.enabled && a.reason ? <p className="small" style={{ marginTop: 6, color: 'var(--warn)' }}>보류 까닭: {a.reason}{a.code ? <code style={{ marginLeft: 6 }}>{a.code}</code> : null}</p> : null; })()}
-      <div style={{ marginTop: 8 }}><ActionBar note={n} compact /></div>
+      <div style={{ marginTop: 8 }}><ActionBar note={n} compact exclude={['countersign', 'markOverdue']} /></div>
     </li>
   );
 }

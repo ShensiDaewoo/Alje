@@ -18,7 +18,7 @@
     "test:lib": "npm -w lib test",
     "test:api": "npm -w server test",
     "typecheck": "tsc -p lib/tsconfig.json && tsc -p server/tsconfig.json",
-    "e2e": "node -e \"console.log('e2e: 아직 없다(Playwright 예정). app/e2e/README 참고')\""
+    "e2e": "node e2e/run.mjs"
   },
   "devDependencies": {
     "@types/node": "^22.10.0",

@@ -101,7 +101,7 @@ export class MockChain {
   outstanding(filter: (n: MNote) => boolean = () => true) {
     return this.notes.filter((n) => this.isOpenAdvance(n) && filter(n)).reduce((a, n) => a + this.unrecovered(n), 0);
   }
-  impaired() { return this.notes.filter((n) => n.impaired && this.isOpenAdvance(n)).reduce((a, n) => a + this.unrecovered(n), 0); }
+  impaired() { return this.notes.filter((n) => n.impaired && (this.isOpenAdvance(n) || (n.advance > 0 && n.status === 'disputed'))).reduce((a, n) => a + this.unrecovered(n), 0); }
   navFull() { return this.pool.poolCash + this.outstanding(); }
   navWithdraw() { return this.navFull() - this.impaired(); }
   callsConfirmed(v: MVessel) { return v.calls.filter((c) => c.confirmed).length; }
@@ -258,13 +258,15 @@ export class MockChain {
         if (!this.isOpenAdvance(n)) return c('BadStatus', '선지급한 열린 채권에만 넣습니다');
         return null;
       case 'markOverdue':
-        if (r.kind === 'public') return c('WrongRole', '공개 조회는 거래를 보내지 않습니다');
+        // 누구나 부른다(공개 조회 포함). 분쟁 중인 선지급 채권은 연체 원금에만 넣는다(한 번)
+        if (n.status === 'disputed') return n.advance > 0 && !n.impaired ? null : c('BadStatus', '분쟁 중인 채권은 선지급 원금을 연체 원금에 한 번만 넣습니다');
         if (n.status !== 'registered' && n.status !== 'advanced') return c('BadStatus', '등록·선지급 상태에서만 표시합니다');
         if (at <= overdueAt) return c('NotYetDue', `만기와 유예(${P.graceDays}일)가 지나야 합니다 · ${Math.max(0, days(overdueAt - at))}일 남음`);
-        if (n.advance > 0 && r.kind !== 'admin' && at <= overdueAt + P.postingLagDays * D) {
-          return c('PostingLagNotOver', `입금 반영 기간 ${P.postingLagDays}일 동안은 운영자만 표시합니다 · ${days(overdueAt + P.postingLagDays * D - at)}일 남음`);
-        }
         if (n.advance === 0 && n.evidence === R.EVIDENCE_NONE) return c('NoEvidence', '증빙 없는 채권은 연체로 남기지 않습니다');
+        // 입금 반영 기간 안의 남: 첫 호출은 연체 원금에만 넣고(상태 그대로), 두 번째는 거절
+        if (n.advance > 0 && r.kind !== 'admin' && at <= overdueAt + P.postingLagDays * D && n.impaired) {
+          return c('PostingLagNotOver', `입금 반영 기간 ${P.postingLagDays}일 동안은 운영자만 연체로 표시합니다. 연체 원금에는 이미 넣었습니다 · ${days(overdueAt + P.postingLagDays * D - at)}일 남음`);
+        }
         return null;
       case 'openDispute':
         if (r.kind !== 'attestor') return c('NotAttestor', '심사 담당(자리 1·2)만 분쟁 서명을 합니다');
@@ -301,33 +303,41 @@ export class MockChain {
 
   actionsFor(n: MNote, roleId: string, at = this.now()): ActionState[] {
     const r = this.role(roleId);
-    if (!r || r.kind === 'public') return [];
+    if (!r) return [];
     const out: ActionState[] = [];
     const add = (id: ActionId, label: string) => {
       const chk = this.check(id, n, roleId, at);
-      out.push({ id, label, enabled: !chk, reason: chk ? chk.reason : undefined });
+      out.push({ id, label, enabled: !chk, reason: chk ? chk.reason : undefined, code: chk?.code });
     };
     const s = n.status;
+    // 연체 표시의 이름: 반영 기간 안의 남이나 분쟁 중이면 연체 원금에만 넣는다
+    const overdueLabel = () => {
+      if (s === 'disputed') return '분쟁 중 선지급 원금을 연체 원금에 넣기';
+      const lagEnd = n.dueTs + (P.graceDays + P.postingLagDays) * D;
+      if (n.advance > 0 && r.kind !== 'admin' && !n.impaired && at > n.dueTs + P.graceDays * D && at <= lagEnd) return '연체 원금에만 넣기(입금 반영 기간 안)';
+      return '연체 표시';
+    };
     if (r.kind === 'supplier') {
       if (roleId === n.supplier) {
         if (s === 'registered') add('attachReceipt', n.receipt ? '인수증 바꾸기' : '인수증 붙이기');
         if (n.advance === 0 && (s === 'registered' || s === 'overdue')) add('recordPayment', '수금 신고');
       }
-      if (s === 'registered' || s === 'advanced') add('markOverdue', '연체 표시');
+      if (s === 'registered' || s === 'advanced') add('markOverdue', overdueLabel());
     } else if (r.kind === 'attestor') {
       if (s === 'registered') add('verifyDocument', '서류 대조 서명');
       if (s === 'repaid' && n.advance === 0) add('attestPaid', '입금 확인 서명');
-      if (s === 'registered' || s === 'advanced' || s === 'overdue') add('openDispute', '분쟁 제기 서명');
-      if (s === 'registered' || s === 'advanced') add('markOverdue', '연체 표시');
+      if (s === 'registered' || s === 'advanced' || s === 'overdue') add('openDispute', n.advance > 0 ? '분쟁 제기 서명(선지급 원금은 연체 원금으로 잡힘)' : '분쟁 제기 서명');
+      if (s === 'registered' || s === 'advanced') add('markOverdue', overdueLabel());
     } else if (r.kind === 'admin') {
       if (s === 'registered') add('advance', '선지급');
       if (s === 'advanced' || s === 'overdue') { add('repay', '은행 내역으로 상환'); add('settleShort', '감액 종결'); add('writeOff', '상각'); }
-      if (s === 'registered' || s === 'advanced') add('markOverdue', '연체 표시');
+      if (s === 'registered' || s === 'advanced') add('markOverdue', overdueLabel());
       if (s === 'disputed') { add('resolveDispute', '분쟁 판정'); if (n.advance === 0) add('dismissDispute', '분쟁 기각'); }
       if ((s === 'registered' || s === 'disputed') && n.advance === 0) add('cancelUnadvanced', '선지급 전 취소');
     } else {
-      if (s === 'registered' || s === 'advanced') add('markOverdue', '연체 표시');
+      if (s === 'registered' || s === 'advanced') add('markOverdue', overdueLabel());
     }
+    if (s === 'disputed' && n.advance > 0 && !n.impaired) add('markOverdue', overdueLabel());
     return out;
   }
 
@@ -400,6 +410,13 @@ export class MockChain {
         break;
       }
       case 'markOverdue': {
+        const who = this.role(roleId)!;
+        if (n.status === 'disputed' || (n.advance > 0 && who.kind !== 'admin' && at <= n.dueTs + (P.graceDays + P.postingLagDays) * D)) {
+          // 상태·점수는 그대로 두고 돌아오지 않은 원금만 연체 원금(손상)에 넣는다
+          n.impaired = true;
+          label = `연체 원금에 넣음 · 손상 원금 ${usdStr(this.unrecovered(n))} · 상태는 ${n.status === 'disputed' ? '분쟁' : '선지급됨'} 그대로`;
+          break;
+        }
         if (n.advance > 0 && !n.impaired) n.impaired = true;
         n.prevStatus = n.status; n.status = 'overdue';
         v.h.overdueOpen++;
@@ -413,7 +430,9 @@ export class MockChain {
           if (n.status === 'overdue') { v.h.overdueOpen = Math.max(0, v.h.overdueOpen - 1); if (n.advance > 0 && g) g.h.overdueOpen = Math.max(0, g.h.overdueOpen - 1); }
           v.disputesOpen++;
           n.prevStatus = n.status; n.status = 'disputed';
-          label = `분쟁 제기 서명(자리 ${slot}) · ${P.threshold}/${P.threshold} · 분쟁 상태`;
+          // 선지급한 채권은 판정까지 돌아오지 않은 원금을 연체 원금(손상)으로 본다
+          if (n.advance > 0) n.impaired = true;
+          label = `분쟁 제기 서명(자리 ${slot}) · ${P.threshold}/${P.threshold} · 분쟁 상태${n.advance > 0 ? ` · 손상 원금 ${usdStr(this.unrecovered(n))}` : ''}`;
         } else label = `분쟁 제기 서명(자리 ${slot}) · ${n.disputeVotes.length}/${P.threshold}`;
         break;
       }
@@ -423,11 +442,13 @@ export class MockChain {
         if (upheld) {
           const loss = this.unrecovered(n);
           const split = loss > 0 ? this.coverLoss(n, loss) : null;
-          n.status = 'cancelled';
+          n.status = 'cancelled'; n.impaired = false;
           this.permit(n.permitKey)!.allocated -= n.face;
           label = `분쟁 인용 · 채권 취소${split ? ` · 손실 ${usdStr(loss)}: 유보금 ${usdStr(split[0])} → 후순위 ${usdStr(split[1])} → 선순위 ${usdStr(split[2])}` : ''}`;
         } else {
           n.status = n.prevStatus;
+          // 만기+유예 전에 기각되면 연체 원금에서 뺀다(그 뒤면 그대로 둔다)
+          if (n.impaired && n.status !== 'overdue' && at <= n.dueTs + P.graceDays * D) n.impaired = false;
           if (n.status === 'overdue') { v.h.overdueOpen++; if (n.advance > 0 && g) g.h.overdueOpen++; }
           label = `분쟁 기각 · ${n.status === 'overdue' ? '연체' : n.status === 'advanced' ? '선지급' : '등록'} 상태로 되돌림`;
         }

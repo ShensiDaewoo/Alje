@@ -2,13 +2,12 @@ import { Link } from 'wouter';
 import { ScoreGauge } from '../../components/charts';
 import { NoteList } from '../../components/NoteList';
 import { ErrorBox, Fig, Ledger, Loading, Panel, Tag } from '../../components/ui';
-import { chainTime, relDays, short, usd } from '../../lib/format';
-import { useChainNow, useData, useSession } from '../../lib/session';
+import { chainTime, realAgo, short, usd } from '../../lib/format';
+import { useChainNow, useData } from '../../lib/session';
 
 const FLAG_TIER = ['확인 안 됨(5%p 삭감)', '우선특권 인정 선적국', '그 밖 선적국(5%p 삭감)'];
 
 export function VesselPage({ vkey }: { vkey: string }) {
-  const { spd } = useSession();
   const now = useChainNow(5000);
   const { data: v, error } = useData((a) => a.vessel(vkey), [vkey]);
   const { data: notes } = useData((a) => a.notes({ vessel: vkey }), [vkey]);
@@ -46,7 +45,7 @@ export function VesselPage({ vkey }: { vkey: string }) {
           </Ledger>
           <Panel title="제재 심사와 기항">
             <dl className="kv">
-              <dt>제재 명단</dt><dd>{v.sanctionListed ? <span className="chip bad">있음 · 등록·선지급 거절</span> : <span className="chip ok">없음</span>} <span className="small sub">{relDays(v.screenedAsOf, now, spd)} 심사</span></dd>
+              <dt>제재 명단</dt><dd>{v.sanctionListed ? <span className="chip bad">있음 · 등록·선지급 거절</span> : <span className="chip ok">없음</span>} <span className="small sub">{realAgo(v.screenedAsOf, now)} 심사(실제 시간)</span></dd>
               <dt>확정 기항</dt><dd>{v.callsConfirmed}회{v.callsConfirmed < 2 ? <span className="small sub"> · 선지급은 2회부터(VesselNotRecurring)</span> : ''}</dd>
             </dl>
             {calls.length > 0 && (

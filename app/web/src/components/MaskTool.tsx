@@ -46,6 +46,8 @@ export function MaskTool({ sample, onChange }: { sample: SampleFields; onChange:
     if (draft) { g.fillStyle = 'rgba(0,0,0,0.75)'; g.fillRect(draft.x, draft.y, draft.w, draft.h); g.strokeStyle = '#e0569f'; g.lineWidth = lw; g.strokeRect(draft.x, draft.y, draft.w, draft.h); }
   }, [boxes, sel, draft, suggest]);
 
+  const drawRef = useRef(draw);
+  drawRef.current = draw;
   useEffect(() => { draw(); }, [draw]);
 
   // 상자가 바뀌면 "가렸다" 확인을 다시 받는다
@@ -53,7 +55,8 @@ export function MaskTool({ sample, onChange }: { sample: SampleFields; onChange:
 
   const loadCanvas = (c: HTMLCanvasElement, src: 'photo' | 'sample', name: string, sug: Rect[] = []) => {
     baseRef.current = c; setSource(src); setFileName(name); setBoxes([]); setSel(null); setSuggest(sug); setErr('');
-    requestAnimationFrame(draw);
+    // 다음 그림 틀에서 최신 draw 를 부른다(예전 draw 를 잡아 두면 추천 칸 테두리가 지워진다)
+    requestAnimationFrame(() => drawRef.current());
   };
 
   const loadFile = async (f: File | undefined) => {
@@ -95,7 +98,10 @@ export function MaskTool({ sample, onChange }: { sample: SampleFields; onChange:
   const onUp = (e: React.PointerEvent<HTMLCanvasElement>) => {
     const d = drag.current; if (!d || d.id !== e.pointerId) return;
     drag.current = null;
-    const r = draft; setDraft(null);
+    // 마지막 움직임이 아직 그려지지 않았을 수 있어 놓은 자리에서 다시 잰다(빠르게 끌어도 상자가 남는다)
+    const p = toCanvas(e);
+    const r: Rect = { x: Math.min(d.x, p.x), y: Math.min(d.y, p.y), w: Math.abs(p.x - d.x), h: Math.abs(p.y - d.y) };
+    setDraft(null);
     const min = Math.max(8, (baseRef.current?.width ?? 1000) / 120);
     if (r && r.w >= min && r.h >= min) { setBoxes((b) => [...b, round(r)]); setSel(boxes.length); }
   };

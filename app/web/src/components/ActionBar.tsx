@@ -31,8 +31,10 @@ export function ActionBar({ note, exclude = [], compact = false, onDone }: { not
   const actions = note.actions.filter((a) => !exclude.includes(a.id));
 
   if (!role) return null;
-  if (role.kind === 'public') return <p className="small sub">공개 조회 역할은 거래를 보내지 않습니다. 위에서 역할을 바꾸세요.</p>;
-  if (!actions.length) return compact ? null : <p className="small sub">지금 이 역할로 할 일이 없습니다.</p>;
+  if (!actions.length) {
+    if (compact) return null;
+    return <p className="small sub">{role.kind === 'public' ? '공개 조회 역할은 만기와 유예가 지난 채권의 연체 표시만 합니다. 지금 할 일이 없습니다.' : '지금 이 역할로 할 일이 없습니다.'}</p>;
+  }
 
   const send = async (a: ActionState, body?: Record<string, unknown>) => {
     const path = PATH[a.id];
@@ -87,6 +89,16 @@ export function ActionBar({ note, exclude = [], compact = false, onDone }: { not
           </>,
         };
       case 'markOverdue':
+        if (note.advance.usd > 0 && note.status === 'advanced' && /연체 원금에만/.test(a.label)) {
+          return {
+            title: '연체 원금에 넣을까요?', confirm: '연체 원금에 넣기', tone: 'danger',
+            body: <>
+              <p>입금 반영 기간 안입니다. 상태는 '선지급됨'으로 남고, 돌아오지 않은 원금만 손상 원금으로 잡아 환매 값에서 뺍니다.</p>
+              <MoneyMove rows={[['손상 원금(환매 값에서 뺌)', usd(unrecovered)], ['상태', '선지급됨 그대로'], ['연체 표시', '반영 기간이 끝난 뒤 누구나, 그 전에는 운영자만']]} />
+              <p className="small sub" style={{ marginTop: 8 }}>반영 기간 안에 다시 부르면 프로그램이 거절합니다(PostingLagNotOver).</p>
+            </>,
+          };
+        }
         return {
           title: '연체로 표시할까요?', confirm: '연체 표시', tone: 'danger',
           body: <>

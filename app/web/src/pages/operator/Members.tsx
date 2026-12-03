@@ -90,12 +90,12 @@ export function Members() {
                   <tr key={r.id}>
                     <td><b>{r.label}</b> <Tag kind="synthetic" /><div className="small sub mono">{short(r.pubkey)}</div></td>
                     <td>{r.kind === 'junior' ? '후순위(먼저 손실)' : '선순위'}</td>
-                    <td>{ok ? <span className="chip ok">승인됨</span> : <span className="chip plain">승인 전</span>}</td>
+                    <td>{r.kind === 'junior' ? <span className="small sub">회원이면 예치(승인 없음)</span> : ok ? <span className="chip ok">승인됨</span> : <span className="chip plain">승인 전</span>}</td>
                     <td style={{ textAlign: 'right' }}>
-                      <button type="button" className={`btn small ${ok ? 'ghost' : 'secondary'}`} disabled={busy}
+                      {r.kind !== 'junior' && <button type="button" className={`btn small ${ok ? 'ghost' : 'secondary'}`} disabled={busy}
                         onClick={() => setAsk({ title: `${r.label} 예치 ${ok ? '승인 거두기' : '승인'}`, label: ok ? '투자자 승인 거둠' : '투자자 승인', cta: ok ? '승인 거두기' : '승인하기', body: ok ? '새 예치를 프로그램이 거절합니다. 이미 가진 지분의 환매는 됩니다.' : '이 지갑이 풀에 예치할 수 있습니다.', go: op({ op: 'setInvestorApproved', roleId: r.id, approved: !ok }) })}>
                         {ok ? '승인 거두기' : '승인'}
-                      </button>
+                      </button>}
                     </td>
                   </tr>
                 );

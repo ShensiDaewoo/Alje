@@ -39,6 +39,15 @@ export function relDays(ts: number | null | undefined, now: number, secondsPerDa
   if (s === '방금') return s;
   return d < 0 ? `${s} 전` : `${s} 뒤`;
 }
+/** 실제 시간으로 잰 차이: "3분 전" / "2시간 전" / "28일 전". 입항·제재 심사처럼 시연 배속으로 줄이지 않는 값에 쓴다 */
+export function realAgo(ts: number | null | undefined, now: number): string {
+  if (!ts) return '-';
+  const d = now - ts;
+  const a = Math.abs(d);
+  const s = a < 60 ? '방금' : a < 3600 ? `${Math.round(a / 60)}분` : a < 86_400 ? `${+(a / 3600).toFixed(a < 36_000 ? 1 : 0)}시간` : `${+(a / 86_400).toFixed(a < 864_000 ? 1 : 0)}일`;
+  if (s === '방금') return s;
+  return d >= 0 ? `${s} 전` : `${s} 뒤`;
+}
 export function short(s: string | null | undefined, head = 6, tail = 4): string {
   if (!s) return '-';
   return s.length <= head + tail + 1 ? s : `${s.slice(0, head)}…${s.slice(-tail)}`;

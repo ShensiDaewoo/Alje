@@ -37,7 +37,8 @@ export function Bank() {
 
   const sample = () => {
     const open = (notes ?? []).filter((n) => (n.status === 'advanced' || n.status === 'overdue') && n.debtor.label).sort((x, y) => (y.advancedTs ?? 0) - (x.advancedTs ?? 0));
-    const d = new Date(chainNow() * 1000).toISOString().slice(0, 10);
+    // 은행 입금일은 한국 날짜로 적는다(서버는 날짜만 있으면 그날 끝, 한국 시각으로 본다)
+    const d = new Date((chainNow() + 9 * 3600) * 1000).toISOString().slice(0, 10);
     const rows: (string | number)[][] = [['paid_on', 'remitter', 'amount', 'memo']];
     const left = (n: NoteX) => Math.round((n.face.usd - n.repaid.usd) * 100) / 100;
     const [a, b, c] = open;
