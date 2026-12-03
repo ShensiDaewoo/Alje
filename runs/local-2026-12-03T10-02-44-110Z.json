@@ -1,0 +1,1855 @@
+{
+  "rpc": "http://127.0.0.1:8899",
+  "cluster": "local",
+  "program": "BvgX3pdT45NXarWoRuEomSrrheWHjq5h8bVoAWcbVD2t",
+  "startedAt": "2026-12-03T10:02:44.110Z",
+  "steps": [
+    {
+      "n": 1,
+      "scene": "[0] 준비",
+      "label": "참여자 지갑에 수수료용 SOL 배분",
+      "ok": true,
+      "signature": "3c5AFNHssgk2CNxNYWVw6xwmpm52j6xa9d6XLQ9eUJ2873A1Cati6ovH8629WYfawaDp5RjUn6jskXBi6X8GHpRh"
+    },
+    {
+      "n": 2,
+      "scene": "[1] 풀 만들기",
+      "label": "설정: 검증 키 3개 중 2개 서명(입항·출항은 공개 기록 대조 자리 포함), 선박 한도 30%, 다시 오는 배만(기항 2회), 공급업체 유보 2%, 첫 거래는 기록만, 돈 낼 회사를 확인한 송장만 매입(첫 거래 포함), 수수료 A 0.8%·B 1.2%·C 1.8%, 준비금 0.5%, 은행 수수료 허용폭 30, 입금 반영 기간 8초",
+      "ok": true,
+      "signature": "3v28vjk2g7pouAFYDds6yXuySB1naHqzwDsU4V31uFnPRu2BfuXJZQPLBHeHNhk7piXA3WtBssThv9BuT6xXbfDc"
+    },
+    {
+      "n": 3,
+      "scene": "[1] 풀 만들기",
+      "label": "금고 3개와 선순위 지분 토큰(Token-2022, 기본 동결)",
+      "ok": true,
+      "signature": "4e7dHrfHqJ4d2q8pHdw7qy7VZa6ix1kRfiJ4m7XuEGuFcEBx3PFnswWGriA6qLfh7cJwDFLQFyHDcq6BU2bifzVk"
+    },
+    {
+      "n": 4,
+      "scene": "[1] 풀 만들기",
+      "label": "회원 등록: 선순위 투자자, 후순위 제공자, 공급업체 2곳",
+      "ok": true,
+      "signature": "47yXvTUUeLDKMJyVWbDyNL7RmkjBLEw3hHU9uJ7qDCECL5vbR1YFRstz6fku5SdxyQHDwU2w59kT1Swcdt1G7Uop"
+    },
+    {
+      "n": 5,
+      "scene": "[1] 풀 만들기",
+      "label": "승인 전 예치 시도",
+      "ok": true,
+      "rejected": "0x11"
+    },
+    {
+      "n": 6,
+      "scene": "[1] 풀 만들기",
+      "label": "소유자를 바꿀 수 있는 지분 계좌의 승인 시도",
+      "ok": true,
+      "rejected": "OwnerNotImmutable"
+    },
+    {
+      "n": 7,
+      "scene": "[1] 풀 만들기",
+      "label": "투자자 지분 계좌 승인(동결 해제)",
+      "ok": true,
+      "signature": "4Un6DjdoKNF86wwrcjQX48WMtbzVWSge2CJs5xwJ6e1wL5pQCKDwQ1A8Btxy5tWVzL2CHX427cPhGvLsuHurMtAg"
+    },
+    {
+      "n": 8,
+      "scene": "[1] 풀 만들기",
+      "label": "선순위 예치 100,000",
+      "ok": true,
+      "signature": "5f6mQeMF5TtC4dqNBKQcm4swsqca1DTSwZ1Nn8v5xgdXRH1Bd1FAJpsRQGzVZagYHsTghAUZYbgPEfZaPBqWUVaT"
+    },
+    {
+      "n": 9,
+      "scene": "[1] 풀 만들기",
+      "label": "투자자 역할로 후순위 예치 시도",
+      "ok": true,
+      "rejected": "WrongRole"
+    },
+    {
+      "n": 10,
+      "scene": "[1] 풀 만들기",
+      "label": "후순위 예치 10,000 (손실을 선순위보다 먼저 진다)",
+      "ok": true,
+      "signature": "6269PeiHNJo8fvovAqyXEDDHFJpEg8ryTdZA4qFCELoxtYgjhwpCHf7w5EtPDpgf5fj58dxR2eAoZSqMMNieQeJt"
+    },
+    {
+      "n": 11,
+      "scene": "[2] 제때 갚는 배: 우선특권 인정 선적국, 서류 대조, 소유자 명의",
+      "label": "선박 계정 열기 (체인에는 선박 지문만: 812f2666a9b3…)",
+      "ok": true,
+      "signature": "2QrW1yKsYk3gC4hBke2x3yRK7ByD9sE7rU7BS8E7Ftmov9ns5wJ1gDfjSdhj7At5JQdqY2bb3YYdJiX6xV8fp3F2"
+    },
+    {
+      "n": 12,
+      "scene": "[2] 제때 갚는 배: 우선특권 인정 선적국, 서류 대조, 소유자 명의",
+      "label": "제재 심사 2곳, 선적국 등급 우선특권 인정",
+      "ok": true,
+      "signature": "44w4PaZv51A5zGbMpxYFouNtS62H48aYsJkfeyFJxpimD6RheQeHJVaCgpU4JYCVdP2MLobZ4wL5UxDgyaxaKgEP"
+    },
+    {
+      "n": 13,
+      "scene": "[2] 제때 갚는 배: 우선특권 인정 선적국, 서류 대조, 소유자 명의",
+      "label": "부산 입항 증명 1/2",
+      "ok": true,
+      "signature": "5J2373mxMmDPinBvUPt9xqtysD8nSrCKixqb2kY2cLXbipjqZj3mjGnhMAMv2aqU8ofuuLHSmB3o4pmsRgUzzrmH"
+    },
+    {
+      "n": 14,
+      "scene": "[2] 제때 갚는 배: 우선특권 인정 선적국, 서류 대조, 소유자 명의",
+      "label": "부산 입항 증명 2/2",
+      "ok": true,
+      "signature": "cCs9fPCiHCUWf71FmwS6ZqiZK51eKUznbciz6QFyWSfce4N2jd5iKPmdkDUBrdwfPbE8EnJ1MP4W2H7hTSPXrm3"
+    },
+    {
+      "n": 15,
+      "scene": "[2] 제때 갚는 배: 우선특권 인정 선적국, 서류 대조, 소유자 명의",
+      "label": "이 공급업체와 관리회사 M(합성)의 첫 거래: 금융 없이 발주 회사 관리회사 M(합성)을 적어 등록하고 인수증 해시를 붙인다(액면 2000)",
+      "ok": true,
+      "signature": "2c1C9zpXtM1QiJj5k1PhHzvcKxNPpf9j4aaT1noXZt3TJM68vAhLifxwXEpy9L16wq61pDRW7hUF98DPDk8GX39x"
+    },
+    {
+      "n": 16,
+      "scene": "[2] 제때 갚는 배: 우선특권 인정 선적국, 서류 대조, 소유자 명의",
+      "label": "입금이 들어온 날: 매입 금융회사 심사 담당 두 사람(자리 1·2)이 서류(발주 회사 포함)를 원본과 대조",
+      "ok": true,
+      "signature": "43KFpJCoPk5X2QdweYSx8kkAGEwjVtBcmUr3k2WLs3XZdfdBNGpTfRZGwrV9g6WJtXCZpY4Vooiw63oKAsrU4tce"
+    },
+    {
+      "n": 17,
+      "scene": "[2] 제때 갚는 배: 우선특권 인정 선적국, 서류 대조, 소유자 명의",
+      "label": "같은 날 업체가 받았다고 신고",
+      "ok": true,
+      "signature": "41fsL9D81T6xr7ij3hz1nB3cGUKjuGdBXoZXgTGzhLGZQGYPoVMsRP1DV8Px1PiDHFyaXMy8Terjr9dNqFR3M2hT"
+    },
+    {
+      "n": 18,
+      "scene": "[2] 제때 갚는 배: 우선특권 인정 선적국, 서류 대조, 소유자 명의",
+      "label": "매입 금융회사 심사 담당 두 사람(자리 1·2)이 그 거래의 은행 입금을 확인",
+      "ok": true,
+      "signature": "2NkZAoocY5sJinddnf5qD8J15VmYcKu6RVF93GJWT6Y7txiJ4stUTkFZm8HGNwFhAJwDWfuhegYPzCMPKxWj4of2"
+    },
+    {
+      "n": 19,
+      "scene": "[2] 제때 갚는 배: 우선특권 인정 선적국, 서류 대조, 소유자 명의",
+      "label": "채권 등록과 인수증 해시 첨부: 액면 10000, 만기 25초, 수신인 선장 및 선주, 발주 회사 관리회사 M(합성)",
+      "ok": true,
+      "signature": "58UZinhJwW7jdPbuBug28HUKN6gdeJcYVRaAhF2yoV6kZ3XjSNnm6amX7Eah94Kb41wEmxJ8t9p9LMMskifAUjg1"
+    },
+    {
+      "n": 20,
+      "scene": "[2] 제때 갚는 배: 우선특권 인정 선적국, 서류 대조, 소유자 명의",
+      "label": "관문 2에서는 쓰지 않는 경로(선장 서명): 한 자리(자리 0)만 선장 키를 올린다",
+      "ok": true,
+      "signature": "Xsr24YUhSHkNrNabeZzquT354im75x31p5fgFZyZCRN1aCDGQq1wX11EkzSBpeHEXwiGMZtvL9KjAkxfBrCGvQy"
+    },
+    {
+      "n": 21,
+      "scene": "[2] 제때 갚는 배: 우선특권 인정 선적국, 서류 대조, 소유자 명의",
+      "label": "관문 2에서는 쓰지 않는 경로(선장 서명): 한 자리만 올린 키로 서명 시도",
+      "ok": true,
+      "rejected": "BadMasterKey"
+    },
+    {
+      "n": 22,
+      "scene": "[2] 제때 갚는 배: 우선특권 인정 선적국, 서류 대조, 소유자 명의",
+      "label": "관문 2에서는 쓰지 않는 경로(선장 서명): 두 번째 자리(자리 1)가 같은 키에 서명",
+      "ok": true,
+      "signature": "2DNyQsT5nkd9opSYWQfUe7z2Xk1vAY2gYy9Pqv3rs3DrGUBfeY5dUZNnmyzvHnaMiigpwuZwME8rbV8NciyZhhwn"
+    },
+    {
+      "n": 23,
+      "scene": "[2] 제때 갚는 배: 우선특권 인정 선적국, 서류 대조, 소유자 명의",
+      "label": "같은 지문으로 다시 등록 시도",
+      "ok": true,
+      "rejected": "already in use"
+    },
+    {
+      "n": 24,
+      "scene": "[2] 제때 갚는 배: 우선특권 인정 선적국, 서류 대조, 소유자 명의",
+      "label": "증빙 없이 선지급 시도",
+      "ok": true,
+      "rejected": "NoEvidence"
+    },
+    {
+      "n": 25,
+      "scene": "[2] 제때 갚는 배: 우선특권 인정 선적국, 서류 대조, 소유자 명의",
+      "label": "관문 2에서는 쓰지 않는 경로(선장 서명): 가짜 선장 키로 서명 시도",
+      "ok": true,
+      "rejected": "BadMasterKey"
+    },
+    {
+      "n": 26,
+      "scene": "[2] 제때 갚는 배: 우선특권 인정 선적국, 서류 대조, 소유자 명의",
+      "label": "매입 금융회사 심사 담당 두 사람(자리 1·2)이 인수증·적재허가서·발주서를 원본과 대조",
+      "ok": true,
+      "signature": "5MqdL2q9nXkqQcgvaigHX3pCpzvWij21kUuk3jEdkNVDALm7h9Vjcc2dhx6MCmJZcw953TGnbyXQzfoowycTerpr"
+    },
+    {
+      "n": 27,
+      "scene": "[2] 제때 갚는 배: 우선특권 인정 선적국, 서류 대조, 소유자 명의",
+      "label": "선지급",
+      "ok": true,
+      "signature": "25hm8GjogmQ6tRn2nGEv7UJfRTWT77UWcXsPij1HRkn5ygs8gBPBX1CcTHTJT6ac4DjLA5t8wP4LU4VatiuPdwQ2"
+    },
+    {
+      "n": 28,
+      "scene": "[2] 제때 갚는 배: 우선특권 인정 선적국, 서류 대조, 소유자 명의",
+      "label": "외부인이 0.000001만 넣고 닫으려는 시도",
+      "ok": true,
+      "rejected": "Unauthorized"
+    },
+    {
+      "n": 29,
+      "scene": "[2] 제때 갚는 배: 우선특권 인정 선적국, 서류 대조, 소유자 명의",
+      "label": "공급업체가 자기 돈으로 자기 채권을 갚으려는 시도(채무자 기록을 업체가 만들지 못한다)",
+      "ok": true,
+      "rejected": "Unauthorized"
+    },
+    {
+      "n": 30,
+      "scene": "[2] 제때 갚는 배: 우선특권 인정 선적국, 서류 대조, 소유자 명의",
+      "label": "매입 금융회사가 송금인(채무자)을 은행 내역과 맞춘 뒤 금고에 상환(전액 10000)",
+      "ok": true,
+      "signature": "63s8x3dm299Ho7Typ6WQpjWxrmXPFi2PDzV6e1tnGVVLWrQ8cDXSGdZqkdrv2e3ZNRaE7JZeUCAyYH1s8mLXHrBV"
+    },
+    {
+      "n": 31,
+      "scene": "[3] 다시 오는 배만: 한 번만 들어온 배는 선지급하지 않는다",
+      "label": "선박 계정 열기 (체인에는 선박 지문만: 4e71844fdff0…)",
+      "ok": true,
+      "signature": "4x9Cc2H5iYCRjGShnNjpxua7xZ6Fo6dCQ4NRtWnygidUcXfz2AeRRiCawDX5Upq7TNG7RKV2atYD3ynUCspqwRHx"
+    },
+    {
+      "n": 32,
+      "scene": "[3] 다시 오는 배만: 한 번만 들어온 배는 선지급하지 않는다",
+      "label": "제재 심사 2곳, 선적국 등급 우선특권 인정",
+      "ok": true,
+      "signature": "39KpJAiMM84y5LZ4hXTn34rwVVE3iv4ibipyhqmXqmaGv8QPoX4xczMaPNc7CbHewTtQAZFD3NfqJGtHf42mHCba"
+    },
+    {
+      "n": 33,
+      "scene": "[3] 다시 오는 배만: 한 번만 들어온 배는 선지급하지 않는다",
+      "label": "부산 입항 증명 1/1",
+      "ok": true,
+      "signature": "4Wo2oNpHWSBRXwViwoYsuCvejJUBzehZ2wQ3QPmD6wgwWEMJoRBKWwen6j5Ng8FKWsVaH4AJPY31x6ARWpEm8DKL"
+    },
+    {
+      "n": 34,
+      "scene": "[3] 다시 오는 배만: 한 번만 들어온 배는 선지급하지 않는다",
+      "label": "채권 등록: 액면 10000, 만기 90초, 수신인 선장 및 선주, 발주 회사 관리회사 M(합성)",
+      "ok": true,
+      "signature": "HWrr7j5o7taxF9qX5yGzPGai1wQVreTgut56zBiDtL92MmqZ1k6spWEajqZNNqDjFLThRsLBCyfTn4nEZn1JVyR"
+    },
+    {
+      "n": 35,
+      "scene": "[3] 다시 오는 배만: 한 번만 들어온 배는 선지급하지 않는다",
+      "label": "직인된 인수증 해시 첨부",
+      "ok": true,
+      "signature": "5LFwJ9HVgUs3cYB6NRerWTL9xg28bojHo4WPH9zu4vAYRX9Mz1vAqUBfQsC1WTzMhJgHVtAxoszT9aWaqDGeYi8h"
+    },
+    {
+      "n": 36,
+      "scene": "[3] 다시 오는 배만: 한 번만 들어온 배는 선지급하지 않는다",
+      "label": "공급업체가 해시만 붙이고 선지급 시도(서류 대조 전)",
+      "ok": true,
+      "rejected": "NoEvidence"
+    },
+    {
+      "n": 37,
+      "scene": "[3] 다시 오는 배만: 한 번만 들어온 배는 선지급하지 않는다",
+      "label": "공급업체가 스스로 대조 서명 시도",
+      "ok": true,
+      "rejected": "NotAttestor"
+    },
+    {
+      "n": 38,
+      "scene": "[3] 다시 오는 배만: 한 번만 들어온 배는 선지급하지 않는다",
+      "label": "매입 금융회사 심사 담당 두 사람(자리 1·2)이 인수증·적재허가서·발주서를 원본과 대조",
+      "ok": true,
+      "signature": "4K3demphCxM4ZEkFwaknxPCEy3FT9aQBgZ8z881RSL1yWaw7AMbTY2UCHwuhfocch4tmUEdGz6bTVQGWykCpsC1a"
+    },
+    {
+      "n": 39,
+      "scene": "[3] 다시 오는 배만: 한 번만 들어온 배는 선지급하지 않는다",
+      "label": "기항이 1회뿐인 배에 선지급 시도",
+      "ok": true,
+      "rejected": "VesselNotRecurring"
+    },
+    {
+      "n": 40,
+      "scene": "[3] 다시 오는 배만: 한 번만 들어온 배는 선지급하지 않는다",
+      "label": "같은 정박을 3초 뒤 시각으로 한 번 더 올려 횟수를 부풀리려는 시도",
+      "ok": true,
+      "rejected": "BadArrivalOrder"
+    },
+    {
+      "n": 41,
+      "scene": "[3] 다시 오는 배만: 한 번만 들어온 배는 선지급하지 않는다",
+      "label": "같은 배가 다시 입항: 자리 0(공개 입항 기록 대조)",
+      "ok": true,
+      "signature": "4S8jVruajcGFGhYkNPQELBQQMxzKpwq81rBAU7DDTBawYoRcJtaSW4iTATAZVqu7LcX74sNesxLtPBiXdDn37adG"
+    },
+    {
+      "n": 42,
+      "scene": "[3] 다시 오는 배만: 한 번만 들어온 배는 선지급하지 않는다",
+      "label": "같은 배가 다시 입항: 자리 1",
+      "ok": true,
+      "signature": "3s8175xDnzDgbHtNNsrSfs7Jumz52e9xtkT1As6gzkwNWsLn66AGnqvHmk6cYSJkZBB8jjwKQDoXQ5BfK2FmwZFj"
+    },
+    {
+      "n": 43,
+      "scene": "[3] 다시 오는 배만: 한 번만 들어온 배는 선지급하지 않는다",
+      "label": "선지급",
+      "ok": true,
+      "signature": "4MpNn4Q9tnjBXqAF986zj77exT7yd3jNPyKDdZJEAZTcFG6hBhDzrvT9wZutQWa5wTZgnvcZLN7pSDwgH8Kiw5x3"
+    },
+    {
+      "n": 44,
+      "scene": "[3] 다시 오는 배만: 한 번만 들어온 배는 선지급하지 않는다",
+      "label": "매입 금융회사가 송금인(채무자)을 은행 내역과 맞춘 뒤 금고에 상환(전액 10000)",
+      "ok": true,
+      "signature": "3Yi17zLQtCSY7J39ZHXEezLcGvs1VkcK9wf1QGvoEdbukjrdbWacb5RHHsYqFuXng4qdrjzRUtGUJiRgzPH61GtE"
+    },
+    {
+      "n": 45,
+      "scene": "[4] 선적국과 수신인: 같은 증빙에서도 덜 준다",
+      "label": "선박 계정 열기 (체인에는 선박 지문만: 30ac7e0bf7ee…)",
+      "ok": true,
+      "signature": "5WVzHasPYdFcaJ3C6touyixX35fZ4wXFKJ7Bzd72VQFrcX3c9AAngx89ouoz45mRkzrEUeDBthnGAtuM5q1hoSDT"
+    },
+    {
+      "n": 46,
+      "scene": "[4] 선적국과 수신인: 같은 증빙에서도 덜 준다",
+      "label": "제재 심사 2곳, 선적국 등급 그 밖",
+      "ok": true,
+      "signature": "3RefiyzjEqykV8xqyYNoH7xdSAnJB6gxKLTUWyytAz1znNiFdH5S9RTevxsp7xPXrGMY7p4LRKiGD8C8pQHRq7Nj"
+    },
+    {
+      "n": 47,
+      "scene": "[4] 선적국과 수신인: 같은 증빙에서도 덜 준다",
+      "label": "부산 입항 증명 1/2",
+      "ok": true,
+      "signature": "YYLUsFGyQVW7FGPuvVQkRBkZPyqHjMyDV7saNHCMUZT1eu6gqS1HncFCSJWX9KTj9mx9UpSNVBNdBNe4hXXE2b5"
+    },
+    {
+      "n": 48,
+      "scene": "[4] 선적국과 수신인: 같은 증빙에서도 덜 준다",
+      "label": "부산 입항 증명 2/2",
+      "ok": true,
+      "signature": "cVycB6VcXo6Mih9k9ES5T5ojyJHgd61cayGnFp934zPN78nibb1q4ZJiKgupgmCiR9TCR38cNUm6HjACHof6eLQ"
+    },
+    {
+      "n": 49,
+      "scene": "[4] 선적국과 수신인: 같은 증빙에서도 덜 준다",
+      "label": "채권 등록과 인수증 해시 첨부: 액면 10000, 만기 90초, 수신인 관리회사 M(합성)(선장 및 선주가 아니다)",
+      "ok": true,
+      "signature": "5PtA7oXvtQrFQADi66QyfCoebgE8P7eZLhSLhaPkZJm21qNZyFfqnbdzdt8zp8TtUqo4Wj5wr4xrcdMPCZTqVoBt"
+    },
+    {
+      "n": 50,
+      "scene": "[4] 선적국과 수신인: 같은 증빙에서도 덜 준다",
+      "label": "매입 금융회사 심사 담당 두 사람(자리 1·2)이 인수증·적재허가서·발주서를 원본과 대조",
+      "ok": true,
+      "signature": "2FDbVXMscx3xTKX3ioEamMA9pGG4PdTWT78e3yh6k1URg5bxnhpHaV5MYhrvSu4Jq1VwuQoDMAuW4WPMGvw254Bf"
+    },
+    {
+      "n": 51,
+      "scene": "[4] 선적국과 수신인: 같은 증빙에서도 덜 준다",
+      "label": "선지급",
+      "ok": true,
+      "signature": "gvhaDY5vpFbax23qYdUVhdKhjPnCRn9DABCCaoNyJ3XqngMUiXmBbKxjNFdGcJ4HWBUNLfThGWNPbLFZwJPs3VS"
+    },
+    {
+      "n": 52,
+      "scene": "[4] 선적국과 수신인: 같은 증빙에서도 덜 준다",
+      "label": "매입 금융회사가 송금인(채무자)을 은행 내역과 맞춘 뒤 금고에 상환: 관리회사 M(합성)이 보낸 4,000 먼저",
+      "ok": true,
+      "signature": "4RPZrYtKFGsgeNTh5wsaydiYVYs9Jn5R5A4EZz5yuMXycouj1sij1nbBVeRSrMDPMNjmkgGPeU5tMRKd8V21xsrj"
+    },
+    {
+      "n": 53,
+      "scene": "[4] 선적국과 수신인: 같은 증빙에서도 덜 준다",
+      "label": "매입 금융회사가 송금인(채무자)을 은행 내역과 맞춘 뒤 금고에 상환: 허용폭(30)을 넘는 부족분 31을 은행 수수료로 적으려는 시도",
+      "ok": true,
+      "rejected": "BankChargeExceeded"
+    },
+    {
+      "n": 54,
+      "scene": "[4] 선적국과 수신인: 같은 증빙에서도 덜 준다",
+      "label": "매입 금융회사가 송금인(채무자)을 은행 내역과 맞춘 뒤 금고에 상환: 중계 은행 수수료 25가 빠진 입금(5,975): 허용폭 안이라 전액 입금으로 닫고 부족분은 업체 몫에서 뺀다",
+      "ok": true,
+      "signature": "M6Uu1XQMQicSNUjJGN6YyB3ssGin2sWdjSxcwmUmN65ARwwj917F544bhHKyoztXFPtDGZH78dtPk9YDS4LQgCk"
+    },
+    {
+      "n": 55,
+      "scene": "[5] 제재 명단에 오른 배",
+      "label": "선박 계정 열기 (체인에는 선박 지문만: 6c908f7c9fb5…)",
+      "ok": true,
+      "signature": "4SYqMtGW3u3xKZ7FFod3PL6q3kwiUBHw3sUuxKWcLABavqhV5kmgQzzsS4Mje12La2PTjktjCsmpJLyWwHCpuBWY"
+    },
+    {
+      "n": 56,
+      "scene": "[5] 제재 명단에 오른 배",
+      "label": "제재 심사 2곳(명단에 있음), 선적국 등급 미확인",
+      "ok": true,
+      "signature": "3YA24Yme9a8u7u6645f5iZC9TWavMSRwAEcW6CBExqv9pce4RASp2pA47sNv1dW7NJNQJQPB8Pic41T1wtMnmJpH"
+    },
+    {
+      "n": 57,
+      "scene": "[5] 제재 명단에 오른 배",
+      "label": "부산 입항 증명 1/2",
+      "ok": true,
+      "signature": "5bwfZR935t71qHc8N61fpKiC76Ki4cvaZbb2pwC7zVw89pdfEi4AN5q8tXN3R4FmcbfaaPV8Vi8SG7mavPxpgbkS"
+    },
+    {
+      "n": 58,
+      "scene": "[5] 제재 명단에 오른 배",
+      "label": "부산 입항 증명 2/2",
+      "ok": true,
+      "signature": "3d4rn76GSvpFH1Vk7f4FoAfDDwqt5vLUWm9r64uexGQcctSuNyjnu6zkUrVuKD6DmW78G9WPKehyaQ2VPTXS5XLM"
+    },
+    {
+      "n": 59,
+      "scene": "[5] 제재 명단에 오른 배",
+      "label": "제재 선박 채권 등록 시도",
+      "ok": true,
+      "rejected": "VesselSanctioned"
+    },
+    {
+      "n": 60,
+      "scene": "[6] 다른 공급업체의 유보금은 건드리지 않는다",
+      "label": "선박 계정 열기 (체인에는 선박 지문만: 41b8ccf502cd…)",
+      "ok": true,
+      "signature": "2HpVcBwRmdhEfipSUTTCTYT3yvyc6GKsoQiYWhDfjXZWycapnU8QLhXCnUv9h8mHnB7bes9UktiLvJgDD942Rixc"
+    },
+    {
+      "n": 61,
+      "scene": "[6] 다른 공급업체의 유보금은 건드리지 않는다",
+      "label": "제재 심사 2곳, 선적국 등급 우선특권 인정",
+      "ok": true,
+      "signature": "5XbUuRyY3ArYP8jy88THBKx8JA4eayQaHNJMwR6fFXNapc5Q2F6rCqKzVPqzKvwrLwUXUoe8aVEQVXCDLRcTGvQ7"
+    },
+    {
+      "n": 62,
+      "scene": "[6] 다른 공급업체의 유보금은 건드리지 않는다",
+      "label": "부산 입항 증명 1/2",
+      "ok": true,
+      "signature": "5xSguPjHeQSWUa4QWEn4ZQrwUgk66BRRQRoZMqjdnufXSG2GpgApSxWMCnWcVdn58rp24Pijz2QsqwCWZsZ6Dpto"
+    },
+    {
+      "n": 63,
+      "scene": "[6] 다른 공급업체의 유보금은 건드리지 않는다",
+      "label": "부산 입항 증명 2/2",
+      "ok": true,
+      "signature": "4koumhmZJnboe4hTZprj1Hxb5xjEgicFPQpZVJbb1iaUPSMWFEzbEgt2VMjAwndhg4xA8qfFa7CvdFAHwF3wGiWx"
+    },
+    {
+      "n": 64,
+      "scene": "[6] 다른 공급업체의 유보금은 건드리지 않는다",
+      "label": "금융을 쓰지 않는 채권 등록과 인수증 해시 첨부(공급업체 2와 관리회사 M(합성)의 첫 거래): 액면 3000, 발주 회사 관리회사 M(합성)",
+      "ok": true,
+      "signature": "5y76hQqJheXMjfspsfwqWhP1Bkyqnmsw1vQRCvw9QEunUfG2EUXjF3r8W4V5BMhwgonRUW2yaNDdNXdNdztkVbEd"
+    },
+    {
+      "n": 65,
+      "scene": "[6] 다른 공급업체의 유보금은 건드리지 않는다",
+      "label": "서류 대조 전에 \"받았다\"고 신고하려는 시도",
+      "ok": true,
+      "rejected": "DebtorNotConfirmed"
+    },
+    {
+      "n": 66,
+      "scene": "[6] 다른 공급업체의 유보금은 건드리지 않는다",
+      "label": "입금이 들어온 날: 매입 금융회사 심사 담당 두 사람(자리 1·2)이 서류(발주 회사 포함)를 원본과 대조",
+      "ok": true,
+      "signature": "624tJs9SEyuAgKzjaBzTAF75pm2AGfgu8McEJFtuSe2PwwvHkFV7WNJjhRx68mg5KXscmvaZ3x16FKaPQUbxjcjJ"
+    },
+    {
+      "n": 67,
+      "scene": "[6] 다른 공급업체의 유보금은 건드리지 않는다",
+      "label": "같은 날 공급업체가 \"받았다\"고 신고",
+      "ok": true,
+      "signature": "RR2gpu8VxZsDciXzaZqnL9kVPVUJviYvfs82dQP17pjfAQM8iYaGTtkuzuLYcEfRrnkKYunMZAzAAPyq4ugmTpj"
+    },
+    {
+      "n": 68,
+      "scene": "[6] 다른 공급업체의 유보금은 건드리지 않는다",
+      "label": "매입 금융회사 심사 담당 두 사람(자리 1·2)이 그 거래의 은행 입금을 확인",
+      "ok": true,
+      "signature": "3wpXqmiJJkaivaU5r4tfu7YyRCyDBLyj8eiMh5frd89Le68A2HCPJvXfPWB8TCFziXujPUxh3dJVy2PTMih5yH3N"
+    },
+    {
+      "n": 69,
+      "scene": "[6] 다른 공급업체의 유보금은 건드리지 않는다",
+      "label": "채권 등록과 인수증 해시 첨부: 액면 10000, 만기 90초, 수신인 선장 및 선주, 발주 회사 관리회사 M(합성)",
+      "ok": true,
+      "signature": "4hKALy2ZMxcMb8e7qLt1pdhDHaTMSr7p4HE8Wf4pfQxKSdG5Vtq9aGzFCsqRzWFfc6giMWKynyiaJjYmpPG5RQww"
+    },
+    {
+      "n": 70,
+      "scene": "[6] 다른 공급업체의 유보금은 건드리지 않는다",
+      "label": "매입 금융회사 심사 담당 두 사람(자리 1·2)이 인수증·적재허가서·발주서를 원본과 대조",
+      "ok": true,
+      "signature": "2aznJCg2mMqo4c89Zv5w9mfcQrZrkgo3BRdjTaw3uw8fGZJejx4KKS86QhkBvmdsqzZWpMfwjHqKFUafE9PyBmGZ"
+    },
+    {
+      "n": 71,
+      "scene": "[6] 다른 공급업체의 유보금은 건드리지 않는다",
+      "label": "선지급",
+      "ok": true,
+      "signature": "26118LjHfMBPuHcDoPJXd6yDM2BuGVpVQDAZF3Tx5ikjNxGxrCsZJ2XoVzrLGgePR2JUFVj5cdVLHKi6fhqPv921"
+    },
+    {
+      "n": 72,
+      "scene": "[6] 다른 공급업체의 유보금은 건드리지 않는다",
+      "label": "매입 금융회사가 송금인(채무자)을 은행 내역과 맞춘 뒤 금고에 상환(전액 10000)",
+      "ok": true,
+      "signature": "575TWaxe9mNZ5wbMEJBqwZAcD1ptrfAoeKdaVSGqv82XGxBrVHT45puPaeEJz1xt5fxNB17vobaEuUM51V9ax4Nk"
+    },
+    {
+      "n": 73,
+      "scene": "[7] 갚지 않는 배: 그 밖의 선적국, 용선자 명의, 인수증만",
+      "label": "선박 계정 열기 (체인에는 선박 지문만: 3ac3758d57d4…)",
+      "ok": true,
+      "signature": "3jyGTm9FJN6tDX9dZSMoJTtRFewqXchUvHRJQrbVcc9c1aTyetmyzVawx4V7sc3xCVfaenqnbtNjeiG4qgKctfCE"
+    },
+    {
+      "n": 74,
+      "scene": "[7] 갚지 않는 배: 그 밖의 선적국, 용선자 명의, 인수증만",
+      "label": "제재 심사 2곳, 선적국 등급 그 밖",
+      "ok": true,
+      "signature": "ULwhoGuaWTpdyKqU1sciuHnbUBvg62ThvMgpgGvaGQAdnRUBJcU7M75793Rm7txnHi1xmWdoacCsPPipF8t6ibs"
+    },
+    {
+      "n": 75,
+      "scene": "[7] 갚지 않는 배: 그 밖의 선적국, 용선자 명의, 인수증만",
+      "label": "부산 입항 증명 1/2",
+      "ok": true,
+      "signature": "4iG5poyPaLWMaBs2741gixSDbcpC3aHTQRQvBihXYmQtNwfTy8wk3M3WKFNopuzrDzVE99FQuR7GWsYqzGdsuiB8"
+    },
+    {
+      "n": 76,
+      "scene": "[7] 갚지 않는 배: 그 밖의 선적국, 용선자 명의, 인수증만",
+      "label": "부산 입항 증명 2/2",
+      "ok": true,
+      "signature": "4boYsbHM2f9EWxjxzc1oyFwmPtLjGht8qmGpnDL3dvNuVjc9o9tMwzyCQdhts5dTtzyTPyur7sWuztx9e1WQiUtw"
+    },
+    {
+      "n": 77,
+      "scene": "[7] 갚지 않는 배: 그 밖의 선적국, 용선자 명의, 인수증만",
+      "label": "이 공급업체와 이 배 관리회사의 첫 거래 등록(액면 2000, 발주 회사 관리회사)과 인수증 해시 첨부",
+      "ok": true,
+      "signature": "29E22Tpj2xmcic78r79LZprPYGcCodGMpPdugdMfxZna2PDCvuavUvYb8w8yN9yf4iBPL1MrBaXyv5nzokRwovUj"
+    },
+    {
+      "n": 78,
+      "scene": "[7] 갚지 않는 배: 그 밖의 선적국, 용선자 명의, 인수증만",
+      "label": "매입 금융회사 심사 담당 두 사람(자리 1·2)이 인수증·적재허가서·발주서를 원본과 대조",
+      "ok": true,
+      "signature": "JG1UhVJehasTekeab4gmJhnjdLSEbSNMu1oxZGvYj51rbMtydENmE4vboyS1eFYHQtAfKY276s3ChoVunLg1LkD"
+    },
+    {
+      "n": 79,
+      "scene": "[7] 갚지 않는 배: 그 밖의 선적국, 용선자 명의, 인수증만",
+      "label": "첫 거래 선지급 시도(증빙은 있지만 이 쌍의 입금으로 닫힌 거래가 없다)",
+      "ok": true,
+      "rejected": "FirstDealNotClosed"
+    },
+    {
+      "n": 80,
+      "scene": "[7] 갚지 않는 배: 그 밖의 선적국, 용선자 명의, 인수증만",
+      "label": "첫 거래는 기록만: 업체가 제때 받았다고 신고한다",
+      "ok": true,
+      "signature": "5TZmLABj6id2GdsrakrLw24Q2T3k6w3YRiQhsP3xwdvBhktZggvfKD4YPPp6W8Hqe6VAa1tJHGUEZJh6MBNdQmiM"
+    },
+    {
+      "n": 81,
+      "scene": "[7] 갚지 않는 배: 그 밖의 선적국, 용선자 명의, 인수증만",
+      "label": "매입 금융회사 심사 담당 두 사람(자리 1·2)이 그 거래의 은행 입금을 확인",
+      "ok": true,
+      "signature": "4Pb8WGytXruKCQxcDzoNznhpowtjs1EMmB1zWgU4HET6ehvgxfJxMqdy5nTXQt5o78PNAc4kNK8djMr55PUzExiE"
+    },
+    {
+      "n": 82,
+      "scene": "[7] 갚지 않는 배: 그 밖의 선적국, 용선자 명의, 인수증만",
+      "label": "채권 등록: 액면 20000, 만기 22초, 수신인 이 배의 관리회사(선장 및 선주가 아니다)",
+      "ok": true,
+      "signature": "E7fsJC562hoq3j8JG6hzdQCznnCJ5m342dpYrQ2ParyYEgje4iNJb7kVNLMayeJzjTDxhYEABEeu9fbT3K5nrEg"
+    },
+    {
+      "n": 83,
+      "scene": "[7] 갚지 않는 배: 그 밖의 선적국, 용선자 명의, 인수증만",
+      "label": "직인된 인수증 해시 첨부(선장 서명 없음)",
+      "ok": true,
+      "signature": "gq8m6fMPYeSDB9uyZramgyUShbbbji6utYDrSbMRycRsnpQhbks7TRbe8dbNKzi8TjTYws6a5Vwp917Cvkt2mq5"
+    },
+    {
+      "n": 84,
+      "scene": "[7] 갚지 않는 배: 그 밖의 선적국, 용선자 명의, 인수증만",
+      "label": "매입 금융회사 심사 담당 두 사람(자리 1·2)이 인수증·적재허가서·발주서를 원본과 대조",
+      "ok": true,
+      "signature": "26QSvBoM6zids4WBekatvHA2CrxgMbRez4joANBQZMDqwdijGVBCF97C5iVG1XhveGfUh9FyaEQGcAeAwrvbQ6UU"
+    },
+    {
+      "n": 85,
+      "scene": "[7] 갚지 않는 배: 그 밖의 선적국, 용선자 명의, 인수증만",
+      "label": "선지급",
+      "ok": true,
+      "signature": "5zqwtLzoLW5EQE3wEbZxzwuBSew6MT3ET1oiCPAuM68d5CmKbdfWnwQGxBSWdzq3NVRknKP72NZnWhwL4JBc1Tg"
+    },
+    {
+      "n": 86,
+      "scene": "[7] 갚지 않는 배: 그 밖의 선적국, 용선자 명의, 인수증만",
+      "label": "위험이 나가 있는 동안 후순위가 먼저 빠져나가려는 시도(미상환 원금의 15%는 남아야 한다)",
+      "ok": true,
+      "rejected": "JuniorLocked"
+    },
+    {
+      "n": 87,
+      "scene": "[7] 갚지 않는 배: 그 밖의 선적국, 용선자 명의, 인수증만",
+      "label": "만기 전 연체 표시 시도",
+      "ok": true,
+      "rejected": "NotYetDue"
+    },
+    {
+      "n": 88,
+      "scene": "[7] 갚지 않는 배: 그 밖의 선적국, 용선자 명의, 인수증만",
+      "label": "입금 반영 기간(8초) 안에 다른 사람이 연체 표시 시도",
+      "ok": true,
+      "rejected": "PostingLagNotOver"
+    },
+    {
+      "n": 89,
+      "scene": "[7] 갚지 않는 배: 그 밖의 선적국, 용선자 명의, 인수증만",
+      "label": "매입 금융회사가 연체 표시(자기 수금 계좌에 입금이 없는 것을 안다)",
+      "ok": true,
+      "signature": "3j9Jpwb6VGzxbZp1DGZembMWJeJu7SXToQSQC8Qyih6Vn9PM7xdEBo3pcWi5NBitJjfee5yWTW6qGWiDHkVn166T"
+    },
+    {
+      "n": 90,
+      "scene": "[7] 갚지 않는 배: 그 밖의 선적국, 용선자 명의, 인수증만",
+      "label": "공개 입항 기록 대조 자리(자리 0) 없이 매입 금융회사 심사 담당 두 사람(자리 1·2)만 입항에 서명",
+      "ok": true,
+      "signature": "3qCDfWc873GtDtPTTvEvofaZPhJkN8nnodDkvDWQE6NBFbJA3GMGh99hEkHe75TnhTmcTz4cJt8xjt3tFqMxrCyr"
+    },
+    {
+      "n": 91,
+      "scene": "[7] 갚지 않는 배: 그 밖의 선적국, 용선자 명의, 인수증만",
+      "label": "그 입항으로 채권 등록 시도",
+      "ok": true,
+      "rejected": "PortCallUnattested"
+    },
+    {
+      "n": 92,
+      "scene": "[7] 갚지 않는 배: 그 밖의 선적국, 용선자 명의, 인수증만",
+      "label": "그 배가 다시 입항: 자리 0(공개 입항 기록 대조)",
+      "ok": true,
+      "signature": "5WnZsFfWdUgAofgJkzYX2JctuadPSDvfuFdQXrrFDzdUG64sCti75dHwnZqvfuRLBGHKjV9SWfMvU2fGk2JPGFJW"
+    },
+    {
+      "n": 93,
+      "scene": "[7] 갚지 않는 배: 그 밖의 선적국, 용선자 명의, 인수증만",
+      "label": "그 배가 다시 입항: 자리 1",
+      "ok": true,
+      "signature": "3YBT5gBLvTiF6NKRgpkfR11sbnzkV2bcKFCJ9XHuSA6Ak8ATkoTcTcUCingwQ4JWb1vp9SG1CG2i1kPzjx5YGJmh"
+    },
+    {
+      "n": 94,
+      "scene": "[7] 갚지 않는 배: 그 밖의 선적국, 용선자 명의, 인수증만",
+      "label": "상각(관리자인 매입 금융회사만 한다)",
+      "ok": true,
+      "signature": "4ZmM43H1eof9YSiPwuWXeRkSFruNpGKPst8hMTuviic2E5Mirn7HgnUu1q4qeFi9hd1z5XdCBGMDSULEMJc22Fy7"
+    },
+    {
+      "n": 95,
+      "scene": "[7] 갚지 않는 배: 그 밖의 선적국, 용선자 명의, 인수증만",
+      "label": "부도 선박 재심사 2곳",
+      "ok": true,
+      "signature": "3iBmSCLAzn3y52GfmBYrhooUSEV9ydm73aUaupAtcLuSKJBVNofxD7cF8JzRpYtcDG96VUVVAaEhf46vCQAtmmbo"
+    },
+    {
+      "n": 96,
+      "scene": "[7] 갚지 않는 배: 그 밖의 선적국, 용선자 명의, 인수증만",
+      "label": "부도 선박의 새 채권 등록(이력 기록은 허용)",
+      "ok": true,
+      "signature": "jtfsBgY7sjmcTjCBBAHcatkd8EveBJoEq9FkiskXJD6RFqPKFmEQPD1ANn7NmEW1WpHPQqNFe17wWBUBeLVRDMk"
+    },
+    {
+      "n": 97,
+      "scene": "[7] 갚지 않는 배: 그 밖의 선적국, 용선자 명의, 인수증만",
+      "label": "매입 금융회사 심사 담당 두 사람(자리 1·2)이 인수증·적재허가서·발주서를 원본과 대조",
+      "ok": true,
+      "signature": "rYKjP32j7yeMeqWzDHoZU6k5hmpscB2nSxn3qapzpiqzGhwvsY7KtGrkdwqhG97UvVagjrGh9rEMZGs6ufBJcGh"
+    },
+    {
+      "n": 98,
+      "scene": "[7] 갚지 않는 배: 그 밖의 선적국, 용선자 명의, 인수증만",
+      "label": "부도를 낸 채무자(이 배의 관리회사)에 대한 선지급 시도",
+      "ok": true,
+      "rejected": "DebtorNotEligible"
+    },
+    {
+      "n": 99,
+      "scene": "[8] 같은 배, 같은 기항, 허가 한 건, 다른 채무자",
+      "label": "선박 계정 열기 (체인에는 선박 지문만: ab87026dc0fb…)",
+      "ok": true,
+      "signature": "2GNgge8RZcrCKYw3L8yoePv3PoMxVfvNXtKgF1smPPLqzssvtCwpLUnwbxP21a9zvtzmGWo3m3YbN7Fkh4wgrvJa"
+    },
+    {
+      "n": 100,
+      "scene": "[8] 같은 배, 같은 기항, 허가 한 건, 다른 채무자",
+      "label": "제재 심사 2곳, 선적국 등급 우선특권 인정",
+      "ok": true,
+      "signature": "3k4nyZZkXEHweZ8Jb9BiYhyqbnKVQ77yKvtQoRSzyathqj1sse9xFgDfmXRQpsHjLonxaaTmYXcHkqYmFnrBqRHG"
+    },
+    {
+      "n": 101,
+      "scene": "[8] 같은 배, 같은 기항, 허가 한 건, 다른 채무자",
+      "label": "부산 입항 증명 1/2",
+      "ok": true,
+      "signature": "SkFofApEBHSV54ywagVDq3t2Kwuv9TjCKq78DHrCsypm2apdopczmBmBhyqY1u3HWCW6SX7TGFYxr9x7XTJfUC1"
+    },
+    {
+      "n": 102,
+      "scene": "[8] 같은 배, 같은 기항, 허가 한 건, 다른 채무자",
+      "label": "부산 입항 증명 2/2",
+      "ok": true,
+      "signature": "3uwKQP91cpTAskNDZb6rypt84SqxsnbHqYVTFyGEwXbhxuACPpNU9VHTQEjRjotk3nqjAhWtqmNMpu4APLHSctA7"
+    },
+    {
+      "n": 103,
+      "scene": "[8] 같은 배, 같은 기항, 허가 한 건, 다른 채무자",
+      "label": "앞선 기항의 첫 거래 두 건 등록(금융 없음): A 앞 1000, B 앞 1000, 인수증 해시 첨부",
+      "ok": true,
+      "signature": "5eiFS3fEKC1T9ucKzU2rFTNjjwuwHUWR2vs6XdSXjns8EcbH7jje5gNAptf3KencieeEBEaeWouyenVSnhSWDBWz"
+    },
+    {
+      "n": 104,
+      "scene": "[8] 같은 배, 같은 기항, 허가 한 건, 다른 채무자",
+      "label": "매입 금융회사 심사 담당 두 사람(자리 1·2)이 첫 거래 두 건의 서류(발주 회사 포함)를 원본과 대조",
+      "ok": true,
+      "signature": "3tDX6aHcQxbYywWmwKNxuwzwnKCvv7p4cSoDJUQ9w8mRSVQ1P1Uahm1A2L6UMMffsWW2HfvievANioh5QWZkFRmJ"
+    },
+    {
+      "n": 105,
+      "scene": "[8] 같은 배, 같은 기항, 허가 한 건, 다른 채무자",
+      "label": "첫 거래 두 건은 업체가 제때 받았다고 신고한다",
+      "ok": true,
+      "signature": "664SM6xRDrLxrMxfLTRU7av1PChE7bojga3J5jTQkhkG6Lem7nk2hpVq726PmZPKWnzc5Daeno6cYgWXGoteWfTL"
+    },
+    {
+      "n": 106,
+      "scene": "[8] 같은 배, 같은 기항, 허가 한 건, 다른 채무자",
+      "label": "매입 금융회사 심사 담당 두 사람(자리 1·2)이 두 건의 은행 입금을 확인",
+      "ok": true,
+      "signature": "3AtjQcQL8FfzFG4HGX7nRDujrvff4KqGqqkjd17y9b2sHML4Yxq1LFqxuSm64LKxPUdkLDWqjtRzqaPe5rawHvDS"
+    },
+    {
+      "n": 107,
+      "scene": "[8] 같은 배, 같은 기항, 허가 한 건, 다른 채무자",
+      "label": "허가 건 8a36daa9…(금액합계 8000)의 줄 1 등록: 액면 4800, 만기 40초, 수신 A(지문 6c438729…)",
+      "ok": true,
+      "signature": "37SoSUEu3Lfkm6SWxWgf4hzeT84sLvfnDxDgne1VTNhbxAmFo9qVTymvSUZWE37iv3gyiHKPgsikEmsGmPe9BeKC"
+    },
+    {
+      "n": 108,
+      "scene": "[8] 같은 배, 같은 기항, 허가 한 건, 다른 채무자",
+      "label": "같은 허가 건의 줄 2 등록: 액면 3200, 같은 만기, 수신 B(지문 1cc401f2…)",
+      "ok": true,
+      "signature": "5rhHGXZA3hzsQDNnVgtKatCN4DfrbiDzXheCVyrUiZP9sc7nSon1eHvonM2qX8vnViJCTs7yDdefsxByWBHgm8HZ"
+    },
+    {
+      "n": 109,
+      "scene": "[8] 같은 배, 같은 기항, 허가 한 건, 다른 채무자",
+      "label": "금액합계를 다 채운 허가 건에 줄 3(액면 1)을 더 붙이려는 시도",
+      "ok": true,
+      "rejected": "PermitOverAllocated"
+    },
+    {
+      "n": 110,
+      "scene": "[8] 같은 배, 같은 기항, 허가 한 건, 다른 채무자",
+      "label": "같은 허가 건의 줄 2를 한 번 더 등록하려는 시도",
+      "ok": true,
+      "rejected": "already in use"
+    },
+    {
+      "n": 111,
+      "scene": "[8] 같은 배, 같은 기항, 허가 한 건, 다른 채무자",
+      "label": "직인된 인수증 해시 첨부(두 줄)",
+      "ok": true,
+      "signature": "4H5swqrADUL3pw6htrmvqgBTNwWikudPVtRqL6c88KYHqgBQa17gJU3dnQAivKAfFP6V9kBot66UCBhEjMEb4Xqt"
+    },
+    {
+      "n": 112,
+      "scene": "[8] 같은 배, 같은 기항, 허가 한 건, 다른 채무자",
+      "label": "매입 금융회사 심사 담당 두 사람(자리 1·2)이 두 줄의 인수증·적재허가서·발주서를 원본과 대조",
+      "ok": true,
+      "signature": "5N4yoCA6SaFFm2vrdsxuZWKKLgjveMCbLPssznrwowzhVdLHL3X56LEttraYkaYEkJNYJNGDUS5VMJPmRqdq6VbR"
+    },
+    {
+      "n": 113,
+      "scene": "[8] 같은 배, 같은 기항, 허가 한 건, 다른 채무자",
+      "label": "B의 채권을 A의 그룹 계정으로 돌려 선지급 시도",
+      "ok": true,
+      "rejected": "ConstraintSeeds"
+    },
+    {
+      "n": 114,
+      "scene": "[8] 같은 배, 같은 기항, 허가 한 건, 다른 채무자",
+      "label": "후순위가 바닥난 채로 두 줄 선지급 시도",
+      "ok": true,
+      "rejected": "JuniorBelowMinimum"
+    },
+    {
+      "n": 115,
+      "scene": "[8] 같은 배, 같은 기항, 허가 한 건, 다른 채무자",
+      "label": "바닥난 옛 후순위 지분 소각(돌려받는 돈 0)",
+      "ok": true,
+      "signature": "4UjB7JDfQ7PLRyqGhVTvu9L2EiunHvdJ7L54gxuTn23TGAoPWiYpA8AMtZCNRcnVyzHwr4PqBYMAkXrWnhNsed2z"
+    },
+    {
+      "n": 116,
+      "scene": "[8] 같은 배, 같은 기항, 허가 한 건, 다른 채무자",
+      "label": "후순위 보충 예치 1,000",
+      "ok": true,
+      "signature": "3HJJoDxLQYc7eG48vP8es8EDYmTdvAzuvNe7o4ex2a41zuJmAKchWqjn9xDjxawdsNiS1WkExTNH9cXorEfVTn2g"
+    },
+    {
+      "n": 117,
+      "scene": "[8] 같은 배, 같은 기항, 허가 한 건, 다른 채무자",
+      "label": "A와 B의 채권을 함께 선지급(같은 날, 같은 만기)",
+      "ok": true,
+      "signature": "23MEmU16aN3sREZrzf3vuri5VatGZz7CYeBfPHGkKvoCD6tgZCPspNjmvxkmo6Z4TpFncP4entxjPHz2FhSEMcRc"
+    },
+    {
+      "n": 118,
+      "scene": "[8] 같은 배, 같은 기항, 허가 한 건, 다른 채무자",
+      "label": "매입 금융회사가 송금인(채무자)을 은행 내역과 맞춘 뒤 금고에 상환: B가 만기 전에 보낸 전액(3200)",
+      "ok": true,
+      "signature": "ThMzndDZbAM6opnPevUFV2mRntFqs15gmtwt7MMXnbK9g1SLmcTDbbPVDBZ2ayGXYFG7MWRE6KocWYXfadM3tee"
+    },
+    {
+      "n": 119,
+      "scene": "[8] 같은 배, 같은 기항, 허가 한 건, 다른 채무자",
+      "label": "채무자 그룹 계정을 빼고 연체 표시 시도(채무자 이력을 빼먹지 못한다)",
+      "ok": true,
+      "rejected": "AccountMismatch"
+    },
+    {
+      "n": 120,
+      "scene": "[8] 같은 배, 같은 기항, 허가 한 건, 다른 채무자",
+      "label": "A의 채권 연체 표시(입금 반영 기간이 지나면 누구나 호출 가능)",
+      "ok": true,
+      "signature": "4srydwKZfyQwdGocm6qSsmn9hmbVya9CRekBJuBW8d7LQiskMmszcoCiUpaBxFrwySueNyxYhXePBg5HUaBWGbU2"
+    },
+    {
+      "n": 121,
+      "scene": "[8] 같은 배, 같은 기항, 허가 한 건, 다른 채무자",
+      "label": "매입 금융회사가 송금인(채무자)을 은행 내역과 맞춘 뒤 금고에 상환: A가 만기 뒤에 보낸 전액(4800)",
+      "ok": true,
+      "signature": "UHsArmhi3hrBkFxehRVmH5CEoLABd3Tz4oUBQRhu3cj8vGDKWKM6v8r5j88yHhj5V8SuV81WWLsBBDH4hEmri2A"
+    },
+    {
+      "n": 122,
+      "scene": "[9] 같은 배의 다음 송장: A 앞, B 앞, 돈 낼 회사를 모를 때",
+      "label": "같은 배가 다시 입항(자리 0·1)",
+      "ok": true,
+      "signature": "2nWVyK92JextUTdsWEUbLG3pCGhsSStEXnJPbAxiY5bvLYEffbhKY7tMsvhvS3Bmo8nrDPWxX7BpNRSy7evy2MYh"
+    },
+    {
+      "n": 123,
+      "scene": "[9] 같은 배의 다음 송장: A 앞, B 앞, 돈 낼 회사를 모를 때",
+      "label": "허가 건 dd9607a1…(금액합계 9000)의 줄 1 등록: 액면 3000, A 앞",
+      "ok": true,
+      "signature": "3qztqzoR51NFw7UJ92Ty1VV7QJxnWVDNiSGKiDFMSATCZj8WRy7C6DiWZD8GUsGC7T3ggwV3xWrDxyEhWrDEdVsH"
+    },
+    {
+      "n": 124,
+      "scene": "[9] 같은 배의 다음 송장: A 앞, B 앞, 돈 낼 회사를 모를 때",
+      "label": "허가 건 dd9607a1…(금액합계 9000)의 줄 2 등록: 액면 3000, B 앞",
+      "ok": true,
+      "signature": "2cYSw6AW1KQ2kpbJQDugwghgXsC2n4WCuxBTscGBjQcF2tXbjvWw5FZ4SUSL31WR1CDMuagpGSuf7WkQJ44dEkW8"
+    },
+    {
+      "n": 125,
+      "scene": "[9] 같은 배의 다음 송장: A 앞, B 앞, 돈 낼 회사를 모를 때",
+      "label": "허가 건 dd9607a1…(금액합계 9000)의 줄 3 등록: 액면 3000, 발주 회사 칸 비움",
+      "ok": true,
+      "signature": "4KYwTBzcFosKBTQgn8Tzsr9PJ3LVgu7UTKLkv4wDrscaWYoqoQhi8UMEUSdj6rW7nfC1PUBSJo1fCtk8WVY6z9pn"
+    },
+    {
+      "n": 126,
+      "scene": "[9] 같은 배의 다음 송장: A 앞, B 앞, 돈 낼 회사를 모를 때",
+      "label": "인수증 해시 첨부(세 줄)",
+      "ok": true,
+      "signature": "2w7vt5Z4e6XZ5fimXCzwyAqFDXpKfspzPhMJwKsLECJJtodfDQsVjRF8xwDRazMNPpKuEu6zQ57obWbB4DXSgBb3"
+    },
+    {
+      "n": 127,
+      "scene": "[9] 같은 배의 다음 송장: A 앞, B 앞, 돈 낼 회사를 모를 때",
+      "label": "매입 금융회사 심사 담당 두 사람(자리 1·2)이 세 줄의 서류를 원본과 대조(셋째 줄은 발주 회사 칸이 비어 있다. 흐름은 거절 사유를 보이려고 이 줄에도 대조 서명을 했다. 실무에서는 발주 회사 칸이 빈 줄에 서명하지 않는다)",
+      "ok": true,
+      "signature": "3Zaikd7AHUXPiJUR3BVQtkyucwyzyLXPuFnTNB4Jrzuguvq1XXUkDZYKGWE8dt4KnXk9YzgMCFZwSDfZoaWDimUt"
+    },
+    {
+      "n": 128,
+      "scene": "[9] 같은 배의 다음 송장: A 앞, B 앞, 돈 낼 회사를 모를 때",
+      "label": "A 앞과 B 앞 두 줄을 함께 선지급",
+      "ok": true,
+      "signature": "2rkXWzBt1ANeV8r3jGG3oPXqUkFVsqmVrWb5x8QJ8t3kJM2yU7EgLJV4cXMf9QdrJWhqubgRBSUpZcV69FEjr7rf"
+    },
+    {
+      "n": 129,
+      "scene": "[9] 같은 배의 다음 송장: A 앞, B 앞, 돈 낼 회사를 모를 때",
+      "label": "관문 2 설정에서는 돈 낼 회사를 확인하지 못한 송장을 사지 않는다",
+      "ok": true,
+      "rejected": "DebtorNotConfirmed"
+    },
+    {
+      "n": 130,
+      "scene": "[9] 같은 배의 다음 송장: A 앞, B 앞, 돈 낼 회사를 모를 때",
+      "label": "매입 금융회사(관리자)가 사지 않은 셋째 줄을 취소(선지급 전에만 된다. 허가 건 배정액에서 3000을 뺀다)",
+      "ok": true,
+      "signature": "24uYHptt7pAxLtvEE8JTRSvGvMMfzbpQcbZZVzekDEb6PyJCmeizQGEUNSqR863hUeUX9MSwQuNXqaqgU25JFrar"
+    },
+    {
+      "n": 131,
+      "scene": "[9] 같은 배의 다음 송장: A 앞, B 앞, 돈 낼 회사를 모를 때",
+      "label": "발주 회사 칸을 채운 줄을 같은 허가 건의 줄 4로 다시 등록: 액면 3000, B 앞",
+      "ok": true,
+      "signature": "3RpZz7Zhmr4piMFtig2PuewtNUXseDBJy3YPkZ6nAKqDVknRp1WGR4qRMcSoCyRSY3fhx47khEscU9XPPUhCpYgG"
+    },
+    {
+      "n": 132,
+      "scene": "[9] 같은 배의 다음 송장: A 앞, B 앞, 돈 낼 회사를 모를 때",
+      "label": "매입 금융회사가 송금인(채무자)을 은행 내역과 맞춘 뒤 금고에 상환: A 앞과 B 앞 두 줄, 만기 전에 보낸 전액",
+      "ok": true,
+      "signature": "4uwGaS5Z2mZHB2izmf8oaD8oLTcctxha1eb9G8eUNKsLKuKzsyoFHesuTiWnB14HbbyVwzx8AQznxiHJeLxiEfZu"
+    },
+    {
+      "n": 133,
+      "scene": "[9] 같은 배의 다음 송장: A 앞, B 앞, 돈 낼 회사를 모를 때",
+      "label": "인수증 해시 첨부(넷째 줄)",
+      "ok": true,
+      "signature": "3XGah8CWN6LBbGifKq4yk4SFSRXAcd63fJvFqc22DMncfyzX6T4Aga1xzV1FppuXj6XEAevFGq5U6Y46VfPbvJgZ"
+    },
+    {
+      "n": 134,
+      "scene": "[9] 같은 배의 다음 송장: A 앞, B 앞, 돈 낼 회사를 모를 때",
+      "label": "입금이 들어온 날: 매입 금융회사 심사 담당 두 사람(자리 1·2)이 넷째 줄의 서류(발주 회사 B 포함)를 원본과 대조",
+      "ok": true,
+      "signature": "2wZmHpcf1LreTFcJUYBZwmKrcm64GtKzcMGTBSYgq7zgYeEVygqDpKP46BrcjA6YSP83qWmNhUdwKRbHvfPwXsPt"
+    },
+    {
+      "n": 135,
+      "scene": "[9] 같은 배의 다음 송장: A 앞, B 앞, 돈 낼 회사를 모를 때",
+      "label": "다시 올린 넷째 줄은 이 시연에서는 사지 않는다. 업체가 직접 받았다고 신고한다(금융 없음)",
+      "ok": true,
+      "signature": "3WSwXc99a6u67s68GD4Y4xQ7cHS9BcEFgXqTZb4oGM6hcpuPry6t3s3C9NbwUESV6ZYddViPwcdWmRHsdRQmtjY3"
+    },
+    {
+      "n": 136,
+      "scene": "[10] 공급업체 유보금 돌려받기",
+      "label": "열린 채권이 남은 공급업체의 유보금 반환 시도",
+      "ok": true,
+      "rejected": "ReserveLocked"
+    },
+    {
+      "n": 137,
+      "scene": "[10] 공급업체 유보금 돌려받기",
+      "label": "열린 채권이 없는 공급업체 2가 유보금 반환",
+      "ok": true,
+      "signature": "1MFypwHWUDLb5r6sCtYXNDVt4Pie2i75adwXX8pxkDmpAQgDSGX8mSvu1QT9e8XZ5FMT21UH5ZMLeQ6i5hgW2Bm"
+    },
+    {
+      "n": 138,
+      "scene": "[11] 멈춤: 새 위험만 막고 돈은 가두지 않는다",
+      "label": "관리자가 아닌 사람이 멈춤 시도",
+      "ok": true,
+      "rejected": "Unauthorized"
+    },
+    {
+      "n": 139,
+      "scene": "[11] 멈춤: 새 위험만 막고 돈은 가두지 않는다",
+      "label": "관리자가 운영을 멈춘다",
+      "ok": true,
+      "signature": "guZMU82GsMWPYCegEbw83iUrpdjWBxET8PKXvhaLvKe82YcsocE4iYJivqrbd6Nzpbkbd414wMKCanBZWziCruz"
+    },
+    {
+      "n": 140,
+      "scene": "[11] 멈춤: 새 위험만 막고 돈은 가두지 않는다",
+      "label": "멈춘 동안 새 채권 등록 시도",
+      "ok": true,
+      "rejected": "Paused"
+    },
+    {
+      "n": 141,
+      "scene": "[12] 투자자 인출(멈춘 상태에서도 된다)",
+      "label": "지분 전량 소각",
+      "ok": true,
+      "signature": "2qj5CKLVo9R219ZzkKDeqjb3ygXsP2Yt2Z6PneKUBNbxqfJVeXD4EdxXnvguonx8zeXjPkPVZAbh1DzK9BVbA5XY"
+    },
+    {
+      "n": 142,
+      "scene": "[12] 투자자 인출(멈춘 상태에서도 된다)",
+      "label": "운영 재개",
+      "ok": true,
+      "signature": "3kpZBh747kftkoHcJeaDpfV7F3bqaSwUTQ63fq6dvGnf9soA4F7x3uirFaPDfP9PWX55ezWdYYgNAjxTnq8UhqLf"
+    }
+  ],
+  "checks": [
+    {
+      "scene": "[1] 풀 만들기",
+      "label": "후순위 지분 장부",
+      "actual": "10000000000",
+      "expected": "10000000000",
+      "ok": true
+    },
+    {
+      "scene": "[1] 풀 만들기",
+      "label": "금고 잔액",
+      "actual": "100000000000",
+      "expected": "100000000000",
+      "ok": true
+    },
+    {
+      "scene": "[1] 풀 만들기",
+      "label": "금고에 5를 던져 넣어도 풀 현금(장부)은 그대로",
+      "actual": "100000000000",
+      "expected": "100000000000",
+      "ok": true
+    },
+    {
+      "scene": "[2] 제때 갚는 배: 우선특권 인정 선적국, 서류 대조, 소유자 명의",
+      "label": "선지급(서류 대조, 발주 회사 확인 = 75%)",
+      "actual": "7500000000",
+      "expected": "7500000000",
+      "ok": true
+    },
+    {
+      "scene": "[2] 제때 갚는 배: 우선특권 인정 선적국, 서류 대조, 소유자 명의",
+      "label": "채권은 여전히 열려 있다(상태 1 = 선지급됨)",
+      "actual": "1",
+      "expected": "1",
+      "ok": true
+    },
+    {
+      "scene": "[2] 제때 갚는 배: 우선특권 인정 선적국, 서류 대조, 소유자 명의",
+      "label": "선순위 손실 없음",
+      "actual": "0",
+      "expected": "0",
+      "ok": true
+    },
+    {
+      "scene": "[2] 제때 갚는 배: 우선특권 인정 선적국, 서류 대조, 소유자 명의",
+      "label": "매입 금융회사 수금 계좌에서 금고로 나간 돈(액면 전액)",
+      "actual": "10000000000",
+      "expected": "10000000000",
+      "ok": true
+    },
+    {
+      "scene": "[2] 제때 갚는 배: 우선특권 인정 선적국, 서류 대조, 소유자 명의",
+      "label": "공급업체가 받은 합계(선지급 7,500 + 잔액 2,330 − 유보 200)",
+      "actual": "9630000000",
+      "expected": "9630000000",
+      "ok": true
+    },
+    {
+      "scene": "[2] 제때 갚는 배: 우선특권 인정 선적국, 서류 대조, 소유자 명의",
+      "label": "공급업체 이름으로 쌓인 유보금",
+      "actual": "200000000",
+      "expected": "200000000",
+      "ok": true
+    },
+    {
+      "scene": "[2] 제때 갚는 배: 우선특권 인정 선적국, 서류 대조, 소유자 명의",
+      "label": "수수료 금고(B등급 1.2% = 120 중 운영 몫 36)",
+      "actual": "36000000",
+      "expected": "36000000",
+      "ok": true
+    },
+    {
+      "scene": "[2] 제때 갚는 배: 우선특권 인정 선적국, 서류 대조, 소유자 명의",
+      "label": "풀 현금(원금 + 선순위 수익 84)",
+      "actual": "100084000000",
+      "expected": "100084000000",
+      "ok": true
+    },
+    {
+      "scene": "[2] 제때 갚는 배: 우선특권 인정 선적국, 서류 대조, 소유자 명의",
+      "label": "금고 잔액 = 풀 현금 + 던져 넣은 5",
+      "actual": "100089000000",
+      "expected": "100089000000",
+      "ok": true
+    },
+    {
+      "scene": "[2] 제때 갚는 배: 우선특권 인정 선적국, 서류 대조, 소유자 명의",
+      "label": "선박 이력: 정상 상환 1건, 기항 2회, 점수",
+      "actual": "1건 2회 540점",
+      "expected": "1건 2회 540점",
+      "ok": true
+    },
+    {
+      "scene": "[3] 다시 오는 배만: 한 번만 들어온 배는 선지급하지 않는다",
+      "label": "한 곳만 서명한 입항은 세지 않는다",
+      "actual": "1",
+      "expected": "1",
+      "ok": true
+    },
+    {
+      "scene": "[3] 다시 오는 배만: 한 번만 들어온 배는 선지급하지 않는다",
+      "label": "입항이 확정되면 기항 2회",
+      "actual": "2",
+      "expected": "2",
+      "ok": true
+    },
+    {
+      "scene": "[3] 다시 오는 배만: 한 번만 들어온 배는 선지급하지 않는다",
+      "label": "인수증만(서류 대조) 75%, 발주 회사(관리회사 M(합성)) 확인",
+      "actual": "7500000000",
+      "expected": "7500000000",
+      "ok": true
+    },
+    {
+      "scene": "[4] 선적국과 수신인: 같은 증빙에서도 덜 준다",
+      "label": "서류 대조(−10%p)에 그 밖의 선적국(−5%p), 수신인이 선장 및 선주가 아니면(−5%p) 65%",
+      "actual": "6500000000",
+      "expected": "6500000000",
+      "ok": true
+    },
+    {
+      "scene": "[4] 선적국과 수신인: 같은 증빙에서도 덜 준다",
+      "label": "수신인이 선주가 아닌 주문으로 기록됨",
+      "actual": "false",
+      "expected": "false",
+      "ok": true
+    },
+    {
+      "scene": "[4] 선적국과 수신인: 같은 증빙에서도 덜 준다",
+      "label": "돌아오지 않은 원금(6,500 − 4,000)",
+      "actual": "2500000000",
+      "expected": "2500000000",
+      "ok": true
+    },
+    {
+      "scene": "[4] 선적국과 수신인: 같은 증빙에서도 덜 준다",
+      "label": "채권은 아직 열려 있다",
+      "actual": "1",
+      "expected": "1",
+      "ok": true
+    },
+    {
+      "scene": "[4] 선적국과 수신인: 같은 증빙에서도 덜 준다",
+      "label": "채권이 닫혔다(상태 2 = 상환됨)",
+      "actual": "2",
+      "expected": "2",
+      "ok": true
+    },
+    {
+      "scene": "[4] 선적국과 수신인: 같은 증빙에서도 덜 준다",
+      "label": "받은 돈과 은행 수수료로 적은 부족분",
+      "actual": "9975 25",
+      "expected": "9975 25",
+      "ok": true
+    },
+    {
+      "scene": "[4] 선적국과 수신인: 같은 증빙에서도 덜 준다",
+      "label": "업체가 받은 잔액(액면이 다 들어왔을 때의 3,330 − 은행 수수료 25 − 유보 200)",
+      "actual": "3105000000",
+      "expected": "3105000000",
+      "ok": true
+    },
+    {
+      "scene": "[4] 선적국과 수신인: 같은 증빙에서도 덜 준다",
+      "label": "감액이 아니라 전액 입금으로 닫혔다(관리회사 M(합성)의 감액 0건)",
+      "actual": "0",
+      "expected": "0",
+      "ok": true
+    },
+    {
+      "scene": "[4] 선적국과 수신인: 같은 증빙에서도 덜 준다",
+      "label": "공급업체 이름으로 쌓인 유보금(세 건)",
+      "actual": "600000000",
+      "expected": "600000000",
+      "ok": true
+    },
+    {
+      "scene": "[6] 다른 공급업체의 유보금은 건드리지 않는다",
+      "label": "신고 이력 1건, 점수는 그대로",
+      "actual": "1건 500점",
+      "expected": "1건 500점",
+      "ok": true
+    },
+    {
+      "scene": "[6] 다른 공급업체의 유보금은 건드리지 않는다",
+      "label": "선지급(서류 대조, 발주 회사 확인 = 75%)",
+      "actual": "7500000000",
+      "expected": "7500000000",
+      "ok": true
+    },
+    {
+      "scene": "[6] 다른 공급업체의 유보금은 건드리지 않는다",
+      "label": "공급업체 2의 유보금",
+      "actual": "200000000",
+      "expected": "200000000",
+      "ok": true
+    },
+    {
+      "scene": "[6] 다른 공급업체의 유보금은 건드리지 않는다",
+      "label": "같은 관리회사의 두 배는 한 그룹으로 센다(갚은 뒤 그룹 미상환 0)",
+      "actual": "0",
+      "expected": "0",
+      "ok": true
+    },
+    {
+      "scene": "[7] 갚지 않는 배: 그 밖의 선적국, 용선자 명의, 인수증만",
+      "label": "업체 자신의 신고만으로는 입금으로 닫힌 거래가 아니다",
+      "actual": "0",
+      "expected": "0",
+      "ok": true
+    },
+    {
+      "scene": "[7] 갚지 않는 배: 그 밖의 선적국, 용선자 명의, 인수증만",
+      "label": "이 공급업체–관리회사 쌍의 입금으로 닫힌 거래",
+      "actual": "1",
+      "expected": "1",
+      "ok": true
+    },
+    {
+      "scene": "[7] 갚지 않는 배: 그 밖의 선적국, 용선자 명의, 인수증만",
+      "label": "인수증만(−10%p) + 그 밖의 선적국(−5%p) + 수신인이 선장 및 선주가 아님(−5%p) = 65%",
+      "actual": "13000000000",
+      "expected": "13000000000",
+      "ok": true
+    },
+    {
+      "scene": "[7] 갚지 않는 배: 그 밖의 선적국, 용선자 명의, 인수증만",
+      "label": "선박 이력: 미결 연체, 점수",
+      "actual": "1건 350점",
+      "expected": "1건 350점",
+      "ok": true
+    },
+    {
+      "scene": "[7] 갚지 않는 배: 그 밖의 선적국, 용선자 명의, 인수증만",
+      "label": "연체 원금 13,000은 인출용 순자산에서 빠진다",
+      "actual": "13000000000",
+      "expected": "13000000000",
+      "ok": true
+    },
+    {
+      "scene": "[7] 갚지 않는 배: 그 밖의 선적국, 용선자 명의, 인수증만",
+      "label": "인출용 순자산 = 풀 현금 + 미상환 원금 − 연체 원금",
+      "actual": "87336000000",
+      "expected": "87336000000",
+      "ok": true
+    },
+    {
+      "scene": "[7] 갚지 않는 배: 그 밖의 선적국, 용선자 명의, 인수증만",
+      "label": "공개 기록 대조가 빠진 입항은 두 곳이 서명해도 세지 않는다(기항 2회 그대로)",
+      "actual": "2",
+      "expected": "2",
+      "ok": true
+    },
+    {
+      "scene": "[7] 갚지 않는 배: 그 밖의 선적국, 용선자 명의, 인수증만",
+      "label": "한 곳만 서명하면 경보 없음",
+      "actual": "0",
+      "expected": "0",
+      "ok": true
+    },
+    {
+      "scene": "[7] 갚지 않는 배: 그 밖의 선적국, 용선자 명의, 인수증만",
+      "label": "입항 확정 순간의 경보: 연체 건수",
+      "actual": "1",
+      "expected": "1",
+      "ok": true
+    },
+    {
+      "scene": "[7] 갚지 않는 배: 그 밖의 선적국, 용선자 명의, 인수증만",
+      "label": "입항 확정 순간의 경보: 미상환 원금",
+      "actual": "13000000000",
+      "expected": "13000000000",
+      "ok": true
+    },
+    {
+      "scene": "[7] 갚지 않는 배: 그 밖의 선적국, 용선자 명의, 인수증만",
+      "label": "후순위 장부 = 준비금 금고 − 공급업체 유보금 합계(금고 잔액이 아니라 장부로 나눈다)",
+      "actual": "10200000000",
+      "expected": "10200000000",
+      "ok": true
+    },
+    {
+      "scene": "[7] 갚지 않는 배: 그 밖의 선적국, 용선자 명의, 인수증만",
+      "label": "공급업체 자기 유보금이 먼저 쓰인다(600)",
+      "actual": "0",
+      "expected": "0",
+      "ok": true
+    },
+    {
+      "scene": "[7] 갚지 않는 배: 그 밖의 선적국, 용선자 명의, 인수증만",
+      "label": "준비금 금고에서 나간 돈 = 공급업체 유보금 + 공동 준비금",
+      "actual": "10800000000",
+      "expected": "10800000000",
+      "ok": true
+    },
+    {
+      "scene": "[7] 갚지 않는 배: 그 밖의 선적국, 용선자 명의, 인수증만",
+      "label": "나머지가 선순위 손실",
+      "actual": "2200000000",
+      "expected": "2200000000",
+      "ok": true
+    },
+    {
+      "scene": "[7] 갚지 않는 배: 그 밖의 선적국, 용선자 명의, 인수증만",
+      "label": "공급업체 2의 유보금은 그대로",
+      "actual": "200000000",
+      "expected": "200000000",
+      "ok": true
+    },
+    {
+      "scene": "[7] 갚지 않는 배: 그 밖의 선적국, 용선자 명의, 인수증만",
+      "label": "선박 이력: 부도 1건, 점수",
+      "actual": "1건 200점",
+      "expected": "1건 200점",
+      "ok": true
+    },
+    {
+      "scene": "[7] 갚지 않는 배: 그 밖의 선적국, 용선자 명의, 인수증만",
+      "label": "채무자(이 배의 관리회사) 이력: 부도 1건, 점수",
+      "actual": "1건 200점",
+      "expected": "1건 200점",
+      "ok": true
+    },
+    {
+      "scene": "[8] 같은 배, 같은 기항, 허가 한 건, 다른 채무자",
+      "label": "쌍마다 입금으로 닫힌 거래(공급업체 2×A, 공급업체 2×B)",
+      "actual": "1 1",
+      "expected": "1 1",
+      "ok": true
+    },
+    {
+      "scene": "[8] 같은 배, 같은 기항, 허가 한 건, 다른 채무자",
+      "label": "허가 건 하나에 채권 두 줄: 금액합계, 배정액, 줄 수",
+      "actual": "8000 8000 2",
+      "expected": "8000 8000 2",
+      "ok": true
+    },
+    {
+      "scene": "[8] 같은 배, 같은 기항, 허가 한 건, 다른 채무자",
+      "label": "서류 대조 전에는 적어 낸 발주 회사를 채무자로 쓰지 않는다",
+      "actual": "false",
+      "expected": "false",
+      "ok": true
+    },
+    {
+      "scene": "[8] 같은 배, 같은 기항, 허가 한 건, 다른 채무자",
+      "label": "두 채권은 같은 배, 같은 기항, 같은 허가 건, 같은 만기에 묶여 있다",
+      "actual": "true",
+      "expected": "true",
+      "ok": true
+    },
+    {
+      "scene": "[8] 같은 배, 같은 기항, 허가 한 건, 다른 채무자",
+      "label": "심사 담당 두 사람의 대조로 두 발주 회사가 확인됨",
+      "actual": "true true",
+      "expected": "true true",
+      "ok": true
+    },
+    {
+      "scene": "[8] 같은 배, 같은 기항, 허가 한 건, 다른 채무자",
+      "label": "옛 지분 소각 뒤 지분 장부와 돌려받은 돈",
+      "actual": "0 0",
+      "expected": "0 0",
+      "ok": true
+    },
+    {
+      "scene": "[8] 같은 배, 같은 기항, 허가 한 건, 다른 채무자",
+      "label": "A와 B: 둘 다 금융 이력이 없는 확인된 채무자라 같은 조건(선지급 금액, 비율, 수수료 bps)",
+      "actual": "3360 70% 120 / 2240 70% 120",
+      "expected": "3360 70% 120 / 2240 70% 120",
+      "ok": true
+    },
+    {
+      "scene": "[8] 같은 배, 같은 기항, 허가 한 건, 다른 채무자",
+      "label": "미상환 선지급은 채무자별로 따로 센다(A, B)",
+      "actual": "3360 2240",
+      "expected": "3360 2240",
+      "ok": true
+    },
+    {
+      "scene": "[8] 같은 배, 같은 기항, 허가 한 건, 다른 채무자",
+      "label": "배의 미상환은 두 건 합계",
+      "actual": "5600000000",
+      "expected": "5600000000",
+      "ok": true
+    },
+    {
+      "scene": "[8] 같은 배, 같은 기항, 허가 한 건, 다른 채무자",
+      "label": "채무자 B의 이력: 정상 상환 1건, 점수",
+      "actual": "1건 540점",
+      "expected": "1건 540점",
+      "ok": true
+    },
+    {
+      "scene": "[8] 같은 배, 같은 기항, 허가 한 건, 다른 채무자",
+      "label": "B의 채권이 닫혀도 허가 건의 배정액은 그대로다",
+      "actual": "8000000000",
+      "expected": "8000000000",
+      "ok": true
+    },
+    {
+      "scene": "[8] 같은 배, 같은 기항, 허가 한 건, 다른 채무자",
+      "label": "채무자 A의 이력: 미결 연체, 점수",
+      "actual": "1건 350점",
+      "expected": "1건 350점",
+      "ok": true
+    },
+    {
+      "scene": "[8] 같은 배, 같은 기항, 허가 한 건, 다른 채무자",
+      "label": "채무자 B의 이력에는 흠이 없다",
+      "actual": "0건 540점",
+      "expected": "0건 540점",
+      "ok": true
+    },
+    {
+      "scene": "[8] 같은 배, 같은 기항, 허가 한 건, 다른 채무자",
+      "label": "배의 기록에는 연체가 열려 있는 동안 남는다(B의 정상 1건 +40, A의 미결 연체 −150, 미상환은 A의 몫)",
+      "actual": "1건 390점 3360",
+      "expected": "1건 390점 3360",
+      "ok": true
+    },
+    {
+      "scene": "[8] 같은 배, 같은 기항, 허가 한 건, 다른 채무자",
+      "label": "채무자 A의 이력: 지연 1건, 미결 연체 0건, 점수",
+      "actual": "1건 0건 440점",
+      "expected": "1건 0건 440점",
+      "ok": true
+    },
+    {
+      "scene": "[8] 같은 배, 같은 기항, 허가 한 건, 다른 채무자",
+      "label": "배의 이력: 정상 1건, 지연 1건, 미결 연체 0건, 점수",
+      "actual": "1건 1건 0건 480점",
+      "expected": "1건 1건 0건 480점",
+      "ok": true
+    },
+    {
+      "scene": "[9] 같은 배의 다음 송장: A 앞, B 앞, 돈 낼 회사를 모를 때",
+      "label": "A 앞: 값을 매긴 이력의 점수, 등급, 선지급 비율, 수수료 bps",
+      "actual": "440점 C 65% 180",
+      "expected": "440점 C 65% 180",
+      "ok": true
+    },
+    {
+      "scene": "[9] 같은 배의 다음 송장: A 앞, B 앞, 돈 낼 회사를 모를 때",
+      "label": "B 앞: 값을 매긴 이력의 점수, 등급, 선지급 비율, 수수료 bps",
+      "actual": "540점 B 70% 120",
+      "expected": "540점 B 70% 120",
+      "ok": true
+    },
+    {
+      "scene": "[9] 같은 배의 다음 송장: A 앞, B 앞, 돈 낼 회사를 모를 때",
+      "label": "발주 회사 칸 비움: 사지 않았다(상태 0 = 등록됨, 선지급 0)",
+      "actual": "0 0",
+      "expected": "0 0",
+      "ok": true
+    },
+    {
+      "scene": "[9] 같은 배의 다음 송장: A 앞, B 앞, 돈 낼 회사를 모를 때",
+      "label": "셋째 줄은 취소됨(상태 6), 허가 건 배정액과 줄 수",
+      "actual": "6 6000 3",
+      "expected": "6 6000 3",
+      "ok": true
+    },
+    {
+      "scene": "[9] 같은 배의 다음 송장: A 앞, B 앞, 돈 낼 회사를 모를 때",
+      "label": "다시 등록한 뒤 허가 건 배정액과 줄 수",
+      "actual": "9000 4",
+      "expected": "9000 4",
+      "ok": true
+    },
+    {
+      "scene": "[9] 같은 배의 다음 송장: A 앞, B 앞, 돈 낼 회사를 모를 때",
+      "label": "네 줄의 끝(줄 1·2는 금고 상환, 줄 3은 취소, 줄 4는 업체 신고. 상태 2 = 닫힘, 6 = 취소)",
+      "actual": "2 2 6 2",
+      "expected": "2 2 6 2",
+      "ok": true
+    },
+    {
+      "scene": "[10] 공급업체 유보금 돌려받기",
+      "label": "공급업체 2가 돌려받은 유보금(다섯 건: 200 + 96 + 64 + 60 × 2)",
+      "actual": "480000000",
+      "expected": "480000000",
+      "ok": true
+    },
+    {
+      "scene": "[10] 공급업체 유보금 돌려받기",
+      "label": "공급업체 유보금 합계가 처음으로 돌아온다",
+      "actual": "0",
+      "expected": "0",
+      "ok": true
+    },
+    {
+      "scene": "[12] 투자자 인출(멈춘 상태에서도 된다)",
+      "label": "투자자 회수액 = 풀 현금(100,000 + 수익 − 선순위 손실)",
+      "actual": "98266200000",
+      "expected": "98266200000",
+      "ok": true
+    },
+    {
+      "scene": "[12] 투자자 인출(멈춘 상태에서도 된다)",
+      "label": "회수액 = 100,000 + 선순위 수익 466.2(액면 1만 네 건 × 84 + 장면 8의 두 줄 40.32 + 26.88 + 장면 9의 두 줄 37.8 + 25.2) − 선순위 손실 2,200",
+      "actual": "98266200000",
+      "expected": "98266200000",
+      "ok": true
+    },
+    {
+      "scene": "[12] 투자자 인출(멈춘 상태에서도 된다)",
+      "label": "지분 토큰 총량",
+      "actual": "0",
+      "expected": "0",
+      "ok": true
+    },
+    {
+      "scene": "[12] 투자자 인출(멈춘 상태에서도 된다)",
+      "label": "풀 현금(장부)",
+      "actual": "0",
+      "expected": "0",
+      "ok": true
+    },
+    {
+      "scene": "[12] 투자자 인출(멈춘 상태에서도 된다)",
+      "label": "금고에 남은 것은 던져 넣은 5뿐",
+      "actual": "5000000",
+      "expected": "5000000",
+      "ok": true
+    }
+  ],
+  "accounts": {
+    "mint": "5J6DDdTTWe2YCcZYJa8gAe2gVeGZhmcSqN9xMseVwtig",
+    "config": "337iHy3sjF4ez6Y9GpRe9QZkX71db9fDXHeK7wwfAwA8",
+    "vault": "3LzHbi3vYrkRrtrUEZxfznNAF9a1LmoNw1jKuQgEPYKg",
+    "reserve": "7o5XfFPEGcNWLH8r37Z1CDTZc6bjucuRgEgxT3XUXHnT",
+    "fee": "9hVQouEcZ3x3aicqq7dbdqpbxtZBBQCjuW2dfd7ckKT6",
+    "shareMint": "8mn3EajvU9bUFsz4UvR6yAYsB8rddaCEDyu7wpmybvYv"
+  },
+  "vessels": {
+    "good": "합성선 S-02",
+    "once": "합성선 S-03",
+    "trio": "합성선 S-04",
+    "listed": "합성선 S-05",
+    "good2": "합성선 S-06",
+    "bad": "합성선 S-07",
+    "shared": "합성선 S-08"
+  },
+  "vesselKeysOnChain": {
+    "good": "812f2666a9b3874c15fafa3ed8052e468931cc2122bdf082a307272c6ecbff17",
+    "once": "4e71844fdff0dc2c51e0e00324dac8096e7ea576461368de641af20637b8a589",
+    "trio": "30ac7e0bf7ee3eec207839aecbd61d6d854d6966c72e4af44b7cbd7ac76c7f21",
+    "listed": "6c908f7c9fb506a785298b809eaa269ee5005b028b997ec1e0e4d3023160135e",
+    "good2": "41b8ccf502cd773728dc404945bba4426981c0f6227e02c7a8cb8912c4dd942b",
+    "bad": "3ac3758d57d45f753f237afa76014a228d10eba50c1d48e8c7700bf3cdcb3af0",
+    "shared": "ab87026dc0fbdc10a5f1c9931398a97763e1b847c90a187384d1350249506640"
+  },
+  "base": {
+    "vault": "0",
+    "reserve": "0",
+    "fee": "0",
+    "loss": "0",
+    "supplyTotal": "0",
+    "supply": "0"
+  },
+  "lossSplit": {
+    "total": "13000000000",
+    "fromSupplierReserve": "600000000",
+    "fromSharedReserve": "10200000000",
+    "senior": "2200000000"
+  },
+  "snapshots": {
+    "memberKeyForDemo": "hangjeok-demo-member-key",
+    "vessels": [
+      {
+        "name": "제때 갚는 배",
+        "label": "S-02",
+        "key": "812f2666a9b3874c15fafa3ed8052e468931cc2122bdf082a307272c6ecbff17",
+        "flagTier": 1,
+        "sanctionListed": false,
+        "callsConfirmed": 2,
+        "onTime": 1,
+        "late": 0,
+        "shortPaid": 0,
+        "reportedPaid": 1,
+        "reportedLate": 0,
+        "overdueOpen": 0,
+        "defaults": 0,
+        "outstanding": "0",
+        "lifetimeFace": "12000000000",
+        "noteCount": 2,
+        "score": 540
+      },
+      {
+        "name": "한 번만 들어온 배",
+        "label": "S-03",
+        "key": "4e71844fdff0dc2c51e0e00324dac8096e7ea576461368de641af20637b8a589",
+        "flagTier": 1,
+        "sanctionListed": false,
+        "callsConfirmed": 2,
+        "onTime": 1,
+        "late": 0,
+        "shortPaid": 0,
+        "reportedPaid": 0,
+        "reportedLate": 0,
+        "overdueOpen": 0,
+        "defaults": 0,
+        "outstanding": "0",
+        "lifetimeFace": "10000000000",
+        "noteCount": 1,
+        "score": 540
+      },
+      {
+        "name": "그 밖의 선적국·용선자 명의 배",
+        "label": "S-04",
+        "key": "30ac7e0bf7ee3eec207839aecbd61d6d854d6966c72e4af44b7cbd7ac76c7f21",
+        "flagTier": 2,
+        "sanctionListed": false,
+        "callsConfirmed": 2,
+        "onTime": 1,
+        "late": 0,
+        "shortPaid": 0,
+        "reportedPaid": 0,
+        "reportedLate": 0,
+        "overdueOpen": 0,
+        "defaults": 0,
+        "outstanding": "0",
+        "lifetimeFace": "10000000000",
+        "noteCount": 1,
+        "score": 540
+      },
+      {
+        "name": "제재 명단에 오른 배",
+        "label": "S-05",
+        "key": "6c908f7c9fb506a785298b809eaa269ee5005b028b997ec1e0e4d3023160135e",
+        "flagTier": 0,
+        "sanctionListed": true,
+        "callsConfirmed": 2,
+        "onTime": 0,
+        "late": 0,
+        "shortPaid": 0,
+        "reportedPaid": 0,
+        "reportedLate": 0,
+        "overdueOpen": 0,
+        "defaults": 0,
+        "outstanding": "0",
+        "lifetimeFace": "0",
+        "noteCount": 0,
+        "score": 500
+      },
+      {
+        "name": "다른 공급업체의 정상 건",
+        "label": "S-06",
+        "key": "41b8ccf502cd773728dc404945bba4426981c0f6227e02c7a8cb8912c4dd942b",
+        "flagTier": 1,
+        "sanctionListed": false,
+        "callsConfirmed": 2,
+        "onTime": 1,
+        "late": 0,
+        "shortPaid": 0,
+        "reportedPaid": 1,
+        "reportedLate": 0,
+        "overdueOpen": 0,
+        "defaults": 0,
+        "outstanding": "0",
+        "lifetimeFace": "13000000000",
+        "noteCount": 2,
+        "score": 540
+      },
+      {
+        "name": "갚지 않은 배",
+        "label": "S-07",
+        "key": "3ac3758d57d45f753f237afa76014a228d10eba50c1d48e8c7700bf3cdcb3af0",
+        "flagTier": 2,
+        "sanctionListed": false,
+        "callsConfirmed": 3,
+        "onTime": 0,
+        "late": 0,
+        "shortPaid": 0,
+        "reportedPaid": 1,
+        "reportedLate": 0,
+        "overdueOpen": 0,
+        "defaults": 1,
+        "outstanding": "0",
+        "lifetimeFace": "27000000000",
+        "noteCount": 3,
+        "score": 200
+      },
+      {
+        "name": "채무자가 둘인 배",
+        "label": "S-08",
+        "key": "ab87026dc0fbdc10a5f1c9931398a97763e1b847c90a187384d1350249506640",
+        "flagTier": 1,
+        "sanctionListed": false,
+        "callsConfirmed": 3,
+        "onTime": 3,
+        "late": 1,
+        "shortPaid": 0,
+        "reportedPaid": 3,
+        "reportedLate": 0,
+        "overdueOpen": 0,
+        "defaults": 0,
+        "outstanding": "0",
+        "lifetimeFace": "22000000000",
+        "noteCount": 8,
+        "score": 560
+      }
+    ],
+    "pool": {
+      "vault": "5000000",
+      "reserve": "1070000000",
+      "fee": "199800000",
+      "seniorLossTotal": "2200000000",
+      "supplierReserveTotal": "0",
+      "outstandingPrincipal": "0",
+      "poolCash": "0",
+      "impairedPrincipal": "0",
+      "backdatedRepayments": "0"
+    },
+    "params": {
+      "minTenor": 20,
+      "maxTenor": 3600,
+      "grace": 5,
+      "writeoff": 15,
+      "screeningMaxAge": 3600,
+      "maxStay": 3600,
+      "registerWindow": 3600,
+      "protocolFeeShareBps": 3000,
+      "reserveBps": 50,
+      "vesselCapBps": 3000,
+      "docOnlyHaircutBps": 1000,
+      "flagHaircutBps": 500,
+      "ownerHaircutBps": 500,
+      "minCallsForAdvance": 2,
+      "supplierHoldBps": 200,
+      "supplierCapBps": 3000,
+      "recurrenceWindow": 3600,
+      "minCallGap": 10,
+      "feePeriod": 600,
+      "groupCapBps": 3000,
+      "juniorMinBps": 1500,
+      "unknownDebtorHaircutBps": 500,
+      "minPaidDealsBeforeAdvance": 1,
+      "portAttestorMask": 1,
+      "feeTierBps": [
+        80,
+        120,
+        180,
+        0
+      ],
+      "requireConfirmedDebtor": true,
+      "bankChargeMax": 30000000,
+      "postingLag": 8
+    },
+    "twoDebtors": {
+      "synthetic": true,
+      "asOf": 1796292296,
+      "threshold": 2,
+      "vessel": {
+        "label": "S-08",
+        "key": "ab87026dc0fbdc10a5f1c9931398a97763e1b847c90a187384d1350249506640",
+        "overdueOpen": 1,
+        "score": 390,
+        "outstanding": "3360000000"
+      },
+      "call": {
+        "arrival": 1796292204,
+        "arrivalVotes": 2
+      },
+      "permit": {
+        "key": "8a36daa9e60250c916caa739f090f06b55f873daa28f2d1226dad795a0169d57",
+        "totalFace": "8000000000",
+        "allocated": "8000000000",
+        "lines": 2
+      },
+      "notes": [
+        {
+          "who": "A",
+          "line": 1,
+          "permitKey": "8a36daa9e60250c916caa739f090f06b55f873daa28f2d1226dad795a0169d57",
+          "debtor": "6c43872934a961a6fd3dbdff87ae26fe233f232cb95a943c76da9485aa3a789b",
+          "debtorConfirmed": true,
+          "face": "4800000000",
+          "repaid": "0",
+          "advance": "3360000000",
+          "feeBps": 120,
+          "status": 3,
+          "dueTs": 1796292281,
+          "evidence": 1,
+          "receiptAttached": true,
+          "docVotes": 2,
+          "groupOutstanding": "3360000000",
+          "groupOverdueOpen": 1,
+          "groupScore": 350
+        },
+        {
+          "who": "B",
+          "line": 2,
+          "permitKey": "8a36daa9e60250c916caa739f090f06b55f873daa28f2d1226dad795a0169d57",
+          "debtor": "1cc401f29ade199b02f2988ac6e6a38a99019a8845c0d42e82c6a1396999f8e7",
+          "debtorConfirmed": true,
+          "face": "3200000000",
+          "repaid": "3200000000",
+          "advance": "2240000000",
+          "feeBps": 120,
+          "status": 2,
+          "dueTs": 1796292281,
+          "evidence": 1,
+          "receiptAttached": true,
+          "docVotes": 2,
+          "groupOutstanding": "0",
+          "groupOverdueOpen": 0,
+          "groupScore": 540
+        }
+      ]
+    },
+    "nextInvoices": [
+      {
+        "who": "A 앞",
+        "debtorKnown": true,
+        "priceSource": "debtor",
+        "score": 440,
+        "tier": "C",
+        "face": "3000000000",
+        "advance": "1950000000",
+        "feeBps": 180,
+        "groupKey": "6c43872934a961a6fd3dbdff87ae26fe233f232cb95a943c76da9485aa3a789b"
+      },
+      {
+        "who": "B 앞",
+        "debtorKnown": true,
+        "priceSource": "debtor",
+        "score": 540,
+        "tier": "B",
+        "face": "3000000000",
+        "advance": "2100000000",
+        "feeBps": 120,
+        "groupKey": "1cc401f29ade199b02f2988ac6e6a38a99019a8845c0d42e82c6a1396999f8e7"
+      },
+      {
+        "who": "발주 회사 칸 비움",
+        "debtorKnown": false,
+        "refused": "DebtorNotConfirmed",
+        "cancelled": true,
+        "face": "3000000000",
+        "advance": "0",
+        "feeBps": 0
+      }
+    ]
+  },
+  "finishedAt": "2026-12-03T10:05:04.797Z",
+  "solSpent": 0.70005972,
+  "summary": {
+    "transactions": 142,
+    "rejected": 31,
+    "checks": 75
+  }
+}
