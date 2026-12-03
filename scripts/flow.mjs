@@ -370,7 +370,7 @@ async function main() {
   section('[1] 풀 만들기');
   if (!configExists) {
     await send('설정: 검증 키 3개 중 2개 서명(입항·출항은 공개 기록 대조 자리 포함), 선박 한도 30%, 다시 오는 배만(기항 2회), 공급업체 유보 2%, 첫 거래는 기록만, 돈 낼 회사를 확인한 송장만 매입(첫 거래 포함), 수수료 A 0.8%·B 1.2%·C 1.8%, 준비금 0.5%, 은행 수수료 허용폭 30, 입금 반영 기간 8초', [I.initialize(admin.publicKey, mint, [a0, a1, a2].map((k) => k.publicKey), P)], [admin]);
-    await send('금고 3개와 선순위 지분 토큰(Token-2022, 기본 동결)', [I.initPool(admin.publicKey, mint)], [admin]);
+    await send('금고 3개와 선순위 지분 토큰(Token-2022, 기본 동결, 순자산 0일 때 남은 지분을 정리하는 영구 위임)', [I.initPool(admin.publicKey, mint)], [admin]);
   } else {
     console.log('  · 설정과 금고는 이전 실행에서 만든 것을 그대로 쓴다');
   }
@@ -591,13 +591,21 @@ async function main() {
   const dueBad = Number(nBad.dueTs);
   await send('만기 전 연체 표시 시도', [I.markOverdue(payer.publicKey, bad.vk, fp(5), bad.group)], [payer], { expectError: 'NotYetDue' });
   await waitUntil(dueBad + P.grace, '만기와 유예가 지나기를 기다린다');
-  // 둘째 길에서는 은행 입금이 들어왔어도 상환 입력이 늦을 수 있다. 입금 반영 기간 동안 선지급한 채권은 매입 금융회사만 연체로 표시한다
-  await send(`입금 반영 기간(${P.postingLag}초) 안에 다른 사람이 연체 표시 시도`, [I.markOverdue(payer.publicKey, bad.vk, fp(5), bad.group)], [payer], { expectError: 'PostingLagNotOver' });
+  // 둘째 길에서는 은행 입금이 들어왔어도 상환 입력이 늦을 수 있다. 입금 반영 기간 동안 선지급한 채권의 상태·점수는 매입 금융회사만
+  // 연체로 바꾼다. 다른 사람이 부르면 돌아오지 않은 원금만 연체 원금(인출용 순자산에서 빠지는 돈)에 들어간다(먼저 빠져나간 투자자가
+  // 손실을 남에게 넘기지 못하게)
+  const vLag = await readVessel(bad.vk);
+  await send(`입금 반영 기간(${P.postingLag}초) 안에 다른 사람이 연체 표시: 연체 원금만 반영(상태·점수는 그대로)`, [I.markOverdue(payer.publicKey, bad.vk, fp(5), bad.group)], [payer]);
+  v = await readVessel(bad.vk);
+  check('반영 기간 안의 다른 사람 표시: 채권은 선지급 상태(1), 선박 이력(미결 연체, 점수)은 그대로',
+    `${(await readNote(fp(5))).status} ${v.overdueOpen}건 ${v.score}점`, `1 ${vLag.overdueOpen}건 ${vLag.score}점`);
+  check('그래도 연체 원금 13,000은 바로 인출용 순자산에서 빠진다', (await readConfig()).impairedPrincipal, 13_000n * USDC);
+  await send(`입금 반영 기간 안에 다른 사람이 다시 연체 표시 시도`, [I.markOverdue(payer.publicKey, bad.vk, fp(5), bad.group)], [payer], { expectError: 'PostingLagNotOver' });
   await send('매입 금융회사가 연체 표시(자기 수금 계좌에 입금이 없는 것을 안다)', [I.markOverdue(admin.publicKey, bad.vk, fp(5), bad.group)], [admin]);
   v = await readVessel(bad.vk);
   check('선박 이력: 미결 연체, 점수', `${v.overdueOpen}건 ${v.score}점`, '1건 350점');
   let cfgO = await readConfig();
-  check('연체 원금 13,000은 인출용 순자산에서 빠진다', cfgO.impairedPrincipal, 13_000n * USDC);
+  check('연체 원금 13,000은 인출용 순자산에서 빠진다(두 번 넣지 않는다)', cfgO.impairedPrincipal, 13_000n * USDC);
   check('인출용 순자산 = 풀 현금 + 미상환 원금 − 연체 원금', cfgO.poolCash + cfgO.outstandingPrincipal - cfgO.impairedPrincipal, cfgO.poolCash);
 
   // 입항 확정에는 공개 입항 기록을 대조하는 자리 0이 꼭 들어가야 한다. 매입 금융회사 심사 담당 두 사람(자리 1·2)만으로는 확정되지 않는다
