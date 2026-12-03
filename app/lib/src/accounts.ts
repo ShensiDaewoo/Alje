@@ -1,0 +1,154 @@
+// 계정 해독. 배치는 programs/hangjeok/src/state.rs 의 필드 순서(Borsh, 8바이트 구분자 뒤)다.
+import { PublicKey } from '@solana/web3.js';
+import { accountDisc } from './encode.ts';
+
+type FieldType = 'pk' | 'pk3' | 'b32' | 'b5' | 'bool' | 'u8' | 'u16' | 'u32' | 'u64' | 'i64' | 'i64x4' | 'u16x4';
+type Schema = [string, FieldType][];
+
+const PARAMS: Schema = [
+  ['minTenor', 'u32'], ['maxTenor', 'u32'], ['grace', 'u32'], ['writeoff', 'u32'], ['screeningMaxAge', 'u32'], ['maxStay', 'u32'], ['registerWindow', 'u32'],
+  ['protocolFeeShareBps', 'u16'], ['reserveBps', 'u16'], ['vesselCapBps', 'u16'], ['docOnlyHaircutBps', 'u16'], ['flagHaircutBps', 'u16'],
+  ['ownerHaircutBps', 'u16'], ['minCallsForAdvance', 'u16'], ['supplierHoldBps', 'u16'],
+  ['supplierCapBps', 'u16'], ['recurrenceWindow', 'u32'], ['minCallGap', 'u32'], ['feePeriod', 'u32'], ['groupCapBps', 'u16'], ['juniorMinBps', 'u16'],
+  ['unknownDebtorHaircutBps', 'u16'], ['minPaidDealsBeforeAdvance', 'u16'], ['portAttestorMask', 'u8'], ['feeTierBps', 'u16x4'], ['requireConfirmedDebtor', 'bool'],
+  ['bankChargeMax', 'u64'], ['postingLag', 'u32'],
+];
+
+export const SCHEMAS: Record<string, Schema> = {
+  Config: [['admin', 'pk'], ['attestors', 'pk3'], ['threshold', 'u8'], ['portCode', 'b5'], ['mint', 'pk'], ['shareMint', 'pk'],
+    ['vault', 'pk'], ['reserveVault', 'pk'], ['feeVault', 'pk'], ...PARAMS,
+    ['outstandingPrincipal', 'u64'], ['seniorLossTotal', 'u64'], ['noteCount', 'u64'], ['supplierReserveTotal', 'u64'], ['bump', 'u8'],
+    ['poolCash', 'u64'], ['impairedPrincipal', 'u64'], ['paused', 'bool'], ['pendingAdmin', 'pk'], ['juniorSharesTotal', 'u64'], ['juniorCash', 'u64'],
+    ['backdatedRepayments', 'u64']],
+  Vessel: [['vkey', 'b32'], ['sanctionListed', 'bool'], ['listHash', 'b32'], ['screenedAsOf', 'i64'], ['screenVotes', 'u8'], ['flagTier', 'u8'],
+    ['callsConfirmed', 'u32'], ['onTime', 'u32'], ['late', 'u32'], ['shortPaid', 'u32'], ['overdueOpen', 'u32'], ['defaults', 'u32'],
+    ['disputesOpen', 'u32'], ['totalDaysLate', 'u32'], ['outstanding', 'u64'], ['lifetimeFace', 'u64'], ['noteCount', 'u32'], ['score', 'u16'], ['bump', 'u8'],
+    ['reportedPaid', 'u32'], ['reportedLate', 'u32'], ['recentArrivals', 'i64x4'], ['groupKey', 'b32'], ['confirmedGroup', 'b32'], ['groupSince', 'i64'],
+    ['pendingListed', 'bool'], ['pendingListHash', 'b32'], ['pendingAsOf', 'i64'], ['pendingFlagTier', 'u8'], ['pendingGroupKey', 'b32'], ['pendingVotes', 'u8']],
+  PortCall: [['vkey', 'b32'], ['arrival', 'i64'], ['arrivalVotes', 'u8'], ['departure', 'i64'], ['departureVotes', 'u8'], ['masterKey', 'pk'],
+    ['overdueAtArrival', 'u32'], ['outstandingAtArrival', 'u64'], ['bump', 'u8'], ['masterVotes', 'u8'], ['pendingMaster', 'pk'], ['pendingMasterVotes', 'u8']],
+  Note: [['fingerprint', 'b32'], ['supplier', 'pk'], ['vesselKey', 'b32'], ['portCall', 'pk'], ['face', 'u64'], ['deliveryTs', 'i64'], ['dueTs', 'i64'],
+    ['docHash', 'b32'], ['receiptHash', 'b32'], ['evidence', 'u8'], ['ownerOrdered', 'bool'], ['status', 'u8'], ['prevStatus', 'u8'],
+    ['advance', 'u64'], ['feeBps', 'u16'], ['repaid', 'u64'], ['settledTs', 'i64'], ['bump', 'u8'],
+    ['docVotes', 'u8'], ['advancedTs', 'i64'], ['impaired', 'bool'], ['feePeriods', 'u8'], ['groupKey', 'b32'], ['disputeVotes', 'u8'],
+    ['debtorKey', 'b32'], ['debtorConfirmed', 'bool'], ['permitKey', 'b32'], ['line', 'u16'], ['paidVotes', 'u8'],
+    ['bankCharge', 'u64'], ['paidOn', 'i64'], ['remitRef', 'b32']],
+  Permit: [['permitKey', 'b32'], ['vesselKey', 'b32'], ['supplier', 'pk'], ['totalFace', 'u64'], ['allocated', 'u64'], ['lines', 'u16'], ['bump', 'u8']],
+  SupplierReserve: [['supplier', 'pk'], ['balance', 'u64'], ['openNotes', 'u32'], ['bump', 'u8'], ['outstanding', 'u64']],
+  Group: [['groupKey', 'b32'], ['outstanding', 'u64'], ['bump', 'u8'],
+    ['onTime', 'u32'], ['late', 'u32'], ['shortPaid', 'u32'], ['overdueOpen', 'u32'], ['defaults', 'u32'], ['score', 'u16']],
+  JuniorPosition: [['owner', 'pk'], ['shares', 'u64'], ['bump', 'u8']],
+  PairRecord: [['supplier', 'pk'], ['groupKey', 'b32'], ['closedPaid', 'u32'], ['bump', 'u8']],
+  Member: [['wallet', 'pk'], ['role', 'u8'], ['active', 'bool'], ['idHash', 'b32'], ['bump', 'u8']],
+};
+
+export type AccountName = keyof typeof SCHEMAS & string;
+export const ACCOUNT_DISC: Record<string, Buffer> = Object.fromEntries(Object.keys(SCHEMAS).map((n) => [n, accountDisc(n)]));
+
+export interface Params {
+  minTenor: number; maxTenor: number; grace: number; writeoff: number; screeningMaxAge: number; maxStay: number; registerWindow: number;
+  protocolFeeShareBps: number; reserveBps: number; vesselCapBps: number; docOnlyHaircutBps: number; flagHaircutBps: number;
+  ownerHaircutBps: number; minCallsForAdvance: number; supplierHoldBps: number; supplierCapBps: number; recurrenceWindow: number;
+  minCallGap: number; feePeriod: number; groupCapBps: number; juniorMinBps: number; unknownDebtorHaircutBps: number;
+  minPaidDealsBeforeAdvance: number; portAttestorMask: number; feeTierBps: number[]; requireConfirmedDebtor: boolean;
+  bankChargeMax: bigint; postingLag: number;
+}
+export const PARAM_KEYS = PARAMS.map(([k]) => k) as (keyof Params)[];
+
+export interface Config extends Params {
+  admin: PublicKey; attestors: PublicKey[]; threshold: number; portCode: Buffer; mint: PublicKey; shareMint: PublicKey;
+  vault: PublicKey; reserveVault: PublicKey; feeVault: PublicKey;
+  outstandingPrincipal: bigint; seniorLossTotal: bigint; noteCount: bigint; supplierReserveTotal: bigint; bump: number;
+  poolCash: bigint; impairedPrincipal: bigint; paused: boolean; pendingAdmin: PublicKey; juniorSharesTotal: bigint; juniorCash: bigint;
+  backdatedRepayments: bigint;
+}
+export interface Vessel {
+  vkey: Buffer; sanctionListed: boolean; listHash: Buffer; screenedAsOf: bigint; screenVotes: number; flagTier: number;
+  callsConfirmed: number; onTime: number; late: number; shortPaid: number; overdueOpen: number; defaults: number;
+  disputesOpen: number; totalDaysLate: number; outstanding: bigint; lifetimeFace: bigint; noteCount: number; score: number; bump: number;
+  reportedPaid: number; reportedLate: number; recentArrivals: bigint[]; groupKey: Buffer; confirmedGroup: Buffer; groupSince: bigint;
+  pendingListed: boolean; pendingListHash: Buffer; pendingAsOf: bigint; pendingFlagTier: number; pendingGroupKey: Buffer; pendingVotes: number;
+}
+export interface PortCall {
+  vkey: Buffer; arrival: bigint; arrivalVotes: number; departure: bigint; departureVotes: number; masterKey: PublicKey;
+  overdueAtArrival: number; outstandingAtArrival: bigint; bump: number; masterVotes: number; pendingMaster: PublicKey; pendingMasterVotes: number;
+}
+export interface Note {
+  fingerprint: Buffer; supplier: PublicKey; vesselKey: Buffer; portCall: PublicKey; face: bigint; deliveryTs: bigint; dueTs: bigint;
+  docHash: Buffer; receiptHash: Buffer; evidence: number; ownerOrdered: boolean; status: number; prevStatus: number;
+  advance: bigint; feeBps: number; repaid: bigint; settledTs: bigint; bump: number;
+  docVotes: number; advancedTs: bigint; impaired: boolean; feePeriods: number; groupKey: Buffer; disputeVotes: number;
+  debtorKey: Buffer; debtorConfirmed: boolean; permitKey: Buffer; line: number; paidVotes: number;
+  bankCharge: bigint; paidOn: bigint; remitRef: Buffer;
+}
+export interface Permit { permitKey: Buffer; vesselKey: Buffer; supplier: PublicKey; totalFace: bigint; allocated: bigint; lines: number; bump: number }
+export interface SupplierReserve { supplier: PublicKey; balance: bigint; openNotes: number; bump: number; outstanding: bigint }
+export interface Group {
+  groupKey: Buffer; outstanding: bigint; bump: number; onTime: number; late: number; shortPaid: number; overdueOpen: number; defaults: number; score: number;
+}
+export interface JuniorPosition { owner: PublicKey; shares: bigint; bump: number }
+export interface PairRecord { supplier: PublicKey; groupKey: Buffer; closedPaid: number; bump: number }
+export interface Member { wallet: PublicKey; role: number; active: boolean; idHash: Buffer; bump: number }
+
+export interface AccountTypes {
+  Config: Config; Vessel: Vessel; PortCall: PortCall; Note: Note; Permit: Permit; SupplierReserve: SupplierReserve;
+  Group: Group; JuniorPosition: JuniorPosition; PairRecord: PairRecord; Member: Member;
+}
+
+/** 계정 데이터(구분자 포함)를 해독한다. 구분자가 다르면 오류 */
+export function decodeAccount<K extends keyof AccountTypes>(name: K, data: Uint8Array): AccountTypes[K] {
+  const buf = Buffer.from(data);
+  const d = ACCOUNT_DISC[name];
+  if (!buf.subarray(0, 8).equals(d)) throw new Error(`${name} 계정이 아니다(구분자 불일치)`);
+  let o = 8;
+  const r: Record<string, unknown> = {};
+  for (const [field, t] of SCHEMAS[name]) {
+    switch (t) {
+      case 'pk': r[field] = new PublicKey(buf.subarray(o, o + 32)); o += 32; break;
+      case 'pk3': r[field] = [0, 1, 2].map((i) => new PublicKey(buf.subarray(o + 32 * i, o + 32 * i + 32))); o += 96; break;
+      case 'b32': r[field] = Buffer.from(buf.subarray(o, o + 32)); o += 32; break;
+      case 'b5': r[field] = Buffer.from(buf.subarray(o, o + 5)); o += 5; break;
+      case 'bool': r[field] = buf[o] === 1; o += 1; break;
+      case 'u8': r[field] = buf[o]; o += 1; break;
+      case 'u16': r[field] = buf.readUInt16LE(o); o += 2; break;
+      case 'u32': r[field] = buf.readUInt32LE(o); o += 4; break;
+      case 'u64': r[field] = buf.readBigUInt64LE(o); o += 8; break;
+      case 'i64': r[field] = buf.readBigInt64LE(o); o += 8; break;
+      case 'i64x4': r[field] = [0, 1, 2, 3].map((i) => buf.readBigInt64LE(o + 8 * i)); o += 32; break;
+      case 'u16x4': r[field] = [0, 1, 2, 3].map((i) => buf.readUInt16LE(o + 2 * i)); o += 8; break;
+    }
+  }
+  if (o > buf.length) throw new Error(`${name} 계정 데이터가 짧다(${buf.length} < ${o})`);
+  return r as unknown as AccountTypes[K];
+}
+
+/** 해독에 필요한 최소 바이트 수(구분자 포함) */
+export function accountSize(name: keyof AccountTypes): number {
+  const w: Record<FieldType, number> = { pk: 32, pk3: 96, b32: 32, b5: 5, bool: 1, u8: 1, u16: 2, u32: 4, u64: 8, i64: 8, i64x4: 32, u16x4: 8 };
+  return 8 + SCHEMAS[name].reduce((a, [, t]) => a + w[t], 0);
+}
+
+/** 시험용: 같은 배치로 인코딩한다(해독의 역) */
+export function encodeAccount<K extends keyof AccountTypes>(name: K, value: Partial<AccountTypes[K]>): Buffer {
+  const parts: Buffer[] = [ACCOUNT_DISC[name]];
+  const v = value as Record<string, unknown>;
+  for (const [field, t] of SCHEMAS[name]) {
+    const x = v[field];
+    const b = (n: number) => Buffer.alloc(n);
+    switch (t) {
+      case 'pk': parts.push(x ? (x as PublicKey).toBuffer() : b(32)); break;
+      case 'pk3': parts.push(Buffer.concat([0, 1, 2].map((i) => ((x as PublicKey[] | undefined)?.[i]?.toBuffer() ?? b(32))))); break;
+      case 'b32': parts.push(x ? Buffer.from(x as Buffer) : b(32)); break;
+      case 'b5': parts.push(x ? Buffer.from(x as Buffer) : b(5)); break;
+      case 'bool': parts.push(Buffer.from([x ? 1 : 0])); break;
+      case 'u8': parts.push(Buffer.from([Number(x ?? 0)])); break;
+      case 'u16': { const q = b(2); q.writeUInt16LE(Number(x ?? 0)); parts.push(q); break; }
+      case 'u32': { const q = b(4); q.writeUInt32LE(Number(x ?? 0)); parts.push(q); break; }
+      case 'u64': { const q = b(8); q.writeBigUInt64LE(BigInt((x as bigint) ?? 0)); parts.push(q); break; }
+      case 'i64': { const q = b(8); q.writeBigInt64LE(BigInt((x as bigint) ?? 0)); parts.push(q); break; }
+      case 'i64x4': { const q = b(32); for (let i = 0; i < 4; i++) q.writeBigInt64LE(BigInt((x as bigint[] | undefined)?.[i] ?? 0), 8 * i); parts.push(q); break; }
+      case 'u16x4': { const q = b(8); for (let i = 0; i < 4; i++) q.writeUInt16LE(Number((x as number[] | undefined)?.[i] ?? 0), 2 * i); parts.push(q); break; }
+    }
+  }
+  return Buffer.concat(parts);
+}

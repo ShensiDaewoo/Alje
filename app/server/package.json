@@ -1,0 +1,17 @@
+{
+  "name": "@hangjeok/server",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "항적 앱 서버: HTTP API, 검증기 관리, 체인 밖 저장소, 파이썬 도구 호출",
+  "scripts": {
+    "start": "tsx src/main.ts",
+    "test": "node --import tsx --test --test-concurrency=1 --test-reporter=spec test/*.test.ts",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "@hangjeok/lib": "*",
+    "@solana/spl-token": "^0.4.9",
+    "@solana/web3.js": "^1.98.0"
+  }
+}

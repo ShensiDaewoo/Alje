@@ -1,0 +1,188 @@
+// 명령 35개의 인코더와 계정 목록. 순서와 쓰기·서명 표시는 programs/hangjeok/src/lib.rs 의 #[derive(Accounts)] 와
+// scripts/flow.mjs 의 I.* 를 따른다. 비어 있는 선택 계정(Option<Account>) 자리는 프로그램 주소로 채운다(Anchor 규칙).
+import { PublicKey, SystemProgram, TransactionInstruction, type AccountMeta } from '@solana/web3.js';
+import { NO_GROUP, PROGRAM_ID, TOKEN } from './constants.ts';
+import { bool, bytes32, disc, i64, pk, u16, u32, u64, u8 } from './encode.ts';
+import { CONFIG, FEE, RESERVE, SHARE, VAULT, callPda, groupPda, juniorPda, memberPda, notePda, pairPda, permitPda, sresPda, vesselPda } from './pda.ts';
+import { noteFingerprint } from './fingerprint.ts';
+import type { Params } from './accounts.ts';
+
+const SYS = SystemProgram.programId;
+const acc = (pubkey: PublicKey, w = false, s = false): AccountMeta => ({ pubkey, isWritable: w, isSigner: s });
+const none = (): AccountMeta => acc(PROGRAM_ID);
+const ix = (name: string, keys: AccountMeta[], ...data: Buffer[]) =>
+  new TransactionInstruction({ programId: PROGRAM_ID, keys, data: Buffer.concat([disc(name), ...data]) });
+type B32 = Uint8Array | Buffer;
+type Int = number | bigint;
+
+/** 명령 이름(프로그램의 함수 이름) 35개 */
+export const INSTRUCTION_NAMES = [
+  'initialize', 'init_pool', 'register_member', 'set_member_active', 'set_investor_approved', 'set_paused', 'set_attestor',
+  'propose_admin', 'accept_admin', 'open_vessel', 'attest_screening', 'attest_port_call', 'attest_departure', 'enroll_master_key',
+  'register_note', 'countersign_note', 'attach_receipt', 'verify_document', 'record_payment', 'attest_paid', 'mark_overdue',
+  'open_dispute', 'resolve_dispute', 'cancel_unadvanced', 'dismiss_unadvanced_dispute', 'deposit', 'withdraw', 'advance',
+  'repay_note', 'settle_short', 'write_off', 'junior_deposit', 'junior_withdraw', 'write_down_worthless', 'release_supplier_reserve',
+] as const;
+
+export function encodeParams(p: Params): Buffer {
+  return Buffer.concat([
+    u32(p.minTenor), u32(p.maxTenor), u32(p.grace), u32(p.writeoff), u32(p.screeningMaxAge), u32(p.maxStay), u32(p.registerWindow),
+    u16(p.protocolFeeShareBps), u16(p.reserveBps), u16(p.vesselCapBps), u16(p.docOnlyHaircutBps),
+    u16(p.flagHaircutBps), u16(p.ownerHaircutBps), u16(p.minCallsForAdvance), u16(p.supplierHoldBps),
+    u16(p.supplierCapBps), u32(p.recurrenceWindow), u32(p.minCallGap), u32(p.feePeriod), u16(p.groupCapBps), u16(p.juniorMinBps),
+    u16(p.unknownDebtorHaircutBps), u16(p.minPaidDealsBeforeAdvance), u8(p.portAttestorMask), ...p.feeTierBps.map(u16), bool(p.requireConfirmedDebtor),
+    u64(p.bankChargeMax), u32(p.postingLag),
+  ]);
+}
+
+// ───────────── 설정 ─────────────
+export const initialize = (a: { admin: PublicKey; mint: PublicKey; attestors: PublicKey[]; threshold: number; portCode?: string; params: Params }) =>
+  ix('initialize', [acc(a.admin, true, true), acc(CONFIG, true), acc(a.mint), acc(SYS)],
+    ...a.attestors.map(pk), u8(a.threshold), Buffer.from((a.portCode ?? 'KRPUS').padEnd(5).slice(0, 5)), encodeParams(a.params));
+
+export const initPool = (a: { admin: PublicKey; mint: PublicKey }) =>
+  ix('init_pool', [acc(a.admin, true, true), acc(CONFIG, true), acc(a.mint), acc(VAULT, true), acc(RESERVE, true), acc(FEE, true), acc(SHARE, true),
+    acc(TOKEN), acc(TOKEN), acc(SYS)]);
+
+export const registerMember = (a: { admin: PublicKey; wallet: PublicKey; role: number; idHash?: B32 }) =>
+  ix('register_member', [acc(a.admin, true, true), acc(CONFIG), acc(memberPda(a.wallet), true), acc(SYS)],
+    pk(a.wallet), u8(a.role), a.idHash ? bytes32(a.idHash) : Buffer.alloc(32, 7));
+
+/** 투자자를 끌 때는 그 지분 계좌(investorShare)를 넘겨 다시 동결한다. 그 밖에는 비운다 */
+export const setMemberActive = (a: { admin: PublicKey; wallet: PublicKey; active: boolean; investorShare?: PublicKey }) =>
+  ix('set_member_active', [acc(a.admin, false, true), acc(CONFIG), acc(memberPda(a.wallet), true),
+    a.investorShare ? acc(SHARE) : none(), a.investorShare ? acc(a.investorShare, true) : none(), a.investorShare ? acc(TOKEN) : none()], bool(a.active));
+
+export const setInvestorApproved = (a: { admin: PublicKey; owner: PublicKey; investorShare: PublicKey; approved: boolean }) =>
+  ix('set_investor_approved', [acc(a.admin, false, true), acc(CONFIG), acc(memberPda(a.owner)), acc(SHARE), acc(a.investorShare, true), acc(TOKEN)], bool(a.approved));
+
+export const setPaused = (a: { admin: PublicKey; paused: boolean }) => ix('set_paused', [acc(a.admin, false, true), acc(CONFIG, true)], bool(a.paused));
+export const setAttestor = (a: { admin: PublicKey; index: number; attestor: PublicKey }) =>
+  ix('set_attestor', [acc(a.admin, false, true), acc(CONFIG, true)], u8(a.index), pk(a.attestor));
+export const proposeAdmin = (a: { admin: PublicKey; newAdmin: PublicKey }) => ix('propose_admin', [acc(a.admin, false, true), acc(CONFIG, true)], pk(a.newAdmin));
+export const acceptAdmin = (a: { newAdmin: PublicKey }) => ix('accept_admin', [acc(a.newAdmin, false, true), acc(CONFIG, true)]);
+
+// ───────────── 선박 ─────────────
+export const openVessel = (a: { attestor: PublicKey; vesselKey: B32 }) =>
+  ix('open_vessel', [acc(a.attestor, true, true), acc(CONFIG), acc(vesselPda(a.vesselKey), true), acc(SYS)], bytes32(a.vesselKey));
+
+export const attestScreening = (a: { attestor: PublicKey; vesselKey: B32; listed: boolean; listHash: B32; asOf: Int; flagTier: number; groupKey?: B32 }) =>
+  ix('attest_screening', [acc(a.attestor, false, true), acc(CONFIG), acc(vesselPda(a.vesselKey), true)],
+    bool(a.listed), bytes32(a.listHash), i64(a.asOf), u8(a.flagTier), a.groupKey ? bytes32(a.groupKey) : NO_GROUP);
+
+export const attestPortCall = (a: { attestor: PublicKey; vesselKey: B32; arrival: Int }) =>
+  ix('attest_port_call', [acc(a.attestor, true, true), acc(CONFIG), acc(vesselPda(a.vesselKey), true), acc(callPda(a.vesselKey, a.arrival), true), acc(SYS)],
+    bytes32(a.vesselKey), i64(a.arrival));
+
+export const attestDeparture = (a: { attestor: PublicKey; vesselKey: B32; arrival: Int; departure: Int }) =>
+  ix('attest_departure', [acc(a.attestor, false, true), acc(CONFIG), acc(callPda(a.vesselKey, a.arrival), true)], i64(a.departure));
+
+export const enrollMasterKey = (a: { attestor: PublicKey; vesselKey: B32; arrival: Int; master: PublicKey }) =>
+  ix('enroll_master_key', [acc(a.attestor, false, true), acc(CONFIG), acc(callPda(a.vesselKey, a.arrival), true)], pk(a.master));
+
+// ───────────── 채권 ─────────────
+/**
+ * 채권 등록. fingerprint 는 sha256(permitKey ‖ line)로 계산해 넣는다(프로그램이 다시 계산해 대조한다).
+ * permitTotal: 허가서 금액합계(같은 허가 건의 줄마다 같은 값). debtorKey: 발주 회사 지문(0이면 모름).
+ */
+export const registerNote = (a: {
+  supplier: PublicKey; vesselKey: B32; arrival: Int; permitKey: B32; line: number; permitTotal: Int; face: Int;
+  deliveryTs: Int; dueTs: Int; docHash?: B32; ownerOrdered: boolean; debtorKey?: B32;
+}) => {
+  const fp = noteFingerprint(a.permitKey, a.line);
+  return ix('register_note',
+    [acc(a.supplier, true, true), acc(memberPda(a.supplier)), acc(CONFIG, true), acc(vesselPda(a.vesselKey), true), acc(callPda(a.vesselKey, a.arrival)),
+      acc(sresPda(a.supplier), true), acc(notePda(fp), true), acc(permitPda(a.permitKey), true), acc(SYS)],
+    fp, bytes32(a.permitKey), u16(a.line), u64(a.permitTotal), u64(a.face), i64(a.deliveryTs), i64(a.dueTs),
+    a.docHash ? bytes32(a.docHash) : Buffer.alloc(32, 3), bool(a.ownerOrdered), a.debtorKey ? bytes32(a.debtorKey) : NO_GROUP);
+};
+
+export const countersignNote = (a: { master: PublicKey; vesselKey: B32; arrival: Int; fp: B32 }) =>
+  ix('countersign_note', [acc(a.master, false, true), acc(CONFIG), acc(callPda(a.vesselKey, a.arrival)), acc(notePda(a.fp), true)]);
+
+export const attachReceipt = (a: { supplier: PublicKey; fp: B32; receiptHash: B32 }) =>
+  ix('attach_receipt', [acc(a.supplier, false, true), acc(notePda(a.fp), true)], bytes32(a.receiptHash));
+
+export const verifyDocument = (a: { attestor: PublicKey; fp: B32 }) =>
+  ix('verify_document', [acc(a.attestor, false, true), acc(CONFIG), acc(notePda(a.fp), true)]);
+
+/** group: 이 채권의 채무자 그룹(확인된 발주 회사, 없으면 배의 확정 그룹). 쌍 기록 PDA 를 찾는 데 쓴다 */
+export const recordPayment = (a: { supplier: PublicKey; vesselKey: B32; fp: B32; amount: Int; group: B32 }) =>
+  ix('record_payment', [acc(a.supplier, true, true), acc(CONFIG), acc(vesselPda(a.vesselKey), true), acc(notePda(a.fp), true), acc(sresPda(a.supplier), true),
+    acc(pairPda(a.supplier, a.group), true), acc(SYS)], u64(a.amount));
+
+/** group: 수금 신고 때 정해진 쌍의 채무자(채권의 group_key).
+ *  vesselKey: 연체로 표시된 뒤 받은 건이면 그 배 PDA 를 끝에 하나 더 붙인다(remaining account, 쓰기). 정족수가 모이면 배의 미결 연체가 하나 풀린다 */
+export const attestPaid = (a: { attestor: PublicKey; supplier: PublicKey; fp: B32; group: B32; vesselKey?: B32 }) =>
+  ix('attest_paid', [acc(a.attestor, false, true), acc(CONFIG), acc(notePda(a.fp), true), acc(pairPda(a.supplier, a.group), true),
+    ...(a.vesselKey ? [acc(vesselPda(a.vesselKey), true)] : [])]);
+
+/** group: 선지급한 채권이면 그 채권의 채무자 그룹(필수), 아니면 null */
+export const markOverdue = (a: { caller: PublicKey; vesselKey: B32; fp: B32; group?: B32 | null }) =>
+  ix('mark_overdue', [acc(a.caller, false, true), acc(CONFIG, true), acc(vesselPda(a.vesselKey), true), acc(notePda(a.fp), true),
+    a.group ? acc(groupPda(a.group), true) : none()]);
+
+/**
+ * group: 선지급한 채권이 연체에서 분쟁으로 넘어갈 때 필수. 넘겨도 해가 없으므로 선지급한 채권이면 늘 넘긴다.
+ * impair: 설정 계정을 쓰기 가능으로 넘긴다. 정족수를 채우는 서명이면 프로그램이 그 자리에서 선지급 원금을 연체 원금에 넣는다
+ * (lib.rs 의 계정 목록은 읽기 전용이지만 쓰기 가능으로 넘겨도 된다)
+ */
+export const openDispute = (a: { attestor: PublicKey; vesselKey: B32; fp: B32; group?: B32 | null; impair?: boolean }) =>
+  ix('open_dispute', [acc(a.attestor, false, true), acc(CONFIG, Boolean(a.impair)), acc(vesselPda(a.vesselKey), true), acc(notePda(a.fp), true),
+    a.group ? acc(groupPda(a.group), true) : none()]);
+
+type CloseArgs = {
+  authority: PublicKey; supplier: PublicKey; vesselKey: B32; fp: B32; mint: PublicKey; supplierToken: PublicKey; group: B32; permitKey?: B32 | null;
+};
+const closeKeys = (a: CloseArgs) => [acc(a.authority, false, true), acc(CONFIG, true), acc(vesselPda(a.vesselKey), true), acc(notePda(a.fp), true),
+  acc(sresPda(a.supplier), true), acc(groupPda(a.group), true), acc(a.mint), acc(VAULT, true), acc(RESERVE, true), acc(FEE, true),
+  acc(a.supplierToken, true), acc(TOKEN), a.permitKey ? acc(permitPda(a.permitKey), true) : none()];
+
+/** 이의 판정. upheld(인용)면 허가 건 계정(permitKey)이 필요하다 */
+export const resolveDispute = (a: CloseArgs & { upheld: boolean }) => ix('resolve_dispute', closeKeys(a), bool(a.upheld));
+export const settleShort = (a: CloseArgs) => ix('settle_short', closeKeys({ ...a, permitKey: null }));
+export const writeOff = (a: CloseArgs) => ix('write_off', closeKeys({ ...a, permitKey: null }));
+
+type CancelArgs = { authority: PublicKey; supplier: PublicKey; vesselKey: B32; fp: B32; permitKey: B32 };
+const cancelKeys = (a: CancelArgs) => [acc(a.authority, false, true), acc(CONFIG), acc(vesselPda(a.vesselKey), true), acc(notePda(a.fp), true),
+  acc(sresPda(a.supplier), true), acc(permitPda(a.permitKey), true)];
+export const cancelUnadvanced = (a: CancelArgs) => ix('cancel_unadvanced', cancelKeys(a));
+export const dismissUnadvancedDispute = (a: CancelArgs) => ix('dismiss_unadvanced_dispute', cancelKeys(a));
+
+// ───────────── 풀 ─────────────
+type PoolArgs = { investor: PublicKey; mint: PublicKey; investorToken: PublicKey; investorShare: PublicKey };
+const poolKeys = (a: PoolArgs) => [acc(a.investor, false, true), acc(memberPda(a.investor)), acc(CONFIG, true), acc(a.mint), acc(SHARE, true), acc(VAULT, true),
+  acc(a.investorToken, true), acc(a.investorShare, true), acc(TOKEN), acc(TOKEN)];
+export const deposit = (a: PoolArgs & { amount: Int }) => ix('deposit', poolKeys(a), u64(a.amount));
+export const withdraw = (a: PoolArgs & { shares: Int }) => ix('withdraw', poolKeys(a), u64(a.shares));
+
+/** group: 확인된 발주 회사가 있으면 그 회사, 없으면 배의 확정 그룹(프로그램의 debtor_group) */
+export const advance = (a: { supplier: PublicKey; vesselKey: B32; fp: B32; group: B32; mint: PublicKey; supplierToken: PublicKey }) =>
+  ix('advance', [acc(a.supplier, true, true), acc(memberPda(a.supplier)), acc(CONFIG, true), acc(vesselPda(a.vesselKey), true), acc(notePda(a.fp), true),
+    acc(sresPda(a.supplier), true), acc(groupPda(a.group), true), acc(pairPda(a.supplier, a.group), true), acc(a.mint), acc(VAULT, true), acc(RESERVE),
+    acc(a.supplierToken, true), acc(TOKEN), acc(SYS)]);
+
+/** 상환(관리자만). paidOn: 은행 입금일, remitRef: 송금 참조 해시, bankCharge: 허용폭 안의 은행 수수료 부족분 */
+export const repayNote = (a: {
+  payer: PublicKey; supplier: PublicKey; vesselKey: B32; fp: B32; group: B32; mint: PublicKey; payerToken: PublicKey; supplierToken: PublicKey;
+  amount: Int; paidOn: Int; remitRef: B32; bankCharge?: Int;
+}) => ix('repay_note',
+  [acc(a.payer, false, true), acc(CONFIG, true), acc(vesselPda(a.vesselKey), true), acc(notePda(a.fp), true), acc(sresPda(a.supplier), true), acc(groupPda(a.group), true),
+    acc(pairPda(a.supplier, a.group), true), acc(a.mint), acc(a.payerToken, true), acc(VAULT, true), acc(RESERVE, true), acc(FEE, true), acc(a.supplierToken, true), acc(TOKEN)],
+  u64(a.amount), i64(a.paidOn), bytes32(a.remitRef), u64(a.bankCharge ?? 0));
+
+type JuniorArgs = { provider: PublicKey; mint: PublicKey; providerToken: PublicKey };
+const juniorKeys = (a: JuniorArgs) => [acc(a.provider, true, true), acc(memberPda(a.provider)), acc(CONFIG, true), acc(juniorPda(a.provider), true), acc(a.mint),
+  acc(RESERVE, true), acc(a.providerToken, true), acc(TOKEN), acc(SYS)];
+export const juniorDeposit = (a: JuniorArgs & { amount: Int }) => ix('junior_deposit', juniorKeys(a), u64(a.amount));
+export const juniorWithdraw = (a: JuniorArgs & { shares: Int }) => ix('junior_withdraw', juniorKeys(a), u64(a.shares));
+
+/** 값이 0인 지분 정리(서명 없음, 누구나). juniorOwner: 공동 준비금이 0일 때 그 사람의 후순위 위치를,
+ *  holderShare: 순자산이 0일 때 그 선순위 지분 계좌를 정리한다. 둘 중 하나는 있어야 한다 */
+export const writeDownWorthless = (a: { juniorOwner?: PublicKey; holderShare?: PublicKey }) =>
+  ix('write_down_worthless', [acc(CONFIG, true), a.juniorOwner ? acc(juniorPda(a.juniorOwner), true) : none(),
+    a.holderShare ? acc(SHARE, true) : none(), a.holderShare ? acc(a.holderShare, true) : none(), a.holderShare ? acc(TOKEN) : none()]);
+
+export const releaseSupplierReserve = (a: { supplier: PublicKey; mint: PublicKey; supplierToken: PublicKey }) =>
+  ix('release_supplier_reserve', [acc(a.supplier, false, true), acc(CONFIG, true), acc(sresPda(a.supplier), true), acc(a.mint), acc(RESERVE, true),
+    acc(a.supplierToken, true), acc(TOKEN)]);

@@ -1,0 +1,28 @@
+{
+  "name": "hangjeok-app",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "항적 앱: 로컬 검증기 + 서버(app/server) + 화면(app/web)",
+  "workspaces": ["lib", "server", "web"],
+  "engines": { "node": ">=22.5" },
+  "scripts": {
+    "gen": "npm -w lib run gen",
+    "dev": "npm run gen && tsx server/src/run.ts dev",
+    "start": "npm run gen && tsx server/src/run.ts start",
+    "build": "npm -w web run build",
+    "reset": "tsx server/src/run.ts reset",
+    "seed": "tsx server/src/run.ts seed",
+    "validator": "tsx server/src/run.ts validator",
+    "test": "npm run gen && npm -w lib test && npm -w server test",
+    "test:lib": "npm -w lib test",
+    "test:api": "npm -w server test",
+    "typecheck": "tsc -p lib/tsconfig.json && tsc -p server/tsconfig.json",
+    "e2e": "node -e \"console.log('e2e: 아직 없다(Playwright 예정). app/e2e/README 참고')\""
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "tsx": "^4.19.2",
+    "typescript": "~5.9.3"
+  }
+}

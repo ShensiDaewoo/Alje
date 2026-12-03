@@ -109,3 +109,25 @@ app/
 - 거절도 화면에서 보인다. 대조 전 선지급, 한도 초과, 같은 줄 두 번 등록, 반영 기간 전 남의 연체 표시가 이유와 다음 할 일과 함께 나온다.
 - e2e 시험이 위 흐름과 거절 네 가지를 실제 검증기로 돈다.
 - 휴대폰 폭(390px)에서 업체 화면을 쓸 수 있다.
+
+## API 구현 상태 (2026-12-03, 서버)
+
+3절의 경로는 모두 있다. 실행 방법·설정값·서명 규칙은 `app/README.md` 에 적었다.
+
+| 경로 | 상태 | 메모 |
+|---|---|---|
+| health · roles · pool · params · notes · notes/:fp | 됨 | `actions` 는 프로그램 검사 순서대로 예측한다. 반영 기간 안 남의 연체 표시는 "연체 원금에만 넣기"로 보인다 |
+| permits · notes · notes/:fp/files | 됨 | 파일은 `dataUrl`(base64) + `sha256`. 인수증만 `attach_receipt` |
+| notes/:fp/{countersign, verify, advance, payment, attest-paid, overdue, dispute, resolve, cancel, dismiss, settle-short, write-off} | 됨 | 선지급은 업체 키로 서명. 선장 서명은 합성 선장 키. 분쟁을 열면 선지급 원금을 그 자리에서 연체 원금에 넣는다. 연체 뒤 받은 건의 입금 확인은 배 PDA 를 붙여 미결 연체를 푼다 |
+| bank/statements · bank/apply | 됨 | `tools/reconcile.py` 를 그대로 부른다. 같은 송금 참조는 두 번 반영하지 않는다(409 대신 줄마다 `AlreadyApplied`) |
+| vessels · vessels/:key · screening · calls | 됨 | 운영자의 입항·심사 서명은 검증 자리 0 키 |
+| debtors · debtors/:key | 됨 | 별칭 포함 |
+| pool/{deposit, withdraw, junior-deposit, junior-withdraw} · suppliers/:pubkey/release-reserve · members · admin/pause | 됨 | |
+| reports/form7.csv | 됨 | `tools/form7.py`. 적재 허가 일자는 허가서를 올린 날로 둔다(시연) |
+| events | 됨 | SSE |
+| demo/reset · demo/seed | 됨 | reset 은 서버가 띄운 검증기일 때만 |
+| (추가) GET quote · files/:sha · audit, POST notes/:fp/repay | 됨 | quote 는 읽기 전용 근사(체인의 한도·순서 검사와 같은 규칙) |
+
+- 클라이언트(`app/lib`)는 명령 35개(`write_down_worthless` 포함)와 오류 52개를 덮는다. 오류 표는 `errors.rs` 에서 만든다(`npm run gen`).
+- 시험: lib 단위 74개, API 5개(실제 검증기). API 시험은 흐름 하나와 거절 네 가지를 돈다.
+- 남은 것: e2e(Playwright), 지갑 서명(지금은 서버의 시연 키).

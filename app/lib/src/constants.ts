@@ -1,0 +1,19 @@
+import { PublicKey } from '@solana/web3.js';
+import { TOKEN_2022_PROGRAM_ID } from '@solana/spl-token';
+
+export const PROGRAM_ID = new PublicKey('BvgX3pdT45NXarWoRuEomSrrheWHjq5h8bVoAWcbVD2t');
+/** 달러 토큰과 지분 토큰 모두 Token-2022 */
+export const TOKEN = TOKEN_2022_PROGRAM_ID;
+export const USD = 1_000_000n;
+
+export const ROLE_SUPPLIER = 1;
+export const ROLE_INVESTOR = 2;
+export const ROLE_JUNIOR = 3;
+
+export const ST = { REGISTERED: 0, ADVANCED: 1, REPAID: 2, OVERDUE: 3, DISPUTED: 4, DEFAULTED: 5, CANCELLED: 6 } as const;
+export const EVIDENCE = { NONE: 0, DOC: 1, MASTER: 2 } as const;
+export const FLAG = { UNKNOWN: 0, FAVORED: 1, UNFAVORED: 2 } as const;
+export const FLAG_LABEL = ['미확인', '우선특권 인정 선적국', '그 밖의 선적국'];
+
+export const NO_GROUP = Buffer.alloc(32);
+export const ZERO32 = Buffer.alloc(32);

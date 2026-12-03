@@ -7,7 +7,7 @@ export type Hex32 = string; // 64자 hex
 
 export type RoleKind = 'admin' | 'attestor' | 'supplier' | 'investor' | 'junior' | 'public';
 export type Role = {
-  id: string;            // 'admin' | 'att1' | 'att2' | 'supplierA' | 'supplierB' | 'investor' | 'junior' | 'public'
+  id: string;            // 'admin' | 'att0' | 'att1' | 'att2' | 'supplierA' | 'supplierB' | 'investor' | 'investor2' | 'junior' | 'public'
   kind: RoleKind;
   label: string;         // 화면 이름. 예: "영도 선용품 A(합성)", "심사 담당 1"
   pubkey: string | null; // public은 null
@@ -31,7 +31,11 @@ export type ActionId =
   | 'attachReceipt' | 'countersign' | 'verifyDocument' | 'advance' | 'recordPayment' | 'attestPaid'
   | 'repay' | 'markOverdue' | 'openDispute' | 'resolveDispute' | 'cancelUnadvanced' | 'dismissDispute'
   | 'settleShort' | 'writeOff';
-export type ActionState = { id: ActionId; label: string; enabled: boolean; reason?: string };
+export type ActionState = {
+  id: ActionId; label: string; enabled: boolean; reason?: string;
+  code?: string;   // (서버 추가) 막힌 까닭의 프로그램 오류 이름. 예: 'NoEvidence'
+  hint?: string;   // (서버 추가) 다음에 할 일
+};
 
 export type NoteView = {
   fp: Hex32;
@@ -92,6 +96,14 @@ export type Health = {
   configReady: boolean; chainTime: number;
   demo: { secondsPerDay: number; signing: 'server-demo-keys' | 'wallet' };
   programId: string;
+  // (서버 추가) 아래는 모두 선택 칸
+  seeded?: boolean;            // 합성 자료를 다 넣었나
+  seeding?: string | null;     // 넣는 중이면 단계 이름
+  seedError?: string | null;
+  managedValidator?: boolean;  // 서버가 띄운 검증기인가(아니면 HJ_RPC 로 붙은 것)
+  programStale?: boolean;      // 원장의 프로그램이 지금 소스로 구운 .so 와 다르다(npm run reset)
+  programSha256?: string;      // 적재한 .so 의 sha256
+  adminMatches?: boolean;      // 체인 설정의 관리자가 서버의 운영자 키인가
 };
 
 export type ApiError = { code: string; number?: number; message: string; hint?: string; logs?: string[] };
@@ -102,4 +114,114 @@ export type BankLine = { row: number; date: string; amount: Money; remitter: str
 export type MatchProposal = {
   row: number; fp: Hex32 | null; label: string;      // '자동 일치' | '금액 다름' | '은행 수수료 허용폭 안' | '못 찾음' ...
   amount: Money; paidOn: number; remitRef: Hex32; bankCharge: Money; confidence: 'exact' | 'charge' | 'manual' | 'none';
+  // (서버 추가) 선택 칸
+  date?: string; remitter?: string; memo?: string; ref?: string;
+  why?: string;            // 맞추지 못한 까닭이나 사람 확인이 필요한 까닭(reconcile.py 의 문장)
+  invoiceNo?: string; noteLabel?: string;
+  paidOnAdjusted?: boolean;// 날짜만 있는 입금일을 선지급 시각~체인 시각 범위로 맞췄다
+  remaining?: Money;       // 이 입금 전 남은 액면
+  alreadyApplied?: boolean;// 같은 송금 참조를 이미 반영했다
 };
+
+// ───────── 서버가 더 주는 것(app/web/src/api/types.ts 의 "추가 제안"과 같은 모양) ─────────
+// 모두 위 타입에 붙는 선택 칸이거나 요청·응답 본문이다. 성공 응답은 값을 바로 준다(감싸지 않는다).
+// 거래를 보내는 POST 는 TxResult 모양이다. 실패는 { ok:false, error: ApiError } 이고 HTTP 상태는
+// 400(입력), 403(역할), 404(없음), 409(이미 반영), 422(프로그램이 거절), 503(준비 중)이다.
+
+export type Recipient = 'buyer' | 'owner' | 'charterer';   // 송장 수신인. 'owner'(선장 및 선주)만 ownerOrdered=true
+
+/** 업체가 허가서에서 옮겨 적은 값(체인 밖 저장소) */
+export type PermitFields = {
+  permitNoMasked?: string; bizRegNo?: string; entryNo?: string; vesselName?: string; nationality?: string; totalFace?: Money;
+  master?: { title?: string; name?: string; receivedAt?: number; stamp?: boolean };
+};
+export type FileRef = {
+  kind: 'permit' | 'po' | 'invoice' | 'receipt'; name: string; sha256: Hex32; masked?: boolean;
+  url?: string;   // 서버에 파일이 있으면 GET /api/files/:sha256
+  ts?: number;
+};
+export type NoteExtras = {
+  recipient?: Recipient; receiptAttached?: boolean; invoiceNo?: string; permitNo?: string;
+  offchain?: NonNullable<NoteView['offchain']> & { permitFields?: PermitFields; files?: FileRef[]; invoiceNo?: string };
+};
+export type NoteX = Omit<NoteView, 'offchain'> & NoteExtras;
+/** GET /api/notes/:fp */
+export type NoteDetail = NoteX & { timeline: TimelineItem[] };
+
+export type PublicCallRecord = {
+  source: string; vesselName: string; callSign?: string; entryNo?: string; arrival: number; departure?: number | null; berth?: string;
+};
+export type PortCallView = {
+  arrival: number; departure?: number | null; votes: number[]; confirmed: boolean;
+  needsSlot0?: boolean;          // 정족수는 찼지만 자리 0(입항 기록 대조) 서명이 없다
+  onChain?: boolean;             // 체인에 입항 계정이 있나(공개 기록만 있고 아직 아무도 서명하지 않았으면 false)
+  publicRecord?: PublicCallRecord;
+};
+/** GET /api/vessels, /api/vessels/:key */
+export type VesselX = VesselView & {
+  name?: string; flag?: string; vesselType?: string; screeningVotes?: number[]; calls?: PortCallView[];
+  groupLabel?: string;           // 확정 그룹(관리회사) 이름
+  pendingScreening?: { listed: boolean; asOf: number; flagTier: number; votes: number[] } | null;
+};
+/** GET /api/debtors 의 한 줄(DebtorView 에 더해) */
+export type DebtorX = DebtorView & { synthetic?: boolean; aliases?: string[]; exists?: boolean };
+
+export type RoleX = Role & {
+  short?: string; note?: string;
+  member?: { active: boolean; investorApproved?: boolean; reserve?: Money; openNotes?: number; outstanding?: Money };
+};
+
+/** GET /api/params 의 한 줄 */
+export type ParamItem = {
+  key: string; label: string; value: string | number | boolean; unit?: string; display?: string; group?: string; note?: string;
+};
+
+/** GET /api/quote?supplier=&debtor=&debtorName=&faceUsd=&recipient=&vessel= — 지금 사면 얼마인지(읽기 전용 계산) */
+export type QuoteQuery = { supplier?: string; debtor?: string; debtorName?: string; faceUsd: number; recipient: Recipient; vessel?: string };
+export type Quote = {
+  buyable: boolean;
+  grade?: Grade; score?: number; priceSource?: 'debtor' | 'new-debtor' | 'vessel' | 'none';
+  advanceRateBps?: number; feeBps?: number; advance?: Money; fee?: Money;
+  steps?: { label: string; bps: number }[];
+  blockers?: { code: string; message: string; hint?: string }[];
+  source: 'api' | 'mock' | 'screen';
+};
+
+/** POST /api/permits. maskedImage.dataUrl 은 "data:image/...;base64,..." */
+export type PermitInput = {
+  permitNo: string; bizRegNo: string; entryNo: string; vesselName: string; vesselId?: string; nationality: string;
+  totalUsd: number;
+  master: { title: string; name: string; receivedAt: number; stamp: boolean };
+  maskedImage?: { dataUrl: string; sha256: string; width: number; height: number; bytes: number };
+  maskConfirmed: boolean;
+};
+export type PermitResult =
+  | { ok: true; permitKey: Hex32; permitNoMasked: string; vesselKey: Hex32; existingLines?: number; allocated?: Money; totalFace?: Money; nextLine?: number }
+  | { ok: false; error: ApiError };
+
+/** POST /api/notes. dueDays 는 시연 날짜(하루 = secondsPerDay 초). line 을 비우면 다음 줄 번호 */
+export type NoteInput = {
+  permitKey: Hex32; line?: number; debtorName: string; debtorKey?: Hex32 | null;
+  faceUsd: number; dueDays: number; recipient: Recipient; invoiceNo?: string; deliveryTs?: number;
+};
+/** POST /api/notes/:fp/files. dataUrl 이 있으면 서버가 파일을 app/.data/files 에 두고 sha256 을 다시 계산해 맞춰 본다 */
+export type FileInput = { kind: 'po' | 'invoice' | 'receipt'; name: string; sha256?: Hex32; dataUrl?: string; masked?: boolean };
+
+export type NoteQuery = { supplier?: string; status?: string; debtor?: string; vessel?: string };
+export type NoteActionPath =
+  | 'countersign' | 'verify' | 'advance' | 'payment' | 'attest-paid' | 'overdue' | 'dispute' | 'resolve'
+  | 'cancel' | 'dismiss' | 'settle-short' | 'write-off' | 'repay';
+// 본문: payment {amountUsd?}(기본 액면), resolve {upheld: boolean}, repay {amountUsd, paidOn?, ref?, bankChargeUsd?}(운영자 수동 상환)
+export type PoolMoveKind = 'deposit' | 'withdraw' | 'junior-deposit' | 'junior-withdraw';
+export type PoolMoveInput = { amountUsd?: number; shares?: string };   // 예치는 amountUsd, 환매는 shares(micro 문자열) 또는 amountUsd
+
+/** POST /api/bank/statements { csv } — 칸: paid_on, remitter, amount, memo[, ref] (한글 머리글 입금일·송금인·금액·적요·참조도 받는다) */
+export type BankStatementResult = { statementId?: number; lines: BankLine[]; proposals: MatchProposal[]; allowance?: { maxUsd: number; bps: number } };
+/** POST /api/bank/apply { items: MatchProposal[] } */
+export type BankApplyResult = { row: number; fp: Hex32 | null; result: TxResult }[];
+
+/** POST /api/members */
+export type MemberOp =
+  | { op: 'setActive'; roleId: string; active: boolean }
+  | { op: 'setInvestorApproved'; roleId: string; approved: boolean }
+  | { op: 'register'; roleId: string };
