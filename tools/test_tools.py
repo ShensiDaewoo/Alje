@@ -7,6 +7,7 @@ sys.path.insert(0, str(Path(__file__).parent))
 import datetime as dt  # noqa: E402
 import fingerprint as fp  # noqa: E402
 import form7  # noqa: E402
+import reconcile as rc  # noqa: E402
 import screen  # noqa: E402
 
 KEY = bytes(range(32))
@@ -152,6 +153,81 @@ class Form7(unittest.TestCase):
         self.assertIn("건수 미달, 금액 충족", verdict(29, 1_000_000))
         self.assertIn("건수 충족, 금액 미달", verdict(30, 833_333))  # 합계 24,999,990원
         self.assertIn("건수 충족, 금액 충족", verdict(40, 625_000))  # 합계 정확히 2,500만 원
+
+
+
+SAMPLES = Path(__file__).parent / "samples"
+
+
+def sample_reconcile():
+    r = lambda name: rc.read(SAMPLES / f"reconcile_{name}.csv")
+    return rc.reconcile(r("permits"), r("invoices"), r("bank"), r("aliases"), dt.date(2099, 4, 30))
+
+
+class Reconcile(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.res = sample_reconcile()
+        cls.row = {x["no"]: x for x in cls.res["rows"]}
+        cls.unmatched = {(p["remitter"], str(p["amount"])): why for p, why in cls.res["unmatched"]}
+
+    def test_full_payment_with_invoice_number(self):
+        r = self.row["INV-001"]
+        self.assertEqual((r["permit_state"], r["buyer_state"], r["status"], r["kind"], r["rem"]), ("맞음", "일치", "전액", "자동", 0))
+        self.assertEqual([(str(p["date"]), p["remitter"], p["by_amount"]) for p in r["paid"]], [("2099-03-10", "합성상사 A", False)])
+
+    def test_agent_payment_under_alias(self):
+        r = self.row["INV-002"]
+        self.assertEqual((r["status"], r["kind"]), ("전액", "자동"))
+        self.assertIn("합성대리점 K · 3,200 (별칭: 합성해운 B의 송금)", rc.paid_text(r))
+        # 별칭 파일이 없으면 같은 입금은 이름이 달라 맞추지 않는다(그 송장은 만기가 지난 것으로 남는다)
+        r2 = lambda name: rc.read(SAMPLES / f"reconcile_{name}.csv")
+        res = rc.reconcile(r2("permits"), r2("invoices"), r2("bank"), [], dt.date(2099, 4, 30))
+        self.assertEqual({x["no"]: x["status"] for x in res["rows"]}["INV-002"], "만기 지남")
+        self.assertTrue(any(p["remitter"] == "합성대리점 K" and why.startswith("이름 불일치") for p, why in res["unmatched"]))
+
+    def test_partial_payment(self):
+        r = self.row["INV-003"]
+        self.assertEqual((r["status"], r["kind"], str(r["rem"])), ("부분", "사람", "3000"))
+        self.assertEqual(r["reasons"], ["남은 3,000"])
+
+    def test_amount_only_match_is_marked(self):
+        r = self.row["INV-004"]
+        self.assertEqual((r["status"], [p["by_amount"] for p in r["paid"]]), ("전액", [True]))
+        self.assertIn("(송장번호 없이 금액으로 맞춤)", rc.paid_text(r))
+
+    def test_unmatched_remittances_get_a_likely_reason(self):
+        self.assertEqual(self.unmatched[("합성무역 Z", "700")], "송장번호 없음 · 이름 불일치(채무자 목록과 별칭에 없는 송금인)")
+        self.assertTrue(self.unmatched[("합성선사 C", "999")].startswith("송장번호 없음 · 금액 불일치"))
+        self.assertEqual(self.res["summary"]["unmatched"], 3)
+
+    def test_never_match_across_debtors(self):
+        # 다른 채무자(B)가 D의 송장번호를 적어 보낸 돈은 D의 송장에 맞추지 않는다
+        why = self.unmatched[("합성해운 B", "1800")]
+        self.assertTrue(why.startswith("이름 불일치(송장 INV-005의 채무자는 합성관리 D"))
+        self.assertEqual(self.row["INV-005"]["paid"], [])
+        self.assertTrue(any("이름 불일치" in h for h in self.row["INV-005"]["reasons"]))
+
+    def test_overdue_invoice_goes_to_the_claim_bundle(self):
+        r = self.row["INV-005"]
+        self.assertEqual((r["status"], r["kind"]), ("만기 지남", "사람"))
+        self.assertEqual([x["no"] for x in self.res["bundle"]], ["INV-005"])
+        out = rc.render(self.res)
+        bundle = out.split("## 청구 증빙 묶음")[1].split("## 요약")[0]
+        self.assertIn("허가 2099-999Z9999-01-00004 줄 1 · 합성선 S-04", bundle)
+        self.assertIn("입금 미확인(다른 계좌 수금·상계는 조사하지 않음)", bundle)
+
+    def test_permit_line_total_exceeded_or_missing(self):
+        self.assertEqual((self.row["INV-006"]["permit_state"], self.row["INV-006"]["kind"]), ("금액합계 초과", "사람"))
+        self.assertEqual((self.row["INV-008"]["permit_state"], self.row["INV-008"]["buyer_state"]), ("없음", "-"))
+
+    def test_debtor_differs_from_permit_buyer(self):
+        r = self.row["INV-007"]
+        self.assertEqual((r["status"], r["buyer_state"], r["kind"]), ("전액", "불일치(허가서의 발주 회사 합성상사 A)", "사람"))
+
+    def test_summary_line(self):
+        self.assertEqual(self.res["summary"], dict(invoices=8, auto=3, review=5, waiting=0, unmatched=3))
+        self.assertIn("송장 8건 중 자동으로 맞춘 것 3건, 사람이 볼 것 5건", rc.render(self.res))
 
 
 if __name__ == "__main__":
