@@ -902,13 +902,24 @@ impl Env {
         self.open_dispute_by(0, n, imo).await
     }
 
+    /// 설정 계정을 쓰기 가능으로 넘긴다: 정족수를 채우는 서명이 선지급한 채권을 그 자리에서 연체 원금에 넣는다(6회차 G1).
     pub async fn open_dispute_by(&mut self, who: usize, n: u8, imo: u32) -> TxResult {
+        self.open_dispute_meta(who, n, imo, true).await
+    }
+
+    /// 계정 목록(IDL)대로 설정 계정을 읽기 전용으로 넘긴다(기존 클라이언트). 연체 원금은 `mark_overdue`로 따로 넣는다.
+    pub async fn open_dispute_readonly_by(&mut self, who: usize, n: u8, imo: u32) -> TxResult {
+        self.open_dispute_meta(who, n, imo, false).await
+    }
+
+    async fn open_dispute_meta(&mut self, who: usize, n: u8, imo: u32, config_writable: bool) -> TxResult {
         let a = self.att[who].insecure_clone();
         let group = self.group_of_financed(n).await;
-        let i = ix(
+        let mut i = ix(
             hangjeok::accounts::OpenDispute { attestor: a.pubkey(), config: config_pda(), vessel: vessel_pda(imo), note: note_pda(&fp(n)), group },
             hangjeok::instruction::OpenDispute {},
         );
+        i.accounts[1].is_writable = config_writable;
         self.send(&[i], &[&a]).await
     }
 

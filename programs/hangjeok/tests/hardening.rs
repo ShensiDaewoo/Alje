@@ -453,6 +453,8 @@ async fn an_upheld_dispute_after_a_part_payment_settles_what_came_in() {
     let (owner, owner_token) = e.admin_wallet(10_000 * USDC).await;
     e.repay(&owner, &owner_token, &s_token, 1, IMO, 4_000 * USDC).await.unwrap();
     e.open_dispute(1, IMO).await.unwrap();
+    // 분쟁이 열리면 돌아오지 않은 원금 3,500이 연체 원금에 들어간다
+    assert_eq!(e.config().await.impaired_principal, 3_500 * USDC);
     // 분쟁 중에는 돈을 받지 않는다
     assert_err(e.repay(&owner, &owner_token, &s_token, 1, IMO, 1_000 * USDC).await, HjError::BadStatus);
     // 관리자가 아닌 사람은 판정할 수 없다
@@ -461,6 +463,7 @@ async fn an_upheld_dispute_after_a_part_payment_settles_what_came_in() {
     // 돌아오지 않은 원금 3,500은 준비금이 메우고, 배의 이력에는 흠이 남지 않는다
     let c = e.config().await;
     assert_eq!((c.outstanding_principal, c.senior_loss_total, c.pool_cash), (0, 0, 100_000 * USDC));
+    assert_eq!(c.impaired_principal, 0);
     assert_eq!(e.balance(reserve_pda()).await, 1_500 * USDC);
     let v = e.vessel(IMO).await;
     assert_eq!((v.defaults, v.short_paid, v.on_time, v.score), (0, 0, 0, 500));
@@ -628,4 +631,173 @@ async fn a_dollar_mint_with_risky_extensions_is_refused() {
     assert_err(e.initialize_with_mint(default_params(), delegate_mint).await, HjError::MintExtensionNotAllowed);
     assert_err(e.initialize_with_mint(default_params(), fee_mint).await, HjError::MintExtensionNotAllowed);
     e.initialize(default_params()).await.unwrap();
+}
+
+#[tokio::test]
+async fn leaving_in_the_posting_lag_does_not_dump_the_loss_on_others() {
+    // 6회차 G1 장면 1: 입금 반영 기간 안에는 다른 사람이 연체 상태로 바꾸지 못한다. 그 사이 만기가 지난 것을 본 투자자가
+    // 온전한 값으로 먼저 빠지면 손실을 남은 사람이 혼자 졌다. 이제 만기+유예가 지나면 누가 불러도 돌아오지 않은 원금이
+    // 바로 연체 원금(인출 가격에서 빠지는 돈)에 들어가고, 상태와 점수만 반영 기간 뒤로 미룬다
+    let mut e = Env::with_params(params(|p| p.posting_lag_secs = 10 * 86_400)).await;
+    let arrival = e.vessel_in_port(IMO).await;
+    let (a, a_token, a_share) = e.investor(50_000 * USDC).await;
+    let (b, b_token, b_share) = e.investor(50_000 * USDC).await;
+    let (s, s_token) = e.supplier().await;
+    e.register60(&s, 1, IMO, arrival, 10_000 * USDC).await.unwrap();
+    e.receipt(&s, 1).await.unwrap();
+    e.advance(&s, &s_token, 1, IMO).await.unwrap(); // 7,500
+    // 만기 60일 + 유예 5일이 지났고 상환은 없다. 외부인이 부르면 연체 원금만 들어가고 채권·배·채무자 기록은 그대로다
+    e.advance_days(66).await;
+    e.mark_overdue(1, IMO).await.unwrap();
+    assert_eq!(e.config().await.impaired_principal, 7_500 * USDC);
+    let (n, v) = (e.note(1).await, e.vessel(IMO).await);
+    assert_eq!((n.status, n.impaired, v.overdue_open, v.score), (ST_ADVANCED, true, 0, 500));
+    assert_eq!(e.group(&n.group_key).await.overdue_open, 0);
+    // 반영 기간 안에 다시 부르면 할 일이 없다
+    assert_err(e.mark_overdue(1, IMO).await, HjError::PostingLagNotOver);
+    // 먼저 빠지는 A는 연체 원금 7,500의 절반을 덜 받는다(예전에는 50,000)
+    e.withdraw(&a, &a_token, &a_share, 50_000 * USDC).await.unwrap();
+    assert_eq!(e.balance(a_token).await, 46_250 * USDC);
+    // 반영 기간 뒤 표시하면 상태와 점수가 바뀌고 연체 원금은 두 번 들어가지 않는다
+    e.advance_days(10).await;
+    e.mark_overdue(1, IMO).await.unwrap();
+    let (n, v) = (e.note(1).await, e.vessel(IMO).await);
+    assert_eq!((n.status, v.overdue_open, v.score), (ST_OVERDUE, 1, 350));
+    assert_eq!(e.config().await.impaired_principal, 7_500 * USDC);
+    // 상각: 남은 B도 같은 몫만 진다(예전에는 42,500)
+    e.advance_days(90).await;
+    e.write_off(1, IMO, &s_token).await.unwrap();
+    assert_eq!(e.config().await.impaired_principal, 0);
+    e.withdraw(&b, &b_token, &b_share, 50_000 * USDC).await.unwrap();
+    assert_eq!(e.balance(b_token).await, 46_250 * USDC);
+    assert_books(&mut e, 0).await;
+}
+
+#[tokio::test]
+async fn leaving_during_a_dispute_does_not_dump_the_loss_on_others() {
+    // 6회차 G1 장면 2: 선지급 채권이 분쟁에 들어가면 연체로 표시할 수 없어 연체 원금이 0이었다. 이제 분쟁이 열리면
+    // 돌아오지 않은 원금이 연체 원금에 들어간다(정족수를 채우는 거래가 설정 계정을 쓰기 가능으로 넘긴 경우)
+    let mut e = Env::new().await;
+    let arrival = e.vessel_in_port(IMO).await;
+    let (a, a_token, a_share) = e.investor(50_000 * USDC).await;
+    let (b, b_token, b_share) = e.investor(50_000 * USDC).await;
+    let (s, s_token) = e.supplier().await;
+    e.register60(&s, 1, IMO, arrival, 10_000 * USDC).await.unwrap();
+    e.receipt(&s, 1).await.unwrap();
+    e.advance(&s, &s_token, 1, IMO).await.unwrap(); // 7,500
+    // 만기 전에 정족수가 분쟁을 연다
+    e.open_dispute(1, IMO).await.unwrap();
+    let (n, v) = (e.note(1).await, e.vessel(IMO).await);
+    assert_eq!((n.status, n.impaired, v.disputes_open, v.score), (ST_DISPUTED, true, 1, 500));
+    assert_eq!(e.config().await.impaired_principal, 7_500 * USDC);
+    // 이미 들어갔으니 다시 넣을 수 없다
+    e.advance_days(200).await;
+    assert_err(e.mark_overdue(1, IMO).await, HjError::BadStatus);
+    // 분쟁을 본 A는 연체 원금을 뺀 값으로 빠진다(예전에는 50,000)
+    e.withdraw(&a, &a_token, &a_share, 50_000 * USDC).await.unwrap();
+    assert_eq!(e.balance(a_token).await, 46_250 * USDC);
+    // 분쟁 인용: 손실 7,500을 두 사람이 나눠 진다(예전에는 B가 42,500)
+    e.resolve_dispute(1, IMO, &s_token, true).await.unwrap();
+    assert_eq!(e.config().await.impaired_principal, 0);
+    e.withdraw(&b, &b_token, &b_share, 50_000 * USDC).await.unwrap();
+    assert_eq!(e.balance(b_token).await, 46_250 * USDC);
+    assert_books(&mut e, 0).await;
+}
+
+#[tokio::test]
+async fn every_way_out_of_impairment_releases_it_exactly_once() {
+    // 연체 원금에서 빠지는 길(전액 상환, 나눠 갚기, 감액 종결, 상각, 분쟁 인용, 만기+유예 전 분쟁 기각)마다 그 채권 몫이
+    // 정확히 한 번 빠지고, 연체 원금이 두 번 들어가지 않는지 본다(6회차 G1)
+    let mut e = Env::with_params(params(|p| p.posting_lag_secs = 10 * 86_400)).await;
+    let arrival = e.vessel_in_port(IMO).await;
+    e.investor(200_000 * USDC).await;
+    e.junior(30_000 * USDC).await;
+    let (s, s_token) = e.supplier().await;
+    for n in 1..=8u8 {
+        e.register60(&s, n, IMO, arrival, 10_000 * USDC).await.unwrap();
+        e.receipt(&s, n).await.unwrap();
+        e.advance(&s, &s_token, n, IMO).await.unwrap(); // 7,500씩
+    }
+    let due = e.note(1).await.due_ts;
+    let (fin, fin_token) = e.admin_wallet(100_000 * USDC).await;
+    const U: u64 = 7_500 * USDC;
+
+    // 채권 1: 만기 전 분쟁 → 만기+유예 전 기각. 들어갔다가 그대로 빠진다
+    e.open_dispute(1, IMO).await.unwrap();
+    assert_eq!(e.config().await.impaired_principal, U);
+    e.resolve_dispute(1, IMO, &s_token, false).await.unwrap();
+    let n1 = e.note(1).await;
+    assert_eq!((n1.status, n1.impaired, e.config().await.impaired_principal), (ST_ADVANCED, false, 0));
+
+    // 채권 2: 설정 계정을 읽기 전용으로 넘기는 기존 클라이언트의 분쟁은 바로 넣지 않는다. 누구나 mark_overdue로 넣고(만기 전이라도),
+    // 두 번은 넣지 않는다. 선지급 전 줄의 취소·기각 명령은 듣지 않는다. 인용되면 손실만큼 빠진다
+    e.open_dispute_readonly_by(2, 2, IMO).await.unwrap();
+    e.open_dispute_readonly_by(0, 2, IMO).await.unwrap();
+    assert_eq!((e.note(2).await.status, e.config().await.impaired_principal), (ST_DISPUTED, 0));
+    e.mark_overdue(2, IMO).await.unwrap();
+    assert_eq!(e.config().await.impaired_principal, U);
+    assert_err(e.mark_overdue(2, IMO).await, HjError::BadStatus);
+    assert_err(e.cancel_unadvanced(2).await, HjError::BadStatus);
+    assert_err(e.dismiss_unadvanced_dispute(2).await, HjError::BadStatus);
+    e.resolve_dispute(2, IMO, &s_token, true).await.unwrap();
+    assert_eq!(e.config().await.impaired_principal, 0);
+
+    // 채권 3: 만기 전 분쟁 → 만기+유예 뒤 기각. 누구나 다시 넣을 수 있는 때라 연체 원금에 남는다
+    e.open_dispute(3, IMO).await.unwrap();
+    e.advance_days(66).await; // 만기 + 유예 + 1일, 입금 반영 기간 안
+    e.resolve_dispute(3, IMO, &s_token, false).await.unwrap();
+    let n3 = e.note(3).await;
+    assert_eq!((n3.status, n3.impaired, e.config().await.impaired_principal), (ST_ADVANCED, true, U));
+
+    // 채권 4~7: 반영 기간 안에 다른 사람이 부르면 연체 원금만 들어간다(상태·점수 그대로)
+    let score = e.vessel(IMO).await.score;
+    for n in [4u8, 5, 6, 7] {
+        e.mark_overdue(n, IMO).await.unwrap();
+        assert_eq!(e.note(n).await.status, ST_ADVANCED);
+    }
+    assert_eq!(e.config().await.impaired_principal, 5 * U);
+    assert_eq!((e.vessel(IMO).await.overdue_open, e.vessel(IMO).await.score), (0, score));
+
+    // 채권 4: 만기 전날 들어온 입금을 반영 기간 안에 넣는다. 빠지고, 정상이고, 소급 1건
+    e.repay_on(&fin, &fin_token, &s_token, 4, IMO, 10_000 * USDC, due - DAY).await.unwrap();
+    let c = e.config().await;
+    assert_eq!((c.impaired_principal, c.backdated_repayments), (4 * U, 1));
+    assert_eq!(e.note(4).await.status, ST_REPAID);
+
+    // 채권 5: 3,000을 받고(원금 3,000만큼 빠진다) 감액 종결(돌아오지 않은 4,500만큼 빠진다)
+    e.repay(&fin, &fin_token, &s_token, 5, IMO, 3_000 * USDC).await.unwrap();
+    assert_eq!(e.config().await.impaired_principal, 4 * U - 3_000 * USDC);
+    e.settle_short(5, IMO, &s_token).await.unwrap();
+    assert_eq!(e.config().await.impaired_principal, 3 * U);
+
+    // 반영 기간 뒤: 채권 6은 연체 상태가 되고(연체 원금은 그대로) 나눠서 늦게 다 갚는다
+    e.advance_days(10).await;
+    e.mark_overdue(6, IMO).await.unwrap();
+    assert_eq!((e.note(6).await.status, e.config().await.impaired_principal), (ST_OVERDUE, 3 * U));
+    e.repay(&fin, &fin_token, &s_token, 6, IMO, 2_000 * USDC).await.unwrap();
+    assert_eq!(e.config().await.impaired_principal, 3 * U - 2_000 * USDC);
+    e.repay(&fin, &fin_token, &s_token, 6, IMO, 8_000 * USDC).await.unwrap();
+    assert_eq!(e.config().await.impaired_principal, 2 * U);
+
+    // 채권 7: 연체 → 분쟁(이미 들어 있어 그대로) → 인용
+    e.mark_overdue(7, IMO).await.unwrap();
+    e.open_dispute(7, IMO).await.unwrap();
+    assert_eq!(e.config().await.impaired_principal, 2 * U);
+    e.resolve_dispute(7, IMO, &s_token, true).await.unwrap();
+    assert_eq!(e.config().await.impaired_principal, U);
+
+    // 채권 3: 연체 표시(두 번 넣지 않는다) → 상각
+    e.mark_overdue(3, IMO).await.unwrap();
+    assert_eq!((e.note(3).await.status, e.config().await.impaired_principal), (ST_OVERDUE, U));
+    e.advance_days(75).await;
+    e.write_off(3, IMO, &s_token).await.unwrap();
+    assert_eq!(e.config().await.impaired_principal, 0);
+
+    // 채권 1·8은 연체 원금에 들어간 적 없이(채권 1은 기각으로 빠졌다) 늦게 갚힌다. 소급으로 세지 않는다
+    for n in [1u8, 8] {
+        e.repay(&fin, &fin_token, &s_token, n, IMO, 10_000 * USDC).await.unwrap();
+    }
+    let c = e.config().await;
+    assert_eq!((c.impaired_principal, c.outstanding_principal, c.backdated_repayments), (0, 0, 1));
+    assert_books(&mut e, 0).await;
 }

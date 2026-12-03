@@ -160,9 +160,37 @@ fn nav_full(cfg: &Config) -> Result<u64> {
     Ok(cfg.pool_cash.checked_add(cfg.outstanding_principal).ok_or(HjError::MathOverflow)?)
 }
 
-/// 인출할 때 쓰는 순자산: 연체로 표시된 원금은 뺀다. 연체가 난 뒤 먼저 빠져나가는 사람이 손실을 남에게 넘기지 못한다.
+/// 인출할 때 쓰는 순자산: 연체 원금(`impaired_principal`)은 뺀다. 연체 원금은 만기+유예가 지난 선지급 채권(입금 반영 기간
+/// 안이라도 누구나 `mark_overdue`로 넣는다)과 분쟁 중인 선지급 채권의 돌아오지 않은 원금이다. 그래서 만기가 지났거나
+/// 분쟁이 열린 것을 본 사람이 먼저 빠져나가 손실을 남에게 넘기지 못한다(6회차 G1).
 fn nav_for_exit(cfg: &Config) -> Result<u64> {
     Ok(nav_full(cfg)?.saturating_sub(cfg.impaired_principal))
+}
+
+/// 선지급 원금 중 아직 돌아오지 않은 금액. 연체 원금에 잡힌 채권은 상환이 들어올 때마다 연체 원금도 같은 만큼 줄므로,
+/// 연체 원금에 잡혀 있는 동안 이 값은 그 채권이 연체 원금에 보태고 있는 금액과 같다.
+fn unrecovered(n: &Note) -> u64 {
+    n.advance - n.repaid.min(n.advance)
+}
+
+/// 선지급한 채권의 돌아오지 않은 원금을 연체 원금에 넣는다(이미 넣었으면 그대로). 빠지는 길은 상환(`repay_note`가
+/// 원금만큼 줄이고 `close_out`이 남은 손실만큼 줄인다)과 만기+유예 전 분쟁 기각(`unimpair`) 둘뿐이고, 둘 다 한 번만 뺀다.
+fn impair(cfg: &mut Config, n: &mut Note) -> u64 {
+    if n.advance == 0 || n.impaired {
+        return 0;
+    }
+    let u = unrecovered(n);
+    n.impaired = true;
+    cfg.impaired_principal = cfg.impaired_principal.saturating_add(u);
+    u
+}
+
+/// 연체 원금에서 그 채권 몫을 뺀다(만기+유예 전에 분쟁이 기각됐을 때만 쓴다).
+fn unimpair(cfg: &mut Config, n: &mut Note) {
+    if n.impaired {
+        cfg.impaired_principal = cfg.impaired_principal.saturating_sub(unrecovered(n));
+        n.impaired = false;
+    }
 }
 
 pub struct Closing {
@@ -271,6 +299,11 @@ fn close_out<'info>(
     v.outstanding = v.outstanding.saturating_sub(s.loss);
     sr.outstanding = sr.outstanding.saturating_sub(s.loss);
     g.outstanding = g.outstanding.saturating_sub(s.loss);
+    // 입금일 소급: 연체 원금에 잡힌(연체로 표시됐거나 입금 반영 기간 안에 연체 원금만 반영된) 채권이 만기+유예 안의
+    // 은행 입금일로 전액 입금·감액 종결되면 정상으로 센다. 그런 채권 수를 채권마다 한 번 센다(입금을 나눠 넣어도 한 번)
+    if (kind == CLOSE_FULL || kind == CLOSE_SHORT) && n.impaired && now <= n.due_ts + p.grace_secs as i64 {
+        cfg.backdated_repayments = cfg.backdated_repayments.saturating_add(1);
+    }
     if n.impaired {
         cfg.impaired_principal = cfg.impaired_principal.saturating_sub(s.loss);
         n.impaired = false;
@@ -1028,30 +1061,41 @@ pub mod hangjeok {
     }
 
     /// 만기와 유예가 지나면 누구나 호출할 수 있다(호출자가 서명한다).
-    /// 선지급한 채권은 매입 금융회사(관리자)만 만기와 유예 뒤 바로 표시하고, 다른 사람은 입금 반영 기간(`posting_lag_secs`)이
-    /// 더 지나야 표시한다. 둘째 길에서는 은행 입금이 들어왔어도 상환 입력이 늦을 수 있어서, 들어온 돈이 연체로 찍히지 않게 한다.
+    /// 선지급한 채권은 만기와 유예가 지나면 누가 부르든 돌아오지 않은 원금을 바로 연체 원금(인출용 순자산에서 빠지는 돈)에
+    /// 넣는다(6회차 G1). 상태(연체)와 점수·미결 연체 건수는 매입 금융회사(관리자)가 부르거나 입금 반영 기간(`posting_lag_secs`)이
+    /// 더 지난 뒤에만 바꾼다. 반영 기간 안에 다른 사람이 부르면 연체 원금만 들어가고 채권은 선지급 상태로 남는다(그 뒤 상환이
+    /// 들어오면 연체 원금도 빠진다). 둘째 길에서는 은행 입금이 들어왔어도 상환 입력이 늦을 수 있어서, 들어온 돈이 점수에
+    /// 연체로 찍히지 않게 한 것이다. 연체 원금이 이미 들어간 채권을 반영 기간 안에 다시 부르면 `PostingLagNotOver`다.
+    /// 분쟁 중인 선지급 채권은 만기 전이라도 누구나 불러 연체 원금에 넣는다(상태·점수는 그대로. 분쟁을 여는 거래에
+    /// 설정 계정을 쓰기 가능으로 넘기면 `open_dispute`가 그 자리에서 넣는다).
     /// 풀의 돈이 나가지 않은 채권은 증빙(선장 서명이나 검증자 대조)이 있어야 연체로 남길 수 있다.
     /// 증빙 없는 신고만으로 남의 배 점수를 깎을 수 없다.
-    /// 선지급한 채권이면 채무자 그룹 계정을 함께 넘겨야 한다(선지급하지 않은 채권은 선박 기록만 움직인다).
+    /// 선지급한 채권을 연체 상태로 바꿀 때는 채무자 그룹 계정을 함께 넘겨야 한다(선지급하지 않은 채권은 선박 기록만 움직인다).
     pub fn mark_overdue(ctx: Context<MarkOverdue>) -> Result<()> {
         let now = Clock::get()?.unix_timestamp;
         let by_admin = ctx.accounts.caller.key() == ctx.accounts.config.admin;
         let cfg = &mut ctx.accounts.config;
         let n = &mut ctx.accounts.note;
+        if n.status == ST_DISPUTED {
+            // 분쟁 중인 선지급 채권: 판정까지 돌아오지 않은 원금을 연체 원금으로 본다
+            require!(n.advance > 0 && !n.impaired, HjError::BadStatus);
+            let u = impair(cfg, n);
+            emit!(NoteImpaired { fingerprint: n.fingerprint, vessel_key: n.vessel_key, unrecovered: u });
+            return Ok(());
+        }
         require!(n.status == ST_REGISTERED || n.status == ST_ADVANCED, HjError::BadStatus);
         let overdue_at = n.due_ts + cfg.params.grace_secs as i64;
         require!(now > overdue_at, HjError::NotYetDue);
-        require!(
-            n.advance == 0 || by_admin || now > overdue_at + cfg.params.posting_lag_secs as i64,
-            HjError::PostingLagNotOver
-        );
         require!(n.advance > 0 || n.evidence != EVIDENCE_NONE, HjError::NoEvidence);
-        if n.advance > 0 && !n.impaired {
-            // 돌아오지 않은 원금을 인출용 순자산에서 뺀다.
-            n.impaired = true;
-            let unrecovered = n.advance - n.repaid.min(n.advance);
-            cfg.impaired_principal = cfg.impaired_principal.saturating_add(unrecovered);
+        if n.advance > 0 && !by_admin && now <= overdue_at + cfg.params.posting_lag_secs as i64 {
+            // 입금 반영 기간 안의 다른 사람: 연체 원금만 넣고 상태·점수는 그대로 둔다. 이미 넣었으면 할 일이 없다
+            require!(!n.impaired, HjError::PostingLagNotOver);
+            let u = impair(cfg, n);
+            emit!(NoteImpaired { fingerprint: n.fingerprint, vessel_key: n.vessel_key, unrecovered: u });
+            return Ok(());
         }
+        // 돌아오지 않은 원금을 인출용 순자산에서 뺀다(입금 반영 기간 안에 이미 뺐으면 그대로).
+        impair(cfg, n);
         n.prev_status = n.status;
         n.status = ST_OVERDUE;
         let v = &mut ctx.accounts.vessel;
@@ -1096,6 +1140,16 @@ pub mod hangjeok {
         n.prev_status = n.status;
         n.status = ST_DISPUTED;
         emit!(NoteDisputed { fingerprint: n.fingerprint, vessel_key: n.vessel_key });
+        // 분쟁에 들어간 선지급 채권은 판정까지 돌아오지 않은 원금을 연체 원금으로 본다(6회차 G1). 분쟁을 본 사람이 먼저
+        // 빠져나가 손실을 남에게 넘기지 못하게 한다. 설정 계정은 이 명령의 계정 목록에서 읽기 전용이라(기존 클라이언트와
+        // 맞추려고 그대로 둔다), 정족수를 채우는 거래가 설정 계정을 쓰기 가능으로 넘길 때만 여기서 넣는다. 아니면 누구나
+        // `mark_overdue`로 넣는다(같은 거래에 붙여도 된다)
+        if n.advance > 0 && !n.impaired && ctx.accounts.config.to_account_info().is_writable {
+            let cfg = &mut ctx.accounts.config;
+            let u = impair(cfg, n);
+            cfg.exit(&crate::ID)?;
+            emit!(NoteImpaired { fingerprint: n.fingerprint, vessel_key: n.vessel_key, unrecovered: u });
+        }
         Ok(())
     }
 
@@ -1110,6 +1164,12 @@ pub mod hangjeok {
         a.vessel.disputes_open = a.vessel.disputes_open.saturating_sub(1);
         if !upheld {
             a.note.status = a.note.prev_status;
+            // 선지급 상태에서 분쟁에 들어가며 연체 원금에 넣은 채권은, 아직 만기+유예 전이면 기각과 함께 뺀다.
+            // 만기+유예가 지났으면 누구나 다시 넣을 수 있으므로 그대로 둔다(선지급 상태에서 연체 원금에 들어가는 것은
+            // 만기+유예 뒤이거나 분쟁일 때뿐이라, 만기+유예 전의 선지급 채권이 연체 원금에 있으면 분쟁이 넣은 것이다)
+            if a.note.status == ST_ADVANCED && now <= a.note.due_ts + a.config.params.grace_secs as i64 {
+                unimpair(&mut a.config, &mut a.note);
+            }
             if a.note.status == ST_OVERDUE {
                 a.vessel.overdue_open = a.vessel.overdue_open.saturating_add(1);
                 if a.note.advance > 0 {
@@ -1396,7 +1456,8 @@ pub mod hangjeok {
     /// 금액이 그 송장과 맞을 때만 넣는다. 업체가 자기 돈으로 메운 돈은 상환이 아니다(그 채권은 연체·상각으로 둔다).
     /// `paid_on`은 은행 내역의 입금일이다. 정상·지연 판정과 수수료 기간은 관리자가 넣은 시각이 아니라 이 날로 센다.
     /// `remit_ref`는 송금 참조의 해시다. 둘 다 채권 계정에 남는다(입금일은 가장 늦은 것, 송금 참조는 마지막 것).
-    /// 연체로 표시된 채권에 만기+유예 안의 입금일이 들어오면 정상으로 세되, 입금일 소급 건수(`backdated_repayments`)를 하나 센다.
+    /// 연체 원금에 잡힌 채권(연체로 표시됐거나 입금 반영 기간 안에 연체 원금만 반영된 채권)이 만기+유예 안의 입금일로 닫히면
+    /// 정상으로 세되, 입금일 소급 건수(`backdated_repayments`)를 채권마다 한 번 센다.
     /// 여러 번에 나눠 들어와도 되고, 액면을 다 채우는 순간 채권이 닫힌다.
     /// 들어온 돈은 선지급 원금부터 채운다(그만큼은 바로 풀 현금이 된다). 원금을 넘는 부분은 닫힐 때
     /// 수수료 → 준비금 → 공급자 순으로 나눈다. 일부만 내고 채권을 닫아 버리는 길은 없다.
@@ -1438,10 +1499,7 @@ pub mod hangjeok {
             a.mint.decimals,
         )?;
 
-        // 입금일과 송금 참조를 채권에 남긴다. 연체 표시 뒤에 유예 안의 입금일이 들어오면 소급으로 따로 센다
-        if a.note.status == ST_OVERDUE && paid_on <= a.note.due_ts + a.config.params.grace_secs as i64 {
-            a.config.backdated_repayments = a.config.backdated_repayments.saturating_add(1);
-        }
+        // 입금일과 송금 참조를 채권에 남긴다. 입금일 소급은 채권이 닫힐 때 센다(`close_out`)
         a.note.paid_on = a.note.paid_on.max(paid_on);
         a.note.remit_ref = remit_ref;
 

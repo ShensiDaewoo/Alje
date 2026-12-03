@@ -415,10 +415,15 @@ async fn a_stranger_waits_out_the_posting_lag_before_marking_a_financed_line_ove
     }
     let due1 = e.note(1).await.due_ts;
 
-    // 만기 + 유예 + 1일: 다른 사람은 선지급한 줄을 아직 표시하지 못한다. 선지급하지 않은 줄은 바로 표시한다
+    // 만기 + 유예 + 1일: 다른 사람이 부르면 선지급한 줄은 돌아오지 않은 원금만 연체 원금에 들어가고(인출 가격에서 빠진다),
+    // 상태와 점수는 그대로다(6회차 G1). 같은 줄을 반영 기간 안에 다시 부르면 할 일이 없다. 선지급하지 않은 줄은 바로 표시한다
     e.advance_days(66).await;
+    e.mark_overdue(1, IMO).await.unwrap();
+    e.mark_overdue(5, IMO).await.unwrap();
     assert_err(e.mark_overdue(1, IMO).await, HjError::PostingLagNotOver);
-    assert_err(e.mark_overdue(5, IMO).await, HjError::PostingLagNotOver);
+    assert_eq!(e.config().await.impaired_principal, 8_250 * USDC);
+    assert_eq!((e.note(1).await.status, e.note(1).await.impaired, e.note(5).await.status), (ST_ADVANCED, true, ST_ADVANCED));
+    assert_eq!((e.group(&a).await.overdue_open, e.group(&a).await.score, e.vessel(IMO).await.overdue_open), (0, 500, 0));
     e.mark_overdue(4, IMO).await.unwrap();
     // 그 사이 같은 채무자의 다른 송장은 B등급 조건(75%, 1.8%)으로 팔린다
     e.screen(0, IMO, false).await.unwrap();
@@ -430,16 +435,19 @@ async fn a_stranger_waits_out_the_posting_lag_before_marking_a_financed_line_ove
     let admin = e.admin.insecure_clone();
     e.mark_overdue_by(&admin, 3, IMO).await.unwrap();
     assert_eq!(e.group(&a).await.overdue_open, 1);
-    // 줄 1은 만기 전날 들어온 입금을 늦게 넣었다. 연체 표시가 없었으므로 소급 입금으로 세지 않는다
+    // 줄 1은 만기 전날 들어온 입금을 늦게 넣었다. 점수에는 연체가 찍힌 적이 없고 정상 1건이 된다. 연체 원금에서는 빠지고,
+    // 연체 원금에 잡힌 뒤 유예 안의 입금일로 닫혔으므로 소급 입금으로 한 번 센다
     let (fin, fin_token) = e.admin_wallet(10_000 * USDC).await;
     e.repay_on(&fin, &fin_token, &s_token, 1, IMO, 10_000 * USDC, due1 - DAY).await.unwrap();
     assert_eq!(e.note(1).await.status, ST_REPAID);
-    assert_eq!(e.config().await.backdated_repayments, 0);
-    // 입금 반영 기간이 지나면 누구나 표시한다
+    let c = e.config().await;
+    assert_eq!((c.backdated_repayments, c.impaired_principal), (1, 1_500 * USDC));
+    // 입금 반영 기간이 지나면 누구나 표시한다(줄 5는 연체 원금에 이미 들어 있어 두 번 넣지 않는다)
     e.advance_days(3).await;
     e.mark_overdue(5, IMO).await.unwrap();
     let g = e.group(&a).await;
     assert_eq!((g.on_time, g.overdue_open), (1, 2));
+    assert_eq!(e.config().await.impaired_principal, 1_500 * USDC);
 
     // 설정 검사: 유예 + 입금 반영 기간은 상각 기한보다 짧아야 한다
     let mut e = Env::bare().await;

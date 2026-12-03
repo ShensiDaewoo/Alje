@@ -21,6 +21,10 @@ pub struct NoteSettled { pub fingerprint: [u8; 32], pub vessel_key: [u8; 32], pu
 pub struct NoteOverdue { pub fingerprint: [u8; 32], pub vessel_key: [u8; 32], pub score_after: u16 }
 #[event]
 pub struct NoteDisputed { pub fingerprint: [u8; 32], pub vessel_key: [u8; 32] }
+/// 선지급한 채권의 돌아오지 않은 원금이 연체 원금(인출용 순자산에서 빠지는 돈)에 들어갔다. 상태·점수는 바뀌지 않았다
+/// (입금 반영 기간 안의 연체 표시, 또는 분쟁 중인 채권). 상태가 연체로 바뀌는 표시는 `NoteOverdue`다.
+#[event]
+pub struct NoteImpaired { pub fingerprint: [u8; 32], pub vessel_key: [u8; 32], pub unrecovered: u64 }
 #[event]
 pub struct DisputeResolved { pub fingerprint: [u8; 32], pub vessel_key: [u8; 32], pub upheld: bool }
 #[event]
