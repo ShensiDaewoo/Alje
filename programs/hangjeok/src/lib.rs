@@ -427,7 +427,9 @@ pub mod hangjeok {
         );
         // 달러 토큰 민트의 Token-2022 확장을 본다(5회차 F12). 이체 수수료가 붙으면 장부(`pool_cash`)가 금고 잔액보다 커지고,
         // 이체 훅은 상환·인출을 남의 프로그램에 맡기고, 영구 위임은 발행자가 금고를 옮기게 하고, 기본 계좌 상태(동결)는
-        // 새 계좌를 막는다. 넷 중 하나라도 있는 민트는 받지 않는다. 확장이 없는 옛 토큰 프로그램 민트는 그대로 받는다
+        // 새 계좌를 막고, 멈춤(Pausable)은 발행자가 모든 이체를 세운다. 다섯 중 하나라도 있는 민트는 받지 않는다.
+        // 동결 권한이 있는 민트도 받지 않는다(발행자가 금고를 동결하면 상환·인출이 멈춘다, 6회차 G5).
+        // 확장과 동결 권한이 없는 옛 토큰 프로그램 민트는 그대로 받는다
         {
             let info = ctx.accounts.mint.to_account_info();
             let data = info.try_borrow_data()?;
@@ -437,11 +439,13 @@ pub mod hangjeok {
                 ExtensionType::TransferHook,
                 ExtensionType::PermanentDelegate,
                 ExtensionType::DefaultAccountState,
+                ExtensionType::Pausable,
             ];
             require!(
                 !st.get_extension_types()?.iter().any(|t| banned.contains(t)),
                 HjError::MintExtensionNotAllowed
             );
+            require!(st.base.freeze_authority.is_none(), HjError::MintFreezeAuthority);
         }
         let c = &mut ctx.accounts.config;
         c.admin = ctx.accounts.admin.key();

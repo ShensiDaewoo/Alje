@@ -611,36 +611,50 @@ async fn an_unfinanced_line_is_not_written_off() {
 #[tokio::test]
 async fn a_dollar_mint_with_risky_extensions_is_refused() {
     // 달러 토큰 민트에 영구 위임(발행자가 금고를 옮길 수 있다)이나 이체 수수료(장부가 금고보다 커진다) 확장이 있으면
-    // 설정을 만들지 않는다(5회차 F12). 확장 없는 민트는 받는다
+    // 설정을 만들지 않는다(5회차 F12). 발행자가 모든 이체를 멈추는 Pausable 확장과 민트의 동결 권한도 받지 않는다
+    // (6회차 G5: 멈추거나 금고를 동결하면 인출·상환이 모두 막혔다). 확장도 동결 권한도 없는 민트는 받는다
     use anchor_lang::prelude::Pubkey;
     use anchor_spl::token_2022::spl_token_2022::{self, extension::ExtensionType, state::Mint as SplMint};
-    async fn make(e: &mut Env, ext: ExtensionType) -> Pubkey {
+    async fn make(e: &mut Env, ext: Option<ExtensionType>, freeze: bool) -> Pubkey {
         let (payer, admin, mint) = (e.ctx.payer.pubkey(), e.admin.pubkey(), Keypair::new());
-        let len = ExtensionType::try_calculate_account_len::<SplMint>(&[ext]).unwrap();
+        let exts: Vec<ExtensionType> = ext.into_iter().collect();
+        let len = ExtensionType::try_calculate_account_len::<SplMint>(&exts).unwrap();
         let rent = e.ctx.banks_client.get_rent().await.unwrap().minimum_balance(len);
-        let init_ext = match ext {
-            ExtensionType::PermanentDelegate => {
-                spl_token_2022::instruction::initialize_permanent_delegate(&token_program(), &mint.pubkey(), &admin).unwrap()
-            }
-            _ => spl_token_2022::extension::transfer_fee::instruction::initialize_transfer_fee_config(
-                &token_program(), &mint.pubkey(), Some(&admin), Some(&admin), 100, u64::MAX,
-            )
-            .unwrap(),
-        };
-        let ixs = [
-            create_account(&payer, &mint.pubkey(), rent, len as u64, &token_program()),
-            init_ext,
-            spl_token_2022::instruction::initialize_mint2(&token_program(), &mint.pubkey(), &admin, None, 6).unwrap(),
-        ];
+        let mut ixs = vec![create_account(&payer, &mint.pubkey(), rent, len as u64, &token_program())];
+        match ext {
+            Some(ExtensionType::PermanentDelegate) => ixs.push(
+                spl_token_2022::instruction::initialize_permanent_delegate(&token_program(), &mint.pubkey(), &admin).unwrap(),
+            ),
+            Some(ExtensionType::Pausable) => ixs.push(
+                spl_token_2022::extension::pausable::instruction::initialize(&token_program(), &mint.pubkey(), &admin).unwrap(),
+            ),
+            Some(_) => ixs.push(
+                spl_token_2022::extension::transfer_fee::instruction::initialize_transfer_fee_config(
+                    &token_program(), &mint.pubkey(), Some(&admin), Some(&admin), 100, u64::MAX,
+                )
+                .unwrap(),
+            ),
+            None => {}
+        }
+        let freeze_authority = freeze.then_some(admin);
+        ixs.push(
+            spl_token_2022::instruction::initialize_mint2(&token_program(), &mint.pubkey(), &admin, freeze_authority.as_ref(), 6)
+                .unwrap(),
+        );
         e.send(&ixs, &[&mint]).await.unwrap();
         mint.pubkey()
     }
     let mut e = Env::bare().await;
-    let delegate_mint = make(&mut e, ExtensionType::PermanentDelegate).await;
-    let fee_mint = make(&mut e, ExtensionType::TransferFeeConfig).await;
+    let delegate_mint = make(&mut e, Some(ExtensionType::PermanentDelegate), false).await;
+    let fee_mint = make(&mut e, Some(ExtensionType::TransferFeeConfig), false).await;
+    let pausable_mint = make(&mut e, Some(ExtensionType::Pausable), false).await;
+    let freezable_mint = make(&mut e, None, true).await;
+    let plain_mint = make(&mut e, None, false).await;
     assert_err(e.initialize_with_mint(default_params(), delegate_mint).await, HjError::MintExtensionNotAllowed);
     assert_err(e.initialize_with_mint(default_params(), fee_mint).await, HjError::MintExtensionNotAllowed);
-    e.initialize(default_params()).await.unwrap();
+    assert_err(e.initialize_with_mint(default_params(), pausable_mint).await, HjError::MintExtensionNotAllowed);
+    assert_err(e.initialize_with_mint(default_params(), freezable_mint).await, HjError::MintFreezeAuthority);
+    e.initialize_with_mint(default_params(), plain_mint).await.unwrap();
 }
 
 #[tokio::test]
