@@ -12,7 +12,7 @@
 
 | | |
 |---|---|
-| 시험 | `cargo test -p hangjeok` · `python3 -m unittest tools/test_tools.py` · 바이트코드로: `HANGJEOK_SBF=1 SBF_OUT_DIR=$PWD/target/deploy cargo test -p hangjeok --tests` |
+| 시험 | `cargo test -p hangjeok` · `python3 -m unittest tools/test_tools.py` · 바이트코드로: `HANGJEOK_SBF=1 SBF_OUT_DIR=$PWD/target/deploy cargo test -p hangjeok --tests`(CI는 네이티브만 돌린다. 바이트코드 실행 기록 [runs/bytecode-tests-2026-12-03.txt](runs/bytecode-tests-2026-12-03.txt)) |
 | 실제 검증기에서 전체 흐름 | `scripts/local.sh` (검증기를 띄우고 배포한 뒤 흐름 실행, 약 2분). 기록은 [runs/](runs/) |
 | 데모 화면 | `node scripts/build_web.mjs` → [web/index.html](web/index.html). 업체 화면, 선박 조회, 선지급 계산, 실행 재생, 손실 배분 |
 | 모의실험 | `python3 sim/threshold.py` · `python3 sim/structure_v5.py` · `python3 sim/pilot_v6.py` (같은 시드면 같은 결과) |

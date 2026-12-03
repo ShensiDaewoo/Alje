@@ -1,0 +1,34 @@
+항적 바이트코드 시험 기록(로컬 실행, CI는 네이티브 시험만 돌린다)
+날짜: 2026-12-03T08:39:10Z
+소스: 커밋 1de8ad5 위의 programs/ (programs/ 아래 커밋 안 된 변경 0개)
+도구: solana-cli 4.1.2 (src:182084b8; feat:c763ae0a, client:Agave) / cargo-build-sbf 4.1.0 / cargo 1.100.1 (3acc79c0c 2026-11-05)
+
+굽기: rm -f target/deploy/hangjeok.so && cargo build-sbf --manifest-path programs/hangjeok/Cargo.toml --sbf-out-dir target/deploy
+결과: BUILD_EXIT=0, hangjeok.so 769536바이트, sha256 a00afe6713b366ce7a0556367b7fc9da300cb1d761f86b1f016b8a3b88049254
+
+시험: HANGJEOK_SBF=1 SBF_OUT_DIR=$PWD/target/deploy cargo test -p hangjeok --tests
+요약: 통합 시험 82개(시험 파일 10개)가 모두 실제 바이트코드(target/deploy/hangjeok.so)를 불러 통과했다. 순수 계산 15개(src/lib.rs)는 바이트코드와 무관하게 네이티브로 돈다.
+아래는 시험 로그의 줄을 그대로 옮긴 것이다(빌드 경로만 지웠다).
+Running unittests src/lib.rs 
+test result: ok. 15 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+Running tests/debtor.rs 
+test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.41s
+Running tests/flow.rs 
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.70s
+Running tests/hardening.rs 
+test result: ok. 20 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.69s
+Running tests/history.rs 
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.56s
+Running tests/permit.rs 
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.65s
+Running tests/reject.rs 
+test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.64s
+Running tests/replay_busan.rs 
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.69s
+Running tests/rules.rs 
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.94s
+Running tests/shares.rs 
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.54s
+Running tests/structure.rs 
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.23s
+TEST_EXIT=0

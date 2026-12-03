@@ -18,5 +18,9 @@ jobs:
           pip install numpy
           python3 sim/threshold.py > /dev/null
           git diff --exit-code sim/results/threshold.json
+      - name: 모의실험 재현(첫해 조건)
+        run: |
+          python3 sim/pilot_v6.py > /dev/null
+          git diff --exit-code sim/results/pilot_v6.md
       - name: 문서와 코드 대조
         run: node scripts/check_docs.mjs
