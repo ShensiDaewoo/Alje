@@ -305,6 +305,8 @@ impl Env {
     pub async fn config(&mut self) -> Config { self.load(config_pda()).await }
     pub async fn vessel(&mut self, imo: u32) -> Vessel { self.load(vessel_pda(imo)).await }
     pub async fn note(&mut self, n: u8) -> Note { self.load(note_pda(&fp(n))).await }
+    /// 지문으로 채권을 읽는다(등록부 비밀키로 만든 실제 형식의 지문을 쓰는 시험용)
+    pub async fn note_fp(&mut self, f: [u8; 32]) -> Note { self.load(note_pda(&f)).await }
     pub async fn note_of(&mut self, n: u8) -> Note { self.note(n).await }
     pub async fn sres(&mut self, supplier: &Pubkey) -> SupplierReserve { self.load(sres_pda(supplier)).await }
     pub async fn group(&mut self, g: &[u8; 32]) -> Group { self.load(group_pda(g)).await }
@@ -529,12 +531,16 @@ impl Env {
     }
 
     pub async fn countersign(&mut self, master: &Keypair, n: u8, imo: u32, arrival: i64) -> TxResult {
+        self.countersign_fp(master, fp(n), imo, arrival).await
+    }
+
+    pub async fn countersign_fp(&mut self, master: &Keypair, f: [u8; 32], imo: u32, arrival: i64) -> TxResult {
         let i = ix(
             hangjeok::accounts::CountersignNote {
                 master: master.pubkey(),
                 config: config_pda(),
                 port_call: call_pda(imo, arrival),
-                note: note_pda(&fp(n)),
+                note: note_pda(&f),
             },
             hangjeok::instruction::CountersignNote {},
         );
@@ -550,8 +556,12 @@ impl Env {
 
     /// 공급업체가 인수증 해시만 붙인다(아직 증빙 아님).
     pub async fn attach_receipt(&mut self, sup: &Keypair, n: u8, hash: [u8; 32]) -> TxResult {
+        self.attach_receipt_fp(sup, fp(n), hash).await
+    }
+
+    pub async fn attach_receipt_fp(&mut self, sup: &Keypair, f: [u8; 32], hash: [u8; 32]) -> TxResult {
         let i = ix(
-            hangjeok::accounts::AttachReceipt { supplier: sup.pubkey(), note: note_pda(&fp(n)) },
+            hangjeok::accounts::AttachReceipt { supplier: sup.pubkey(), note: note_pda(&f) },
             hangjeok::instruction::AttachReceipt { receipt_hash: hash },
         );
         self.send(&[i], &[sup]).await
@@ -563,8 +573,12 @@ impl Env {
     }
 
     pub async fn verify_doc_by(&mut self, a: &Keypair, n: u8) -> TxResult {
+        self.verify_doc_fp(a, fp(n)).await
+    }
+
+    pub async fn verify_doc_fp(&mut self, a: &Keypair, f: [u8; 32]) -> TxResult {
         let i = ix(
-            hangjeok::accounts::VerifyDocument { attestor: a.pubkey(), config: config_pda(), note: note_pda(&fp(n)) },
+            hangjeok::accounts::VerifyDocument { attestor: a.pubkey(), config: config_pda(), note: note_pda(&f) },
             hangjeok::instruction::VerifyDocument {},
         );
         self.send(&[i], &[a]).await
@@ -651,24 +665,36 @@ impl Env {
 
     /// 선지급에 쓰일 채무자 그룹: 검증자가 확인한 발주 회사가 있으면 그 회사, 없으면 배의 확정 그룹.
     pub async fn debtor_group_of(&mut self, n: u8, imo: u32) -> [u8; 32] {
-        let nt = self.note_of(n).await;
+        self.debtor_group_fp(fp(n), imo).await
+    }
+
+    pub async fn debtor_group_fp(&mut self, f: [u8; 32], imo: u32) -> [u8; 32] {
+        let nt = self.note_fp(f).await;
         if nt.debtor_confirmed && nt.debtor_key != [0; 32] { nt.debtor_key } else { self.vessel(imo).await.confirmed_group }
     }
 
     pub async fn advance(&mut self, sup: &Keypair, sup_token: &Pubkey, n: u8, imo: u32) -> TxResult {
-        let g = self.debtor_group_of(n, imo).await;
-        self.advance_in_group(sup, sup_token, n, imo, &g).await
+        self.advance_fp(sup, sup_token, fp(n), imo).await
+    }
+
+    pub async fn advance_fp(&mut self, sup: &Keypair, sup_token: &Pubkey, f: [u8; 32], imo: u32) -> TxResult {
+        let g = self.debtor_group_fp(f, imo).await;
+        self.advance_in_group_fp(sup, sup_token, f, imo, &g).await
     }
 
     /// 그룹 계정을 직접 골라 선지급을 시도한다(맞지 않는 그룹 계정은 거절돼야 한다).
     pub async fn advance_in_group(&mut self, sup: &Keypair, sup_token: &Pubkey, n: u8, imo: u32, g: &[u8; 32]) -> TxResult {
+        self.advance_in_group_fp(sup, sup_token, fp(n), imo, g).await
+    }
+
+    pub async fn advance_in_group_fp(&mut self, sup: &Keypair, sup_token: &Pubkey, f: [u8; 32], imo: u32, g: &[u8; 32]) -> TxResult {
         let i = ix2(
             hangjeok::accounts::Advance {
                 supplier: sup.pubkey(),
                 member: member_pda(&sup.pubkey()),
                 config: config_pda(),
                 vessel: vessel_pda(imo),
-                note: note_pda(&fp(n)),
+                note: note_pda(&f),
                 supplier_reserve: sres_pda(&sup.pubkey()),
                 group: group_pda(g),
                 pair: pair_pda(&sup.pubkey(), g),
@@ -705,14 +731,19 @@ impl Env {
     /// 은행 입금일을 정해 상환한다.
     #[allow(clippy::too_many_arguments)]
     pub async fn repay_on(&mut self, payer: &Keypair, payer_token: &Pubkey, sup_token: &Pubkey, n: u8, imo: u32, amount: u64, paid_on: i64) -> TxResult {
-        let nt = self.note_of(n).await;
+        self.repay_fp(payer, payer_token, sup_token, fp(n), imo, amount, paid_on).await
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub async fn repay_fp(&mut self, payer: &Keypair, payer_token: &Pubkey, sup_token: &Pubkey, f: [u8; 32], imo: u32, amount: u64, paid_on: i64) -> TxResult {
+        let nt = self.note_fp(f).await;
         let (note_supplier, g) = (nt.supplier, nt.group_key);
         let i = ix2(
             hangjeok::accounts::RepayNote {
                 payer: payer.pubkey(),
                 config: config_pda(),
                 vessel: vessel_pda(imo),
-                note: note_pda(&fp(n)),
+                note: note_pda(&f),
                 supplier_reserve: sres_pda(&note_supplier),
                 group: group_pda(&g),
                 pair: pair_pda(&note_supplier, &g),
@@ -730,14 +761,18 @@ impl Env {
     }
 
     pub async fn record_payment(&mut self, sup: &Keypair, n: u8, imo: u32, amount: u64) -> TxResult {
-        let note_supplier = self.note_of(n).await.supplier;
-        let g = self.debtor_group_of(n, imo).await;
+        self.record_payment_fp(sup, fp(n), imo, amount).await
+    }
+
+    pub async fn record_payment_fp(&mut self, sup: &Keypair, f: [u8; 32], imo: u32, amount: u64) -> TxResult {
+        let note_supplier = self.note_fp(f).await.supplier;
+        let g = self.debtor_group_fp(f, imo).await;
         let i = ix(
             hangjeok::accounts::RecordPayment {
                 supplier: sup.pubkey(),
                 config: config_pda(),
                 vessel: vessel_pda(imo),
-                note: note_pda(&fp(n)),
+                note: note_pda(&f),
                 supplier_reserve: sres_pda(&note_supplier),
                 pair: pair_pda(&note_supplier, &g),
                 system_program: anchor_lang::system_program::ID,
@@ -749,13 +784,17 @@ impl Env {
 
     /// 검증자 한 곳이 금융을 쓰지 않은 채권의 은행 입금을 확인했다고 서명한다(쌍은 수금 신고 때 정해진다).
     pub async fn attest_paid(&mut self, who: usize, n: u8) -> TxResult {
+        self.attest_paid_fp(who, fp(n)).await
+    }
+
+    pub async fn attest_paid_fp(&mut self, who: usize, f: [u8; 32]) -> TxResult {
         let a = self.att[who].insecure_clone();
-        let nt = self.note_of(n).await;
+        let nt = self.note_fp(f).await;
         let i = ix(
             hangjeok::accounts::AttestPaid {
                 attestor: a.pubkey(),
                 config: config_pda(),
-                note: note_pda(&fp(n)),
+                note: note_pda(&f),
                 pair: pair_pda(&nt.supplier, &nt.group_key),
             },
             hangjeok::instruction::AttestPaid {},
@@ -845,13 +884,17 @@ impl Env {
     }
 
     pub async fn cancel_unadvanced_by(&mut self, who: &Keypair, n: u8) -> TxResult {
-        let nt = self.note_of(n).await;
+        self.cancel_unadvanced_fp(who, fp(n)).await
+    }
+
+    pub async fn cancel_unadvanced_fp(&mut self, who: &Keypair, f: [u8; 32]) -> TxResult {
+        let nt = self.note_fp(f).await;
         let i = ix2(
             hangjeok::accounts::CancelUnadvanced {
                 authority: who.pubkey(),
                 config: config_pda(),
                 vessel: pda(&[SEED_VESSEL, &nt.vessel_key]),
-                note: note_pda(&fp(n)),
+                note: note_pda(&f),
                 supplier_reserve: sres_pda(&nt.supplier),
                 permit: permit_pda(&nt.permit_key),
             },
