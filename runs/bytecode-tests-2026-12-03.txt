@@ -63,3 +63,35 @@ test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; fini
 Running tests/structure.rs 
 test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.37s
 TEST_EXIT=0
+
+── 추가 실행: 5회차 수정(관문 2 첫 거래, 은행 수수료 허용폭, 입금 반영 기간, 선지급 전 분쟁 기각, F1~F12) 뒤 ──
+날짜: 2026-12-03T10:05:44Z
+소스: 커밋 fdf5148 위의 programs/ (programs/ 아래 커밋 안 된 변경 0개)
+도구: solana-cli 4.1.2 (src:182084b8; feat:c763ae0a, client:Agave) / cargo-build-sbf 4.1.0 / cargo 1.100.1 (3acc79c0c 2026-11-05)
+굽기: 위와 같은 명령. 결과: BUILD_EXIT=0, hangjeok.so 786440바이트, sha256 ce06b9939ffe91975a6718d57f3a63d9f52913fd44ac2ffa5b1b49d5b12eb732
+시험: 위와 같은 명령(바이트코드). 네이티브(cargo test -p hangjeok --tests)도 같은 소스로 돌려 모두 통과했다(TEST_EXIT=0, 같은 개수)
+요약: 통합 시험 99개(시험 파일 10개)가 모두 실제 바이트코드를 불러 통과했다. 순수 계산 16개는 네이티브로 돈다.
+아래는 바이트코드 시험 로그의 줄을 그대로 옮긴 것이다(빌드 경로만 지웠다).
+Running unittests src/lib.rs
+test result: ok. 16 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+Running tests/debtor.rs
+test result: ok. 13 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.94s
+Running tests/flow.rs
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.72s
+Running tests/hardening.rs
+test result: ok. 23 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 4.12s
+Running tests/history.rs
+test result: ok. 13 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.07s
+Running tests/permit.rs
+test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.97s
+Running tests/reject.rs
+test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.77s
+Running tests/replay_busan.rs
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.80s
+Running tests/rules.rs
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.07s
+Running tests/shares.rs
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.66s
+Running tests/structure.rs
+test result: ok. 13 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.07s
+TEST_EXIT=0
