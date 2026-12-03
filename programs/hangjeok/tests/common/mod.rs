@@ -841,9 +841,18 @@ impl Env {
     }
 
     pub async fn attest_paid_fp(&mut self, who: usize, f: [u8; 32]) -> TxResult {
+        self.attest_paid_meta(who, f, None).await
+    }
+
+    /// 연체로 표시된 뒤 신고된 줄: 배 계정(쓰기 가능)을 계정 목록 끝에 붙여 서명한다(정족수가 모이면 미결 연체가 빠진다)
+    pub async fn attest_paid_with_vessel(&mut self, who: usize, n: u8, imo: u32) -> TxResult {
+        self.attest_paid_meta(who, fp(n), Some(vessel_pda(imo))).await
+    }
+
+    async fn attest_paid_meta(&mut self, who: usize, f: [u8; 32], vessel: Option<Pubkey>) -> TxResult {
         let a = self.att[who].insecure_clone();
         let nt = self.note_fp(f).await;
-        let i = ix(
+        let mut i = ix(
             hangjeok::accounts::AttestPaid {
                 attestor: a.pubkey(),
                 config: config_pda(),
@@ -852,6 +861,9 @@ impl Env {
             },
             hangjeok::instruction::AttestPaid {},
         );
+        if let Some(v) = vessel {
+            i.accounts.push(AccountMeta::new(v, false));
+        }
         self.send(&[i], &[&a]).await
     }
 

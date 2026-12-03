@@ -224,8 +224,14 @@ async fn a_verified_unfinanced_note_can_be_marked_overdue_then_reported_paid() {
     assert_eq!((v.overdue_open, v.score), (1, 350));
     // 풀의 돈이 나간 적이 없으니 순자산에는 영향이 없다
     assert_eq!(e.config().await.impaired_principal, 0);
-    // 늦게 받았다고 신고하면 경고는 풀리고 '신고된 지연'으로 남는다
+    // 늦게 받았다고 신고하면 '신고된 지연'으로 남지만, 업체 신고만으로는 미결 연체와 점수가 그대로다(6회차 G9)
     e.record_payment(&s, 1, IMO, 10_000 * USDC).await.unwrap();
+    let v = e.vessel(IMO).await;
+    assert_eq!((v.overdue_open, v.reported_late, v.late, v.score), (1, 1, 0, 350));
+    // 검증 키 정족수가 은행 입금을 확인하고 배 계정을 함께 넘기면 미결 연체가 풀린다
+    e.attest_paid_with_vessel(1, 1, IMO).await.unwrap();
+    assert_eq!(e.vessel(IMO).await.overdue_open, 1);
+    e.attest_paid_with_vessel(2, 1, IMO).await.unwrap();
     let v = e.vessel(IMO).await;
     assert_eq!((v.overdue_open, v.reported_late, v.late, v.score), (0, 1, 0, 500));
 }
@@ -595,7 +601,11 @@ async fn an_unfinanced_line_is_not_written_off() {
     assert_eq!((e.note(2).await.status, v.defaults, v.overdue_open), (ST_OVERDUE, 0, 1));
     e.record_payment(&s, 2, IMO, 10_000 * USDC).await.unwrap();
     let v = e.vessel(IMO).await;
-    assert_eq!((e.note(2).await.status, v.defaults, v.overdue_open), (ST_REPAID, 0, 0));
+    assert_eq!((e.note(2).await.status, v.defaults, v.overdue_open), (ST_REPAID, 0, 1));
+    e.attest_paid_with_vessel(1, 2, IMO).await.unwrap();
+    e.attest_paid_with_vessel(2, 2, IMO).await.unwrap();
+    let v = e.vessel(IMO).await;
+    assert_eq!((v.defaults, v.overdue_open), (0, 0));
 }
 
 #[tokio::test]
@@ -800,4 +810,48 @@ async fn every_way_out_of_impairment_releases_it_exactly_once() {
     let c = e.config().await;
     assert_eq!((c.impaired_principal, c.outstanding_principal, c.backdated_repayments), (0, 0, 1));
     assert_books(&mut e, 0).await;
+}
+
+#[tokio::test]
+async fn a_suppliers_own_report_does_not_clear_an_overdue_line() {
+    // 6회차 G9: 금융 없는 줄이 연체로 표시돼 배 점수가 150점 깎인 뒤, 업체가 1단위를 받았다고 신고하면 점수가 돌아왔다.
+    // 이제 업체 신고는 점수·미결 연체를 바꾸지 않는다. 검증 키 정족수가 액면 전액의 은행 입금을 확인해야 풀린다.
+    // 늦게 받은 건이라 첫 거래 규칙의 '입금으로 닫힌 거래'로는 세지 않는다
+    let mut e = Env::new().await;
+    let arrival = e.vessel_in_port(IMO).await;
+    let (s, _) = e.supplier().await;
+    e.register60(&s, 1, IMO, arrival, 10_000 * USDC).await.unwrap();
+    e.receipt(&s, 1).await.unwrap();
+    e.register60(&s, 2, IMO, arrival, 10_000 * USDC).await.unwrap();
+    e.receipt(&s, 2).await.unwrap();
+    e.advance_days(66).await;
+    e.mark_overdue(1, IMO).await.unwrap();
+    e.mark_overdue(2, IMO).await.unwrap();
+    let v = e.vessel(IMO).await;
+    assert_eq!((v.overdue_open, v.score), (2, 200));
+    // 1단위 신고(줄 1)와 전액 신고(줄 2) 모두 점수를 바꾸지 않는다
+    e.record_payment(&s, 1, IMO, 1).await.unwrap();
+    e.record_payment(&s, 2, IMO, 10_000 * USDC).await.unwrap();
+    let v = e.vessel(IMO).await;
+    assert_eq!((v.overdue_open, v.score, v.reported_late), (2, 200, 2));
+    assert_eq!((e.note(1).await.prev_status, e.note(2).await.prev_status), (ST_OVERDUE, ST_OVERDUE));
+    // 1단위 신고에는 서명하지 않는다
+    assert_err(e.attest_paid_with_vessel(1, 1, IMO).await, HjError::BadStatus);
+    // 정족수를 채운 서명에 배 계정이 없으면 아직 풀리지 않고, 다음 서명이 배 계정을 붙이면 풀린다. 한 번만 뺀다
+    e.attest_paid(1, 2).await.unwrap();
+    e.attest_paid(2, 2).await.unwrap();
+    assert_eq!(e.vessel(IMO).await.overdue_open, 2);
+    // 다른 배 계정은 받지 않는다
+    let arrival2 = e.vessel_in_port(IMO2).await;
+    let _ = arrival2;
+    assert_err(e.attest_paid_with_vessel(0, 2, IMO2).await, HjError::AccountMismatch);
+    e.attest_paid_with_vessel(0, 2, IMO).await.unwrap();
+    let v = e.vessel(IMO).await;
+    assert_eq!((v.overdue_open, v.score, v.late), (1, 350, 0));
+    assert_eq!(e.note(2).await.prev_status, ST_REPAID);
+    assert_err(e.attest_paid_with_vessel(1, 2, IMO).await, HjError::BadStatus);
+    assert_eq!(e.vessel(IMO).await.overdue_open, 1);
+    // 늦게 받은 건은 첫 거래로 세지 않는다
+    let nt = e.note(2).await;
+    assert_eq!(e.pair(&s.pubkey(), &nt.group_key).await.closed_paid, 0);
 }

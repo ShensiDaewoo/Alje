@@ -1007,7 +1007,9 @@ pub mod hangjeok {
     }
 
     /// 금융을 쓰지 않은 채권의 수금 사실을 공급자가 신고한다.
-    /// 스스로 한 신고라 '신고 이력'으로만 남고 점수(선지급 조건)에는 들어가지 않는다.
+    /// 스스로 한 신고라 '신고 이력'으로만 남고 점수(선지급 조건)에는 들어가지 않는다. 연체로 표시된 줄을 신고해도
+    /// 배의 미결 연체와 점수는 그대로다(6회차 G9). 그 줄은 `prev_status`에 연체를 남기고, 검증 키 정족수가 액면 전액의
+    /// 은행 입금을 확인(`attest_paid`, 배 계정을 함께 넘긴다)해야 미결 연체에서 빠진다.
     /// 첫 거래 규칙의 '입금으로 닫힌 거래'로도 세지 않는다. 제때 받았다는 신고에 검증 키 정족수가
     /// 은행 입금 확인(`attest_paid`)을 서명해야 그 공급업체–채무자 쌍의 닫힌 거래가 된다.
     /// 관문 2 설정에서는 서류 대조로 발주 회사가 확인된 송장만 신고를 받는다. 신고한 송장은 더는 대조할 수 없으므로
@@ -1026,18 +1028,16 @@ pub mod hangjeok {
         );
         require!(amount > 0, HjError::ZeroAmount);
         let v = &mut ctx.accounts.vessel;
-        if n.status == ST_OVERDUE {
-            v.overdue_open = v.overdue_open.saturating_sub(1);
-        }
         let late = now > n.due_ts + cfg.params.grace_secs as i64;
         if late {
             v.reported_late = v.reported_late.saturating_add(1);
         } else {
             v.reported_paid = v.reported_paid.saturating_add(1);
         }
-        refresh_score(v);
         n.repaid = amount;
         n.settled_ts = now;
+        // 연체로 표시된 줄이면 미결 연체가 아직 배에 남아 있다는 표시다(정족수 입금 확인이 풀면 닫힘으로 바뀐다)
+        n.prev_status = n.status;
         n.status = ST_REPAID;
         // 입금 확인 서명이 들어갈 쌍을 이때 정해 둔다
         n.group_key = gk;
@@ -1052,9 +1052,12 @@ pub mod hangjeok {
         Ok(())
     }
 
-    /// 금융을 쓰지 않은 채권의 은행 입금을 검증 키가 확인한다. 공급업체가 제때 받았다고 신고한 채권에만 서명할 수 있고,
-    /// 정족수가 모이는 순간 그 공급업체–채무자 쌍의 '입금으로 닫힌 거래'가 한 번 늘어난다(첫 거래 규칙).
-    /// 같은 채권에 서명이 더 들어와도 다시 세지 않는다.
+    /// 금융을 쓰지 않은 채권의 은행 입금을 검증 키가 확인한다. 공급업체가 액면 전액을 받았다고 신고한 채권에만 서명한다.
+    /// - 제때 받았다는 신고: 정족수가 모이는 순간 그 공급업체–채무자 쌍의 '입금으로 닫힌 거래'가 한 번 늘어난다(첫 거래 규칙).
+    ///   같은 채권에 서명이 더 들어와도 다시 세지 않는다.
+    /// - 연체로 표시된 뒤의 신고: 첫 거래로는 세지 않는다. 정족수가 모인 뒤 배 계정(그 채권의 배 PDA, 쓰기 가능)을 계정 목록
+    ///   끝에 하나 더 넘기면 배의 미결 연체에서 한 번 빼고 점수를 다시 계산한다(6회차 G9. 업체 신고만으로는 빠지지 않는다).
+    ///   정족수를 채운 서명에 배 계정이 없었으면, 검증 키 아무나 배 계정을 붙여 다시 부르면 된다.
     pub fn attest_paid(ctx: Context<AttestPaid>) -> Result<()> {
         let cfg = &ctx.accounts.config;
         let bit = attestor_bit(cfg, &ctx.accounts.attestor.key())?;
@@ -1071,13 +1074,26 @@ pub mod hangjeok {
             n.repaid.saturating_add(logic::bank_charge_allow(n.face, cfg.params.bank_charge_max)) >= n.face,
             HjError::BadStatus
         );
-        // 늦게 받았다고 신고한 건은 첫 거래 규칙에서 세지 않는다
-        require!(n.settled_ts <= n.due_ts + cfg.params.grace_secs as i64, HjError::BadStatus);
+        // 늦게 받았다고 신고한 건은 첫 거래 규칙에서 세지 않는다. 연체로 표시된 뒤 신고한 건은 미결 연체를 풀 때만 서명한다
+        let on_time = n.settled_ts <= n.due_ts + cfg.params.grace_secs as i64;
+        require!(on_time || n.prev_status == ST_OVERDUE, HjError::BadStatus);
         let before = enough(n.paid_votes, cfg);
         n.paid_votes |= bit;
-        if !before && enough(n.paid_votes, cfg) {
+        let after = enough(n.paid_votes, cfg);
+        if on_time && !before && after {
             let pr = &mut ctx.accounts.pair;
             pr.closed_paid = pr.closed_paid.saturating_add(1);
+        }
+        if after && n.prev_status == ST_OVERDUE {
+            if let Some(info) = ctx.remaining_accounts.first() {
+                require!(info.is_writable, HjError::AccountMismatch);
+                let mut v: Account<Vessel> = Account::try_from(info)?;
+                require!(v.vkey == n.vessel_key, HjError::AccountMismatch);
+                v.overdue_open = v.overdue_open.saturating_sub(1);
+                refresh_score(&mut v);
+                v.exit(&crate::ID)?;
+                n.prev_status = ST_REPAID;
+            }
         }
         Ok(())
     }
