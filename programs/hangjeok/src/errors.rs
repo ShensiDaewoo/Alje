@@ -100,4 +100,6 @@ pub enum HjError {
     PostingLagNotOver,
     #[msg("선순위가 손실로 바닥났습니다. 옛 지분을 먼저 소각해야 새 예치를 받습니다")]
     SeniorWipedOut,
+    #[msg("달러 토큰 민트에 받지 않는 Token-2022 확장(이체 수수료, 이체 훅, 영구 위임, 기본 계좌 상태)이 있습니다")]
+    MintExtensionNotAllowed,
 }

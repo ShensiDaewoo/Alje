@@ -15,7 +15,7 @@ use anchor_spl::token_2022_extensions::default_account_state::{
 };
 use anchor_spl::token_interface::spl_token_2022::{
     extension::{BaseStateWithExtensions, ExtensionType, StateWithExtensions},
-    state::{Account as SplAccount, AccountState},
+    state::{Account as SplAccount, AccountState, Mint as SplMint},
 };
 use anchor_spl::token_interface::{
     self, find_mint_account_size, Burn, FreezeAccount, InitializeMint2, Mint, MintTo, ThawAccount,
@@ -389,6 +389,24 @@ pub mod hangjeok {
                 && params.fee_tier_bps.iter().all(|&f| f <= 2_000),
             HjError::BadParams
         );
+        // 달러 토큰 민트의 Token-2022 확장을 본다(5회차 F12). 이체 수수료가 붙으면 장부(`pool_cash`)가 금고 잔액보다 커지고,
+        // 이체 훅은 상환·인출을 남의 프로그램에 맡기고, 영구 위임은 발행자가 금고를 옮기게 하고, 기본 계좌 상태(동결)는
+        // 새 계좌를 막는다. 넷 중 하나라도 있는 민트는 받지 않는다. 확장이 없는 옛 토큰 프로그램 민트는 그대로 받는다
+        {
+            let info = ctx.accounts.mint.to_account_info();
+            let data = info.try_borrow_data()?;
+            let st = StateWithExtensions::<SplMint>::unpack(&data)?;
+            let banned = [
+                ExtensionType::TransferFeeConfig,
+                ExtensionType::TransferHook,
+                ExtensionType::PermanentDelegate,
+                ExtensionType::DefaultAccountState,
+            ];
+            require!(
+                !st.get_extension_types()?.iter().any(|t| banned.contains(t)),
+                HjError::MintExtensionNotAllowed
+            );
+        }
         let c = &mut ctx.accounts.config;
         c.admin = ctx.accounts.admin.key();
         c.attestors = attestors;

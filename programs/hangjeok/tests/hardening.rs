@@ -594,3 +594,38 @@ async fn an_unfinanced_line_is_not_written_off() {
     let v = e.vessel(IMO).await;
     assert_eq!((e.note(2).await.status, v.defaults, v.overdue_open), (ST_REPAID, 0, 0));
 }
+
+#[tokio::test]
+async fn a_dollar_mint_with_risky_extensions_is_refused() {
+    // 달러 토큰 민트에 영구 위임(발행자가 금고를 옮길 수 있다)이나 이체 수수료(장부가 금고보다 커진다) 확장이 있으면
+    // 설정을 만들지 않는다(5회차 F12). 확장 없는 민트는 받는다
+    use anchor_lang::prelude::Pubkey;
+    use anchor_spl::token_2022::spl_token_2022::{self, extension::ExtensionType, state::Mint as SplMint};
+    async fn make(e: &mut Env, ext: ExtensionType) -> Pubkey {
+        let (payer, admin, mint) = (e.ctx.payer.pubkey(), e.admin.pubkey(), Keypair::new());
+        let len = ExtensionType::try_calculate_account_len::<SplMint>(&[ext]).unwrap();
+        let rent = e.ctx.banks_client.get_rent().await.unwrap().minimum_balance(len);
+        let init_ext = match ext {
+            ExtensionType::PermanentDelegate => {
+                spl_token_2022::instruction::initialize_permanent_delegate(&token_program(), &mint.pubkey(), &admin).unwrap()
+            }
+            _ => spl_token_2022::extension::transfer_fee::instruction::initialize_transfer_fee_config(
+                &token_program(), &mint.pubkey(), Some(&admin), Some(&admin), 100, u64::MAX,
+            )
+            .unwrap(),
+        };
+        let ixs = [
+            create_account(&payer, &mint.pubkey(), rent, len as u64, &token_program()),
+            init_ext,
+            spl_token_2022::instruction::initialize_mint2(&token_program(), &mint.pubkey(), &admin, None, 6).unwrap(),
+        ];
+        e.send(&ixs, &[&mint]).await.unwrap();
+        mint.pubkey()
+    }
+    let mut e = Env::bare().await;
+    let delegate_mint = make(&mut e, ExtensionType::PermanentDelegate).await;
+    let fee_mint = make(&mut e, ExtensionType::TransferFeeConfig).await;
+    assert_err(e.initialize_with_mint(default_params(), delegate_mint).await, HjError::MintExtensionNotAllowed);
+    assert_err(e.initialize_with_mint(default_params(), fee_mint).await, HjError::MintExtensionNotAllowed);
+    e.initialize(default_params()).await.unwrap();
+}
