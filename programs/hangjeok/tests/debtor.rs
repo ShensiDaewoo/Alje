@@ -117,7 +117,7 @@ async fn overdue_debtor_gets_worse_terms_on_another_vessel() {
     let mut e = Env::new().await;
     let arrival = e.vessel_in_port(IMO).await;
     e.investor(100_000 * USDC).await;
-    e.mint_to(&reserve_pda(), 10_000 * USDC).await;
+    e.junior(10_000 * USDC).await;
     let (s, s_token) = e.supplier().await;
     let a = gkey(1);
 

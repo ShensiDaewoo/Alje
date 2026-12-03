@@ -133,13 +133,13 @@ fn close_note(sr: &mut SupplierReserve) {
     sr.open_notes = sr.open_notes.saturating_sub(1);
 }
 
-/// 손실을 3층으로 나눈다: 그 공급업체의 유보금 → 풀 공동 준비금 → 선순위.
+/// 손실을 3층으로 나눈다: 그 공급업체의 유보금 → 풀 공동 준비금(장부 `junior_cash`) → 선순위.
 /// 반환값은 (준비금 금고에서 풀 금고로 옮길 금액, 선순위 손실)이다.
-fn apply_loss(cfg: &mut Config, sr: &mut SupplierReserve, reserve_balance: u64, loss: u64) -> (u64, u64) {
-    let pooled_available = reserve_balance.saturating_sub(cfg.supplier_reserve_total);
-    let (from_supplier, from_pooled, senior) = logic::cover_loss_layers(loss, sr.balance, pooled_available);
+fn apply_loss(cfg: &mut Config, sr: &mut SupplierReserve, loss: u64) -> (u64, u64) {
+    let (from_supplier, from_pooled, senior) = logic::cover_loss_layers(loss, sr.balance, cfg.junior_cash);
     sr.balance -= from_supplier;
     cfg.supplier_reserve_total -= from_supplier;
+    cfg.junior_cash -= from_pooled;
     cfg.senior_loss_total = cfg.senior_loss_total.saturating_add(senior);
     (from_supplier + from_pooled, senior)
 }
@@ -216,11 +216,8 @@ fn close_out<'info>(
         }
     }
 
-    // 원금까지 모자라면 손실을 3층으로 나눈다. 손실이 있는 건에서는 위에서 준비금 금고로 들어간 돈이 없으므로
-    // 읽어 둔 준비금 잔액이 그대로 맞다.
-    let reserve_balance = reserve_vault.amount;
-    let (from_reserve, senior_loss) =
-        if s.loss > 0 { apply_loss(cfg, sr, reserve_balance, s.loss) } else { (0, 0) };
+    // 원금까지 모자라면 손실을 3층으로 나눈다. 공동 준비금은 금고 잔액이 아니라 장부(`junior_cash`)로 센다.
+    let (from_reserve, senior_loss) = if s.loss > 0 { apply_loss(cfg, sr, s.loss) } else { (0, 0) };
     if from_reserve > 0 {
         token_interface::transfer_checked(
             CpiContext::new_with_signer(
@@ -256,6 +253,8 @@ fn close_out<'info>(
         cfg.supplier_reserve_total = cfg.supplier_reserve_total.saturating_add(hold);
         sr.balance = sr.balance.saturating_add(hold);
     }
+    // 상환 때 떼는 준비금 적립은 공동 준비금(후순위의 몫)이 된다
+    cfg.junior_cash = cfg.junior_cash.checked_add(s.reserve).ok_or(HjError::MathOverflow)?;
     close_note(sr);
 
     let was_overdue = n.status == ST_OVERDUE;
@@ -1178,9 +1177,9 @@ pub mod hangjeok {
                 <= logic::vessel_cap(nav, p.group_cap_bps),
             HjError::GroupCapExceeded
         );
-        // 후순위 비율: 이 선지급까지 더한 미상환 원금에 대해 공동 준비금(준비금 금고 − 공급업체별 적립)이
+        // 후순위 비율: 이 선지급까지 더한 미상환 원금에 대해 공동 준비금(장부 `junior_cash`)이
         // 최소 비율 이상이어야 한다. 후순위 인출과 같은 값으로 센다.
-        let pooled = ctx.accounts.reserve_vault.amount.saturating_sub(cfg.supplier_reserve_total);
+        let pooled = cfg.junior_cash;
         let outstanding_after = cfg.outstanding_principal.checked_add(amount).ok_or(HjError::MathOverflow)?;
         require!(pooled >= logic::vessel_cap(outstanding_after, p.junior_min_bps), HjError::JuniorBelowMinimum);
 
@@ -1335,7 +1334,8 @@ pub mod hangjeok {
         require!(m.role == ROLE_JUNIOR, HjError::WrongRole);
         let cfg = &ctx.accounts.config;
         require!(!cfg.paused, HjError::Paused);
-        let pooled = ctx.accounts.reserve_vault.amount.saturating_sub(cfg.supplier_reserve_total);
+        // 공동 준비금은 금고 잔액이 아니라 장부로 센다(금고에 먼지를 던져 넣어 아래 규칙을 건너뛰지 못한다).
+        let pooled = cfg.junior_cash;
         // 손실로 공동 준비금이 0이 된 뒤 새 예치를 1:1로 받으면 가치 0인 옛 지분이 새 돈을 나눠 갖는다.
         // 옛 지분을 먼저 소각해야 새 예치를 받는다.
         require!(cfg.junior_shares_total == 0 || pooled > 0, HjError::JuniorWipedOut);
@@ -1362,6 +1362,7 @@ pub mod hangjeok {
         pos.shares = pos.shares.checked_add(shares).ok_or(HjError::MathOverflow)?;
         let cfg = &mut ctx.accounts.config;
         cfg.junior_shares_total = cfg.junior_shares_total.checked_add(shares).ok_or(HjError::MathOverflow)?;
+        cfg.junior_cash = cfg.junior_cash.checked_add(amount).ok_or(HjError::MathOverflow)?;
         Ok(())
     }
 
@@ -1370,7 +1371,7 @@ pub mod hangjeok {
     pub fn junior_withdraw(ctx: Context<JuniorMove>, shares: u64) -> Result<()> {
         require!(shares > 0 && shares <= ctx.accounts.position.shares, HjError::ZeroAmount);
         let cfg = &ctx.accounts.config;
-        let pooled = ctx.accounts.reserve_vault.amount.saturating_sub(cfg.supplier_reserve_total);
+        let pooled = cfg.junior_cash;
         let exit_nav = pooled.saturating_sub(cfg.impaired_principal);
         let amount = logic::amount_for_shares(shares, cfg.junior_shares_total, exit_nav).ok_or(HjError::MathOverflow)?;
         let floor = cfg
@@ -1399,6 +1400,7 @@ pub mod hangjeok {
         }
         ctx.accounts.position.shares -= shares;
         ctx.accounts.config.junior_shares_total -= shares;
+        ctx.accounts.config.junior_cash -= amount;
         Ok(())
     }
 
@@ -1753,7 +1755,7 @@ pub struct Advance<'info> {
     pub mint: Box<InterfaceAccount<'info, Mint>>,
     #[account(mut)]
     pub vault: Box<InterfaceAccount<'info, TokenAccount>>,
-    /// 후순위 비율을 보려고 읽기만 한다
+    /// 쓰지 않는다. 후순위 비율은 장부(`junior_cash`)로 센다. 명령의 계정 목록을 바꾸지 않으려고 남겨 둔다
     pub reserve_vault: Box<InterfaceAccount<'info, TokenAccount>>,
     #[account(mut, token::mint = mint, token::authority = supplier, token::token_program = token_program)]
     pub supplier_token: Box<InterfaceAccount<'info, TokenAccount>>,

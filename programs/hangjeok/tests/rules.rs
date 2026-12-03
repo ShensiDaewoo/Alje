@@ -143,7 +143,7 @@ async fn a_default_uses_the_suppliers_own_hold_before_the_shared_reserve() {
     let arrival = e.vessel_in_port(IMO).await;
     let arrival2 = e.vessel_in_port(IMO2).await;
     e.investor(100_000 * USDC).await;
-    e.mint_to(&reserve_pda(), 5_000 * USDC).await; // 공동 준비금(선납 후순위)
+    e.junior(5_000 * USDC).await; // 공동 준비금(선납 후순위)
     let (a, a_token) = e.supplier().await;
     let (b, b_token) = e.supplier().await;
 
@@ -183,7 +183,7 @@ async fn the_suppliers_own_hold_absorbs_its_own_default_first() {
     let arrival = e.vessel_in_port(IMO).await;
     let arrival2 = e.vessel_in_port(IMO2).await;
     e.investor(100_000 * USDC).await;
-    e.mint_to(&reserve_pda(), 1_000 * USDC).await;
+    e.junior(1_000 * USDC).await;
     let (s, s_token) = e.supplier().await;
     // 제때 갚은 건으로 유보금 200
     e.register60(&s, 1, IMO, arrival, 10_000 * USDC).await.unwrap();

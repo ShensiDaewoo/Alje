@@ -130,7 +130,7 @@ async fn settle_short_needs_money_on_the_table() {
     let mut e = Env::new().await;
     let arrival = e.vessel_in_port(IMO).await;
     e.investor(100_000 * USDC).await;
-    e.mint_to(&reserve_pda(), 1_000 * USDC).await;
+    e.junior(1_000 * USDC).await;
     let (s, s_token) = e.supplier().await;
     e.register60(&s, 1, IMO, arrival, 10_000 * USDC).await.unwrap();
     e.receipt(&s, 1).await.unwrap();
@@ -414,7 +414,7 @@ async fn a_partly_paid_note_written_off_only_loses_what_is_missing() {
     let mut e = Env::with_params(params(|p| p.supplier_hold_bps = 200)).await;
     let arrival = e.vessel_in_port(IMO).await;
     e.investor(100_000 * USDC).await;
-    e.mint_to(&reserve_pda(), 1_000 * USDC).await;
+    e.junior(1_000 * USDC).await;
     let (s, s_token) = e.supplier().await;
     e.register60(&s, 1, IMO, arrival, 10_000 * USDC).await.unwrap();
     e.receipt(&s, 1).await.unwrap();
@@ -445,7 +445,7 @@ async fn an_upheld_dispute_after_a_part_payment_settles_what_came_in() {
     let mut e = Env::new().await;
     let arrival = e.vessel_in_port(IMO).await;
     e.investor(100_000 * USDC).await;
-    e.mint_to(&reserve_pda(), 5_000 * USDC).await;
+    e.junior(5_000 * USDC).await;
     let (s, s_token) = e.supplier().await;
     e.register60(&s, 1, IMO, arrival, 10_000 * USDC).await.unwrap();
     e.receipt(&s, 1).await.unwrap();

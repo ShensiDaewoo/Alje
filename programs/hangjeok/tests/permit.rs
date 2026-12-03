@@ -152,7 +152,7 @@ async fn the_same_permit_cannot_be_used_on_another_vessel() {
 #[tokio::test]
 async fn only_a_cancelled_line_frees_its_share_of_the_permit() {
     let (mut e, arrival, s, s_token) = two_lines().await;
-    e.mint_to(&reserve_pda(), 10_000 * USDC).await;
+    e.junior(10_000 * USDC).await;
     e.receipt(&s, L1).await.unwrap();
     e.advance(&s, &s_token, L1, IMO).await.unwrap();
     // 줄 1에 이의가 걸리고 받아들여진다(물건이 달랐다): 채권은 취소되고 그 액면만 허가 건에서 빠진다

@@ -171,6 +171,50 @@ async fn new_junior_money_is_not_shared_with_wiped_out_shares() {
 }
 
 #[tokio::test]
+async fn money_thrown_into_the_reserve_vault_does_not_move_junior_shares() {
+    // 공동 준비금은 장부(junior_cash)로 센다. 준비금 금고에 돈을 그냥 보내도 후순위 지분 값과
+    // "바닥난 옛 지분을 먼저 소각" 규칙이 바뀌지 않는다
+    let mut e = Env::with_params(params(|p| p.junior_min_bps = 1_500)).await;
+    let arrival = e.vessel_in_port(IMO).await;
+    e.investor(100_000 * USDC).await;
+    let (old, old_token) = e.junior(3_000 * USDC).await;
+    // 금고에 500을 던져 넣어도 다음 예치자는 넣은 만큼(1:1) 지분을 받는다
+    e.mint_to(&reserve_pda(), 500 * USDC).await;
+    let (j2, j2_token) = e.junior(1_000 * USDC).await;
+    let pos: JuniorPosition = e.load(junior_pda(&j2.pubkey())).await;
+    let c = e.config().await;
+    assert_eq!((pos.shares, c.junior_cash, c.junior_shares_total), (1_000 * USDC, 4_000 * USDC, 4_000 * USDC));
+    // 두 채권을 선지급하고(각 7,500) 첫째가 상각된다: 손실 7,500 = 후순위 장부 4,000 → 선순위 3,500. 던져 넣은 500은 쓰지 않는다
+    let (s, s_token) = e.supplier().await;
+    e.register60(&s, 1, IMO, arrival, 10_000 * USDC).await.unwrap();
+    e.receipt(&s, 1).await.unwrap();
+    e.advance(&s, &s_token, 1, IMO).await.unwrap();
+    let now = e.now;
+    e.register(&s, 2, IMO, arrival, 10_000 * USDC, now, now + 170 * DAY).await.unwrap();
+    e.receipt(&s, 2).await.unwrap();
+    e.advance(&s, &s_token, 2, IMO).await.unwrap();
+    e.advance_days(66).await;
+    e.mark_overdue(1, IMO).await.unwrap();
+    e.advance_days(90).await;
+    e.write_off(1, IMO, &s_token).await.unwrap();
+    let c = e.config().await;
+    assert_eq!((c.junior_cash, c.senior_loss_total), (0, 3_500 * USDC));
+    assert_eq!(e.balance(reserve_pda()).await, 500 * USDC);
+    // 금고에 돈이 남아 있어도 후순위는 바닥났다: 옛 지분이 남은 동안 새 예치를 받지 않고, 옛 지분은 0원에 소각된다
+    let (new, new_token) = e.junior(0).await;
+    e.mint_to(&new_token, 2_000 * USDC).await;
+    assert_err(e.junior_move(&new, &new_token, 2_000 * USDC, true).await, HjError::JuniorWipedOut);
+    e.junior_move(&old, &old_token, 3_000 * USDC, false).await.unwrap();
+    e.junior_move(&j2, &j2_token, 1_000 * USDC, false).await.unwrap();
+    assert_eq!((e.balance(old_token).await, e.balance(j2_token).await), (0, 0));
+    // 새 예치는 1:1이고 온전히 새 예치자의 몫이다
+    e.junior_move(&new, &new_token, 2_000 * USDC, true).await.unwrap();
+    let pos: JuniorPosition = e.load(junior_pda(&new.pubkey())).await;
+    let c = e.config().await;
+    assert_eq!((pos.shares, c.junior_cash, c.junior_shares_total), (2_000 * USDC, 2_000 * USDC, 2_000 * USDC));
+}
+
+#[tokio::test]
 async fn junior_earns_the_reserve_accruals() {
     let mut e = Env::new().await;
     let arrival = e.vessel_in_port(IMO).await;

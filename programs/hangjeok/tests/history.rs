@@ -81,8 +81,8 @@ async fn write_off_takes_reserve_first_then_senior() {
     let mut e = Env::new().await;
     let arrival = e.vessel_in_port(IMO).await;
     let (inv, inv_token, inv_share) = e.investor(100_000 * USDC).await;
-    // 후순위: 준비금 금고에 미리 넣어 둔 1,000
-    e.mint_to(&reserve_pda(), 1_000 * USDC).await;
+    // 후순위 예치 1,000
+    e.junior(1_000 * USDC).await;
     let (s, s_token) = e.supplier().await;
     e.register60(&s, 1, IMO, arrival, 10_000 * USDC).await.unwrap();
     e.receipt(&s, 1).await.unwrap();
@@ -129,7 +129,7 @@ async fn disputed_note_is_not_counted_as_overdue() {
     let mut e = Env::new().await;
     let arrival = e.vessel_in_port(IMO).await;
     e.investor(100_000 * USDC).await;
-    e.mint_to(&reserve_pda(), 10_000 * USDC).await;
+    e.junior(10_000 * USDC).await;
     let (s, s_token) = e.supplier().await;
     e.register60(&s, 1, IMO, arrival, 10_000 * USDC).await.unwrap();
     e.receipt(&s, 1).await.unwrap();
