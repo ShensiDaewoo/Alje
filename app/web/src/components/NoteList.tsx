@@ -1,0 +1,75 @@
+import { useMemo, useState } from 'react';
+import { Link } from 'wouter';
+import type { NoteStatus, NoteX } from '../api/types';
+import { relDays, usd, pct } from '../lib/format';
+import { useChainNow, useSession } from '../lib/session';
+import { ActionBar } from './ActionBar';
+import { Empty, MiniTrack, StatusChip } from './ui';
+
+export const FILTERS: { id: string; label: string; match: (s: NoteStatus) => boolean }[] = [
+  { id: 'all', label: '전체', match: () => true },
+  { id: 'open', label: '진행 중', match: (s) => s === 'registered' },
+  { id: 'advanced', label: '선지급됨', match: (s) => s === 'advanced' },
+  { id: 'trouble', label: '연체·분쟁', match: (s) => s === 'overdue' || s === 'disputed' },
+  { id: 'closed', label: '닫힘', match: (s) => s === 'repaid' },
+  { id: 'gone', label: '취소·상각', match: (s) => s === 'cancelled' || s === 'defaulted' },
+];
+
+export function NoteList({ notes, showActions = false, showSupplier = false, filterable = true, empty }: {
+  notes: NoteX[]; showActions?: boolean; showSupplier?: boolean; filterable?: boolean; empty?: React.ReactNode;
+}) {
+  const [f, setF] = useState('all');
+  const [q, setQ] = useState('');
+  const now = useChainNow(2000);
+  const { spd } = useSession();
+  const list = useMemo(() => {
+    const m = FILTERS.find((x) => x.id === f)!;
+    const qq = q.trim().toLowerCase();
+    return notes.filter((n) => m.match(n.status) && (!qq || [n.vessel.label, n.debtor.label, n.offchain?.permitNoMasked, n.invoiceNo, n.supplier.label].some((s) => s?.toLowerCase().includes(qq))));
+  }, [notes, f, q]);
+  const counts = useMemo(() => Object.fromEntries(FILTERS.map((x) => [x.id, notes.filter((n) => x.match(n.status)).length])), [notes]);
+
+  return (
+    <div>
+      {filterable && (
+        <div className="row" style={{ padding: '12px 18px', borderBottom: '1px solid var(--line)' }}>
+          <div className="filters" role="group" aria-label="상태로 거르기">
+            {FILTERS.map((x) => (
+              <button key={x.id} type="button" aria-pressed={f === x.id} onClick={() => setF(x.id)}>{x.label} <span className="num">{counts[x.id]}</span></button>
+            ))}
+          </div>
+          <input className="input grow" style={{ maxWidth: 260, minHeight: 36, padding: '6px 10px' }} type="search" placeholder="배·채무자·허가번호" aria-label="배, 채무자, 허가번호로 찾기" value={q} onChange={(e) => setQ(e.target.value)} />
+        </div>
+      )}
+      {list.length === 0 ? (empty ?? <Empty title="해당하는 채권이 없습니다" />) : (
+        <ul className="list">
+          <li aria-hidden="true"><div className="nrow nrow-head"><span>상태</span><span>배 · 허가 줄</span><span>돈 낼 회사</span><span className="r">액면</span><span className="r">선지급</span><span>만기 · 진행</span></div></li>
+          {list.map((n) => (
+            <li key={n.fp}>
+              <Link href={`/notes/${n.fp}`} className="nrow" data-fp={n.fp}>
+                <span><StatusChip status={n.status} /></span>
+                <span>
+                  <span className="t">{n.vessel.label ?? '배'} · 줄 {n.line}</span>
+                  <span className="s" style={{ display: 'block' }}>{showSupplier && n.supplier.label ? n.supplier.label + ' · ' : ''}<span className="mono">{n.offchain?.permitNoMasked ?? n.permitKey.slice(0, 10)}</span></span>
+                </span>
+                <span>
+                  <span style={{ display: 'block' }}>{n.debtor.label ?? <span style={{ color: 'var(--warn)' }}>발주 회사 칸 비움</span>}</span>
+                  <span className="s">{n.debtor.confirmed ? `확인됨${n.debtor.grade ? ` · ${n.debtor.grade}등급 ${n.debtor.score}점` : ''}` : `대조 ${n.docVotes.length}/2`}</span>
+                </span>
+                <span className="r num t">{usd(n.face)}</span>
+                <span className="r num">{n.advance.usd > 0 ? <>{usd(n.advance)} <span className="s">{pct(n.advanceRateBps)}</span></> : <span className="s">-</span>}</span>
+                <span>
+                  <span className="s" style={{ display: 'block' }}>{n.status === 'repaid' || n.status === 'cancelled' || n.status === 'defaulted' ? '끝남' : `만기 ${relDays(n.dueTs, now, spd)}`}</span>
+                  <MiniTrack n={n} />
+                </span>
+              </Link>
+              {showActions && n.actions.length > 0 && (
+                <div style={{ padding: '0 18px 12px' }}><ActionBar note={n} compact /></div>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}

@@ -1,0 +1,138 @@
+import { useState } from 'react';
+import { Link } from 'wouter';
+import type { ApiError, PortCallView, TxResult, VesselX } from '../../api/types';
+import { Dialog } from '../../components/Dialog';
+import { RoleHint } from '../../components/Shell';
+import { ErrorBox, GradeBadge, Loading, Panel, Spinner, Tag } from '../../components/ui';
+import { chainTime, relDays, short } from '../../lib/format';
+import { useChainNow, useData, useSession } from '../../lib/session';
+
+const FLAG_TIER = ['확인 안 됨(5%p 삭감)', '우선특권 인정 선적국', '그 밖 선적국(5%p 삭감)'];
+
+/** 배 심사(제재 명단)와 입항 확인(공개 입항 기록과 맞춰 보기) */
+export function VesselDesk() {
+  const { role, spd } = useSession();
+  const now = useChainNow(3000);
+  const { data, error } = useData((api) => api.vessels());
+  const slot = role?.attestorIndex;
+  const vessels = data ?? [];
+  const pending = vessels.flatMap((v) => (v.calls ?? []).filter((c) => !c.confirmed).map((c) => ({ v, c })));
+  return (
+    <div className="page stack">
+      <RoleHint kinds={['attestor', 'admin']} label="심사 담당·운영자" />
+      <div className="page-head">
+        <div>
+          <h1>배 심사와 입항 확인</h1>
+          <p className="lead">선박용품 채권은 배가 실제로 들어와야 생깁니다. 공개 입항 기록 한 줄과 맞춰 보고 서명합니다. 입항은 두 자리 이상이 서명하고 그중 하나가 자리 0(운영자)이어야 확정됩니다.</p>
+        </div>
+        <span className="small sub">내 자리: {slot !== undefined ? slot : '없음(서명하지 않는 역할)'}</span>
+      </div>
+      <ErrorBox error={error} />
+      {!data && !error ? <Loading /> : (
+        <>
+          <Panel title="입항 확인 대기" meta={`${pending.length}건 · 공개 입항 기록은 합성 행입니다`} className="flush">
+            {pending.length === 0 ? <p className="small sub" style={{ padding: '0 18px 16px' }}>확인할 입항이 없습니다.</p> : (
+              <ul className="list">{pending.map(({ v, c }) => <CallRow key={v.key + c.arrival} v={v} c={c} slot={slot} now={now} spd={spd} />)}</ul>
+            )}
+          </Panel>
+          <Panel title="배 목록" meta="제재 심사는 1,200일마다 다시 합니다(시연 배속)" className="flush">
+            <div className="tbl-wrap">
+              <table className="tbl">
+                <thead><tr><th>배</th><th>선적국</th><th>제재 심사</th><th className="r">확정 기항</th><th>점수</th><th /></tr></thead>
+                <tbody>{vessels.map((v) => <VesselRow key={v.key} v={v} slot={slot} now={now} spd={spd} />)}</tbody>
+              </table>
+            </div>
+          </Panel>
+        </>
+      )}
+    </div>
+  );
+}
+
+function useSend() {
+  const { txToast, bump } = useSession();
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<ApiError | null>(null);
+  const run = async (title: string, fn: () => Promise<TxResult>) => {
+    setBusy(true); setErr(null);
+    const r = await fn();
+    setBusy(false);
+    txToast(r.ok ? title : `${title} 거절`, r);
+    if (!r.ok) setErr(r.error); else bump();
+  };
+  return { busy, err, run };
+}
+
+function CallRow({ v, c, slot, now, spd }: { v: VesselX; c: PortCallView; slot?: number; now: number; spd: number }) {
+  const { api } = useSession();
+  const { busy, err, run } = useSend();
+  const pr = c.publicRecord;
+  const signed = slot !== undefined && c.votes.includes(slot);
+  return (
+    <li style={{ padding: '14px 18px' }} data-call={v.name}>
+      <div className="row between">
+        <b>{v.name ?? v.label} · {chainTime(c.arrival)} 입항 <span className="small sub">({relDays(c.arrival, now, spd)})</span></b>
+        <span className={`chip ${c.votes.length >= 2 ? 'ok' : 'plain'}`}>서명 {c.votes.length}/2{c.votes.length ? ` · 자리 ${c.votes.join('·')}` : ''}</span>
+      </div>
+      {pr ? (
+        <div className="tbl-wrap" style={{ marginTop: 8, border: '1px solid var(--line)', borderRadius: 6 }}>
+          <table className="tbl small">
+            <thead><tr><th>출처</th><th>선명</th><th>호출부호</th><th>입항신고번호</th><th>입항</th><th>출항</th><th>선석</th></tr></thead>
+            <tbody><tr>
+              <td>{pr.source} <Tag kind="synthetic" /></td><td>{pr.vesselName}</td><td className="mono">{pr.callSign ?? '-'}</td><td className="mono">{pr.entryNo ?? '-'}</td>
+              <td>{chainTime(pr.arrival)}</td><td>{pr.departure ? chainTime(pr.departure) : '정박 중'}</td><td>{pr.berth ?? '-'}</td>
+            </tr></tbody>
+          </table>
+        </div>
+      ) : <p className="small sub" style={{ marginTop: 6 }}>공개 입항 기록 행이 없습니다. 서명하지 않습니다.</p>}
+      <div className="row" style={{ marginTop: 10 }}>
+        {signed ? <span className="small"><span className="chip ok">서명함</span> 자리 {slot}</span> : (
+          <button type="button" className="btn small route" disabled={busy || slot === undefined} data-testid="attest-call"
+            onClick={() => run(`입항 확인 서명(${v.name})`, () => api.attestPortCall(v.key, { arrival: c.arrival }))}>
+            {busy && <Spinner />}공개 기록과 맞습니다, 서명{slot !== undefined ? `(자리 ${slot})` : ''}
+          </button>
+        )}
+        {!c.votes.includes(0) && <span className="hint-line">확정에는 자리 0(운영자)의 서명이 꼭 들어가야 합니다.{c.needsSlot0 ? ' 지금 그것만 남았습니다.' : ''}</span>}
+      </div>
+      <ErrorBox error={err} title="입항 서명 거절" />
+    </li>
+  );
+}
+
+function VesselRow({ v, slot, now, spd }: { v: VesselX; slot?: number; now: number; spd: number }) {
+  const { api } = useSession();
+  const { busy, err, run } = useSend();
+  const [confirmListed, setConfirmListed] = useState(false);
+  const votes = v.screeningVotes ?? v.pendingScreening?.votes ?? [];
+  const signed = slot !== undefined && votes.includes(slot);
+  return (
+    <>
+      <tr data-vessel={v.name}>
+        <td><Link href={`/p/vessels/${v.key}`}><b>{v.name ?? v.label}</b></Link><div className="small sub mono">{short(v.key, 6, 4)}</div></td>
+        <td>{v.flag ?? '-'}<div className="small sub">{FLAG_TIER[v.flagTier] ?? `등급 ${v.flagTier}`}</div></td>
+        <td>
+          {v.sanctionListed ? <span className="chip bad">명단에 있음</span> : <span className="chip ok">명단에 없음</span>}
+          <div className="small sub">{relDays(v.screenedAsOf, now, spd)} 심사{votes.length ? ` · 새 심사 서명 ${votes.length}/2` : ''}</div>
+        </td>
+        <td className="r num">{v.callsConfirmed}</td>
+        <td><GradeBadge grade={v.grade} score={v.score} /></td>
+        <td>
+          {slot !== undefined && slot !== 0 && (signed ? <span className="small sub">심사 서명함</span> : (
+            <div className="row" style={{ gap: 6 }}>
+              <button type="button" className="btn small secondary" disabled={busy} onClick={() => run(`제재 심사 서명(${v.name})`, () => api.attestScreening(v.key, { sanctionListed: false }))}>{busy && <Spinner />}명단에 없음 서명</button>
+              <button type="button" className="btn small ghost" disabled={busy} onClick={() => setConfirmListed(true)}>명단에 있음</button>
+            </div>
+          ))}
+          <Dialog open={confirmListed} title={`${v.name}: 제재 명단에 있음으로 서명`} onClose={() => setConfirmListed(false)}
+            footer={<>
+              <button type="button" className="btn secondary" onClick={() => setConfirmListed(false)}>그만두기</button>
+              <button type="button" className="btn danger" onClick={() => { setConfirmListed(false); run(`제재 명단 서명(${v.name})`, () => api.attestScreening(v.key, { sanctionListed: true })); }}>명단에 있음으로 서명</button>
+            </>}>
+            <p>두 사람이 같은 값으로 서명하면 이 배는 제재 명단에 있는 배가 됩니다. 이 배 앞 새 채권 등록과 선지급을 프로그램이 거절합니다. 이미 산 채권과 돈은 움직이지 않습니다.</p>
+          </Dialog>
+        </td>
+      </tr>
+      {err && <tr><td colSpan={6}><ErrorBox error={err} title="심사 서명 거절" /></td></tr>}
+    </>
+  );
+}

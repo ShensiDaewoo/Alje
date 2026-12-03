@@ -1,0 +1,121 @@
+import { useState } from 'react';
+import type { ApiError, MemberOp, RoleX, TxResult } from '../../api/types';
+import { Dialog, MoneyMove } from '../../components/Dialog';
+import { RoleHint, SHORT } from '../../components/Shell';
+import { ErrorBox, Panel, Spinner, Tag } from '../../components/ui';
+import { short, usd } from '../../lib/format';
+import { useData, useSession } from '../../lib/session';
+
+type Ask = { title: string; body: React.ReactNode; rows?: [React.ReactNode, React.ReactNode][]; go: () => Promise<TxResult>; label: string; cta?: string; danger?: boolean } | null;
+
+/** 회원(업체)과 투자자 승인, 업체 유보금 돌려주기 */
+export function Members() {
+  const { api, txToast, bump } = useSession();
+  const { data: roles, error } = useData((a) => a.roles());
+  const [ask, setAsk] = useState<Ask>(null);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<ApiError | null>(null);
+  const run = async (a: NonNullable<Ask>) => {
+    setAsk(null); setBusy(true); setErr(null);
+    const r = await a.go();
+    setBusy(false);
+    txToast(r.ok ? a.label : `${a.label} 거절`, r);
+    if (!r.ok) setErr(r.error); else bump();
+  };
+  const op = (o: MemberOp) => () => api.members(o);
+  const list = (roles ?? []) as RoleX[];
+  const suppliers = list.filter((r) => r.kind === 'supplier');
+  const investors = list.filter((r) => r.kind === 'investor' || r.kind === 'junior');
+  const staff = list.filter((r) => r.kind === 'attestor' || r.kind === 'admin');
+
+  return (
+    <div className="page stack">
+      <RoleHint kinds={['admin']} label="운영자" />
+      <div className="page-head">
+        <div>
+          <h1>회원·투자자</h1>
+          <p className="lead">업체 회원을 켜고 끄고, 투자자의 예치를 승인합니다. 업체의 열린 채권이 모두 닫히면 쌓아 둔 유보금을 돌려줍니다.</p>
+        </div>
+      </div>
+      <ErrorBox error={error} />
+      <ErrorBox error={err} title="거절" />
+      <Panel title="업체" meta="회원이 꺼지면 새 채권 등록을 프로그램이 거절합니다. 이미 있는 채권은 그대로 갑니다." className="flush">
+        <div className="tbl-wrap">
+          <table className="tbl">
+            <thead><tr><th>업체</th><th>회원</th><th className="r">열린 채권</th><th className="r">유보금</th><th /></tr></thead>
+            <tbody>
+              {suppliers.map((r) => {
+                const m = r.member;
+                const reserve = m?.reserve?.usd ?? 0;
+                return (
+                  <tr key={r.id}>
+                    <td><b>{r.label}</b> <Tag kind="synthetic" /><div className="small sub mono">{short(r.pubkey)}</div></td>
+                    <td>{m ? (m.active ? <span className="chip ok">켜짐</span> : <span className="chip bad">꺼짐</span>) : <span className="chip plain">미등록</span>}</td>
+                    <td className="r num">{m?.openNotes ?? 0}</td>
+                    <td className="r num">{usd(reserve)}</td>
+                    <td>
+                      <div className="row" style={{ gap: 6, justifyContent: 'flex-end' }}>
+                        {m && <button type="button" className={`btn small ${m.active ? 'ghost' : 'secondary'}`} disabled={busy}
+                          onClick={() => setAsk({
+                            title: `${r.label} 회원 ${m.active ? '끄기' : '켜기'}`, label: `회원 ${m.active ? '끔' : '켬'}`, cta: m.active ? '회원 끄기' : '회원 켜기', danger: m.active,
+                            body: m.active ? '이 업체의 새 채권 등록과 선지급을 프로그램이 거절합니다. 열린 채권의 상환·연체·상각은 그대로 갑니다. 돈은 움직이지 않습니다.' : '이 업체가 다시 채권을 등록할 수 있습니다. 돈은 움직이지 않습니다.',
+                            go: op({ op: 'setActive', roleId: r.id, active: !m.active }),
+                          })}>{m.active ? '회원 끄기' : '회원 켜기'}</button>}
+                        {!m && <button type="button" className="btn small secondary" disabled={busy} onClick={() => run({ title: '', body: '', label: '회원 등록', go: op({ op: 'register', roleId: r.id }) })}>회원 등록</button>}
+                        {r.pubkey && <button type="button" className="btn small secondary" disabled={busy || reserve <= 0}
+                          title={reserve <= 0 ? '쌓인 유보금이 없습니다' : (m?.openNotes ?? 0) > 0 ? '열린 채권이 있어 프로그램이 거절합니다(시연으로 보내 볼 수 있음)' : undefined}
+                          onClick={() => setAsk({
+                            title: `${r.label} 유보금 돌려주기`, label: '유보금 돌려줌', cta: '유보금 돌려주기',
+                            body: (m?.openNotes ?? 0) > 0 ? `열린 채권이 ${m?.openNotes}건 있어 프로그램이 거절할 것입니다(ReserveLocked). 시연으로 보내 거절을 봅니다.` : '열린 채권이 없습니다. 쌓아 둔 유보금을 업체에 보냅니다.',
+                            rows: [['유보금 금고 → 업체', <b className="num" key="r">{usd(reserve)}</b>], ['풀 현금', '변화 없음']],
+                            go: () => api.releaseReserve(r.pubkey!),
+                          })}>{busy && <Spinner />}유보금 돌려주기</button>}
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      </Panel>
+      <Panel title="투자자" meta="승인한 투자자만 예치합니다. 승인을 거두면 환매만 됩니다." className="flush">
+        <div className="tbl-wrap">
+          <table className="tbl">
+            <thead><tr><th>투자자</th><th>층</th><th>승인</th><th /></tr></thead>
+            <tbody>
+              {investors.map((r) => {
+                const ok = r.member?.investorApproved ?? false;
+                return (
+                  <tr key={r.id}>
+                    <td><b>{r.label}</b> <Tag kind="synthetic" /><div className="small sub mono">{short(r.pubkey)}</div></td>
+                    <td>{r.kind === 'junior' ? '후순위(먼저 손실)' : '선순위'}</td>
+                    <td>{ok ? <span className="chip ok">승인됨</span> : <span className="chip plain">승인 전</span>}</td>
+                    <td style={{ textAlign: 'right' }}>
+                      <button type="button" className={`btn small ${ok ? 'ghost' : 'secondary'}`} disabled={busy}
+                        onClick={() => setAsk({ title: `${r.label} 예치 ${ok ? '승인 거두기' : '승인'}`, label: ok ? '투자자 승인 거둠' : '투자자 승인', cta: ok ? '승인 거두기' : '승인하기', body: ok ? '새 예치를 프로그램이 거절합니다. 이미 가진 지분의 환매는 됩니다.' : '이 지갑이 풀에 예치할 수 있습니다.', go: op({ op: 'setInvestorApproved', roleId: r.id, approved: !ok }) })}>
+                        {ok ? '승인 거두기' : '승인'}
+                      </button>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      </Panel>
+      <Panel title="검증 키 자리" meta="서명 정족수 2. 입항 확정에는 자리 0이 꼭 들어갑니다.">
+        <ul className="list small">
+          {staff.map((r) => <li key={r.id} className="row between" style={{ padding: '8px 0' }}><span><b>{SHORT[r.id] ?? r.label}</b> · {r.label}</span><span className="chip plain">자리 {r.attestorIndex ?? (r.kind === 'admin' ? 0 : '-')}</span></li>)}
+        </ul>
+        <p className="small sub" style={{ marginTop: 8 }}>시연에서는 서버가 역할별 시험 키로 서명합니다. 실서비스는 사람마다 자기 지갑으로 서명합니다. <Tag kind="design" /></p>
+      </Panel>
+
+      <Dialog open={!!ask} title={ask?.title ?? ''} onClose={() => setAsk(null)}
+        footer={<><button type="button" className="btn secondary" onClick={() => setAsk(null)}>그만두기</button>{ask && <button type="button" className={`btn ${ask.danger ? 'danger' : 'route'}`} onClick={() => run(ask)}>{ask.cta ?? ask.label}</button>}</>}>
+        <p>{ask?.body}</p>
+        {ask?.rows && <MoneyMove rows={ask.rows} />}
+      </Dialog>
+    </div>
+  );
+}

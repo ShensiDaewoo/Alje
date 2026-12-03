@@ -1,0 +1,157 @@
+import { useMemo, useRef, useState } from 'react';
+import { Link } from 'wouter';
+import type { ApiError, BankApplyResult, BankStatementResult, MatchProposal, NoteX } from '../../api/types';
+import { ApiFailure } from '../../api/types';
+import { Dialog, MoneyMove } from '../../components/Dialog';
+import { RoleHint } from '../../components/Shell';
+import { ErrorBox, Panel, Spinner, Tag } from '../../components/ui';
+import { toCsv } from '../../lib/csv';
+import { chainTime, usd } from '../../lib/format';
+import { useData, useSession } from '../../lib/session';
+
+const CONF: Record<MatchProposal['confidence'], { chip: string; text: string }> = {
+  exact: { chip: 'ok', text: '자동 일치' },
+  charge: { chip: 'info', text: '수수료 허용폭 안' },
+  manual: { chip: 'warn', text: '사람 확인' },
+  none: { chip: 'bad', text: '못 찾음' },
+};
+
+/** 은행 내역 CSV → 자동 대조 → 고른 줄을 금고 상환으로 넣는다 */
+export function Bank() {
+  const { api, chainNow, bump, toast } = useSession();
+  const { data: notes } = useData((a) => a.notes());
+  const [csv, setCsv] = useState('');
+  const [fileName, setFileName] = useState<string | null>(null);
+  const [over, setOver] = useState(false);
+  const [busy, setBusy] = useState<'match' | 'apply' | null>(null);
+  const [err, setErr] = useState<ApiError | null>(null);
+  const [res, setRes] = useState<BankStatementResult | null>(null);
+  const [sel, setSel] = useState<Set<number>>(new Set());
+  const [applied, setApplied] = useState<BankApplyResult | null>(null);
+  const [confirm, setConfirm] = useState(false);
+  const fileRef = useRef<HTMLInputElement>(null);
+  const byFp = useMemo(() => new Map((notes ?? []).map((n) => [n.fp, n] as const)), [notes]);
+
+  const load = (text: string, name: string | null) => { setCsv(text); setFileName(name); setRes(null); setApplied(null); setErr(null); };
+  const onFile = async (f?: File) => { if (f) load(await f.text(), f.name); };
+
+  const sample = () => {
+    const open = (notes ?? []).filter((n) => (n.status === 'advanced' || n.status === 'overdue') && n.debtor.label).sort((x, y) => (y.advancedTs ?? 0) - (x.advancedTs ?? 0));
+    const d = new Date(chainNow() * 1000).toISOString().slice(0, 10);
+    const rows: (string | number)[][] = [['paid_on', 'remitter', 'amount', 'memo']];
+    const left = (n: NoteX) => Math.round((n.face.usd - n.repaid.usd) * 100) / 100;
+    const [a, b, c] = open;
+    // 중개 은행 수수료: 허용폭(액면의 0.5%, 최대 $30) 안에서 $25까지
+    const charge = (n: NoteX) => Math.min(25, Math.floor(n.face.usd / 200));
+    if (a) rows.push([d, a.debtor.label!, left(a).toFixed(2), a.invoiceNo ?? '']);
+    if (b) rows.push([d, b.debtor.label!, (left(b) - charge(b)).toFixed(2), `${b.invoiceNo ?? ''} LESS CHARGES`.trim()]);
+    if (c) rows.push([d, c.debtor.label!, Math.round(left(c) / 2).toFixed(2), `PART PAYMENT ${c.invoiceNo ?? ''}`.trim()]);
+    rows.push([d, 'UNKNOWN TRADING LTD(합성)', '1234.00', 'REF 0000']);
+    load(toCsv(rows), '예시 은행 내역(합성).csv');
+    if (!a) toast({ kind: 'info', title: '선지급한 열린 채권이 없어 모르는 송금 한 줄만 만들었습니다' });
+  };
+
+  const match = async () => {
+    setBusy('match'); setErr(null); setApplied(null);
+    try {
+      const r = await api.bankStatements(csv);
+      setRes(r);
+      setSel(new Set(r.proposals.filter((p) => p.fp && (p.confidence === 'exact' || p.confidence === 'charge') && !p.alreadyApplied).map((p) => p.row)));
+    } catch (e) { setErr(e instanceof ApiFailure ? e.error : { code: 'ClientError', message: String(e) }); }
+    setBusy(null);
+  };
+
+  const chosen = res?.proposals.filter((p) => sel.has(p.row)) ?? [];
+  const apply = async () => {
+    setConfirm(false); setBusy('apply'); setErr(null);
+    try {
+      const out = await api.bankApply(chosen);
+      setApplied(out);
+      const done = new Set(out.filter((x) => x.result.ok).map((x) => x.row));
+      setSel((s0) => new Set([...s0].filter((r) => !done.has(r))));
+      const ok = done.size;
+      toast({ kind: ok === out.length ? 'ok' : 'bad', title: `상환 ${ok}/${out.length}건 반영`, body: ok < out.length ? '거절된 줄은 표에 까닭을 적었습니다' : '수수료 → 준비금 → 업체 몫으로 나눴습니다' });
+      bump();
+    } catch (e) { setErr(e instanceof ApiFailure ? e.error : { code: 'ClientError', message: String(e) }); }
+    setBusy(null);
+  };
+  const resultOf = (row: number) => applied?.find((x) => x.row === row)?.result;
+
+  return (
+    <div className="page stack">
+      <RoleHint kinds={['admin']} label="운영자" />
+      <div className="page-head">
+        <div>
+          <h1>은행 내역 대조</h1>
+          <p className="lead">채무자는 체인이 아니라 은행으로 송금합니다. 입금 내역을 올리면 송장번호와 금액으로 채권을 찾아 줍니다. 고른 줄만 금고 상환으로 넣습니다. 입금일로 제때·지연을 셉니다.</p>
+        </div>
+        <button type="button" className="btn secondary" onClick={sample} data-testid="bank-sample">예시 내역 만들기 <Tag kind="synthetic" /></button>
+      </div>
+
+      <div className={`dropzone${over ? ' over' : ''}`} onDragOver={(e) => { e.preventDefault(); setOver(true); }} onDragLeave={() => setOver(false)}
+        onDrop={(e) => { e.preventDefault(); setOver(false); onFile(e.dataTransfer.files?.[0]); }}>
+        <input ref={fileRef} type="file" accept=".csv,text/csv" hidden onChange={(e) => onFile(e.target.files?.[0] ?? undefined)} />
+        <p><b>은행 내역 CSV를 여기에 끌어 놓거나</b> <button type="button" className="btn small secondary" onClick={() => fileRef.current?.click()}>파일 고르기</button></p>
+        <p className="small sub">칸: paid_on(입금일), remitter(송금인), amount(금액, US$), memo(적요). 한글 머리글 입금일·송금인·금액·적요도 받습니다.</p>
+        {fileName && <p className="small" style={{ marginTop: 6 }}>올린 파일: <span style={{ color: 'var(--ink)', fontWeight: 600 }}>{fileName}</span> · {Math.max(0, csv.trim().split('\n').length - 1)}줄</p>}
+      </div>
+      {csv && (
+        <details>
+          <summary className="small">CSV 내용 보기·고치기</summary>
+          <textarea className="input mono" style={{ width: '100%', minHeight: 120, marginTop: 8, fontSize: 13 }} value={csv} onChange={(e) => { setCsv(e.target.value); setRes(null); }} aria-label="은행 내역 CSV" />
+        </details>
+      )}
+      <div className="row">
+        <button type="button" className="btn route" onClick={match} disabled={!csv.trim() || busy !== null} data-testid="bank-match">{busy === 'match' && <Spinner />}대조하기</button>
+        {res?.allowance && <span className="hint-line">은행 수수료 허용폭: 액면의 {res.allowance.bps / 100}%, 최대 ${res.allowance.maxUsd}. 그 안의 모자람은 받은 것으로 봅니다.</span>}
+      </div>
+      <ErrorBox error={err} />
+
+      {res && (
+        <Panel title="대조 결과" meta={`${res.proposals.length}줄 · ${sel.size}줄 고름`} className="flush"
+          actions={<button type="button" className="btn route" disabled={!sel.size || busy !== null} onClick={() => setConfirm(true)} data-testid="bank-apply">{busy === 'apply' && <Spinner />}고른 {sel.size}줄 상환 넣기</button>}>
+          <div className="tbl-wrap">
+            <table className="tbl">
+              <thead><tr><th><span className="sr-only">고르기</span></th><th>행</th><th>입금일 · 송금인</th><th className="r">금액</th><th>적요</th><th>판정</th><th>맞춘 채권</th><th>결과</th></tr></thead>
+              <tbody>
+                {res.proposals.map((p) => {
+                  const line = res.lines.find((l) => l.row === p.row);
+                  const n = p.fp ? byFp.get(p.fp) : undefined;
+                  const r = resultOf(p.row);
+                  const c = CONF[p.confidence];
+                  return (
+                    <tr key={p.row} data-bank-row={p.row} data-confidence={p.confidence}>
+                      <td><input type="checkbox" aria-label={`${p.row}행 고르기`} checked={sel.has(p.row)} disabled={!p.fp || p.alreadyApplied || !!r?.ok}
+                        onChange={(e) => setSel((s) => { const x = new Set(s); if (e.target.checked) x.add(p.row); else x.delete(p.row); return x; })} /></td>
+                      <td className="num">{p.row}</td>
+                      <td>{p.date ?? line?.date}<div className="small sub">{p.remitter ?? line?.remitter}</div></td>
+                      <td className="r num">{usd(p.amount)}{p.bankCharge.usd > 0 && <div className="small sub">+ 수수료 {usd(p.bankCharge)}</div>}</td>
+                      <td className="small mono">{p.memo ?? line?.ref}</td>
+                      <td><span className={`chip ${c.chip}`}>{p.label || c.text}</span>{p.why && <div className="small sub" style={{ marginTop: 3, maxWidth: 260 }}>{p.why}</div>}{p.alreadyApplied && <div className="small sub">이미 반영한 송금입니다</div>}</td>
+                      <td>{p.fp ? <Link href={`/notes/${p.fp}`}>{p.noteLabel ?? (n ? `${n.vessel.label} · 줄 ${n.line}` : '채권')}</Link> : <span className="sub">-</span>}
+                        {(p.remaining || n) && <div className="small sub">남은 액면 {usd(p.remaining ?? (n ? n.face.usd - n.repaid.usd : 0))}{p.invoiceNo ? ` · ${p.invoiceNo}` : ''}</div>}</td>
+                      <td>{r ? (r.ok ? <span className="chip ok">반영됨</span> : <ErrorBox error={r.error} />) : <span className="small sub">{p.paidOnAdjusted ? '입금일 맞춤' : ''}</span>}</td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </Panel>
+      )}
+
+      <Dialog open={confirm} title={`상환 ${chosen.length}건을 금고에 넣습니다`} onClose={() => setConfirm(false)}
+        footer={<><button type="button" className="btn secondary" onClick={() => setConfirm(false)}>그만두기</button><button type="button" className="btn route" onClick={apply} data-confirm="bank-apply">상환 넣기</button></>}>
+        <p>줄마다 상환 거래 하나를 보냅니다. 액면을 다 받은 채권은 닫히고, 받은 돈은 아래 차례로 나뉩니다.</p>
+        <MoneyMove rows={[
+          ['합계 입금', <b className="num" key="a">{usd(chosen.reduce((a, p) => a + p.amount.usd, 0))}</b>],
+          ['은행 수수료로 볼 몫', <span className="num" key="b">{usd(chosen.reduce((a, p) => a + p.bankCharge.usd, 0))}</span>],
+          ['1. 수수료', '등급별 수수료율로 먼저 뗍니다(30%는 운영 몫)'],
+          ['2. 선지급 원금', '풀로 돌아옵니다'],
+          ['3. 업체 몫', '나머지에서 액면의 2%를 유보금으로 쌓고 업체에 보냅니다'],
+        ]} />
+        <p className="small sub" style={{ marginTop: 8 }}>입금일: {chosen[0] ? chainTime(chosen[0].paidOn) : '-'}{chosen.length > 1 ? ' 외' : ''}. 만기+유예 뒤 입금이면 지연으로 셉니다.</p>
+      </Dialog>
+    </div>
+  );
+}

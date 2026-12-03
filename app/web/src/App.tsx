@@ -1,0 +1,61 @@
+import { Redirect, Route, Router, Switch } from 'wouter';
+import { useHashLocation } from 'wouter/use-hash-location';
+import { Shell, homeOf, ROLE_FALLBACK } from './components/Shell';
+import { SessionProvider, useSession } from './lib/session';
+import { SupplierDashboard } from './pages/supplier/Dashboard';
+import { PermitWizard } from './pages/supplier/PermitWizard';
+import { SupplierNotes } from './pages/supplier/Notes';
+import { Report } from './pages/supplier/Report';
+import { NoteDetailPage } from './pages/NoteDetail';
+import { AttestorQueue } from './pages/attestor/Queue';
+import { Review } from './pages/attestor/Review';
+import { VesselDesk } from './pages/attestor/Vessels';
+import { AllNotes } from './pages/AllNotes';
+import { AdvanceQueue } from './pages/operator/AdvanceQueue';
+import { Bank } from './pages/operator/Bank';
+import { Members } from './pages/operator/Members';
+import { Settings } from './pages/operator/Settings';
+import { PoolPage } from './pages/investor/Pool';
+import { PublicOverview } from './pages/public/Overview';
+import { VesselPage } from './pages/public/VesselPage';
+import { DebtorPage } from './pages/public/DebtorPage';
+import { Empty } from './components/ui';
+
+function Home() {
+  const { role, roleId } = useSession();
+  const kind = role?.kind ?? ROLE_FALLBACK.find((r) => r.id === roleId)?.kind;
+  return <Redirect to={homeOf(kind)} replace />;
+}
+
+export function App() {
+  return (
+    <SessionProvider>
+      <Router hook={useHashLocation}>
+        <Shell>
+          <Switch>
+            <Route path="/" component={Home} />
+            <Route path="/s" component={SupplierDashboard} />
+            <Route path="/s/new" component={PermitWizard} />
+            <Route path="/s/notes" component={SupplierNotes} />
+            <Route path="/s/report" component={Report} />
+            <Route path="/notes/:fp">{(p) => <NoteDetailPage fp={p.fp} />}</Route>
+            <Route path="/a" component={AttestorQueue} />
+            <Route path="/a/review/:fp">{(p) => <Review fp={p.fp} />}</Route>
+            <Route path="/a/vessels" component={VesselDesk} />
+            <Route path="/a/notes">{() => <AllNotes title="모든 채권" />}</Route>
+            <Route path="/o" component={AdvanceQueue} />
+            <Route path="/o/bank" component={Bank} />
+            <Route path="/o/notes">{() => <AllNotes title="채권 관리" operator />}</Route>
+            <Route path="/o/members" component={Members} />
+            <Route path="/o/settings" component={Settings} />
+            <Route path="/i" component={PoolPage} />
+            <Route path="/p" component={PublicOverview} />
+            <Route path="/p/vessels/:key">{(p) => <VesselPage vkey={p.key} />}</Route>
+            <Route path="/p/debtors/:key">{(p) => <DebtorPage dkey={p.key} />}</Route>
+            <Route><div className="page"><Empty title="없는 화면입니다">왼쪽 메뉴에서 고르세요.</Empty></div></Route>
+          </Switch>
+        </Shell>
+      </Router>
+    </SessionProvider>
+  );
+}
