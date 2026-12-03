@@ -923,19 +923,31 @@ impl Env {
     }
 
     pub async fn cancel_unadvanced_fp(&mut self, who: &Keypair, f: [u8; 32]) -> TxResult {
+        let acc = self.unadvanced_accounts(who, f).await;
+        self.send(&[ix2(acc, hangjeok::instruction::CancelUnadvanced {})], &[who]).await
+    }
+
+    async fn unadvanced_accounts(&mut self, who: &Keypair, f: [u8; 32]) -> hangjeok::accounts::CancelUnadvanced {
         let nt = self.note_fp(f).await;
-        let i = ix2(
-            hangjeok::accounts::CancelUnadvanced {
-                authority: who.pubkey(),
-                config: config_pda(),
-                vessel: pda(&[SEED_VESSEL, &nt.vessel_key]),
-                note: note_pda(&f),
-                supplier_reserve: sres_pda(&nt.supplier),
-                permit: permit_pda(&nt.permit_key),
-            },
-            hangjeok::instruction::CancelUnadvanced {},
-        );
-        self.send(&[i], &[who]).await
+        hangjeok::accounts::CancelUnadvanced {
+            authority: who.pubkey(),
+            config: config_pda(),
+            vessel: pda(&[SEED_VESSEL, &nt.vessel_key]),
+            note: note_pda(&f),
+            supplier_reserve: sres_pda(&nt.supplier),
+            permit: permit_pda(&nt.permit_key),
+        }
+    }
+
+    /// 관리자가 선지급 전 줄의 분쟁을 기각한다(분쟁 전 상태로 되돌린다).
+    pub async fn dismiss_unadvanced_dispute(&mut self, n: u8) -> TxResult {
+        let admin = self.admin.insecure_clone();
+        self.dismiss_unadvanced_dispute_by(&admin, n).await
+    }
+
+    pub async fn dismiss_unadvanced_dispute_by(&mut self, who: &Keypair, n: u8) -> TxResult {
+        let acc = self.unadvanced_accounts(who, fp(n)).await;
+        self.send(&[ix2(acc, hangjeok::instruction::DismissUnadvancedDispute {})], &[who]).await
     }
 
     pub async fn settle_short(&mut self, n: u8, imo: u32, sup_token: &Pubkey) -> TxResult {

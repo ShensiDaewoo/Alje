@@ -219,3 +219,84 @@ async fn a_line_corrected_before_purchase_is_cancelled_and_reregistered() {
     assert_eq!(e.note(L3).await.group_key, gkey(2));
     assert_err(e.cancel_unadvanced(L3).await, HjError::BadStatus);
 }
+
+#[tokio::test]
+async fn a_dispute_on_an_unadvanced_line_can_be_dismissed() {
+    // 선지급하지 않은 줄에는 채무자 그룹 계정이 없어(관문 2에서는 생기지 않는다) 분쟁 판정으로 기각할 수 없었다.
+    // 관리자가 기각 명령으로 분쟁 전 상태로 되돌리고, 그 줄은 정상 송장으로 끝난다
+    let mut e = Env::new().await;
+    let arrival = e.vessel_in_port(IMO).await;
+    let (s, s_token) = e.supplier().await;
+    e.register60(&s, 1, IMO, arrival, 10_000 * USDC).await.unwrap();
+    e.receipt(&s, 1).await.unwrap();
+    e.open_dispute(1, IMO).await.unwrap();
+    assert_eq!((e.note(1).await.status, e.vessel(IMO).await.disputes_open), (ST_DISPUTED, 1));
+    // 분쟁 판정의 기각은 여전히 채무자 그룹 계정([0;32])이 없어 실패한다(Anchor AccountNotInitialized)
+    assert_eq!(err_code(&e.resolve_dispute(1, IMO, &s_token, false).await), Some(3012));
+    // 기각은 관리자만, 분쟁 중인 선지급 전 줄에만 한다
+    assert_err(e.dismiss_unadvanced_dispute_by(&s, 1).await, HjError::Unauthorized);
+    e.dismiss_unadvanced_dispute(1).await.unwrap();
+    let (n, v) = (e.note(1).await, e.vessel(IMO).await);
+    assert_eq!((n.status, n.dispute_votes, v.disputes_open, v.overdue_open, v.score), (ST_REGISTERED, 0, 0, 0, 500));
+    assert_err(e.dismiss_unadvanced_dispute(1).await, HjError::BadStatus);
+    // 정상 송장으로 돌아왔으니 받았다고 신고하면 닫히고, 열린 채권이 없어 유보금 반환이 막히지 않는다
+    e.record_payment(&s, 1, IMO, 10_000 * USDC).await.unwrap();
+    assert_eq!(e.sres(&s.pubkey()).await.open_notes, 0);
+
+    // 연체로 표시된 줄의 분쟁을 기각하면 연체로 돌아간다(미결 연체 건수도 되돌린다)
+    e.register60(&s, 2, IMO, arrival, 10_000 * USDC).await.unwrap();
+    e.receipt(&s, 2).await.unwrap();
+    e.advance_days(66).await;
+    e.mark_overdue(2, IMO).await.unwrap();
+    e.open_dispute(2, IMO).await.unwrap();
+    assert_eq!(e.vessel(IMO).await.overdue_open, 0);
+    e.dismiss_unadvanced_dispute(2).await.unwrap();
+    let (n, v) = (e.note(2).await, e.vessel(IMO).await);
+    assert_eq!((n.status, v.disputes_open, v.overdue_open, v.score), (ST_OVERDUE, 0, 1, 350));
+}
+
+#[tokio::test]
+async fn an_overdue_unadvanced_line_is_cancelled_only_through_a_dispute() {
+    // 연체로 표시된 선지급 전 줄은 관리자 서명 하나로 바로 취소하지 못한다. 검증 키 정족수가 분쟁을 연 뒤에만 취소한다
+    let mut e = Env::new().await;
+    let arrival = e.vessel_in_port(IMO).await;
+    let (s, _s_token) = e.supplier().await;
+    e.register60(&s, 1, IMO, arrival, 10_000 * USDC).await.unwrap();
+    e.receipt(&s, 1).await.unwrap();
+    e.advance_days(66).await;
+    e.mark_overdue(1, IMO).await.unwrap();
+    assert_err(e.cancel_unadvanced(1).await, HjError::BadStatus);
+    assert_eq!(e.vessel(IMO).await.overdue_open, 1);
+    // 분쟁 정족수 → 취소(인용). 연체 표시는 분쟁에 들어갈 때 빠졌다
+    e.open_dispute(1, IMO).await.unwrap();
+    e.cancel_unadvanced(1).await.unwrap();
+    let v = e.vessel(IMO).await;
+    assert_eq!((e.note(1).await.status, v.overdue_open, v.disputes_open, v.score), (ST_CANCELLED, 0, 0, 500));
+}
+
+#[tokio::test]
+async fn a_fully_cancelled_permit_takes_a_corrected_total() {
+    // 금액합계를 잘못 친 허가 건: 붙은 줄이 다 취소되면 금액합계와 공급업체가 비워져 고친 금액합계로 다시 올린다.
+    // 줄 번호는 그대로 쓰인 것으로 남아 취소된 줄은 다시 쓸 수 없다
+    let mut e = Env::new().await;
+    let arrival = e.vessel_in_port(IMO).await;
+    let (s, _s_token) = e.supplier().await;
+    let (s2, _) = e.supplier().await;
+    // 금액합계 8,000을 80,000으로 잘못 쳤다
+    e.register_line(&s, L1, IMO, arrival, 4_800 * USDC, 80_000 * USDC, 60, gkey(1)).await.unwrap();
+    // 한 줄이라도 남아 있으면 다른 금액합계는 받지 않는다
+    assert_err(e.register_line(&s, L2, IMO, arrival, 3_200 * USDC, TOTAL, 60, gkey(2)).await, HjError::PermitMismatch);
+    e.cancel_unadvanced(L1).await.unwrap();
+    let pm = e.permit(L1).await;
+    assert_eq!((pm.allocated, pm.total_face, pm.supplier, pm.lines), (0, 0, anchor_lang::prelude::Pubkey::default(), 1));
+    // 다 취소된 허가 건도 다른 배로는 다시 열지 못한다
+    let arrival2 = e.vessel_in_port(IMO2).await;
+    assert_err(e.register_line(&s, L2, IMO2, arrival2, 3_200 * USDC, TOTAL, 60, gkey(2)).await, HjError::PermitMismatch);
+    // 같은 배, 고친 금액합계 8,000으로 줄 2·3을 올린다. 취소된 줄 1은 다시 쓸 수 없다
+    assert!(e.register_line(&s, L1, IMO, arrival, 4_800 * USDC, TOTAL, 60, gkey(1)).await.is_err());
+    e.register_line(&s, L2, IMO, arrival, 4_800 * USDC, TOTAL, 60, gkey(1)).await.unwrap();
+    e.register_line(&s, L3, IMO, arrival, 3_200 * USDC, TOTAL, 60, gkey(2)).await.unwrap();
+    let pm = e.permit(L1).await;
+    assert_eq!((pm.allocated, pm.total_face, pm.supplier, pm.lines), (TOTAL, TOTAL, s.pubkey(), 3));
+    assert_err(e.register_line(&s2, line_no(0, 4), IMO, arrival, USDC, TOTAL, 60, gkey(2)).await, HjError::PermitMismatch);
+}

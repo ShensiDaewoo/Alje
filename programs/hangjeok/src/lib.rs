@@ -133,6 +133,17 @@ fn close_note(sr: &mut SupplierReserve) {
     sr.open_notes = sr.open_notes.saturating_sub(1);
 }
 
+/// 취소된 채권의 액면을 허가 건 배정액에서 뺀다. 붙은 채권이 다 취소돼 배정액이 0이 되면 금액합계와 공급업체를 비워
+/// 다음 줄이 고친 금액합계로 허가 건을 다시 연다(금액합계를 잘못 친 허가서를 바로잡는 길). 줄 수(`lines`)는 그대로라
+/// 취소된 줄 번호는 다시 쓸 수 없고, 배는 허가 지문에 들어 있으므로 그대로 둔다.
+fn release_permit(pm: &mut Permit, face: u64) {
+    pm.allocated = pm.allocated.saturating_sub(face);
+    if pm.allocated == 0 {
+        pm.supplier = Pubkey::default();
+        pm.total_face = 0;
+    }
+}
+
 /// 손실을 3층으로 나눈다: 그 공급업체의 유보금 → 풀 공동 준비금(장부 `junior_cash`) → 선순위.
 /// 반환값은 (준비금 금고에서 풀 금고로 옮길 금액, 선순위 손실)이다.
 fn apply_loss(cfg: &mut Config, sr: &mut SupplierReserve, loss: u64) -> (u64, u64) {
@@ -779,6 +790,8 @@ pub mod hangjeok {
         // 붙은 채권의 액면 합은 허가서 금액합계를 넘지 못한다(허가서 한 장을 여러 인보이스의 증빙으로 부풀려 쓰지 못한다).
         let pm = &mut ctx.accounts.permit;
         if pm.supplier == Pubkey::default() {
+            // 새 허가 건이거나, 붙은 채권이 다 취소돼 비워진 허가 건이다. 비워진 허가 건은 같은 배에서만 다시 연다
+            require!(pm.lines == 0 || pm.vessel_key == v.vkey, HjError::PermitMismatch);
             pm.permit_key = permit_key;
             pm.vessel_key = v.vkey;
             pm.supplier = ctx.accounts.supplier.key();
@@ -1048,9 +1061,10 @@ pub mod hangjeok {
             refresh_score(&mut a.vessel);
         } else {
             // 취소된 채권의 액면은 허가 건의 배정액에서 뺀다(고친 인보이스를 새 줄로 다시 올릴 수 있게).
-            // 배정액이 줄어드는 길은 이것 하나뿐이라 허가 건 계정이 꼭 와야 한다. 상환·감액·상각으로 닫힌 채권은 그대로 남는다.
+            // 배정액이 줄어드는 길은 둘(이 분쟁 인용과 선지급 전 취소 `cancel_unadvanced`)뿐이라 허가 건 계정이 꼭 와야 한다.
+            // 상환·감액·상각으로 닫힌 채권은 그대로 남는다.
             let pm = a.permit.as_mut().ok_or(HjError::AccountMismatch)?;
-            pm.allocated = pm.allocated.saturating_sub(a.note.face);
+            release_permit(pm, a.note.face);
             close_out(
                 &mut a.config, &mut a.vessel, &mut a.note, &mut a.supplier_reserve, &mut a.group, &a.mint, &a.vault,
                 &a.reserve_vault, &a.fee_vault, &a.supplier_token, &a.token_program, CLOSE_CANCEL, now,
@@ -1063,6 +1077,8 @@ pub mod hangjeok {
     /// 선지급 전 송장 정정: 돈이 나가지 않은 채권을 관리자가 취소한다. 허가 건 배정액과 공급업체의 열린 채권 수에서 뺀다.
     /// 적어 낸 발주 회사 지문은 바꿀 수 없고, 선지급하지 않은 줄에는 분쟁 판정에 쓰는 채무자 그룹 계정이 없을 수 있으므로
     /// (관문 2 설정에서는 생기지 않는다) 채무자를 잘못 적은 줄도 이 길로 취소하고 새 줄로 다시 올린다.
+    /// 등록 상태이거나 분쟁 상태인 줄만 취소한다. 연체로 표시된 줄은 바로 취소하지 못하고, 검증 키 정족수가 분쟁을 연 뒤에만
+    /// 취소한다(연체 표시를 관리자 서명 하나로 지우지 못하게). 분쟁이 근거 없으면 `dismiss_unadvanced_dispute`로 되돌린다.
     /// 결제 이력에는 흠을 남기지 않는다. 선지급한 채권은 이 길로 취소하지 못한다(분쟁 판정과 손실 순서로 간다).
     pub fn cancel_unadvanced(ctx: Context<CancelUnadvanced>) -> Result<()> {
         let a = ctx.accounts;
@@ -1070,7 +1086,6 @@ pub mod hangjeok {
         require!(a.note.advance == 0, HjError::BadStatus);
         match a.note.status {
             ST_REGISTERED => {}
-            ST_OVERDUE => a.vessel.overdue_open = a.vessel.overdue_open.saturating_sub(1),
             ST_DISPUTED => {
                 // 분쟁에 들어갈 때 연체였다면 그때 이미 미결 연체에서 뺐다
                 a.vessel.disputes_open = a.vessel.disputes_open.saturating_sub(1);
@@ -1078,11 +1093,29 @@ pub mod hangjeok {
             }
             _ => return err!(HjError::BadStatus),
         }
-        a.permit.allocated = a.permit.allocated.saturating_sub(a.note.face);
+        release_permit(&mut a.permit, a.note.face);
         close_note(&mut a.supplier_reserve);
         a.note.status = ST_CANCELLED;
         a.note.settled_ts = Clock::get()?.unix_timestamp;
         refresh_score(&mut a.vessel);
+        Ok(())
+    }
+
+    /// 선지급 전 줄의 분쟁 기각. 돈이 나가지 않은 줄에는 분쟁 판정(`resolve_dispute`)에 쓰는 채무자 그룹 계정이 없을 수 있어
+    /// (관문 2 설정에서는 생기지 않는다) 관리자가 이 명령으로 분쟁 전 상태(등록 또는 연체)와 배의 미결 건수를 되돌린다.
+    /// 분쟁이 받아들여지면(물건이 달랐다) `cancel_unadvanced`로 취소한다.
+    pub fn dismiss_unadvanced_dispute(ctx: Context<CancelUnadvanced>) -> Result<()> {
+        let a = ctx.accounts;
+        require!(a.authority.key() == a.config.admin, HjError::Unauthorized);
+        require!(a.note.advance == 0 && a.note.status == ST_DISPUTED, HjError::BadStatus);
+        a.note.dispute_votes = 0;
+        a.vessel.disputes_open = a.vessel.disputes_open.saturating_sub(1);
+        a.note.status = a.note.prev_status;
+        if a.note.status == ST_OVERDUE {
+            a.vessel.overdue_open = a.vessel.overdue_open.saturating_add(1);
+        }
+        refresh_score(&mut a.vessel);
+        emit!(DisputeResolved { fingerprint: a.note.fingerprint, vessel_key: a.note.vessel_key, upheld: false });
         Ok(())
     }
 
@@ -1781,7 +1814,8 @@ pub struct CloseNote<'info> {
     pub permit: Option<Box<Account<'info, Permit>>>,
 }
 
-/// 선지급 전 취소(`cancel_unadvanced`)의 계정 묶음. 돈이 오가지 않으므로 금고와 채무자 그룹 계정이 없다.
+/// 선지급 전 취소(`cancel_unadvanced`)와 선지급 전 줄의 분쟁 기각(`dismiss_unadvanced_dispute`)의 계정 묶음.
+/// 돈이 오가지 않으므로 금고와 채무자 그룹 계정이 없다.
 #[derive(Accounts)]
 pub struct CancelUnadvanced<'info> {
     /// 관리자여야 한다(명령 안에서 검사)
