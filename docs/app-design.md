@@ -1,0 +1,111 @@
+# 항적 앱 설계 (2026-12-03)
+
+`web/index.html`은 실행 기록을 재생하는 한 장짜리 시연 화면이다. 이 앱은 그 위에 실제로 쓰는 앱을 만든다.
+역할마다 화면이 있고, 같은 솔라나 프로그램(`programs/hangjeok`)에 실제 거래를 보낸다. 체인 밖 서류와 은행 내역은 앱 서버의 저장소에 둔다.
+
+## 1. 범위와 원칙
+
+- **1단계(지금): 로컬 검증기 + 시연 키.**
+  - 앱 서버가 로컬 검증기를 띄우거나 이미 떠 있는 검증기에 붙는다.
+  - 역할마다 시험 키를 만들어 `app/.data/keys/`에 둔다. 이 폴더는 저장소에 넣지 않는다.
+  - 화면에서 역할을 고르면 서버가 그 역할의 키로 서명한다. 화면 맨 위에 "시연: 서버가 역할별 시험 키로 서명한다"를 늘 보인다.
+- **2단계(설계): 지갑 서명.** 서버는 서명하지 않은 거래를 만들어 주고, 화면이 지갑으로 서명한다. 개발망 배포는 팀 승인 뒤에 한다.
+- **원본 파일은 서버 밖으로 나가지 않는다.** 체인에는 해시와 지문만 올라간다.
+  - 허가서 사진은 화면에서 주민등록번호·주소 칸을 가린 뒤에만 올린다(기획 3.1).
+  - 실제 거래 자료는 넣지 않는다. 시연 자료는 모두 합성이다(합성선 S-xx, 관리회사 M(합성)).
+- **시간.** 체인 시각으로 돈다. 시연 배포는 하루를 `secondsPerDay`초(기본 3초)로 줄인 설정으로 초기화한다. 화면은 "60일(시연 3분)"처럼 둘 다 보인다.
+- **규칙은 프로그램에 있다.** 서버는 거래를 만들고 결과를 보여 줄 뿐 규칙을 다시 구현하지 않는다.
+  - 예외는 하나다. 화면에 "지금 이 행동을 부를 수 있나"(`actions`)를 미리 보이려고 같은 조건을 읽기 전용으로 계산한다.
+  - 거절은 프로그램 오류 이름과 한국어 설명으로 보인다.
+
+## 2. 구조
+
+```
+app/
+  shared/types.ts     서버–화면 계약(이 문서 3절)
+  lib/                프로그램 클라이언트: 명령 34개 인코더, PDA, 계정 해독, 오류 50개 표, 지문(HMAC) — flow.mjs에서 뽑아 정리
+  server/             Node 22 + TypeScript(tsx로 실행). HTTP API, 검증기 관리, 체인 밖 저장소(node:sqlite), 파이썬 도구 호출
+  web/                React + Vite + TypeScript. 역할별 화면
+  e2e/                Playwright. 로컬 검증기를 띄워 업체 등록 → 심사 → 선지급 → 상환 → 닫힘을 실제로 돈다
+  .data/              (git 제외) 키, sqlite, 올린 파일, 검증기 원장
+```
+
+실행 방법은 아래와 같다.
+- `cd app && npm install && npm run dev`: 검증기, 프로그램 적재, 초기화, 합성 자료 넣기, 서버(포트 8787), 화면(5173)을 한 번에 띄운다.
+- `npm run build && npm start`: 서버 하나가 만든 화면까지 낸다.
+
+## 3. API (모두 JSON. 역할은 `X-Role` 머리글로 고른다)
+
+| 방법 | 경로 | 역할 | 프로그램 명령 / 하는 일 |
+|---|---|---|---|
+| GET | /api/health | 누구나 | 검증기·프로그램·설정 상태, 체인 시각, 시연 배속 |
+| GET | /api/roles | 누구나 | 역할 목록과 잔액 |
+| GET | /api/pool | 누구나 | 풀 상태(`PoolView`) |
+| GET | /api/params | 누구나 | 설정값(사람이 읽는 이름과 단위) |
+| GET | /api/notes?supplier=&status=&debtor=&vessel= | 누구나 | 채권 목록(`NoteView[]`, `actions`는 고른 역할 기준) |
+| GET | /api/notes/:fp | 누구나 | 채권 하나 + `timeline` |
+| POST | /api/permits | 업체 | 허가서 칸 + 가린 사진 → 허가 지문 계산, 체인 밖 저장 |
+| POST | /api/notes | 업체 | `register_note`(+ 필요하면 `open_vessel`) |
+| POST | /api/notes/:fp/files | 업체 | 발주서·송장·인수증 파일 저장. 인수증이면 `attach_receipt` |
+| POST | /api/notes/:fp/countersign | 심사 담당 | `countersign_note` |
+| POST | /api/notes/:fp/verify | 심사 담당 | `verify_document`(서류 대조, 채무자 확정) |
+| POST | /api/notes/:fp/advance | 운영자 | `advance` |
+| POST | /api/notes/:fp/payment | 업체 | `record_payment`(금융 없는 채권의 수금 신고) |
+| POST | /api/notes/:fp/attest-paid | 심사 담당 | `attest_paid` |
+| POST | /api/notes/:fp/overdue | 누구나(조건) | `mark_overdue` |
+| POST | /api/notes/:fp/dispute | 심사 담당 | `open_dispute` |
+| POST | /api/notes/:fp/resolve | 운영자 | `resolve_dispute` |
+| POST | /api/notes/:fp/cancel · /dismiss | 운영자 | `cancel_unadvanced` · `dismiss_unadvanced_dispute` |
+| POST | /api/notes/:fp/settle-short · /write-off | 운영자 | `settle_short` · `write_off` |
+| POST | /api/bank/statements | 운영자 | 은행 내역 CSV → `tools/reconcile.py` 규칙으로 대조 → `MatchProposal[]` |
+| POST | /api/bank/apply | 운영자 | 고른 대조 결과마다 `repay_note`(paid_on, remit_ref, bank_charge) |
+| GET | /api/vessels · /api/vessels/:key | 누구나 | 배 이력(`VesselView`) |
+| POST | /api/vessels/:key/screening | 심사 담당 | `attest_screening` |
+| POST | /api/vessels/:key/calls | 운영자·심사 담당 | 공개 입항 기록 대조 → `attest_port_call` |
+| GET | /api/debtors · /api/debtors/:key | 누구나 | 채무자 그룹 이력(`DebtorView`) |
+| POST | /api/pool/deposit · /withdraw | 투자자 | `deposit` · `withdraw` |
+| POST | /api/pool/junior-deposit · /junior-withdraw | 후순위 | `junior_deposit` · `junior_withdraw` |
+| POST | /api/suppliers/:pubkey/release-reserve | 운영자 | `release_supplier_reserve` |
+| POST | /api/members | 운영자 | `register_member` · `set_member_active` · `set_investor_approved` |
+| POST | /api/admin/pause | 운영자 | `set_paused` |
+| GET | /api/reports/form7.csv?supplier= | 업체 | `tools/form7.py`의 양식 7 실적표 |
+| GET | /api/events | 누구나 | 서버 보낸 이벤트(SSE). 거래가 들어가면 채권·풀이 바뀌었다고 알린다 |
+| POST | /api/demo/reset · /api/demo/seed | 시연 | 원장 새로 시작, 합성 배·입항·채무자·업체 넣기 |
+
+- **오류.** `{ ok:false, error:{ code:'DebtorNotConfirmed', number, message, hint, logs } }` 모양이다.
+  - `message`는 `errors.rs`의 오류마다 한국어 한 문장이다.
+  - `hint`는 "먼저 심사 담당 두 사람이 서류를 대조해야 합니다"처럼 다음에 할 일을 적는다.
+
+## 4. 화면
+
+맨 위 띠에는 역할 고르기, 체인 시각(시연 배속), 검증기 상태, 시연 서명 안내가 있다. 왼쪽 메뉴는 역할에 따라 바뀐다.
+
+1. **업체**
+   - 대시보드: 받을 돈, 선지급 받은 돈, 유보금, 이번 달 만기.
+   - 허가서 올리기: 서식 칸 그대로 입력하고, 사진에서 주민번호·주소 칸을 가리는 도구가 있고, 가린 뒤 저장한다.
+   - 송장 줄 추가: 발주 회사, 액면, 만기, 수신인. 미리보기에서 지금 사면 몇 %·수수료 몇 %인지 보인다.
+   - 내 채권 목록과 상세(시간선, 다음 할 일).
+   - 인수증·발주서 첨부, 수금 신고, 양식 7 실적표 내려받기.
+2. **심사 담당(두 사람)**
+   - 대기열: 서명이 필요한 것.
+   - 대조 화면: 왼쪽에 가린 원본, 오른쪽에 업체가 적은 값. 일곱 질문 점검표가 있다(⑦ 양도 가능성은 체인 밖 확인).
+   - 서명: 대조, 첫 거래 입금 확인, 분쟁 제기. 배 심사와 입항 확인(공개 입항 기록과 맞춰 본다).
+3. **운영자(매입 금융회사)**
+   - 선지급 실행.
+   - 은행 내역 올리기 → 자동 대조 → 상환 반영(은행 수수료 허용폭 표시).
+   - 연체 표시, 분쟁 판정, 취소, 감액 종결, 상각, 유보금 돌려주기.
+   - 회원·투자자 승인, 일시정지, 설정 보기.
+4. **투자자(선순위·후순위)**: 예치·환매, 지분 값, 손실 배분, 풀 상태.
+5. **공개 조회**
+   - 배·채무자 이력, 점수와 등급, 풀 상태.
+   - 실행 기록 재생(`web/index.html`로 연결).
+
+## 5. 완료 기준
+
+- `npm run dev` 하나로 빈 컴퓨터에서 뜬다. 필요한 것은 Node 22, Solana CLI, 구운 `.so`다.
+- 업체 화면에서 허가서를 올리는 데서 시작해 상환으로 닫히는 데까지 화면만으로 할 수 있다.
+  - 거치는 단계는 심사 두 사람의 대조 서명, 운영자의 선지급, 은행 내역 대조와 상환이다.
+  - 점수·등급·풀 값이 그때마다 바뀌어 보인다.
+- 거절도 화면에서 보인다. 대조 전 선지급, 한도 초과, 같은 줄 두 번 등록, 반영 기간 전 남의 연체 표시가 이유와 다음 할 일과 함께 나온다.
+- e2e 시험이 위 흐름과 거절 네 가지를 실제 검증기로 돈다.
+- 휴대폰 폭(390px)에서 업체 화면을 쓸 수 있다.
