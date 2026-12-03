@@ -6,6 +6,7 @@
 //    "명령, 오류 코드 | 31개, 43개"처럼 이름 둘에 숫자 둘을 나란히 쓴 것도 센다.
 // 2. 고쳐진 주장(예: "선장 서명이 우선특권을 만든다")과 하지 않기로 한 말(옛 표어, "기항채권",
 //    "우대 선적국", 85% 가격을 기본처럼 쓴 값, "공개 규칙으로 검산" 등)이 다시 나타나면 잡는다.
+// 3. README.md와 web/template.html의 "흐름 한 번에 약 X SOL"이 최신 실행 기록의 solSpent(소수 둘째 자리)와 같은지 본다.
 //
 // 대상: README.md, docs/*.md(옛 판 보관본 docs/plan-internal.md는 뺀다), web/template.html.
 //       기획서 사본 docs/plan.md가 있으면 그것도 본다.
@@ -31,9 +32,12 @@ const attack = ['hardening.rs', 'structure.rs'].reduce((n, f) => n + (read(`${pr
 const toolTests = (read('tools/test_tools.py').match(/def test_/g) ?? []).length;
 const errors = (read(`${prog}/src/errors.rs`).match(/#\[msg\(/g) ?? []).length;
 const runs = readdirSync(join(ROOT, 'runs')).filter((f) => /^local-.*\.json$/.test(f)).sort();
-const run = JSON.parse(read(`runs/${runs[runs.length - 1]}`)).summary;
+const runRecord = JSON.parse(read(`runs/${runs[runs.length - 1]}`));
+const run = runRecord.summary;
+// 흐름 한 번에 든 SOL(실행 기록의 solSpent, 소수 둘째 자리)
+const solPerFlow = Number(runRecord.solSpent).toFixed(2);
 
-const truth = { instructions, programTests, integration, unitTests, attack, toolTests, errors, tx: run.transactions, rejected: run.rejected, checks: run.checks };
+const truth = { instructions, programTests, integration, unitTests, attack, toolTests, errors, tx: run.transactions, rejected: run.rejected, checks: run.checks, solPerFlow };
 
 // 숫자 규칙: [이름, 정규식(괄호마다 숫자 하나), 맞아야 하는 값(괄호가 둘 이상이면 차례대로 배열)]
 const RULES = [
@@ -91,8 +95,13 @@ const STALE = [
   // 4회차 판정에서 더한 것
   ['회신 없음 문장(→ 세 곳 중 한 곳은 회신했지만 인용하지 않는다)', /문의 3건[^.]*회신(이)? ?없/],
   ['선주가 전액 상환(→ 매입 금융회사가 송금인을 맞춘 뒤 금고에 상환)', /선주가 전액 상환/],
-  ['지운 옛 실행 기록(→ runs/local-2026-12-03T08-42-45-977Z.json)', /18-45-25-396Z/],
+  ['지운 옛 실행 기록(→ 최신 runs/local-*.json)', /18-45-25-396Z/],
   ['1단위 상환(→ 상환은 관리자만, Unauthorized)', /1단위 상환/],
+  // 5회차 판정에서 더한 것
+  ['지급처를 첫 통지 때 한 번 확인한다는 말(→ 매입 묶음마다 확정일자 있는 양도 통지. 지급 계좌는 바꾸지 않는 것이 기본)', /지급처는 첫 통지/],
+  ['"등급 있는 대형"(→ 신용등급이 확인된 대형 채무자. "등급"은 프로그램의 A~D에만 쓴다)', /(?<!신용)등급 있는 대형/],
+  ['"하루 남짓·하루 만에"(→ 하루 안팎. 체류 중앙값 20시간)', /하루 남짓|하루 만에/],
+  ['옛 실행 기록 08-42(→ 최신 runs/local-*.json. 옛 기록은 남아 있지만 인용하지 않는다)', /08-42-45-977Z/],
 ];
 
 // 옛 말을 따옴표 안에서 인용하며 쓰지 말라고 적은 줄인지
@@ -130,6 +139,21 @@ for (const f of FILES) {
       problems.push(`${f}:${i + 1} 옛 주장(${name})  | ${line.trim().slice(0, 90)}`);
     }
   });
+}
+
+// 3. README와 데모 화면의 "흐름 한 번에 약 X SOL"은 최신 실행 기록의 solSpent(소수 둘째 자리)와 같아야 한다.
+//    두 파일에 이 표현이 없어도 어긋난 것으로 센다.
+const SOL_RE = /흐름\s*한\s*번[^0-9\n]{0,20}약\s*([0-9]+(?:\.[0-9]+)?)\s*SOL/g;
+for (const f of ['README.md', 'web/template.html']) {
+  if (!existsSync(join(ROOT, f))) continue;
+  let seen = 0;
+  read(f).split('\n').forEach((line, i) => {
+    for (const m of line.matchAll(SOL_RE)) {
+      seen++;
+      if (m[1] !== solPerFlow) problems.push(`${f}:${i + 1} 흐름 한 번의 SOL: 문서 ${m[1]}, 실제 ${solPerFlow}(${runs[runs.length - 1]}의 solSpent)  | ${line.trim().slice(0, 90)}`);
+    }
+  });
+  if (!seen) problems.push(`${f} 흐름 한 번의 SOL: "흐름 한 번에 약 X SOL" 표현이 없다(실제 ${solPerFlow})`);
 }
 
 console.log('실제 값:', truth);

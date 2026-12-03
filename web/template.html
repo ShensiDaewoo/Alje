@@ -93,7 +93,7 @@ ol.flow{margin:8px 0 0;padding-left:20px} ol.flow li{margin:4px 0}
 
 <section id="supplier">
   <h2>업체가 하는 일: 서랍 속 서류 한 장</h2>
-  <p class="lead">선용품을 실을 때마다 세관에 내는 <b>적재허가(신청)서</b>(「선박용품 및 항공기용품 등의 관리에 관한 고시」 별지 제3·8호)에 필요한 세 가지가 이미 들어 있습니다. 업체는 아래 칸만 옮겨 적고, 선장이 서명한 허가서 사진을 올립니다.</p>
+  <p class="lead">선용품을 실을 때마다 세관에 내는 <b>적재허가(신청)서</b>(「선박용품 및 항공기용품 등의 관리에 관한 고시」 별지 제3·8호)에 필요한 세 가지가 이미 들어 있습니다. 업체는 아래 칸만 옮겨 적고, 선장이 서명한 허가서 사진을 올립니다. 사진은 적재승선자의 주민등록번호·주소 칸을 가린 뒤 보냅니다. 매입 금융회사는 그 칸을 받지 않고, 원본 대조는 업체 사무실에서 원본을 보고 합니다.</p>
   <div class="card">
     <div class="form-sheet" aria-label="적재허가서 서식 요약">
       <div class="fs-h">외국 선박용품등 적재허가(신청)서 <span class="small">(서식의 칸 이름 그대로)</span></div>
@@ -171,7 +171,7 @@ ol.flow{margin:8px 0 0;padding-left:20px} ol.flow li{margin:4px 0}
       <label>채무자 <select id="debtor"><option value="k">확인됨(채무자 점수로 계산)</option><option value="u">미확인(관문 2 설정에서는 사지 않는다)</option></select></label>
     </div>
     <div class="row" style="margin-top:10px">
-      <label>증빙 <select id="ev"><option value="d">서류 대조(심사 담당 두 사람)</option><option value="m">선장 서명(관문 2에서는 쓰지 않는다)</option></select></label>
+      <label>증빙 <select id="ev"><option value="d">서류 대조(심사 담당 두 사람)</option><option value="m">선장 서명(관문 2 설정에서는 비율을 올리지 않는다)</option></select></label>
       <label>선적국 <select id="flag"><option value="f">우선특권 인정(라이베리아·마셜제도·파나마·벨리즈)</option><option value="u">그 밖 또는 미확인</option></select></label>
       <label>수신인 <select id="own"><option value="n">발주 법인(돈 낼 회사)</option><option value="y">선장 및 선주</option><option value="c">용선자·관리회사</option></select></label>
     </div>
@@ -251,6 +251,8 @@ const FT=(DATA.snapshots.params&&DATA.snapshots.params.feeTierBps)||[120,180,250
 const BASE={A:9000,B:8500,C:8000}, FEE={A:FT[0],B:FT[1],C:FT[2]};
 function advance(t,evidence,owner,flagOk,P,debtorKnown){
   if(t==='D') return null;
+  // 관문 2 설정에서는 선장 서명이 있어도 서류 대조 비율을 넘지 않는다(프로그램: evidence.min(EVIDENCE_DOC))
+  if(evidence==='m'&&P.requireConfirmedDebtor) evidence='d';
   let r=BASE[t]; if(evidence==='d') r=Math.max(0,r-P.docOnlyHaircutBps);
   const extra=(owner?0:P.ownerHaircutBps)+(flagOk?0:P.flagHaircutBps)+(debtorKnown?0:(P.unknownDebtorHaircutBps||0));
   return Math.max(0,r-extra);
@@ -311,7 +313,7 @@ function calc(){
   if(!known&&P.requireConfirmedDebtor){ out.innerHTML='<span class="pill bad">관문 2 설정: 돈 낼 회사를 확인하지 못한 송장은 사지 않습니다</span>'; return; }
   if(bps===null){ out.innerHTML='<span class="pill bad">D등급(300점 미만): 선지급하지 않습니다</span>'; return; }
   const adv=Math.floor(face*bps/10000), fee=Math.floor(face*FEE[t]/10000);
-  const lines=[ ['기본('+t+'등급)',BASE[t],true], ev==='d'?['서류 대조(선장 서명 없음)',-P.docOnlyHaircutBps]:null, own?null:['수신인이 선장 및 선주가 아님',-P.ownerHaircutBps], flagOk?null:['그 밖의 선적국',-P.flagHaircutBps], known||!P.unknownDebtorHaircutBps?null:['채무자 미확인',-P.unknownDebtorHaircutBps] ].filter(Boolean);
+  const lines=[ ['기본('+t+'등급)',BASE[t],true], ev==='d'?['서류 대조(선장 서명 없음)',-P.docOnlyHaircutBps]:(P.requireConfirmedDebtor?['관문 2 설정: 선장 서명이 있어도 서류 대조 비율',-P.docOnlyHaircutBps]:null), own?null:['수신인이 선장 및 선주가 아님',-P.ownerHaircutBps], flagOk?null:['그 밖의 선적국',-P.flagHaircutBps], known||!P.unknownDebtorHaircutBps?null:['채무자 미확인',-P.unknownDebtorHaircutBps] ].filter(Boolean);
   out.innerHTML='<div class="grid"><div class="stat"><b>'+(bps/100).toFixed(bps%100?1:0)+'%</b><span>선지급 비율</span></div>'
    +'<div class="stat"><b>'+usd(adv)+'</b><span>다음 날 들어오는 돈(달러)</span></div>'
    +'<div class="stat"><b>'+(FEE[t]/100).toFixed(1)+'%</b><span>수수료(액면 기준) '+usd(fee)+'달러</span></div>'
@@ -327,7 +329,7 @@ const rej=DATA.steps.filter(s=>s.rejected).length;
 document.getElementById('runLead').textContent='트랜잭션 '+DATA.steps.length+'건, 그중 프로그램이 일부러 거절한 것 '+rej+'건, 잔액·이력 확인 '+DATA.checks.length+'개가 모두 일치했습니다. 시간을 건너뛸 수 없어 만기를 25초로 줄여 돌렸습니다.';
 const box=document.getElementById('scenes');
 const WHY={'0x11':'승인 전 계좌(동결)','already in use':'이미 등록된 지문',NoEvidence:'증빙 없음',BadMasterKey:'선장 키가 아님',VesselSanctioned:'제재 선박',ScreeningStale:'심사 부족',NotYetDue:'만기 전',VesselNotEligible:'부도 이력 선박',DebtorNotEligible:'부도 이력 채무자',ConstraintSeeds:'다른 채무자의 그룹 계정',AccountMismatch:'계정이 맞지 않음',PermitOverAllocated:'허가서 금액합계 초과',PermitMismatch:'허가 건 불일치',BadFingerprint:'지문 불일치',VesselNotRecurring:'기항 횟수 부족',ReserveLocked:'열린 채권 있음',FirstDealNotClosed:'이 쌍의 첫 거래(금고 상환이나 은행 입금 확인 서명으로 닫힌 거래 없음)',JuniorBelowMinimum:'후순위 비율 부족',DebtorNotConfirmed:'돈 낼 회사 미확인(관문 2 설정)',PortCallUnattested:'공개 입항 기록 대조 없는 입항',
-  NotAttestor:'검증 키가 아님',BadArrivalOrder:'같은 정박 중복',Unauthorized:'권한 없음',Paused:'운영 멈춤',OwnerNotImmutable:'소유자 고정 아님',WrongRole:'역할이 다름',JuniorLocked:'후순위 최소 비율',Overpayment:'액면 초과',BadPaidOn:'은행 입금일이 맞지 않음'};
+  NotAttestor:'검증 키가 아님',BadArrivalOrder:'같은 정박 중복',Unauthorized:'권한 없음',Paused:'운영 멈춤',OwnerNotImmutable:'소유자 고정 아님',WrongRole:'역할이 다름',JuniorLocked:'후순위 최소 비율',Overpayment:'액면 초과',BadPaidOn:'은행 입금일이 맞지 않음',BankChargeExceeded:'은행 수수료 허용폭 초과',PostingLagNotOver:'입금 반영 기간 안(매입 금융회사만 표시)',SeniorWipedOut:'선순위 바닥(옛 지분 소각 먼저)',MintExtensionNotAllowed:'허용하지 않는 토큰 확장'};
 const esc=s=>String(s).replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
 scenes.forEach((g,i)=>{
   const d=document.createElement('details'); if(i===1||i===scenes.length-3) d.open=true;
@@ -345,10 +347,12 @@ document.getElementById('onlyNo').onclick=function(){ only=!only; this.textConte
 // 현재 상태(개수는 빌드 때 코드에서 센 값)
 const M=DATA.meta||{};
 document.getElementById('statusRows').innerHTML=[
-  ['프로그램 명령 '+M.instructions+'개, 시험 '+(M.unitTests+M.integrationTests)+'개(그중 공격·구조 시험 '+M.attackTests+'개)와 도구 시험 '+M.toolTests+'개 통과','개발망 배포(웹 수도꼭지에서 시험용 SOL을 받아야 한다)'],
+  ['프로그램 명령 '+M.instructions+'개, 시험 '+(M.unitTests+M.integrationTests)+'개(그중 공격·구조 시험 '+M.attackTests+'개)와 도구 시험 '+M.toolTests+'개 통과','개발망 배포(웹 수도꼭지에서 시험용 SOL을 받아야 한다. 흐름 한 번에 약 0.70 SOL)'],
   ['로컬 검증기에서 위 기록 '+DATA.steps.length+'건 실행(거절 '+rej+'건, 확인 '+DATA.checks.length+'개 일치)','실제 입출항 기록·세관 시스템 연결'],
   ['선박 지문, 재입항 조건, 선적국·수신인 삭감, 돈 낼 회사를 확인한 송장만 매입, 첫 거래의 은행 입금 확인 서명, 공급업체 유보금, 후순위 장부, 채무자 그룹 한도','금액·만기와 기항 시각이 계정에 그대로 보임, 관리자 키가 하나, 업그레이드 권한은 배포한 키'],
-  ['금고 상환은 매입 금융회사(관리자)만 넣고 은행 입금일로 제때·지연을 센다, 선지급 전 취소','업체가 메운 돈을 받는 되사기 명령, 첫 거래 입금 확인 서명의 입금일'],
+  ['금고 상환은 매입 금융회사(관리자)만 넣고 은행 입금일로 제때·지연을 센다(감액 종결도), 선지급 전 취소와 분쟁 기각','업체가 메운 돈을 받는 되사기 명령, 첫 거래 입금 확인 서명의 입금일'],
+  ['은행 수수료 허용폭(min(설정값, 액면의 0.5%)), 입금 반영 기간(선지급한 채권은 매입 금융회사가 아니면 그 기간 뒤에 연체 표시)','실제 해외 입금에서 빠지는 수수료의 빈도와 금액, 연체 표시는 여전히 체인 시각'],
+  ['공용 등록부(별도 프로그램. 같은 송장 지문은 한 금융회사만 잡는다. 로컬 시험)','선지급과 묶기(설계), 배포, 둘째 금융회사, 등록부 키를 누가 쥘지'],
   ['허가 목록·송장·은행 내역 대조 도구(관문 1, 합성 표본)','대조로 줄어드는 시간은 재지 않았다'],
   ['제재 명단 대조(실제 공개 데이터 9,517척)','선장 휴대폰(패스키) 서명'],
 ].map(r=>'<tr><td>'+r[0]+'</td><td>'+r[1]+'</td></tr>').join('');
