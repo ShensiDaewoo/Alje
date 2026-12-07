@@ -66,10 +66,10 @@
 
 | 사례 | 원인 | 항적의 대응 | 출처 |
 |---|---|---|---|
-| ConsolFreight (Centrifuge, 2023-08) | 270만 달러 풀의 최대 채무자가 청산 절차에 들어가 지급 동결. 단일 채무자 집중 | 선박·공급업체·채무자 그룹 한도를 프로그램이 강제(`vessel_cap_bps`, `supplier_cap_bps`, `group_cap_bps`). 첫 시범 풀(모의)은 채무자 한도 2%, 공급업체 5%, 후순위 20%이고 대형 채무자 한도는 등급 있는 채무자가 실제로 나올 때만 곳당 10%([텀시트](termsheet.md) 4·5절) | [CoinDesk](https://coindesk-coindesk-prod.cdn.arcpublishing.com/markets/2023/08/25/default-of-tokenized-loans-on-centrifuge-puts-makerdaos-investment-at-risk/) |
+| ConsolFreight (Centrifuge, 2023-08) | 270만 달러 풀의 최대 채무자가 청산 절차에 들어가 지급 동결. 단일 채무자 집중 | 선박·공급업체·채무자 그룹 한도를 프로그램이 강제(`vessel_cap_bps`, `supplier_cap_bps`, `group_cap_bps`). 첫 시범 풀(모의)은 채무자 한도 2%, 공급업체 5%, 후순위 20%이고 대형 채무자 한도는 신용등급이 확인된 대형 채무자가 실제로 나올 때만 곳당 10%([텀시트](termsheet.md) 4·5절) | [CoinDesk](https://coindesk-coindesk-prod.cdn.arcpublishing.com/markets/2023/08/25/default-of-tokenized-loans-on-centrifuge-puts-makerdaos-investment-at-risk/) |
 | Harbor Trade (2023) | 단일 차입자 대상 210만 달러 대출 부도 | 위와 같음 | [Unchained](https://unchainedcrypto.com/makerdao-halts-lending-to-tokenized-credit-pool-after-2-million-default/) |
-| Goldfinch | 심사 부실과 정보 미공개 | 증빙·심사·이력이 모두 체인에 남는다 | [Protos](https://protos.com/goldfinch-africa-lending-dream-ends-in-defaults-and-99-8-token-crash/) |
-| we.trade, Marco Polo, Contour, TradeLens | 채택 부족, 수익 모델 부재, 경쟁사 간 데이터 공유 거부 | 금융 수요가 없어도 쓰이는 입구(증빙 도구)부터 연다. 원문은 올리지 않고 지문만 올리며, 실제 데이터는 금액 해시·지문 키·연체 표시 권한이 구현되기 전에는 체인에 쓰지 않는다 | [GTR](https://www.gtreview.com/news/global/lessons-learned-from-industry-on-the-bumpy-road-to-trade-digitalisation/) |
+| Goldfinch | 심사 부실과 정보 미공개 | 대조 서명과 상환 기록이 프로그램에 남는다(지금은 합성 데이터만). 첫 실증은 체인 밖에서 하고, 실데이터를 체인에 올리는 길은 지금 설계로는 없다 | [Protos](https://protos.com/goldfinch-africa-lending-dream-ends-in-defaults-and-99-8-token-crash/) |
+| we.trade, Marco Polo, Contour, TradeLens | 채택 부족, 수익 모델 부재, 경쟁사 간 데이터 공유 거부 | 금융 수요가 없어도 쓰이는 입구(증빙 도구)부터 연다. 원문은 올리지 않고 지문만 올리며, 실데이터를 체인에 올리는 길은 지금 설계로는 없다. 금액·만기 제거와 기밀 이체, 매입 금융회사만 쥐는 지문 키, 매입 금융회사만 부르는 연체 표시, 평문이 아닌 입출항 시각의 넷을 다 하면 체인의 시각 검사를 할 수 없다(기획 5.1절) | [GTR](https://www.gtreview.com/news/global/lessons-learned-from-industry-on-the-bumpy-road-to-trade-digitalisation/) |
 
 ## 6. 새로움에 대해
 
@@ -77,7 +77,7 @@
 - 선박별 수리 내역·금액·부품을 블록체인에 기록하는 등록특허가 있다: KR102103553B1(주식회사 요트북, 부산). 원본은 `data/sources/patents/`. [직]
 - **세관 허가 건·기항·송장·입금을 한 거래로 잇고 결제 결과를 선박(IMO)과 실제 채무자별로 나눠 쌓는 장부는 찾지 못했다.** 없다는 것을 입증한 것은 아니다. 특허 데이터베이스 세 곳, 여덟 검색어의 24개 조합을 모두 조회했다.
 - 선용품·벙커 인보이스를 선지급하는 해외 회사는 있다(Finmarine, Marine Trade Finance 등). 규모는 확인하지 못했다. [단]
-- **"납품 증빙과 지급자 신용으로 선용품 대금을 금융사가 먼저 준다"는 새롭지 않다.** 국내 출원 KR20160021337A(2016 공개)의 명세서([0001], [0023]~[0025])가 "선적완료 뒤 전자인수증을 근거로 지불자인 선박회사의 신용(신용등급·보증서)을 확인하고 금융사가 선용품 대금을 먼저 지급한다"를 이미 적었다. 배경도 부산항과 평균 3개월 여신이다. [원문: `data/sources/patents/KR20160021337A_청구항.txt`, 명세서 문단] 그래서 차이는 셋으로 좁힌다. (1) 업체 손을 거치지 않는 증빙(적재허가서 줄, 공개 입항 기록). (2) 거래마다 채무자를 가르는 일. (3) 약정일과 은행 확인 입금일을 대조해 채무자 이력으로 쌓고, 그 이력으로 다음 채권 값을 매기는 일.
+- **"납품 증빙과 지급자 신용으로 선용품 대금을 금융사가 먼저 준다"는 새롭지 않다.** 국내 출원 KR20160021337A(2016 공개)의 명세서는 선적완료 뒤 선박회사가 확인한 전자인수증을 금융사로 보내고, 금융사가 지불자인 선박회사의 신용(신용평가등급 확인 또는 신용보증서 발급 여부)을 확인한 뒤 선용품 대금을 먼저 지급한다고 이미 적었다. 배경은 평균 3개월 여신이다. [원문: `data/sources/patents/KR20160021337A_청구항.txt`, [0001]·[0003]·[0023]~[0025]] 부산항을 든 [0002]는 저장 파일에 없다. 그래서 차이는 셋으로 좁힌다. (1) 업체가 만들지 않은 증빙: 세관이 허가한 적재허가서의 그 줄(사본은 업체가 낸다)과 업체 손을 거치지 않는 공개 입항 기록. (2) 거래마다 채무자를 가르는 일. (3) 약정일과 은행 확인 입금일을 대조해 채무자 이력으로 쌓고, 그 이력으로 다음 채권 값을 매기는 일.
 - 가장 가까운 것과 차이는 [선행 사례와 특허](prior-art.md)에 정리했다.
 
 ## 6-1. 제재 명단 (직접 내려받아 확인)
