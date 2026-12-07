@@ -208,7 +208,8 @@ export function KycFlag({ debtorKey }: { debtorKey: string | null | undefined })
 export function NoteStates({ n, mine, now }: { n: NoteX; mine: boolean; now: number }) {
   const { role } = useSession();
   const { rec, busy, err, send, roleId } = useRec();
-  const { data: cv, reload } = useData((a) => recordsOf(a, roleId).credit(n.fp), [n.fp, roleId, n.status, n.repaid.usd]);
+  const party = mine || role?.kind === 'admin' || role?.kind === 'operator' || role?.kind === 'attestor';
+  const { data: cv, reload } = useData((a) => (party ? recordsOf(a, roleId).credit(n.fp) : Promise.resolve(null)), [n.fp, roleId, party, n.status, n.repaid.usd]);
   const [bureau, setBureau] = useState('');
   const [notified, setNotified] = useState(false);
   const [objection, setObjection] = useState(false);
@@ -232,7 +233,7 @@ export function NoteStates({ n, mine, now }: { n: NoteX; mine: boolean; now: num
         </dd>
         <dt>등록 연체정보 <Tag kind="offchain" /></dt>
         <dd data-testid="state-credit">
-          {cv?.record ? <><span className="chip bad">외부 등록함</span> <span className="small">{chainTime(cv.record.ts)} · {cv.record.bureau}</span></>
+          {!party ? <span className="sub">업체와 매입 금융회사 쪽만 봅니다</span> : cv?.record ? <><span className="chip bad">외부 등록함</span> <span className="small">{chainTime(cv.record.ts)} · {cv.record.bureau}</span></>
             : <span className="small sub">등록 안 함{cv && !cv.eligible ? ` · ${cv.reasons.join(' · ')}` : ''}</span>}
         </dd>
       </dl>

@@ -175,7 +175,11 @@ export class MockRecords {
         c.offLog(n, roleId, 'short_consent', `감액 종결 업체 동의(체인 밖, 받은 돈 $${(n.repaid / 1e6).toLocaleString('en-US')})`, ts);
         return { ok: true as const, tx: '', consent: { ...this.consents[fp], valid: true } };
       }),
-      credit: (fp) => later(() => creditOf(note(fp))),
+      credit: (fp) => later(() => {
+        const n = note(fp);
+        if (!owner(n) && !staff()) throw new ApiFailure({ code: 'RoleNotAllowed', message: '등록 연체정보 칸은 그 채권의 업체와 매입 금융회사 쪽만 봅니다.' }, 403);
+        return creditOf(n);
+      }),
       saveCredit: (fp, body) => later(() => {
         const n = c.note(fp);
         if (!n) return err('NoteNotFound', '그런 채권이 없습니다.');
