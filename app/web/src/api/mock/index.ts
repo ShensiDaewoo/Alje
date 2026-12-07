@@ -444,7 +444,9 @@ export class MockApi implements Api {
       const memo = l.ref.replace(/[\s-]/g, '').toUpperCase();
       const byMemo = open.filter((n) => memo.includes(n.invoiceNo.replace(/[\s-]/g, '').toUpperCase()) && !used.has(n.fp));
       const amt = Number(l.amount.micro);
-      const judge = (n: MNote, how: string): MatchProposal => {
+      // 돈 보낸 회사가 계약상 채무자와 다르면 줄 이름에 "지급 대리인 확인"을 붙인다(G-044, 체인 밖)
+      const judge = (n: MNote, how: string): MatchProposal => { const p = judge0(n, how); return { ...p, label: p.label + c.rec.payerHint(n, l.remitter) }; };
+      const judge0 = (n: MNote, how: string): MatchProposal => {
         const rem = n.face - n.repaid; const allow = R.bankChargeAllowMicro(n.face, P.bankChargeMax);
         used.add(n.fp);
         const info = { noteLabel: `${c.vessel(n.vesselKey)?.name ?? '배'} · 줄 ${n.line}`, invoiceNo: n.invoiceNo, remaining: money(rem) };

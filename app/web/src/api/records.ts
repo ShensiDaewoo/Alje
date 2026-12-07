@@ -1,7 +1,8 @@
 // 체인 밖 기록(서버 records.ts)을 부르는 길. http 이면 서버로, mock 이면 이 브라우저 안의 모의(mock/records.ts)로 간다.
 // 점수 이력, 채무자 고객확인, 감액 종결 업체 동의, 등록 연체정보 칸, 배의 당사자와 기항 줄 출처. 프로그램은 이 칸을 읽지 않는다.
 import type {
-  CreditRegInput, CreditRegView, DebtorKyc, DebtorRecords, KycInput, ScoreHistory, ShortConsent, ShortConsentInput, VesselRecords,
+  CreditRegInput, CreditRegView, DebtorKyc, DebtorRecords, FiveNames, GroupBasis, GroupBasisInput, KycInput, MasterNames, NoteParties, ScoreHistory,
+  ShortConsent, ShortConsentInput, VesselRecords,
 } from '@shared/records';
 import type { ApiError } from '@shared/types';
 import { ApiFailure, type Api } from './types';
@@ -20,6 +21,11 @@ export interface RecordsApi {
   giveConsent(fp: string, body: ShortConsentInput): Promise<RecResult<{ consent: ShortConsent }>>;
   credit(fp: string): Promise<CreditRegView>;
   saveCredit(fp: string, body: CreditRegInput & { notified: boolean; objectionClosed: boolean }): Promise<RecResult<{ credit: CreditRegView }>>;
+  parties(fp: string): Promise<NoteParties>;
+  saveParties(fp: string, body: Partial<FiveNames>): Promise<RecResult<{ parties: NoteParties }>>;
+  saveGroupBasis(debtorKey: string, body: GroupBasisInput): Promise<RecResult<{ groupBasis: GroupBasis }>>;
+  masters(vesselKey: string): Promise<MasterNames>;
+  eraseMasters(vesselKey: string): Promise<RecResult<{ masters: MasterNames }>>;
 }
 
 function asError(j: unknown, status: number): ApiError {
@@ -32,7 +38,7 @@ function http(roleId: string): RecordsApi {
   const raw = async (method: string, path: string, body?: unknown) => {
     let res: Response;
     try {
-      res = await fetch('/api/records' + path, {
+      res = await fetch((path.startsWith('/api/') ? '' : '/api/records') + path, {
         method, headers: { 'X-Role': roleId, Accept: 'application/json', ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}) },
         body: body !== undefined ? JSON.stringify(body) : undefined,
       });
@@ -49,9 +55,9 @@ function http(roleId: string): RecordsApi {
     if (status >= 400 || (json as { ok?: boolean } | null)?.ok === false) throw new ApiFailure(asError(json, status), status);
     return json as T;
   };
-  const post = async <T,>(path: string, body: unknown): Promise<RecResult<T>> => {
+  const post = async <T,>(path: string, body: unknown, method = 'POST'): Promise<RecResult<T>> => {
     try {
-      const { status, json } = await raw('POST', path, body);
+      const { status, json } = await raw(method, path, body);
       const o = (json ?? {}) as Record<string, unknown>;
       if (status >= 400 || o.ok === false) return { ok: false, error: asError(json, status) };
       return { ...(o as T), ok: true, tx: String(o.tx ?? '') };
@@ -70,6 +76,11 @@ function http(roleId: string): RecordsApi {
     giveConsent: (fp, body) => post(`/consent/${k(fp)}`, body),
     credit: (fp) => get(`/credit/${k(fp)}`),
     saveCredit: (fp, body) => post(`/credit/${k(fp)}`, body),
+    parties: (fp) => get(`/parties/${k(fp)}`),
+    saveParties: (fp, body) => post(`/parties/${k(fp)}`, body),
+    saveGroupBasis: (key, body) => post(`/group-basis/${k(key)}`, body),
+    masters: (key) => get(`/api/masters/${k(key)}`),
+    eraseMasters: (key) => post(`/api/masters/${k(key)}`, undefined, 'DELETE'),
   };
 }
 

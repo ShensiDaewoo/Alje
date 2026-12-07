@@ -1,7 +1,8 @@
 // 오프라인 모의: 체인 밖 기록(서버 records.ts 와 같은 모양). 점수 이력, 채무자 고객확인, 감액 종결 업체 동의, 등록 연체정보 칸,
 // 배의 당사자(신고 대리점·선주·계약 채무자), 기항 줄의 출처 표시. 상태는 MockChain 에 붙어 있어 처음 자료로 돌리면 함께 비워진다.
 import {
-  CONSENT_HINT, CONSENT_MISSING, CONSENT_STALE, CREDIT_REG_DAYS, partiesOf,
+  CONSENT_HINT, CONSENT_MISSING, CONSENT_STALE, CREDIT_REG_DAYS, FIVE_KEYS, MASTER_ERASED, differentPayer, invoiceToOf, partiesOf,
+  PAYER_HINT, type FiveNames, type GroupBasis, type MasterNames, type NoteParties,
   type CallMatchView, type CreditRegView, type CreditRegistration, type DebtorKyc, type DebtorRecords, type KycSanctions, type ScorePoint,
   type ShortConsent, type VesselRecords,
 } from '@shared/records';
@@ -31,6 +32,9 @@ export class MockRecords {
   /** 공개 기록 줄에 적힌 선명(배 이름과 다르면 "선명 불일치") · 기준 시각 */
   recordName: Record<string, string> = {};
   asOf: Record<string, number> = {};
+  parties: Record<string, FiveNames & { by: string; ts: number }> = {};
+  basis: Record<string, GroupBasis> = {};
+  erased: Record<string, number> = {};
   private kycSeeded = false;
 
   // ── MockChain 이 부르는 고리 ──
@@ -67,6 +71,40 @@ export class MockRecords {
         this.kyc[g.key] = { debtorKey: g.key, checkedOn: dateAgo(d), material: '국외기업 신용조사 보고서(합성 견본)', sanctions: 'clear', by: 'admin', byLabel: '매입 금융회사(관리자, 합성)', ts: c.now() - d * D, memo: '합성 자료(시드)' };
       }
     }
+  }
+
+  /** 은행 줄의 송금인이 계약상 채무자와 다르면 붙이는 말 */
+  payerHint(n: MNote, remitter: string): string {
+    const debtor = this.parties[n.fp]?.contractDebtor ?? n.debtorName;
+    return differentPayer(remitter, debtor) ? PAYER_HINT : '';
+  }
+  private ensureBasis(c: MockChain) {
+    for (const g of c.groups) {
+      const d = SEED_KYC[g.label];
+      if (d !== undefined && !this.basis[g.key]) {
+        this.basis[g.key] = { debtorKey: g.key, material: '그룹 관계 확인서(등기 사항·지분 관계, 합성 견본)', dated: dateAgo(d + 3), by: 'att1', byLabel: c.role('att1')?.label, ts: c.now() - (d + 3) * D };
+      }
+    }
+  }
+  private notePartiesOf(c: MockChain, n: MNote): NoteParties {
+    const r = this.parties[n.fp];
+    const names: FiveNames = r
+      ? { owner: r.owner, orderer: r.orderer, contractDebtor: r.contractDebtor, invoiceTo: r.invoiceTo, remitter: r.remitter }
+      : { owner: partiesOf(c.vessel(n.vesselKey)?.label).owner, orderer: n.debtorName, contractDebtor: n.debtorName, invoiceTo: invoiceToOf(n.recipient, n.debtorName), remitter: '' };
+    return { fp: n.fp, names, saved: Boolean(r), ...(r ? { by: r.by, ts: r.ts } : {}), payingAgent: differentPayer(names.remitter, names.contractDebtor) };
+  }
+  private mastersOf(c: MockChain, key: string): MasterNames {
+    const v = c.vessel(key);
+    if (!v) throw new ApiFailure({ code: 'VesselNotFound', message: '그런 배가 없습니다.' }, 404);
+    const names = new Set<string>();
+    let permits = 0;
+    for (const p of c.permits) {
+      if (p.vesselKey !== v.key) continue;
+      permits++;
+      const nm = p.fields?.master?.name;
+      if (nm && nm !== MASTER_ERASED) names.add(nm);
+    }
+    return { vesselKey: v.key, names: [...names], permits, erasedTs: this.erased[v.key] ?? null };
   }
 
   // ── 화면이 부르는 길 ──
@@ -120,7 +158,8 @@ export class MockRecords {
           const p = partiesOf(v?.label);
           seen.set(n.vesselKey, { key: n.vesselKey, name: v?.name ?? n.vesselKey.slice(0, 8), agent: p.agent, owner: p.owner });
         }
-        return { kyc: this.kyc[key] ? kycView(this.kyc[key]) : null, vessels: [...seen.values()].sort((a, b) => a.name.localeCompare(b.name)) };
+        this.ensureBasis(c);
+        return { kyc: this.kyc[key] ? kycView(this.kyc[key]) : null, groupBasis: staff() ? this.basis[key] ?? null : null, vessels: [...seen.values()].sort((a, b) => a.name.localeCompare(b.name)) };
       }),
       vessel: (key) => later((): VesselRecords => {
         const v = c.vessel(key);
@@ -192,6 +231,46 @@ export class MockRecords {
         this.credit[fp] = { fp, by: roleId, ts: c.now(), bureau, ...(body.memo ? { memo: body.memo.slice(0, 200) } : {}) };
         c.offLog(n, roleId, 'credit_reg', `등록 연체정보 기록(업체가 ${bureau}에 직접 등록, 체인 밖)`);
         return { ok: true as const, tx: '', credit: creditOf(n) };
+      }),
+      parties: (fp) => later(() => {
+        const n = note(fp);
+        if (!owner(n) && !staff()) throw new ApiFailure({ code: 'RoleNotAllowed', message: '다섯 이름은 그 채권의 업체와 매입 금융회사 쪽만 봅니다.' }, 403);
+        return this.notePartiesOf(c, n);
+      }),
+      saveParties: (fp, body) => later(() => {
+        const n = c.note(fp);
+        if (!n) return err('NoteNotFound', '그런 채권이 없습니다.');
+        if (!owner(n) && role()?.kind !== 'admin') return err('RoleNotAllowed', '다섯 이름은 그 채권의 업체나 매입 금융회사가 적습니다.');
+        const v: FiveNames = { ...this.notePartiesOf(c, n).names };
+        for (const k of FIVE_KEYS) if (typeof body[k] === 'string') v[k] = String(body[k]).trim().slice(0, 120);
+        if (!v.contractDebtor) return err('BadInput', '계약상 채무자 칸은 비울 수 없습니다.');
+        this.parties[fp] = { ...v, by: roleId, ts: c.now() };
+        const out = this.notePartiesOf(c, n);
+        c.offLog(n, roleId, 'note_parties', `다섯 이름 적기(체인 밖)${out.payingAgent ? ' · 돈 보낸 회사가 채무자와 다름: 지급 대리인 확인' : ''}`);
+        return { ok: true as const, tx: '', parties: out };
+      }),
+      saveGroupBasis: (key, body) => later(() => {
+        if (!staff()) return err('RoleNotAllowed', '그룹 근거는 매입 금융회사 쪽(관리자·운영자·심사 담당)이 적습니다.');
+        const g = c.group(key);
+        if (!g) return err('DebtorNotFound', '그런 채무자가 없습니다.');
+        const material = String(body.material ?? '').trim().slice(0, 120);
+        if (!material) return err('BadInput', '근거 서류 이름을 적으세요.');
+        this.ensureBasis(c);
+        const dated = /^\d{4}-\d{2}-\d{2}$/.test(body.dated ?? '') ? body.dated! : dateAgo(0);
+        this.basis[g.key] = { debtorKey: g.key, material, dated, by: roleId, byLabel: role()?.label, ts: c.now() };
+        return { ok: true as const, tx: '', groupBasis: { ...this.basis[g.key] } };
+      }),
+      masters: (key) => later(() => {
+        if (!staff()) throw new ApiFailure({ code: 'RoleNotAllowed', message: '선장 이름은 매입 금융회사 쪽만 봅니다.' }, 403);
+        return this.mastersOf(c, key);
+      }),
+      eraseMasters: (key) => later(() => {
+        if (role()?.kind !== 'admin') return err('RoleNotAllowed', '선장 이름 지우기는 매입 금융회사(관리자)가 합니다.');
+        const v = c.vessel(key);
+        if (!v) return err('VesselNotFound', '그런 배가 없습니다.');
+        for (const p of c.permits) if (p.vesselKey === v.key && p.fields?.master?.name) p.fields = { ...p.fields, master: { ...p.fields.master, name: MASTER_ERASED } };
+        this.erased[v.key] = c.now();
+        return { ok: true as const, tx: '', masters: this.mastersOf(c, v.key) };
       }),
     };
   }

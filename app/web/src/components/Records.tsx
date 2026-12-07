@@ -1,8 +1,8 @@
 // 체인 밖 기록 화면 조각: 점수 이력(B-007), 배의 당사자와 기항 줄 출처(B-051, B-034), 채무자 고객확인(A-041),
 // 채권의 세 상태(A-127: 입금 미확인 · 만기 경과 · 등록 연체정보), 감액 종결 업체 동의(B-088). 프로그램은 이 칸을 읽지 않는다.
-import { useState } from 'react';
+import { Fragment, useState } from 'react';
 import { Link } from 'wouter';
-import { SANCTIONS_LABEL, type DebtorKyc, type KycSanctions, type ScorePoint } from '@shared/records';
+import { FIVE_KEYS, FIVE_LABEL, SANCTIONS_LABEL, type DebtorKyc, type FiveNames, type GroupBasis, type KycSanctions, type ScorePoint } from '@shared/records';
 import type { ApiError, NoteX, RoleKind } from '../api/types';
 import { recordsOf } from '../api/records';
 import { chainTime, short, usd } from '../lib/format';
@@ -175,6 +175,7 @@ export function DebtorRecordsPanel({ dkey }: { dkey: string }) {
         {role?.kind === 'admin' && (edit ? <KycForm dkey={dkey} onDone={() => { setEdit(false); reload(); }} />
           : <button type="button" className="btn secondary small" style={{ marginTop: 8 }} onClick={() => setEdit(true)} data-testid="kyc-edit">{data?.kyc ? '다시 적기' : '고객확인 적기'}</button>)}
         <p className="small sub" style={{ marginTop: 8 }}>체인 밖 기록입니다. 프로그램은 고객확인을 보지 않습니다.</p>
+        {(role?.kind === 'admin' || role?.kind === 'operator' || role?.kind === 'attestor') && <GroupBasisBox dkey={dkey} basis={data?.groupBasis ?? null} onDone={reload} />}
       </Panel>
       <Panel title={<>이 회사가 계약 채무자인 배 <Tag kind="synthetic" /></>} meta="송장의 발주 회사 기준. 신고 대리점·선주와 나눕니다" id="debtor-vessels">
         {(data?.vessels ?? []).length === 0 ? <p className="small sub">아직 없습니다.</p> : (
@@ -281,6 +282,89 @@ export function ShortConsentPanel({ n, mine }: { n: NoteX; mine: boolean }) {
         </div>
       )}
       <p className="small sub" style={{ marginTop: 6 }}>프로그램의 감액 종결은 이 동의를 확인하지 않습니다. 화면이 막는 운영 규칙입니다.</p>
+      <ErrorBox error={err} title="거절" />
+    </Panel>
+  );
+}
+
+// ───────── 채무자 그룹 근거(A-010) ─────────
+function GroupBasisBox({ dkey, basis, onDone }: { dkey: string; basis: GroupBasis | null; onDone: () => void }) {
+  const { rec, busy, err, send } = useRec();
+  const [edit, setEdit] = useState(false);
+  const [material, setMaterial] = useState('그룹 관계 확인서(합성)');
+  const [dated, setDated] = useState(today());
+  return (
+    <div style={{ marginTop: 12, borderTop: '1px solid var(--line)', paddingTop: 10 }} data-testid="group-basis">
+      <div className="small"><b>그룹 근거</b> <Tag kind="offchain" /> <span className="sub">같은 그룹으로 묶은 근거 서류</span></div>
+      {basis ? (
+        <p className="small" data-testid="group-basis-record">{basis.material} · {basis.dated} · 확인 {basis.byLabel ?? basis.by}</p>
+      ) : <p className="small" data-testid="group-basis-none"><span className="chip warn">근거 기록 없음</span></p>}
+      {edit ? (
+        <form className="stack" style={{ gap: 6 }} onSubmit={async (e) => { e.preventDefault(); if (await send('그룹 근거 기록', () => rec.saveGroupBasis(dkey, { material, dated }))) { setEdit(false); onDone(); } }}>
+          <label className="small">근거 서류 이름 <input className="input" name="basis-material" value={material} onChange={(e) => setMaterial(e.target.value)} /></label>
+          <label className="small">서류 날짜 <input className="input" type="date" value={dated} onChange={(e) => setDated(e.target.value)} /></label>
+          <div><button type="submit" className="btn route small" disabled={busy} data-testid="group-basis-save">{busy && <Spinner />}근거 적기</button></div>
+        </form>
+      ) : <button type="button" className="btn secondary small" onClick={() => setEdit(true)} data-testid="group-basis-edit">{basis ? '근거 다시 적기' : '근거 적기'}</button>}
+      <ErrorBox error={err} title="거절" />
+    </div>
+  );
+}
+
+// ───────── 채권의 다섯 이름(G-044) ─────────
+export function NotePartiesPanel({ n, mine }: { n: NoteX; mine: boolean }) {
+  const { role } = useSession();
+  const { rec, busy, err, send, roleId } = useRec();
+  const staff = role?.kind === 'admin' || role?.kind === 'operator' || role?.kind === 'attestor';
+  const { data, reload } = useData((a) => (mine || staff ? recordsOf(a, roleId).parties(n.fp) : Promise.resolve(null)), [n.fp, roleId, mine, staff]);
+  const [edit, setEdit] = useState<FiveNames | null>(null);
+  if (!(mine || staff) || !data) return null;
+  const canEdit = mine || role?.kind === 'admin';
+  return (
+    <Panel title={<>다섯 이름 <Tag kind="offchain" /></>} meta="선박 소유자 · 발주 법인 · 계약상 채무자 · 송장 받은 회사 · 돈 보낸 회사는 서로 다를 수 있습니다" id="note-parties">
+      {edit ? (
+        <form className="stack" style={{ gap: 6 }} data-testid="parties-form"
+          onSubmit={async (e) => { e.preventDefault(); if (await send('다섯 이름 기록', () => rec.saveParties(n.fp, edit))) { setEdit(null); reload(); } }}>
+          {FIVE_KEYS.map((k) => (
+            <label key={k} className="small">{FIVE_LABEL[k]} <input className="input" name={`party-${k}`} value={edit[k]} onChange={(e) => setEdit({ ...edit, [k]: e.target.value })} /></label>
+          ))}
+          <div className="row" style={{ gap: 6 }}>
+            <button type="submit" className="btn route small" disabled={busy} data-testid="parties-save">{busy && <Spinner />}적기</button>
+            <button type="button" className="btn ghost small" onClick={() => setEdit(null)}>그만두기</button>
+          </div>
+        </form>
+      ) : (
+        <>
+          <dl className="kv" data-testid="note-parties">
+            {FIVE_KEYS.map((k) => <Fragment key={k}><dt>{FIVE_LABEL[k]}</dt><dd data-party={k}>{data.names[k] || <span className="sub">미확인</span>}</dd></Fragment>)}
+          </dl>
+          {data.payingAgent && <p className="small" style={{ marginTop: 6 }} data-testid="paying-agent"><span className="chip warn">지급 대리인 확인</span> 돈 보낸 회사가 계약상 채무자와 다릅니다. 은행 반영 전에 지급 대리 관계를 확인하세요.</p>}
+          <p className="small sub" style={{ marginTop: 6 }}>{data.saved ? `${chainTime(data.ts)}에 적음.` : '아직 적지 않아 송장 칸에서 채운 값입니다(선박 소유자는 합성).'} 프로그램은 이 칸을 읽지 않습니다.</p>
+          {canEdit && <button type="button" className="btn secondary small" onClick={() => setEdit({ ...data.names })} data-testid="parties-edit">다섯 이름 고치기</button>}
+        </>
+      )}
+      <ErrorBox error={err} title="거절" />
+    </Panel>
+  );
+}
+
+// ───────── 선장 이름 지우기(G-047) ─────────
+export function MasterNamesPanel({ vkey }: { vkey: string }) {
+  const { role } = useSession();
+  const { rec, busy, err, send, roleId } = useRec();
+  const staff = role?.kind === 'admin' || role?.kind === 'operator' || role?.kind === 'attestor';
+  const { data, reload } = useData((a) => (staff ? recordsOf(a, roleId).masters(vkey) : Promise.resolve(null)), [vkey, roleId, staff]);
+  if (!staff || !data) return null;
+  return (
+    <Panel title={<>선장 이름 <Tag kind="offchain" /></>} meta="허가서 선장 확인란의 이름과 이 배의 연결" id="master-names">
+      <p className="small" data-testid="master-names">
+        {data.names.length ? <>허가서 {data.permits}장에 적힌 이름: {data.names.join(', ')}</> : <span className="sub">남은 이름이 없습니다{data.erasedTs ? ` · ${chainTime(data.erasedTs)}에 지움` : ''}</span>}
+      </p>
+      {role?.kind === 'admin' && data.names.length > 0 && (
+        <button type="button" className="btn danger small" disabled={busy} data-testid="master-erase"
+          onClick={() => { void send('선장 이름 지우기', () => rec.eraseMasters(vkey)).then((ok) => { if (ok) reload(); }); }}>{busy && <Spinner />}선장 이름 지우기</button>
+      )}
+      <p className="small sub" style={{ marginTop: 6 }}>지우면 화면과 내보내기에서 이름이 빠집니다. 체인에 남은 선장 키(공개키)는 지울 수 없고 그대로 남습니다.</p>
       <ErrorBox error={err} title="거절" />
     </Panel>
   );
