@@ -252,6 +252,7 @@ export class MockApi implements Api {
         permitNoMasked: masked, bizRegNo: input.bizRegNo, entryNo: input.entryNo, vesselName: input.vesselName, nationality: input.nationality,
         totalFace: money(total), master: input.master,
         ...(input.permitDate && /^\d{4}-\d{2}-\d{2}$/.test(input.permitDate) ? { permitDate: input.permitDate } : {}),
+        ...(input.loadingDone === 'yes' || input.loadingDone === 'no' ? { loadingDone: input.loadingDone } : {}),
       },
       image: { kind: 'permit', name: '허가서(가린 사진).jpg', sha256: input.maskedImage.sha256, masked: true, dataUrl: input.maskedImage.dataUrl },
     });

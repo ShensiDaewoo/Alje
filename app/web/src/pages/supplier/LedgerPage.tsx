@@ -9,7 +9,7 @@ import {
   type LedgerInput, type LedgerResult, type LedgerState, type ScreenResult,
 } from '../../api/gate1';
 import { ApiFailure, type ApiError } from '../../api/types';
-import { downloadText } from '../../lib/csv';
+import { downloadText, toCsv } from '../../lib/csv';
 import { useSession } from '../../lib/session';
 import { FORM7_TITLE } from './Form7Preview';
 import './supplier.css';
@@ -28,7 +28,7 @@ const BOXES: { k: Box; label: string; help: string }[] = [
 ];
 
 export function SupplierLedger() {
-  const { role } = useSession();
+  const { role, api } = useSession();
   const g = useGate1();
   const [inp, setInp] = useState<LedgerInput & { aliases: string; asof: string; bankCharge: string }>({ permits: '', invoices: '', bank: '', aliases: '', asof: kstToday(), bankCharge: '0' });
   const [label, setLabel] = useState<string | null>(null);
@@ -124,6 +124,16 @@ export function SupplierLedger() {
 
       {res && <LedgerResultView res={res} onDl={dl} />}
       <ScreenPanel />
+      <MyRecords pubkey={role?.pubkey ?? undefined} label={role?.label} load={async (pk) => {
+        const notes = await api.notes({ supplier: pk });
+        const out = [];
+        for (const n of notes.slice(0, 300)) {
+          const d = await api.note(n.fp);
+          const { actions: _a, timeline, ...rest } = d;
+          out.push({ ...rest, txs: timeline.filter((t) => t.tx).map((t) => ({ ts: t.ts, action: t.action, label: t.label, tx: t.tx })) });
+        }
+        return out;
+      }} />
     </div>
   );
 }
@@ -135,6 +145,7 @@ function LedgerResultView({ res, onDl }: { res: LedgerResult; onDl: (k: 'ledger-
         actions={<span className="row" style={{ gap: 6 }}>
           <button type="button" className="btn small secondary" onClick={() => onDl('ledger-csv')} data-testid="ledger-dl-csv">CSV</button>
           <button type="button" className="btn small secondary" onClick={() => onDl('ledger-md')}>정리 글(.md)</button>
+          <button type="button" className="btn small secondary" onClick={() => zeroRateList(res)} data-testid="ledger-zero-rate">영세율 첨부 목록(초안)</button>
         </span>}
         className="flush">
         <div className="pb">
@@ -231,6 +242,54 @@ function ScreenPanel() {
           <p className="tiny sub">{res.note || SCREEN_NOTE}</p>
         </div>
       )}
+    </Panel>
+  );
+}
+
+/** A-172: 송장마다 부가세 영세율 신고에 붙일 서류 목록 초안. 서류 자체를 만들지 않고, 세무 판단이 아니다 */
+export function zeroRateRows(res: LedgerResult): (string | number)[][] {
+  return [
+    ['송장번호', '적재허가서 신청번호', '줄', '채무자', '금액', '송장 사본', '적재허가서', '선적완료증명서', '외화 입금 증빙', '장부 대조 상태'],
+    ...res.rows.map((r) => [
+      r.invoiceNo, r.permitNo, r.lineNo, r.debtor, r.amount, '업체 장부의 송장', `원본 적재허가서(${r.permitNo})`,
+      '업체가 받는 서류 · 서식 [미]',
+      r.paid.length ? r.paid.map((p) => `${p.date} ${p.amount} 은행 입금 내역`).join(' / ') : '입금 미확인 · 입금 뒤 은행 증명',
+      LEDGER_STATE_LABEL[r.state],
+    ]),
+    [],
+    [`기준일 ${res.asof} · 업체가 만든 첨부 목록 초안 · 근거 조문(부가가치세법 시행령 제101조) 원문 대조 [미] · 세무 판단이 아님 · 체인에 보내지 않음`],
+  ];
+}
+function zeroRateList(res: LedgerResult) {
+  downloadText(`영세율첨부목록_초안_${res.asof}.csv`, toCsv(zeroRateRows(res)));
+}
+
+/** A-182: 운영이 멈춰도 업체가 자기 원문과 기록으로 잔액을 맞출 수 있게, 내 채권·파일 해시·체인 거래 서명을 한 파일로 */
+function MyRecords({ pubkey, label, load }: { pubkey?: string; label?: string; load: (pk: string) => Promise<unknown[]> }) {
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState<string | null>(null);
+  const [error, setError] = useState<ApiError | null>(null);
+  const go = async () => {
+    if (!pubkey) return;
+    setBusy(true); setError(null);
+    try {
+      const notes = await load(pubkey);
+      const at = new Date().toISOString();
+      const body = { kind: '항적 업체 기록 내보내기(합성 시연)', exportedAt: at, supplier: pubkey, label, notes,
+        note: '내 채권, 올린 파일의 sha256, 체인 거래 서명입니다. 운영 종료 절차는 시험하지 않았습니다.' };
+      downloadText(`내기록_${at.slice(0, 10)}.json`, JSON.stringify(body, null, 2), 'application/json;charset=utf-8');
+      setMsg(`채권 ${notes.length}건을 담았습니다.`);
+    } catch (e) { setError(toErr(e)); }
+    setBusy(false);
+  };
+  return (
+    <Panel title="내 기록 한 번에 내려받기" meta="체인 밖 파일 · JSON">
+      <p className="small">내 채권, 올린 파일의 지문(sha256), 체인 거래 서명을 한 파일로 받습니다. 운영자가 멈춰도 내 원문과 이 기록으로 잔액을 맞춰 볼 수 있게 하려는 것입니다. 운영 종료 절차는 시험하지 않았습니다.</p>
+      <ErrorBox error={error} />
+      <div className="row" style={{ gap: 8, marginTop: 8 }}>
+        <button type="button" className="btn small secondary" onClick={go} disabled={busy || !pubkey} data-testid="my-records">{busy && <Spinner />}내 기록 내려받기</button>
+        {msg && <span className="small" data-testid="my-records-msg">{msg}</span>}
+      </div>
     </Panel>
   );
 }
