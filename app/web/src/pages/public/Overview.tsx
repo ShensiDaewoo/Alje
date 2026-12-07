@@ -2,6 +2,7 @@ import { Link } from 'wouter';
 import { ErrorBox, Fig, GradeBadge, Ledger, Loading, Panel, Tag } from '../../components/ui';
 import { usd } from '../../lib/format';
 import { useData } from '../../lib/session';
+import { RealRecordCard } from './VesselPage';
 
 /** 누구나 보는 화면: 풀 상태, 배와 채무자의 결제 이력 */
 export function PublicOverview() {
@@ -15,7 +16,14 @@ export function PublicOverview() {
           <h1>공개 조회</h1>
           <p className="lead">체인에 있는 값만 보입니다. 배와 채무자(발주 회사 그룹)의 제때·지연·감액·상각 횟수로 점수가 정해지고, 그 점수가 다음 송장의 선지급 비율이 됩니다. 이름은 모두 합성입니다. <Tag kind="synthetic" /></p>
         </div>
-        <a className="btn secondary" href="./replay/index.html">실행 기록 재생 보기</a>
+        <div className="row" style={{ gap: 8 }}>
+          <a className="btn secondary" href="./replay/index.html">실행 기록 재생 보기</a>
+          <Link className="btn secondary" href="/p/registry">공용 등록부(설계 시연)</Link>
+        </div>
+      </div>
+      <div className="callout warn" data-testid="public-note">
+        <div className="t">이 화면은 공유 기능이 아닙니다</div>
+        <p className="small" style={{ marginTop: 4 }}>지금 체인 구조에서는 여기 보이는 값을 회원 누구나 읽습니다. 경쟁 업체에 결제 이력을 다시 제공하는 일(③)은 허가 뒤의 일이고, 실데이터로는 열지 않습니다. 시연 값은 모두 합성입니다.</p>
       </div>
       <ErrorBox error={error} />
       {!pool ? <Loading /> : (
@@ -64,6 +72,7 @@ export function PublicOverview() {
           </div>
         </Panel>
       </div>
+      <RealRecordCard />
       <div className="callout land">
         <div className="t">체인 밖에 있는 것</div>
         <p className="small" style={{ marginTop: 4 }}>허가서 사진, 사업자등록번호, 송장 원본은 체인에 올리지 않습니다. 공개 조회에는 지문(해시)과 결제 이력만 보입니다. <Tag kind="offchain" /></p>

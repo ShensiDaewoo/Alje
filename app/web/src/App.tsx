@@ -21,6 +21,7 @@ import { PoolPage } from './pages/investor/Pool';
 import { PublicOverview } from './pages/public/Overview';
 import { VesselPage } from './pages/public/VesselPage';
 import { DebtorPage } from './pages/public/DebtorPage';
+import { RegistryPage } from './pages/public/Registry';
 import { Empty } from './components/ui';
 
 function Home() {
@@ -56,6 +57,7 @@ export function App() {
             <Route path="/p" component={PublicOverview} />
             <Route path="/p/vessels/:key">{(p) => <VesselPage vkey={p.key} />}</Route>
             <Route path="/p/debtors/:key">{(p) => <DebtorPage dkey={p.key} />}</Route>
+            <Route path="/p/registry" component={RegistryPage} />
             <Route><div className="page"><Empty title="없는 화면입니다">왼쪽 메뉴에서 고르세요.</Empty></div></Route>
           </Switch>
         </Shell>

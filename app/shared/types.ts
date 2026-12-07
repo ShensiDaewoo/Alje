@@ -279,3 +279,71 @@ export type ReviewMetrics = {
   holds: { purchaseHold: number; supplementOpen: number };
   prepSeconds: { median: number | null; count: number; note: string };
 };
+
+// ───────── 공개·투자자 화면 추가분, 공용 등록부 시연(모두 선택 칸이거나 새 경로의 본문) ─────────
+
+/** 기항 한 줄에 더 붙는 것(GET /api/vessels/:key 의 calls 원소). 입항 확정 때 프로그램이 PortCall 에 남긴 값 */
+export type PortCallX = PortCallView & {
+  overdueAtArrival?: number;       // 입항이 확정되는 순간 그 배의 열린 연체 건수(0이면 경보 없음)
+  outstandingAtArrival?: Money;    // 그 순간 그 배에 나가 있던 원금
+  departureVotes?: number[];       // 출항 서명 자리
+  departureConfirmed?: boolean;    // 출항이 정족수(자리 0 포함)로 확정됐다
+};
+/** GET /api/vessels/:key 에 더 붙는 것 */
+export type VesselS3 = VesselX & {
+  groupSince?: number | null;      // 확정 관리회사 그룹이 정해지거나 바뀐 시각(심사 기준 시각). 없으면 null
+  calls?: PortCallX[];
+};
+/** GET /api/debtors/:key 에 더 붙는 것 */
+export type DebtorS3 = DebtorX & {
+  vessels?: { key: Hex32; name?: string; groupSince: number | null }[];  // 이 그룹이 확정 관리회사인 배와 그 시각
+  noHistory?: boolean;             // 닫힌 거래·연체·상각이 하나도 없다(신규·자료 부족)
+};
+
+/** GET /api/alerts/arrival[?vessel=] — 체인 이벤트 ArrivalAlert(연체가 남은 배의 입항 확정) */
+export type ArrivalAlertView = {
+  vesselKey: Hex32; vesselName?: string; arrival: number; overdueOpen: number; outstanding: Money;
+  tx?: string;                     // 이벤트가 들어 있는 거래
+  source: 'event' | 'account';     // event = 거래 로그에서 읽음, account = 기항 계정 값(로그를 못 찾음)
+};
+
+/** POST /api/vessels/:key/departure 본문. departure 를 비우면 공개 입항 기록의 출항 시각을 쓴다 */
+export type DepartureInput = { arrival: number; departure?: number };
+/** POST /api/vessels/:key/public-calls 본문(운영자, 시연): 합성 공개 입항 기록 한 줄 넣기 또는 출항 시각 넣기 */
+export type PublicCallInput = { kind: 'arrival' } | { kind: 'departure'; arrival: number };
+
+/** GET /api/pool/extra — 풀 화면이 더 보이는 값 */
+export type PoolExtra = {
+  junior: {
+    juniorCash: Money;             // 공동 준비금 장부(체인 Config.junior_cash)
+    deposited: Money;              // 후순위 예치 합(체인 거래 기록의 junior_deposit 금액)
+    withdrawn: Money;              // 후순위 인출 합(junior_withdraw 거래의 준비금 금고 감소분)
+    accrualNet: Money;             // 나머지 = 장부 − 예치 + 인출(절댓값). 상환 때 쌓인 준비금 적립에서 메운 손실을 뺀 값
+    accrualNetNegative?: boolean;  // 나머지가 음수(손실이 적립보다 컸다)
+    txs: number;                   // 읽은 거래 수
+    method: string;                // 어떻게 셌는지 한 문장
+  };
+  writeDown: {
+    juniorCashZero: boolean; navFull: Money; seniorNavZero: boolean;
+    rows: { kind: 'junior' | 'senior'; owner: string; label?: string; shares: string; enabled: boolean; reason?: string; code?: string }[];
+  };
+  caps: { groupCapBps: number; vesselCapBps: number; supplierCapBps: number; juniorMinBps: number; navFull: Money };
+  concentration?: { top5: Money; top5Bps: number; designBps: number; groups: number };
+};
+export type WriteDownInput = { kind: 'junior' | 'senior'; owner: string };
+
+/** GET /api/public/real-record — 실제 기록 한 줄(시연선 V-01, 체류 시간만) */
+export type RealRecord = { label: string; dwellHours: number; source: string; hidden: string };
+
+/** GET /api/registry — 공용 등록부(설계 시연, 선지급과 연결 안 됨) */
+export type RegistryActorId = 'fin1' | 'fin2' | 'outsider';
+export type RegistryView = {
+  loaded: boolean;                 // 검증기에 등록부 프로그램이 올라가 있나
+  programId: string;
+  note?: string;                   // 없을 때의 까닭과 할 일
+  admin?: string | null;
+  actors: { id: RegistryActorId; label: string; pubkey: string; listed: boolean }[];
+  claims: { fingerprint: Hex32; financier: string; financierLabel?: string; claimedTs: number; noteLabel?: string }[];
+  candidates: { fingerprint: Hex32; label: string }[];   // 고를 수 있는 송장 지문(항적 체인의 채권 지문, 합성)
+};
+export type RegistryInput = { actor: RegistryActorId; fingerprint: Hex32 };

@@ -131,10 +131,11 @@ app/
 | demo/reset · demo/seed | 됨 | reset 은 서버가 띄운 검증기일 때만 |
 | (추가) GET quote · files/:sha · audit, POST notes/:fp/repay | 됨 | quote 는 읽기 전용 근사(체인의 한도·순서 검사와 같은 규칙) |
 | (S2) GET review/metrics, POST review/:fp/{permit-check, checks, supplements, supplements/:id/answer} | 됨 | 체인 밖 심사 기록. 대조 서명(verify)은 `review`(원본 허가번호·선박 번호·점검표)를 받아 허가 지문이 다르거나 보완 요청이 열려 있으면 409. ⑦·외부 양도 확인이 두 사람에 못 미치면 화면의 선지급 단추만 막는다(매입 보류, 프로그램 상태 아님). 관리자 키(`admin`)와 운영자 자리 0 키(`att0`)는 다른 키 |
+| (추가) vessels/:key/departure · vessels/:key/public-calls · alerts/arrival · pool/extra · pool/write-down · public/real-record · registry · registry/{claim, release} | 됨 | `server/src/s3routes.ts`. 출항 서명(`attest_departure`), 입항 경보(ArrivalAlert 이벤트), 후순위 예치·준비금 적립 나누기(거래 기록에서 셈), 값 0인 지분 정리, 실제 기록 한 줄(체류 시간만), 공용 등록부 설계 시연(`registry.so` 를 검증기에 함께 올림, 선지급과 연결 안 됨). public-calls 는 운영자의 합성 행(시연, 체인 밖) |
 
 - 클라이언트(`app/lib`)는 명령 35개(`write_down_worthless` 포함)와 오류 52개를 덮는다. 오류 표는 `errors.rs` 에서 만든다(`npm run gen`).
 - 시험: lib 단위 74개, API 5개(실제 검증기). API 시험은 흐름 하나와 거절 네 가지를 돈다.
-- 남은 것: 지갑 서명(지금은 서버의 시연 키), `write_down_worthless` 의 서버 경로와 화면 단추.
+- 남은 것: 지갑 서명(지금은 서버의 시연 키). `write_down_worthless` 는 서버 경로(pool/write-down)와 풀 화면 단추가 생겼다.
 
 ## 화면·e2e 상태 (2026-12-03)
 

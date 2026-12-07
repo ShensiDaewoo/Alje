@@ -8,6 +8,7 @@ import {
 import {
   STATUS_CODE, type ActionId, type ActionState, type DebtorX, type FileRef, type Grade, type Money, type NoteDetail, type NoteX,
   type PermitFields, type PoolView, type PortCallView, type Quote, type QuoteQuery, type Recipient, type RoleX, type TimelineItem, type VesselX,
+  type DebtorS3, type PortCallX, type VesselS3,
 } from '../../shared/types.ts';
 import { hex, pairOf, type Snapshot } from './chain.ts';
 import type { Ctx } from './ctx.ts';
@@ -272,7 +273,7 @@ export function noteDetail(ctx: Ctx, s: Snapshot, n: Note, roleId: RoleId): Note
 }
 
 // ───────────── 배 ─────────────
-export function vesselView(ctx: Ctx, s: Snapshot, key: string, row?: VesselRow): VesselX | null {
+export function vesselView(ctx: Ctx, s: Snapshot, key: string, row?: VesselRow): VesselS3 | null {
   const v = s.vessels.get(key);
   row = row ?? ctx.store.vessel(key);
   if (!v && !row) return null;
@@ -281,14 +282,18 @@ export function vesselView(ctx: Ctx, s: Snapshot, key: string, row?: VesselRow):
   const mask = c?.portAttestorMask ?? 1;
   const onChain = s.calls.filter((pc) => hex(pc.vkey) === key);
   const pub = ctx.store.publicCalls(key);
-  const calls: PortCallView[] = [];
+  const calls: PortCallX[] = [];
   for (const pc of onChain) {
     const votes = bits(pc.arrivalVotes);
     const confirmed = votes.length >= th && (pc.arrivalVotes & mask) !== 0;
     const pr = pub.find((p) => p.arrival === Number(pc.arrival));
+    const dv = bits(pc.departureVotes);
     calls.push({
       arrival: Number(pc.arrival), departure: pc.departure > 0n ? Number(pc.departure) : null, votes, confirmed, onChain: true,
       needsSlot0: votes.length >= th && (pc.arrivalVotes & mask) === 0,
+      // 입항이 확정되는 순간 프로그램이 남긴 그 배의 열린 연체와 나가 있던 원금(입항 경보)
+      overdueAtArrival: pc.overdueAtArrival, outstandingAtArrival: money(pc.outstandingAtArrival),
+      departureVotes: dv, departureConfirmed: pc.departure > 0n && dv.length >= th && (pc.departureVotes & mask) !== 0,
       ...(pr ? { publicRecord: publicRecord(row, pr) } : {}),
     });
   }
@@ -306,6 +311,7 @@ export function vesselView(ctx: Ctx, s: Snapshot, key: string, row?: VesselRow):
     onTime: v?.onTime ?? 0, late: v?.late ?? 0, shortPaid: v?.shortPaid ?? 0, overdueOpen: v?.overdueOpen ?? 0, defaults: v?.defaults ?? 0,
     disputesOpen: v?.disputesOpen ?? 0, outstanding: money(v?.outstanding ?? 0n), lifetimeFace: money(v?.lifetimeFace ?? 0n),
     confirmedGroup: gk, groupLabel: gk ? ctx.store.debtor(gk)?.name : undefined,
+    groupSince: v && !isZero(v.confirmedGroup) && v.groupSince > 0n ? Number(v.groupSince) : null,
     recentArrivals: (v?.recentArrivals ?? []).map(Number).filter((x) => x > 0),
     screeningVotes: v ? bits(v.screenVotes) : [], calls,
     pendingScreening: v && v.pendingVotes ? { listed: v.pendingListed, asOf: Number(v.pendingAsOf), flagTier: v.pendingFlagTier, votes: bits(v.pendingVotes) } : null,
@@ -316,13 +322,13 @@ function publicRecord(row: VesselRow | undefined, pr: { arrival: number; departu
   return { source: pr.source, vesselName: row?.name ?? '', callSign: row?.call_sign, entryNo: pr.entry_no, arrival: pr.arrival, departure: pr.departure, berth: pr.berth };
 }
 
-export function vesselsView(ctx: Ctx, s: Snapshot): VesselX[] {
+export function vesselsView(ctx: Ctx, s: Snapshot): VesselS3[] {
   const keys = new Set([...ctx.store.vessels().map((r) => r.key), ...s.vessels.keys()]);
   return [...keys].map((k) => vesselView(ctx, s, k)!).filter(Boolean).sort((a, b) => (a.label ?? a.key).localeCompare(b.label ?? b.key));
 }
 
 // ───────────── 채무자 ─────────────
-export function debtorView(ctx: Ctx, s: Snapshot, key: string): DebtorX | null {
+export function debtorView(ctx: Ctx, s: Snapshot, key: string): DebtorS3 | null {
   const g = s.groups.get(key);
   const row = ctx.store.debtor(key);
   if (!g && !row) return null;
@@ -334,9 +340,13 @@ export function debtorView(ctx: Ctx, s: Snapshot, key: string): DebtorX | null {
     outstanding: money(g?.outstanding ?? 0n), capUsed: money(g?.outstanding ?? 0n), capLimit: money(c ? mulBps(navFull(c), c.groupCapBps) : 0n),
     synthetic: row ? Boolean(row.synthetic) : undefined, exists: Boolean(g),
     aliases: ctx.store.aliases().filter((a) => a.debtor_key === key).map((a) => a.alias),
+    noHistory: !g || g.onTime + g.late + g.shortPaid + g.overdueOpen + g.defaults === 0,
+    // 이 그룹을 확정 관리회사로 둔 배와 그 그룹이 정해진 시각(group_since)
+    vessels: [...s.vessels.values()].filter((v) => hex(v.confirmedGroup) === key)
+      .map((v) => ({ key: hex(v.vkey), name: ctx.store.vessel(hex(v.vkey))?.name, groupSince: v.groupSince > 0n ? Number(v.groupSince) : null })),
   };
 }
-export function debtorsView(ctx: Ctx, s: Snapshot): DebtorX[] {
+export function debtorsView(ctx: Ctx, s: Snapshot): DebtorS3[] {
   const keys = new Set([...ctx.store.debtors().map((d) => d.key), ...s.groups.keys()]);
   return [...keys].map((k) => debtorView(ctx, s, k)!).filter(Boolean).sort((a, b) => (a.label ?? '~' + a.key).localeCompare(b.label ?? '~' + b.key));
 }

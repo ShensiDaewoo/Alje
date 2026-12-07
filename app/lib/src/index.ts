@@ -10,3 +10,5 @@ export * from './errors.ts';
 export { PROGRAM_ERRORS } from './errors.generated.ts';
 export { parseErrorsRs } from './errors-parse.ts';
 export * from './tx.ts';
+export * as registry from './registry.ts';
+export * from './events.ts';

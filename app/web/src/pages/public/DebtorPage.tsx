@@ -1,26 +1,43 @@
 import { Link } from 'wouter';
+import type { DebtorS3 } from '../../api/types';
 import { CapBar, ScoreGauge } from '../../components/charts';
 import { NoteList } from '../../components/NoteList';
 import { ErrorBox, Loading, Panel, Tag } from '../../components/ui';
-import { pct, short } from '../../lib/format';
+import { chainTime, pct, short } from '../../lib/format';
 import * as R from '../../api/rules';
 import { useData } from '../../lib/session';
 
+/** 시범 풀 선순위 24억 원(sim/results/pilot_v6.md 1-2절)으로 센 한 그룹 한도. 원화, 만 원 단위 */
+const PILOT_SENIOR_KRW = 2_400_000_000;
+const manwon = (krw: number) => `${Math.round(krw / 10_000).toLocaleString('ko-KR')}만 원`;
+
 export function DebtorPage({ dkey }: { dkey: string }) {
-  const { data: d, error } = useData((a) => a.debtor(dkey), [dkey]);
+  const { data: d0, error } = useData((a) => a.debtor(dkey), [dkey]);
+  const d = d0 as DebtorS3 | undefined;
   const { data: notes } = useData((a) => a.notes({ debtor: dkey }), [dkey]);
+  const { data: params } = useData((a) => a.params());
   if (error && !d) return <div className="page"><div className="crumb"><Link href="/p">공개 조회</Link></div><ErrorBox error={error} /></div>;
   if (!d) return <div className="page"><Loading what="채무자" /></div>;
   const base = R.BASE_BPS[d.grade];
+  const capBps = Number(params?.find((p) => p.key === 'groupCapBps')?.value ?? NaN);
   return (
     <div className="page stack">
       <div className="page-head">
         <div>
           <div className="crumb"><Link href="/p">공개 조회</Link><span>/</span><span>채무자</span></div>
-          <h1>{d.label ?? short(d.key, 8, 6)} <Tag kind="synthetic" /></h1>
+          <h1>{d.label ?? short(d.key, 8, 6)} <Tag kind="synthetic" /> {d.noHistory && <span className="chip warn" data-testid="no-history">신규·자료 부족</span>}</h1>
           <p className="lead">돈 낼 회사(발주 회사 그룹)의 결제 이력입니다. 지문 <span className="mono">{short(d.key, 8, 6)}</span>{d.aliases?.length ? ` · 같은 그룹 이름: ${d.aliases.join(', ')}` : ''}</p>
         </div>
       </div>
+      <div className="callout" data-testid="debtor-use-rule">
+        <div className="t">이 기록을 쓰는 규칙</div>
+        <p className="small" style={{ marginTop: 4 }}>
+          결제 이력은 회원 금융회사가 선지급 값을 정하는 데 씁니다. 경쟁 업체에 다시 제공하는 일(③)은 허가 뒤의 일이고, 실데이터로는 열지 않습니다.
+          실데이터에서는 ③을 열기 전에는 결제 결과를 체인에 쓰지 않습니다. 이 화면의 값은 합성 자료라서 체인에 씁니다.
+          지금 구조로는 체인에 쓴 값은 회원 누구나 읽습니다.
+        </p>
+      </div>
+      {d.noHistory && <p className="small sub">닫힌 거래·연체·상각이 아직 하나도 없습니다. 500점(B등급)에서 시작한 값이고, 이력으로 정해진 값이 아닙니다.</p>}
       <div className="grid-2">
         <Panel title="결제 이력 점수" meta="이 점수가 다음 송장의 선지급 비율을 정합니다">
           <div className="row" style={{ alignItems: 'center', gap: 24 }}>
@@ -37,13 +54,24 @@ export function DebtorPage({ dkey }: { dkey: string }) {
             {base ? <>지금 {d.grade}등급 기본 선지급 {pct(base)}. 서류 대조만 있으면 −10%p, 수신인이 선장 및 선주가 아니면 −5%p, 그 밖 선적국이면 −5%p.</> : <>D등급은 사지 않습니다(DebtorNotEligible).</>}
           </p>
         </Panel>
-        <Panel title="한도" meta="한 채무자 그룹에 풀의 30%까지">
-          <CapBar used={d.capUsed.usd} limit={d.capLimit.usd} label="이 채무자 앞 나가 있는 액면" />
-          <p className="small sub" style={{ marginTop: 10 }}>넘으면 선지급을 프로그램이 거절합니다(GroupCapExceeded).</p>
+        <Panel title="한도" meta={Number.isFinite(capBps) ? `한 채무자 그룹에 선순위 순자산의 ${pct(capBps)}까지(설정값 groupCapBps)` : '한 채무자 그룹 한도(설정값을 읽는 중)'}>
+          <CapBar used={d.capUsed.usd} limit={d.capLimit.usd} label="이 채무자 앞 나가 있는 원금" />
+          <p className="small sub" style={{ marginTop: 10 }} data-testid="group-cap">
+            프로그램은 선순위 순자산(풀 현금 + 나가 있는 원금)으로 셉니다. 넘으면 선지급을 거절합니다(GroupCapExceeded).
+            {Number.isFinite(capBps) ? <> 시범 풀(선순위 24억 원) 기준이면 한 그룹에 {manwon((PILOT_SENIOR_KRW * capBps) / 10_000)}입니다.</> : null}
+          </p>
         </Panel>
       </div>
-      <Panel title="이 채무자의 채권" className="flush">
-        <NoteList notes={notes ?? []} showSupplier filterable={false} />
+      {(d.vessels ?? []).length > 0 && (
+        <Panel title="이 그룹이 확정 관리회사인 배" meta="그룹이 정해지거나 바뀐 시각(group_since)">
+          <ul className="list small">
+            {d.vessels!.map((v) => <li key={v.key} style={{ padding: '4px 0' }}><Link href={`/p/vessels/${v.key}`}>{v.name ?? short(v.key, 8, 4)}</Link> · {v.groupSince ? `${chainTime(v.groupSince)}부터` : '시각 기록 없음'}</li>)}
+          </ul>
+        </Panel>
+      )}
+      <Panel title="이 채무자의 채권" meta="공개 화면에는 업체 이름을 보이지 않습니다" className="flush">
+        <NoteList notes={notes ?? []} filterable={false} />
+        <p className="small sub" style={{ padding: '8px 18px 14px' }}>화면에서 가려도 공개 체인에 남은 것(지문, 금액, 상태)은 누구나 읽습니다. 가리는 것은 보호가 아닙니다.</p>
       </Panel>
     </div>
   );

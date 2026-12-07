@@ -12,6 +12,7 @@ import type { RoleId } from './keys.ts';
 import { attachFile, attestPortCall, attestScreening, createPermit, members, noteAction, poolMove, registerNote } from './ops.ts';
 import { SEED_REVIEW } from './review.ts';
 import { DAY, demoParams, inferSecondsPerDay } from './params.ts';
+import { ensureRegistry } from './registry.ts';
 import type { Log } from './validator.ts';
 
 type VesselSpec = {
@@ -143,6 +144,8 @@ export async function bootstrap(ctx: Ctx, log: Log, opts: { seed?: boolean } = {
   }
   if ((await chain.shareSupply()) === 0n) await mustTx(poolMove(ctx, 'investor', 'deposit', { amountUsd: 2_400_000 }), '선순위 예치');
   if ((await chain.config())!.juniorSharesTotal === 0n) await mustTx(poolMove(ctx, 'junior', 'junior-deposit', { amountUsd: 600_000 }), '후순위 예치');
+
+  await ensureRegistry(ctx, log).catch((e) => log(`공용 등록부 준비 실패(시연만 막힌다): ${e}`));
 
   if (opts.seed === false) { ctx.seeding = null; ctx.seeded = true; return; }
 
