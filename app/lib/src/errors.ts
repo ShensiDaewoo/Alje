@@ -6,9 +6,9 @@ export type ApiErrorShape = { code: string; number?: number; message: string; hi
 
 export const HINTS: Record<string, string> = {
   BadImo: 'IMO 번호 7자리와 끝자리 검사 숫자를 다시 확인하세요.',
-  Unauthorized: '이 일을 할 수 있는 역할(운영자나 채권의 업체 본인)로 바꿔서 하세요.',
+  Unauthorized: '이 일을 할 수 있는 역할(매입 금융회사(관리자)나 채권의 업체 본인)로 바꿔서 하세요.',
   NotAttestor: '심사 담당(검증 키 자리 1·2)이나 입항 기록 대조(자리 0) 역할로 서명해야 합니다.',
-  MemberInactive: '운영자가 회원을 다시 켜야 합니다.',
+  MemberInactive: '매입 금융회사(관리자)가 회원을 다시 켜야 합니다.',
   WrongRole: '이 일은 다른 회원 역할의 일입니다. 역할을 확인하세요.',
   BadParams: '설정값을 확인하세요.',
   VesselSanctioned: '제재 명단에 오른 배의 송장은 받지 않습니다.',
@@ -33,7 +33,7 @@ export const HINTS: Record<string, string> = {
   BadFlagTier: '선적국 등급은 0(미확인)·1(우선특권 인정)·2(그 밖) 중 하나입니다.',
   ReserveLocked: '이 업체의 열린 채권이 모두 닫힌 뒤에 돌려받을 수 있습니다.',
   NothingToRelease: '쌓인 유보금이 없습니다.',
-  Paused: '운영자가 멈춤을 풀어야 새 등록·선지급·예치를 받습니다.',
+  Paused: '매입 금융회사(관리자)가 멈춤을 풀어야 새 등록·선지급·예치를 받습니다.',
   Overpayment: '이미 액면만큼 들어왔습니다.',
   SupplierCapExceeded: '이 업체에 나가 있는 선지급이 한도에 닿았습니다. 상환을 기다리세요.',
   BadArrivalOrder: '입항 시각은 마지막 확정 입항보다 최소 간격 이상 뒤여야 합니다.',
@@ -52,7 +52,7 @@ export const HINTS: Record<string, string> = {
   DebtorNotConfirmed: '심사 담당 두 사람이 발주서를 포함한 서류를 대조해 돈 낼 회사를 확인해야 합니다.',
   BadPaidOn: '은행 입금일은 선지급 뒤, 지금 이전이어야 합니다. 은행 내역의 날짜를 확인하세요.',
   BankChargeExceeded: '허용폭을 넘는 부족분은 감액 종결로 처리합니다.',
-  PostingLagNotOver: '입금 반영 기간 동안에는 매입 금융회사(운영자)만 연체로 표시합니다. 기간이 지난 뒤 다시 하세요.',
+  PostingLagNotOver: '입금 반영 기간 동안에는 매입 금융회사(관리자)만 연체로 표시합니다. 기간이 지난 뒤 다시 하세요.',
   SeniorWipedOut: '바닥난 옛 선순위 지분을 먼저 0원에 소각해야 새 예치를 받습니다.',
   MintExtensionNotAllowed: '이체 수수료·이체 훅·영구 위임·기본 동결 확장이 없는 달러 민트를 쓰세요.',
   LastSharesHoldRecovery: '마지막 지분은 한 단위 이상 남기세요. 연체 원금이 회수되면 그 몫이 돌아옵니다.',
@@ -73,7 +73,7 @@ const ANCHOR: Record<string, [string, string]> = {
   InstructionFallbackNotFound: ['프로그램에 없는 명령입니다', '서버와 프로그램 버전을 확인하세요.'],
   InstructionDidNotDeserialize: ['명령 데이터를 읽지 못했습니다', '서버와 프로그램 버전을 확인하세요.'],
   ConstraintSeeds: ['계정 주소가 채권·채무자와 맞지 않습니다', '채권의 채무자 그룹에 맞는 계정을 넘겨야 합니다.'],
-  ConstraintHasOne: ['계정의 주인이 맞지 않습니다', '채권의 업체 본인이나 운영자 역할로 하세요.'],
+  ConstraintHasOne: ['계정의 주인이 맞지 않습니다', '채권의 업체 본인이나 매입 금융회사(관리자) 역할로 하세요.'],
   ConstraintMut: ['쓰기 계정 표시가 빠졌습니다', '서버의 명령 인코더를 확인하세요.'],
   ConstraintSigner: ['서명이 빠졌습니다', '역할을 확인하세요.'],
   ConstraintTokenMint: ['토큰 계좌의 민트가 다릅니다', '달러 민트의 계좌를 쓰세요.'],
@@ -93,7 +93,7 @@ const TOKEN_ERRORS: Record<number, [string, string, string]> = {
   0x1: ['InsufficientFunds', '토큰 잔액이 모자랍니다', '계좌의 달러 잔액을 확인하세요.'],
   0x3: ['MintMismatch', '토큰 민트가 맞지 않습니다', '달러 민트의 계좌를 쓰세요.'],
   0x4: ['OwnerMismatch', '토큰 계좌의 주인이 맞지 않습니다', '서명한 역할의 계좌를 쓰세요.'],
-  0x11: ['AccountFrozen', '지분 계좌가 동결돼 있습니다', '운영자가 이 투자자를 승인(지분 계좌 동결 해제)해야 예치할 수 있습니다.'],
+  0x11: ['AccountFrozen', '지분 계좌가 동결돼 있습니다', '매입 금융회사(관리자)가 이 투자자를 승인(지분 계좌 동결 해제)해야 예치할 수 있습니다.'],
   0x12: ['MintDecimalsMismatch', '토큰 소수 자릿수가 맞지 않습니다', '서버 설정을 확인하세요.'],
 };
 

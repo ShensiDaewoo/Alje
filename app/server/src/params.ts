@@ -53,7 +53,7 @@ export function paramItems(c: Config, spd: number): ParamItem[] {
     D('minTenor', '최소 만기', c.minTenor, '시간'),
     D('maxTenor', '최대 만기', c.maxTenor, '시간'),
     D('grace', '만기 뒤 유예', c.grace, '시간', '이 기간이 지나야 연체로 표시합니다'),
-    D('postingLag', '입금 반영 기간', c.postingLag, '시간', '유예 뒤 이 기간 동안 선지급한 채권은 운영자만 연체로 표시합니다. 다른 사람이 부르면 연체 원금에만 넣습니다'),
+    D('postingLag', '입금 반영 기간', c.postingLag, '시간', '유예 뒤 이 기간 동안 선지급한 채권은 매입 금융회사(관리자)만 연체로 표시합니다. 다른 사람이 부르면 연체 원금에만 넣습니다'),
     D('writeoff', '상각까지', c.writeoff, '시간', '만기 뒤 이 기간이 지나야 상각합니다'),
     D('feePeriod', '수수료 기간', c.feePeriod, '시간', '선지급부터 닫힐 때까지 시작된 기간마다 수수료가 붙습니다'),
     R('maxStay', '최대 정박 시간', c.maxStay, '시간', '입항 기록과 맞춰 보므로 실제 시간으로 둡니다'),

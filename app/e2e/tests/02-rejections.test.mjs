@@ -18,13 +18,14 @@ test('b. 거절이 화면에 한국어로 보임(같은 줄 두 번, 대조 전 
   try {
     const face = 3200;
     const dueDays = 10;
+    const permitNo = E.permitNo('2');
     const invoiceNo = `E2E-INV-B${String(Date.now() % 100000).padStart(5, '0')}`;
 
     // ── 업체 A: 만기가 짧은 줄 하나 등록 ──
     const sup = await openAs('supplierA');
     await T.step('업체: 만기 10일(시연 30초) 줄 등록', async () => {
       await E.go(sup, '/s/new');
-      await E.fillPermitFields(sup, { permitNo: E.permitNo('2'), vessel: '합성선 S-03', totalUsd: face, masterName: 'MASTER S-03(합성)' });
+      await E.fillPermitFields(sup, { permitNo, vessel: '합성선 S-03', totalUsd: face, masterName: 'MASTER S-03(합성)' });
       await sup.getByRole('button', { name: '다음: 사진 가리기' }).click();
       await sup.getByRole('button', { name: '합성 견본으로 해 보기' }).click();
       await sup.waitForFunction(() => (document.querySelector('.mask-stage canvas')?.width ?? 0) > 0);
@@ -58,7 +59,7 @@ test('b. 거절이 화면에 한국어로 보임(같은 줄 두 번, 대조 전 
       await sup.locator('h1', { hasText: '합성선 S-03' }).waitFor();
     });
 
-    // ── 운영자: 대조 서명 전 선지급 ──
+    // ── 매입 금융회사(관리자 키): 대조 서명 전 선지급 ──
     const adm = await openAs('admin');
     await T.step('거절 2: 대조 전 선지급 → NoEvidence', async () => {
       await E.go(adm, `/notes/${fp}`);
@@ -85,12 +86,11 @@ test('b. 거절이 화면에 한국어로 보임(같은 줄 두 번, 대조 전 
       await T.step(`심사 담당 ${seat}: 대조 서명`, async () => {
         const a = await openAs(role);
         await E.go(a, `/a/review/${fp}`);
-        for (const q of ['q2', 'q3', 'q5', 'q7']) await a.check(`[data-q="${q}"]`);
-        await a.locator('[data-testid="sign-verify"]').click();
+        await E.reviewAndSign(a, { permitNo, vesselId: 'SYN-S-03' });
         await E.expectToastOk(a, `자리 ${seat}`);
       });
     }
-    await T.step('운영자: 선지급(만기 전)', async () => {
+    await T.step('매입 금융회사: 선지급(만기 전)', async () => {
       await E.go(adm, `/notes/${fp}`);
       await E.act(adm, 'advance');
       await E.expectToastOk(adm, '선지급');
@@ -143,7 +143,7 @@ test('b. 거절이 화면에 한국어로 보임(같은 줄 두 번, 대조 전 
       await E.shot(pub, 'b1-posting-lag');
       await E.readmeShot(pub, '5-public-posting-lag');
     });
-    await T.step('운영자 화면: 손상 표시와 풀의 손상 원금', async () => {
+    await T.step('매입 금융회사 화면: 손상 표시와 풀의 손상 원금', async () => {
       await E.go(adm, `/notes/${fp}`);
       await adm.locator('h1 [data-impaired]').waitFor();
       assert.match(await adm.locator('[data-testid="next-step"]').innerText(), /연체 원금에 넣었습니다/);

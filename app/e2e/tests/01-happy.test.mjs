@@ -95,7 +95,8 @@ test('a. 허가서에서 닫힘까지(업체 → 심사 두 사람 → 운영자
         assert.match(await a.locator('table.vals').innerText(), /관리회사 M\(합성\)/);
         const sign = a.locator('[data-testid="sign-verify"]');
         assert.equal(await sign.isDisabled(), true, '점검표 전에는 서명 단추가 꺼져 있다');
-        for (const q of ['q2', 'q3', 'q5', 'q7']) await a.check(`[data-q="${q}"]`);
+        // 원본 허가번호와 선박 번호(합성 식별자)로 허가 지문을 다시 맞추고 ②③⑤⑦·외부 양도를 확인한다
+        await E.reviewChecks(a, { permitNo, vesselId: 'SYN-S-01' });
         await E.shot(a, `a3-review-${seat}`);
         if (seat === 1) await E.readmeShot(a, '2-attestor-review');
         await sign.click();
@@ -108,9 +109,9 @@ test('a. 허가서에서 닫힘까지(업체 → 심사 두 사람 → 운영자
       });
     }
 
-    // ── 운영자: 선지급 ──
+    // ── 매입 금융회사(관리자 키): 선지급 ──
     const adm = await openAs('admin');
-    await T.step('운영자: 선지급', async () => {
+    await T.step('매입 금융회사: 선지급', async () => {
       await E.go(adm, '/o');
       const row = adm.locator(`[data-advance-fp="${fp}"]`);
       await row.waitFor();
@@ -123,8 +124,8 @@ test('a. 허가서에서 닫힘까지(업체 → 심사 두 사람 → 운영자
       assert.match(await adm.locator('h1 .chip').first().innerText(), /선지급됨/);
     });
 
-    // ── 운영자: 은행 내역 CSV → 자동 대조 → 반영 ──
-    await T.step('운영자: 은행 내역 올리기와 자동 일치', async () => {
+    // ── 매입 금융회사: 은행 내역 CSV → 금액·참조로 후보 찾기 → 줄마다 확인해 고르기 → 반영 ──
+    await T.step('매입 금융회사: 은행 내역 올리기와 금액·참조 일치(확인 필요)', async () => {
       await E.go(adm, '/o/bank');
       const csv = [
         'paid_on,remitter,amount,memo,ref',
@@ -136,8 +137,11 @@ test('a. 허가서에서 닫힘까지(업체 → 심사 두 사람 → 운영자
       await adm.locator('[data-testid="bank-match"]').click();
       const row = adm.locator('tr[data-confidence="exact"]', { hasText: invoiceNo });
       await row.waitFor();
-      assert.match(await row.innerText(), /자동 일치/);
-      assert.equal(await row.locator('input[type="checkbox"]').isChecked(), true);
+      assert.match(await row.innerText(), /일치\(확인 필요\)/);
+      assert.doesNotMatch(await row.innerText(), /자동/);
+      // 미리 고르지 않는다. 사람이 줄마다 확인하고 고른다
+      assert.equal(await row.locator('input[type="checkbox"]').isChecked(), false);
+      await row.locator('input[type="checkbox"]').check();
       await adm.locator('tr[data-confidence="none"]', { hasText: '못 찾음' }).waitFor();
       await E.shot(adm, 'a5-bank');
       await E.readmeShot(adm, '3-operator-bank');
@@ -159,7 +163,12 @@ test('a. 허가서에서 닫힘까지(업체 → 심사 두 사람 → 운영자
     // ── 바뀐 숫자: 업체 대시보드, 공개 채무자 화면 ──
     await T.step('업체 대시보드의 유보금이 늘어남', async () => {
       await E.go(sup, '/s');
-      const reserve1 = E.dollars(await E.figValue(sup, '유보금'));
+      // 역할 자료(유보금)는 서버 알림을 받은 뒤 다시 읽는다. 바쁜 기계에서는 조금 늦을 수 있어 기다린다
+      let reserve1 = E.dollars(await E.figValue(sup, '유보금'));
+      for (let i = 0; i < 30 && Math.abs(reserve1 - reserve0 - face * 0.02) >= 0.01; i++) {
+        await sup.waitForTimeout(500);
+        reserve1 = E.dollars(await E.figValue(sup, '유보금'));
+      }
       assert.ok(Math.abs(reserve1 - reserve0 - face * 0.02) < 0.01, `유보금 ${reserve0} → ${reserve1} (액면의 2% = ${face * 0.02})`);
       await sup.locator(`a.nrow[data-fp="${fp}"] .chip`, { hasText: '닫힘' }).waitFor();
       await E.shot(sup, 'a7-dashboard');

@@ -4,7 +4,7 @@ import {
   type Api, type ApiError, type BankApplyResult, type BankStatementResult, type DebtorX, type HealthX, type MatchProposal,
   type MemberOp, type NoteActionPath, type NoteDetail, type NoteInput, type NoteQuery, type NoteX, type ParamItem,
   type PermitInput, type PermitResult, type PoolMoveKind, type PoolView, type Quote, type QuoteQuery, type RoleX, type TxResult,
-  type VesselX,
+  type VesselX, type PermitCheckResult, type ReviewInput, type ReviewMetrics, type SupplementInput,
 } from './types';
 import { localQuote } from './quoteLocal';
 
@@ -180,4 +180,13 @@ export class HttpApi implements Api {
     return () => es?.close();
   }
   async demoReset() { const r = await this.tx('/demo/reset', {}); return { ok: r.ok }; }
+  async permitCheck(fp: string, body: { permitNo: string; vesselId: string }): Promise<PermitCheckResult> {
+    const { status, json } = await this.raw('POST', `/review/${encodeURIComponent(fp)}/permit-check`, body);
+    if (status >= 400 || (json as { ok?: boolean } | null)?.ok === false) throw new ApiFailure(asError(json, status), status);
+    return json as PermitCheckResult;
+  }
+  saveReview(fp: string, body: ReviewInput) { return this.tx(`/review/${encodeURIComponent(fp)}/checks`, body); }
+  requestSupplement(fp: string, body: SupplementInput) { return this.tx(`/review/${encodeURIComponent(fp)}/supplements`, body); }
+  answerSupplement(fp: string, id: number, answer: string) { return this.tx(`/review/${encodeURIComponent(fp)}/supplements/${id}/answer`, { answer }); }
+  reviewMetrics() { return this.get<ReviewMetrics>('/review/metrics'); }
 }

@@ -57,6 +57,8 @@ CREATE TABLE IF NOT EXISTS remits (ref_hash TEXT PRIMARY KEY, fp TEXT NOT NULL, 
 export class Store {
   readonly db: DatabaseSync;
   readonly filesDir: string;
+  /** 다른 모듈이 만든 표도 원장이 새로 시작될 때 비우게 한다(예: review.ts) */
+  readonly wipeHooks: (() => void)[] = [];
   constructor(readonly dataDir: string) {
     mkdirSync(dataDir, { recursive: true });
     this.filesDir = join(dataDir, 'files');
@@ -73,6 +75,7 @@ export class Store {
     for (const t of ['meta', 'vessels', 'public_calls', 'debtors', 'aliases', 'permits', 'notes', 'files', 'audit', 'bank_statements', 'remits']) {
       this.db.exec(`DELETE FROM ${t};`);
     }
+    for (const h of this.wipeHooks) h();
     rmSync(this.filesDir, { recursive: true, force: true });
     mkdirSync(this.filesDir, { recursive: true });
   }

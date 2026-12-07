@@ -14,6 +14,7 @@ import { HttpError, fail, failProgram, type Ctx } from './ctx.ts';
 import type { RoleId } from './keys.ts';
 import { normName } from './store.ts';
 import { debtorGroup, money, navExit, noteView } from './views.ts';
+import { verifyWithReview } from './review.ts';
 
 export const HEX64 = /^[0-9a-f]{64}$/i;
 const usd = (x: unknown, what: string): bigint => {
@@ -60,7 +61,9 @@ async function offchain(ctx: Ctx, role: RoleId, fp: string, action: string, labe
 const kindOf = (ctx: Ctx, role: RoleId) => ctx.role(role).kind;
 function needKind(ctx: Ctx, role: RoleId, kinds: string[], what: string) {
   if (!kinds.includes(kindOf(ctx, role))) {
-    const names: Record<string, string> = { supplier: '업체', attestor: '심사 담당', admin: '운영자', investor: '투자자', junior: '후순위 투자자', public: '공개' };
+    const names: Record<string, string> = {
+      supplier: '업체', attestor: '심사 담당', admin: '매입 금융회사(관리자)', operator: '운영자(자리 0)', investor: '투자자', junior: '후순위 투자자', public: '공개',
+    };
     fail(403, 'RoleNotAllowed', `${what}은(는) ${kinds.map((k) => names[k] ?? k).join('·')} 역할이 합니다.`, '화면 위에서 역할을 바꾸세요.');
   }
 }
@@ -261,7 +264,8 @@ export async function noteAction(ctx: Ctx, role: RoleId, fp: string, path: NoteA
 
   switch (path) {
     case 'verify':
-      return go('verify_document', '서류 대조 서명(인수증·적재허가서·발주서)', [ix.verifyDocument({ attestor: me.publicKey, fp: fpb })], [me]);
+      // 본문에 review(점검표·원본 허가번호·선박 번호)가 있으면 허가 지문을 다시 맞추고 점검표를 체인 밖에 남긴다(review.ts)
+      return verifyWithReview(ctx, role, fp, n, body, go, [ix.verifyDocument({ attestor: me.publicKey, fp: fpb })], [me]);
     case 'attest-paid':
     {
       // 연체로 표시된 뒤 받은 건: 배 PDA 를 붙여 정족수가 모이면 배의 미결 연체를 푼다(첫 거래로는 세지 않는다)
@@ -285,7 +289,7 @@ export async function noteAction(ctx: Ctx, role: RoleId, fp: string, path: NoteA
       if (!supplierRole) fail(409, 'NoSupplierKey', '이 채권 업체의 시험 키가 서버에 없습니다.');
       const sk = ctx.signer(supplierRole!.id);
       const group = debtorGroup(n, v);
-      const label = kind === 'admin' ? '선지급 실행(운영자 요청, 프로그램이 요구하는 업체 서명은 서버의 업체 시험 키로)' : '선지급 실행';
+      const label = kind === 'admin' ? '선지급 실행(매입 금융회사 요청, 프로그램이 요구하는 업체 서명은 서버의 업체 시험 키로)' : '선지급 실행';
       return go('advance', label, [ix.advance({ supplier: sk.publicKey, vesselKey: vk, fp: fpb, group, mint, supplierToken: ctx.usdAta(sk.publicKey) })], [sk]);
     }
     case 'payment': {
@@ -294,7 +298,7 @@ export async function noteAction(ctx: Ctx, role: RoleId, fp: string, path: NoteA
         [ix.recordPayment({ supplier: me.publicKey, vesselKey: vk, fp: fpb, amount, group: debtorGroup(n, v) })], [me]);
     }
     case 'countersign': {
-      needKind(ctx, role, ['admin', 'attestor'], '선장 서명 받기');
+      needKind(ctx, role, ['admin', 'operator', 'attestor'], '선장 서명 받기');
       const call = s.calls.find((pc) => callPda(pc.vkey, pc.arrival).equals(n.portCall));
       if (!call) failProgram(422, 'PortCallUnattested');
       const name = `master-${hex(vk).slice(0, 16)}-${call!.arrival}`;
@@ -309,7 +313,7 @@ export async function noteAction(ctx: Ctx, role: RoleId, fp: string, path: NoteA
       }
       ixs.push(ix.countersignNote({ master: master.publicKey, vesselKey: vk, arrival: call!.arrival, fp: fpb }));
       signers.push(master);
-      return go('countersign_note', '선장 서명(시연: 자리 0·1이 합성 선장 키를 올리고 그 키로 서명. 관문 2에서는 비율을 올리지 않음)', ixs, signers);
+      return go('countersign_note', '선장 서명(시연: 운영자·심사 담당 1이 합성 선장 키를 올리고 그 키로 서명. 관문 2에서는 비율을 올리지 않음)', ixs, signers);
     }
     case 'resolve': {
       if (typeof body.upheld !== 'boolean') fail(400, 'BadInput', 'upheld(인용이면 true, 기각이면 false)가 필요합니다.');
@@ -339,7 +343,7 @@ export async function noteAction(ctx: Ctx, role: RoleId, fp: string, path: NoteA
   }
 }
 
-/** 상환. 운영자의 수금 계좌에 은행 입금액을 넣고(시연: 민트로 발행) 같은 거래에서 repay_note 를 부른다 */
+/** 상환. 매입 금융회사(관리자 키)의 수금 계좌에 은행 입금액을 넣고(시연: 민트로 발행) 같은 거래에서 repay_note 를 부른다 */
 export async function repay(ctx: Ctx, role: RoleId, n: Note, a: { amount: bigint; paidOn: number; remitRef: Buffer; bankCharge: bigint; label: string; row?: number | null }) {
   const me = ctx.signer(role);
   const mint = ctx.usdMint();
@@ -347,7 +351,7 @@ export async function repay(ctx: Ctx, role: RoleId, n: Note, a: { amount: bigint
   const payerToken = ctx.usdAta(me.publicKey);
   const signers = [me];
   if (kindOf(ctx, role) === 'admin' && a.amount > 0n) {
-    // 은행 입금이 운영자의 수금 계좌에 들어온 것을 시연에서는 달러 토큰 발행으로 흉내 낸다(운영자가 민트 권한을 가진 시험 민트)
+    // 은행 입금이 관리자 키의 수금 계좌에 들어온 것을 시연에서는 달러 토큰 발행으로 흉내 낸다(관리자 키가 민트 권한을 가진 시험 민트)
     ixs.push(createMintToCheckedInstruction(mint, payerToken, ctx.keys.admin.publicKey, a.amount, 6, [], TOKEN));
   }
   ixs.push(ix.repayNote({
@@ -358,8 +362,14 @@ export async function repay(ctx: Ctx, role: RoleId, n: Note, a: { amount: bigint
 }
 
 // ───────────── 배 ─────────────
-/** 운영자는 입항 기록 대조 자리(0)의 키로 서명한다 */
-const attestorKey = (ctx: Ctx, role: RoleId): Keypair => (kindOf(ctx, role) === 'admin' ? ctx.keys.att0 : ctx.signer(role));
+/**
+ * 입항·출항·제재 서명은 검증 자리의 키로 한다. 자리 0은 운영자(att0), 자리 1·2는 심사 담당.
+ * 관리자 키(매입 금융회사)는 검증 자리가 아니다. 예전처럼 관리자가 자리 0 키를 대신 쓰지 않는다(기획 3.5절)
+ */
+const attestorKey = (ctx: Ctx, role: RoleId): Keypair => {
+  needKind(ctx, role, ['operator', 'attestor'], '입항·제재 서명');
+  return ctx.signer(role);
+};
 
 export async function attestScreening(ctx: Ctx, role: RoleId, key: string, body: { sanctionListed?: boolean; flagTier?: number; groupKey?: string | null }) {
   if (!HEX64.test(key)) fail(400, 'BadInput', '배 지문은 64자 16진수입니다.');
@@ -407,7 +417,7 @@ export async function attestPortCall(ctx: Ctx, role: RoleId, key: string, body: 
   const ixs: TransactionInstruction[] = [];
   if (!s.vessels.has(key)) ixs.push(ix.openVessel({ attestor: signer.publicKey, vesselKey: vkb }));
   ixs.push(ix.attestPortCall({ attestor: signer.publicKey, vesselKey: vkb, arrival }));
-  const seat = ctx.role(role).kind === 'admin' ? 0 : ctx.role(role).attestorIndex;
+  const seat = ctx.role(role).attestorIndex;
   const r = await run(ctx, { role, action: 'attest_port_call', label: `입항 확인 서명(자리 ${seat ?? '?'}, 입항 ${new Date(arrival * 1000).toISOString().slice(0, 16)}Z)`, ixs, signers: [signer], subject: key });
   ctx.emit({ type: 'vessel', key });
   return r;
@@ -472,7 +482,7 @@ export async function releaseReserve(ctx: Ctx, role: RoleId, pubkey: string) {
   if (!r0 || r0.kind !== 'supplier') fail(404, 'SupplierNotFound', '서버가 키를 가진 업체가 아닙니다.');
   const kind = kindOf(ctx, role);
   if (kind === 'supplier' && !ctx.pubkey(role).equals(target)) fail(403, 'RoleNotAllowed', '자기 유보금만 돌려받습니다.');
-  if (kind !== 'supplier' && kind !== 'admin') fail(403, 'RoleNotAllowed', '유보금 돌려주기는 운영자나 그 업체가 합니다.');
+  if (kind !== 'supplier' && kind !== 'admin') fail(403, 'RoleNotAllowed', '유보금 돌려주기는 매입 금융회사(관리자)나 그 업체가 합니다.');
   const sk = ctx.signer(r0!.id);
   return run(ctx, {
     role, action: 'release_supplier_reserve', label: `유보금 돌려주기(${r0!.label})${kind === 'admin' ? ' — 프로그램이 요구하는 업체 서명은 서버의 업체 시험 키로' : ''}`,

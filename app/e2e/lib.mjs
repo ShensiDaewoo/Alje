@@ -235,3 +235,22 @@ export async function readmeShot(page, name, { top = null } = {}) {
   await page.waitForTimeout(250);
   await page.screenshot({ path: `${dir}/http-${name}.png` });
 }
+
+/**
+ * 심사 화면(/a/review/:fp): 원본 허가번호와 선박 번호(합성선은 SYN-이름표)로 허가 지문을 다시 맞추고 점검표 칸을 채운다.
+ * match=false 면 "다름" 결과를 기다린다
+ */
+export async function reviewChecks(page, { permitNo, vesselId, checks = ['q2', 'q3', 'q5', 'q7', 'ext'], match = true }) {
+  await page.fill('#rv-permitNo', permitNo);
+  await page.fill('#rv-vesselId', vesselId);
+  await page.locator('[data-testid="permit-check"]').click();
+  await page.locator(`[data-testid="permit-result"][data-match="${match ? 'yes' : 'no'}"]`).waitFor();
+  for (const q of checks) await page.check(`[data-q="${q}"]`);
+}
+
+/** 심사 화면에서 허가 지문을 맞추고 점검표를 채운 뒤 대조 서명을 보낸다 */
+export async function reviewAndSign(page, opts) {
+  await reviewChecks(page, opts);
+  await clearToasts(page);
+  await page.locator('[data-testid="sign-verify"]').click();
+}

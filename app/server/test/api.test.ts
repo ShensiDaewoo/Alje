@@ -27,6 +27,7 @@ async function api(method: 'GET' | 'POST', path: string, role = 'public', body?:
 }
 const get = (p: string, role?: string) => api('GET', p, role);
 const post = (p: string, role: string, body: unknown = {}) => api('POST', p, role, body);
+const REVIEW = { q2: true, q3: true, q5: true, q7: true, ext: true };
 const korean = (s: string | undefined) => assert.match(s ?? '', /[가-힣]/, `한국어 문장이 아니다: ${s}`);
 function rejected(r: Res, code: string) {
   assert.equal(r.json?.ok, false, `거절돼야 한다: ${JSON.stringify(r.json)?.slice(0, 400)}`);
@@ -122,12 +123,31 @@ test('흐름: 허가서 → 송장 줄 → 대조 두 사람 → 선지급 → �
 
   // 인수증(가린 사진) → 대조 두 사람
   ok(await post(`/api/notes/${fp}/files`, 'supplierA', { kind: 'receipt', name: '인수증(합성).png', dataUrl: PNG, sha256: pngSha }), '인수증');
-  const v1 = ok(await post(`/api/notes/${fp}/verify`, 'att1'), '대조 1');
+  // 거절(체인 밖 규칙): 원본 허가번호로 다시 만든 허가 지문이 다르면 서명을 보내지 않는다
+  const pc = ok(await post(`/api/review/${fp}/permit-check`, 'att1', { permitNo: 'SYN-TEST-9999', vesselId: 'SYN-S-01' }), '지문 맞추기');
+  assert.equal(pc.match, false);
+  const mis = await post(`/api/notes/${fp}/verify`, 'att1', { review: { ...REVIEW, permitNo: 'SYN-TEST-9999', vesselId: 'SYN-S-01' } });
+  assert.equal(mis.status, 409);
+  rejected(mis, 'PermitFingerprintMismatch');
+  assert.equal(ok(await post(`/api/review/${fp}/permit-check`, 'att1', { permitNo: 'syn-test-0001', vesselId: '합성선 S-01' }), '지문 맞추기 2').match, true);
+  const v1 = ok(await post(`/api/notes/${fp}/verify`, 'att1', { review: { ...REVIEW, permitNo: 'SYN-TEST-0001', vesselId: 'SYN-S-01' } }), '대조 1');
   assert.deepEqual(v1.note.docVotes, [1]);
   assert.equal(v1.note.debtor.confirmed, false);
-  const v2 = ok(await post(`/api/notes/${fp}/verify`, 'att2'), '대조 2');
+  // 심사 담당 2는 ⑦을 확인하지 않고 서명한다 → 프로그램은 받지만 화면은 매입 보류로 선지급 단추를 막는다
+  const v2 = ok(await post(`/api/notes/${fp}/verify`, 'att2', { review: { ...REVIEW, q7: false } }), '대조 2');
   assert.equal(v2.note.evidence, 1);
   assert.equal(v2.note.debtor.confirmed, true);
+  const held = (await get(`/api/notes/${fp}`, 'admin')).json;
+  assert.equal(held.review.hold.code, 'PurchaseHold');
+  assert.equal(held.review.q7Confirmed, 1);
+  const hadv = held.actions.find((a: any) => a.id === 'advance');
+  assert.equal(hadv.enabled, false);
+  assert.equal(hadv.code, 'PurchaseHold');
+  korean(hadv.reason);
+  // 점검표만 다시 저장(체인 밖) → 보류가 풀린다
+  const rc = ok(await post(`/api/review/${fp}/checks`, 'att2', REVIEW), '점검표 저장');
+  assert.equal(rc.note.review.hold.held, false);
+  assert.equal((await post(`/api/review/${fp}/checks`, 'admin', REVIEW)).status, 403);
 
   const s0 = (await get('/api/roles')).json.find((r: any) => r.id === 'supplierA').balances.usd.usd;
   const pool0 = (await get('/api/pool')).json;
@@ -213,8 +233,8 @@ test('거절: 반영 기간 전 남의 연체 표시', async () => {
   }), '등록');
   const fp = reg.note.fp;
   ok(await post(`/api/notes/${fp}/files`, 'supplierA', { kind: 'receipt', name: '인수증(합성).png', sha256: 'ab'.repeat(32) }), '인수증');
-  ok(await post(`/api/notes/${fp}/verify`, 'att1'), '대조 1');
-  ok(await post(`/api/notes/${fp}/verify`, 'att2'), '대조 2');
+  ok(await post(`/api/notes/${fp}/verify`, 'att1', { review: REVIEW }), '대조 1');
+  ok(await post(`/api/notes/${fp}/verify`, 'att2', { review: REVIEW }), '대조 2');
   const adv = ok(await post(`/api/notes/${fp}/advance`, 'admin'), '선지급');
   // 금융 없는 한 건(합성선 S-03): 연체로 표시된 뒤 받으면 입금 확인 정족수가 배의 미결 연체를 푼다
   const pr2 = await permit('SYN-TEST-0003', 3_000, 'supplierA', 'S-03');
@@ -269,4 +289,53 @@ test('거절: 반영 기간 전 남의 연체 표시', async () => {
   assert.equal((await get('/api/vessels/S-03')).json.overdueOpen, v3before);
   const after2 = (await get(`/api/notes/${fp2}`, 'att1')).json;
   assert.ok(!after2.actions.some((a: any) => a.id === 'attestPaid'), JSON.stringify(after2.actions));
+});
+
+test('역할 분리: 관리자 키(매입 금융회사)와 운영자 자리 0 키는 다르다', async () => {
+  const h = (await get('/api/health')).json;
+  assert.equal(h.adminMatches, true);
+  assert.equal(h.adminNotAttestor, true);
+  const roles = (await get('/api/roles')).json;
+  const admin = roles.find((r: any) => r.id === 'admin');
+  const op = roles.find((r: any) => r.id === 'att0');
+  assert.equal(admin.kind, 'admin');
+  assert.equal(op.kind, 'operator');
+  assert.equal(op.attestorIndex, 0);
+  assert.notEqual(admin.pubkey, op.pubkey);
+  assert.match(admin.label, /매입 금융회사/);
+  assert.match(op.label, /운영자/);
+  // 관리자 키로는 입항 서명을 하지 않는다(검증 자리가 아님)
+  const s1 = (await get('/api/vessels/S-01')).json;
+  const r = await post(`/api/vessels/${s1.key}/calls`, 'admin', { arrival: (await chainNow()) - 100 });
+  assert.equal(r.status, 403);
+  korean(r.json.error.message);
+});
+
+test('보완 요청: 심사 담당 → 업체 회신, 열려 있는 동안 서명 막힘, 지표', async () => {
+  const pr = await permit('SYN-TEST-0004', 2_000);
+  const reg = ok(await post('/api/notes', 'supplierA', { permitKey: pr.permitKey, line: 1, debtorName: '관리회사 M(합성)', faceUsd: 2_000, dueDays: 60, recipient: 'owner', invoiceNo: 'T-0004' }), '등록');
+  const fp = reg.note.fp;
+  assert.equal(reg.note.review.stage, 'received');
+  ok(await post(`/api/notes/${fp}/files`, 'supplierA', { kind: 'receipt', name: '인수증(합성).png', sha256: 'ef'.repeat(32) }), '인수증');
+  assert.equal((await post(`/api/review/${fp}/supplements`, 'att1', { doc: 'receipt', reason: '' })).status, 400);
+  const sp = ok(await post(`/api/review/${fp}/supplements`, 'att1', { doc: 'receipt', reason: '인수증 서명란이 흐립니다' }), '보완 요청');
+  assert.equal(sp.note.review.openSupplements, 1);
+  assert.equal(sp.note.review.stage, 'supplement');
+  const sid = sp.note.review.supplements[0].id;
+  const blocked = await post(`/api/notes/${fp}/verify`, 'att2', { review: REVIEW });
+  assert.equal(blocked.status, 409);
+  rejected(blocked, 'SupplementOpen');
+  // 다른 업체는 회신하지 못한다
+  assert.equal((await post(`/api/review/${fp}/supplements/${sid}/answer`, 'supplierB', { answer: 'x' })).status, 403);
+  const ans = ok(await post(`/api/review/${fp}/supplements/${sid}/answer`, 'supplierA', { answer: '선명한 사본으로 다시 붙였습니다' }), '보완 회신');
+  assert.equal(ans.note.review.openSupplements, 0);
+  assert.equal(ans.note.review.supplements[0].status, 'answered');
+  assert.equal((await post(`/api/review/${fp}/supplements/${sid}/answer`, 'supplierA', {})).status, 409);
+  ok(await post(`/api/notes/${fp}/verify`, 'att2', { review: REVIEW }), '대조(보완 뒤)');
+  const detail = (await get(`/api/notes/${fp}`, 'supplierA')).json;
+  for (const a of ['supplement_request', 'supplement_answer', 'review_checks']) assert.ok(detail.timeline.some((t: any) => t.action === a), a);
+  const m = (await get('/api/review/metrics', 'admin')).json;
+  assert.ok(m.supplements.total >= 1);
+  assert.ok(m.supplements.byDoc['인수증'] >= 1);
+  assert.equal(typeof m.notes.registered, 'number');
 });

@@ -15,6 +15,7 @@ import { gate1Routes } from './gate1.ts';
 import type { RoleId } from './keys.ts';
 import * as ops from './ops.ts';
 import { inferSecondsPerDay, paramItems } from './params.ts';
+import { reviewRoutes } from './review.ts';
 import { startValidator, type Log } from './validator.ts';
 import { debtorView, debtorsView, noteDetail, noteView, poolView, quote, rolesView, vesselView, vesselsView } from './views.ts';
 
@@ -63,6 +64,7 @@ export function createApp(cfg: AppConfig, opts: { log?: Log; seed?: boolean; ser
       seeded: ctx.seeded, seeding: ctx.seeding, seedError: ctx.seedError, managedValidator: ctx.validator?.managed ?? false,
       programStale: ctx.validator?.programStale ?? false, programSha256: ctx.validator?.program?.sha256,
       adminMatches: config ? config.admin.equals(ctx.keys.admin.publicKey) : undefined,
+      adminNotAttestor: config ? !config.attestors.some((a) => a.equals(config.admin)) : undefined,
     };
     return h;
   });
@@ -162,6 +164,7 @@ export function createApp(cfg: AppConfig, opts: { log?: Log; seed?: boolean; ser
   route('POST', '/api/suppliers/:pubkey/release-reserve', async (r) => { notSeeding(); return tx(await ops.releaseReserve(ctx, r.role, r.params.pubkey)); });
   route('POST', '/api/members', async (r) => { notSeeding(); return tx(await ops.members(ctx, r.role, r.body)); });
   route('POST', '/api/admin/pause', async (r) => { notSeeding(); return tx(await ops.pause(ctx, r.role, Boolean(r.body?.paused))); });
+  reviewRoutes(route, ctx, notSeeding); // 심사 점검표·허가 지문 맞추기·보완 요청·지표(체인 밖, review.ts)
   route('POST', '/api/demo/reset', async () => {
     if (!ctx.validator?.managed) fail(409, 'NotManaged', '서버가 띄운 검증기가 아니라 원장을 지울 수 없습니다(HJ_RPC 로 붙은 경우).', '검증기를 직접 다시 시작하세요.');
     if (ctx.seeding) fail(503, 'Seeding', `시연 자료를 넣는 중입니다(${ctx.seeding}).`);

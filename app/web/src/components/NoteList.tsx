@@ -1,18 +1,23 @@
 import { useMemo, useState } from 'react';
 import { Link } from 'wouter';
-import type { NoteStatus, NoteX } from '../api/types';
+import type { NoteX } from '../api/types';
 import { relDays, usd, pct } from '../lib/format';
 import { useChainNow, useSession } from '../lib/session';
 import { ActionBar } from './ActionBar';
 import { Empty, MiniTrack, StatusChip } from './ui';
 
-export const FILTERS: { id: string; label: string; match: (s: NoteStatus) => boolean }[] = [
+// 만기 경과·연체 표시·분쟁·감액은 서로 다른 일이라 따로 거른다(만기가 지났다고 곧 연체 표시가 아니다)
+export const FILTERS: { id: string; label: string; match: (n: NoteX, now: number) => boolean }[] = [
   { id: 'all', label: '전체', match: () => true },
-  { id: 'open', label: '진행 중', match: (s) => s === 'registered' },
-  { id: 'advanced', label: '선지급됨', match: (s) => s === 'advanced' },
-  { id: 'trouble', label: '연체·분쟁', match: (s) => s === 'overdue' || s === 'disputed' },
-  { id: 'closed', label: '닫힘', match: (s) => s === 'repaid' },
-  { id: 'gone', label: '취소·상각', match: (s) => s === 'cancelled' || s === 'defaulted' },
+  { id: 'open', label: '진행 중', match: (n) => n.status === 'registered' },
+  { id: 'held', label: '매입 보류·보완', match: (n) => n.status === 'registered' && !!n.review?.hold.held },
+  { id: 'advanced', label: '선지급됨', match: (n) => n.status === 'advanced' },
+  { id: 'pastDue', label: '만기 경과', match: (n, now) => (n.status === 'advanced' || n.status === 'registered') && n.dueTs < now },
+  { id: 'overdue', label: '연체 표시', match: (n) => n.status === 'overdue' },
+  { id: 'disputed', label: '분쟁', match: (n) => n.status === 'disputed' },
+  { id: 'closed', label: '닫힘', match: (n) => n.status === 'repaid' && n.face.usd - n.repaid.usd - n.bankCharge.usd <= 0.005 },
+  { id: 'short', label: '감액', match: (n) => n.status === 'repaid' && n.face.usd - n.repaid.usd - n.bankCharge.usd > 0.005 },
+  { id: 'gone', label: '취소·상각', match: (n) => n.status === 'cancelled' || n.status === 'defaulted' },
 ];
 
 export function NoteList({ notes, showActions = false, showSupplier = false, filterable = true, empty }: {
@@ -25,9 +30,9 @@ export function NoteList({ notes, showActions = false, showSupplier = false, fil
   const list = useMemo(() => {
     const m = FILTERS.find((x) => x.id === f)!;
     const qq = q.trim().toLowerCase();
-    return notes.filter((n) => m.match(n.status) && (!qq || [n.vessel.label, n.debtor.label, n.offchain?.permitNoMasked, n.invoiceNo, n.supplier.label].some((s) => s?.toLowerCase().includes(qq))));
-  }, [notes, f, q]);
-  const counts = useMemo(() => Object.fromEntries(FILTERS.map((x) => [x.id, notes.filter((n) => x.match(n.status)).length])), [notes]);
+    return notes.filter((n) => m.match(n, now) && (!qq || [n.vessel.label, n.debtor.label, n.offchain?.permitNoMasked, n.invoiceNo, n.supplier.label].some((s) => s?.toLowerCase().includes(qq))));
+  }, [notes, f, q, now]);
+  const counts = useMemo(() => Object.fromEntries(FILTERS.map((x) => [x.id, notes.filter((n) => x.match(n, now)).length])), [notes, now]);
 
   return (
     <div>
@@ -47,7 +52,11 @@ export function NoteList({ notes, showActions = false, showSupplier = false, fil
           {list.map((n) => (
             <li key={n.fp}>
               <Link href={`/notes/${n.fp}`} className="nrow" data-fp={n.fp}>
-                <span><StatusChip status={n.status} impaired={n.impaired} /></span>
+                <span>
+                  <StatusChip status={n.status} impaired={n.impaired} />
+                  {n.status === 'overdue' && <span className="chip warn" style={{ marginLeft: 4 }}>입금 미확인</span>}
+                  {n.status === 'registered' && n.review?.hold.held && <span className="chip warn" style={{ marginLeft: 4 }} data-hold={n.review.hold.code}>{n.review.hold.code === 'SupplementOpen' ? '보완 대기' : '매입 보류'}</span>}
+                </span>
                 <span>
                   <span className="t">{n.vessel.label ?? '배'} · 줄 {n.line}</span>
                   <span className="s" style={{ display: 'block' }}>{showSupplier && n.supplier.label ? n.supplier.label + ' · ' : ''}<span className="mono">{n.offchain?.permitNoMasked ?? n.permitKey.slice(0, 10)}</span></span>

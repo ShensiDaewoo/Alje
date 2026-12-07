@@ -16,11 +16,13 @@ export function AttestorQueue() {
   const docs = list.filter((n) => n.status === 'registered' && n.docVotes.length < 2);
   const paid = list.filter((n) => n.actions.some((a) => a.id === 'attestPaid') && n.paidVotes.length < 2);
   const mineTodo = docs.filter((n) => me === undefined || !n.docVotes.includes(me));
+  // 서명은 끝났지만 ⑦·외부 양도 확인이 모자라 매입 보류인 줄(체인 밖 점검표만 다시 저장하면 된다)
+  const q7Todo = list.filter((n) => n.status === 'registered' && n.docVotes.length >= 2 && n.review?.hold.code === 'PurchaseHold');
   const calls = (vessels ?? []).reduce((a, v) => a + (v.calls ?? []).filter((c) => !c.confirmed).length, 0);
 
   return (
     <div className="page stack">
-      <RoleHint kinds={['attestor', 'admin']} label="심사 담당" />
+      <RoleHint kinds={['attestor']} label="심사 담당" />
       <div className="page-head">
         <div>
           <h1>서명 대기열</h1>
@@ -43,6 +45,11 @@ export function AttestorQueue() {
               </ul>
             )}
           </Panel>
+          {q7Todo.length > 0 && (
+            <Panel title="⑦ 확인이 남은 줄(매입 보류)" meta="대조 서명은 모였지만 양도 제한·외부 양도 확인이 두 사람에 못 미칩니다. 점검표만 다시 저장하면 됩니다(체인 밖)" className="flush">
+              <ul className="list" data-testid="q7-todo">{q7Todo.map((n) => <QRow key={n.fp} n={n} me={me} now={now} spd={spd} kind="doc" />)}</ul>
+            </Panel>
+          )}
           {paid.length > 0 && (
             <Panel title="첫 거래 입금 확인" meta="업체가 수금 신고를 했고, 은행 입금을 확인해 서명합니다" className="flush">
               <ul className="list">{paid.map((n) => <QRow key={n.fp} n={n} me={me} now={now} spd={spd} kind="paid" />)}</ul>
@@ -68,10 +75,13 @@ function QRow({ n, me, now, spd, kind }: { n: NoteX; me?: number; now: number; s
         <div className="small" style={{ marginTop: 3 }}>
           {n.debtor.label ?? <span style={{ color: 'var(--warn)' }}>발주 회사 칸 비움</span>} · <span className="num">{usd(n.face)}</span> · 만기 {relDays(n.dueTs, now, spd)}
           {kind === 'doc' && <> · {n.receiptAttached ? '인수증 있음' : <span style={{ color: 'var(--warn)' }}>인수증 없음</span>}</>}
+          {kind === 'doc' && n.review && <> · 심사 {n.review.stageLabel}</>}
         </div>
       </div>
       <div className="row" style={{ gap: 8 }}>
         <span className={`chip ${votes.length >= 2 ? 'ok' : 'plain'}`} title="서명한 자리">{votes.length}/2{votes.length ? ` · 자리 ${votes.join('·')}` : ''}</span>
+        {kind === 'doc' && (n.review?.openSupplements ?? 0) > 0 && <span className="chip warn">보완 대기</span>}
+        {kind === 'doc' && n.review?.hold.code === 'PurchaseHold' && n.docVotes.length >= 2 && <span className="chip warn">매입 보류</span>}
         {signed ? <span className="small sub">내 서명 끝</span> : null}
         {kind === 'doc'
           ? <Link href={`/a/review/${n.fp}`} className={`btn small ${signed ? 'secondary' : 'route'}`}>{signed ? '다시 보기' : '대조하기'}</Link>

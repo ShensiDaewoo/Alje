@@ -19,11 +19,11 @@ export function VesselDesk() {
   const pending = vessels.flatMap((v) => (v.calls ?? []).filter((c) => !c.confirmed).map((c) => ({ v, c })));
   return (
     <div className="page stack">
-      <RoleHint kinds={['attestor', 'admin']} label="심사 담당·운영자" />
+      <RoleHint kinds={['operator', 'attestor']} label="운영자(자리 0)·심사 담당" />
       <div className="page-head">
         <div>
           <h1>배 심사와 입항 확인</h1>
-          <p className="lead">선박용품 채권은 배가 실제로 들어와야 생깁니다. 공개 입항 기록 한 줄과 맞춰 보고 서명합니다. 입항은 두 자리 이상이 서명하고 그중 하나가 자리 0(운영자)이어야 확정됩니다.</p>
+          <p className="lead">선박용품 채권은 배가 실제로 들어와야 생깁니다. 공개 입항 기록 한 줄과 맞춰 보고 서명합니다. 입항은 두 자리 이상이 서명하고 그중 하나가 자리 0(운영자)이어야 확정됩니다. 운영자는 자리 0 키로 입항·출항에만 서명하고, 관리자 키(매입 금융회사)는 검증 자리가 아닙니다.</p>
         </div>
         <span className="small sub">내 자리: {slot !== undefined ? slot : '없음(서명하지 않는 역할)'}</span>
       </div>

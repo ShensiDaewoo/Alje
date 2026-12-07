@@ -10,13 +10,13 @@ import { chainTime, usd } from '../../lib/format';
 import { useData, useSession } from '../../lib/session';
 
 const CONF: Record<MatchProposal['confidence'], { chip: string; text: string }> = {
-  exact: { chip: 'ok', text: '자동 일치' },
-  charge: { chip: 'info', text: '수수료 허용폭 안' },
+  exact: { chip: 'info', text: '금액·참조 일치(확인 필요)' },
+  charge: { chip: 'info', text: '수수료 허용폭 안(확인 필요)' },
   manual: { chip: 'warn', text: '사람 확인' },
   none: { chip: 'bad', text: '못 찾음' },
 };
 
-/** 은행 내역 CSV → 자동 대조 → 고른 줄을 금고 상환으로 넣는다 */
+/** 은행 내역 CSV → 금액·참조로 후보 찾기 → 사람이 줄마다 확인해 고른 줄만 금고 상환으로 넣는다 */
 export function Bank() {
   const { api, chainNow, bump, toast } = useSession();
   const { data: notes } = useData((a) => a.notes());
@@ -57,7 +57,8 @@ export function Bank() {
     try {
       const r = await api.bankStatements(csv);
       setRes(r);
-      setSel(new Set(r.proposals.filter((p) => p.fp && (p.confidence === 'exact' || p.confidence === 'charge') && !p.alreadyApplied).map((p) => p.row)));
+      // 미리 고르지 않는다. 금액·참조가 맞아도 사람이 줄마다 확인하고 고른다(A-231)
+      setSel(new Set());
     } catch (e) { setErr(e instanceof ApiFailure ? e.error : { code: 'ClientError', message: String(e) }); }
     setBusy(null);
   };
@@ -80,11 +81,11 @@ export function Bank() {
 
   return (
     <div className="page stack">
-      <RoleHint kinds={['admin']} label="운영자" />
+      <RoleHint kinds={['admin']} label="매입 금융회사(관리자)" />
       <div className="page-head">
         <div>
           <h1>은행 내역 대조</h1>
-          <p className="lead">채무자는 체인이 아니라 은행으로 송금합니다. 입금 내역을 올리면 송장번호와 금액으로 채권을 찾아 줍니다. 고른 줄만 금고 상환으로 넣습니다. 입금일로 제때·지연을 셉니다.</p>
+          <p className="lead">채무자는 체인이 아니라 은행으로 송금합니다. 입금 내역을 올리면 송장번호와 금액이 맞는 채권 후보를 보여 줍니다. 맞다고 보이는 줄도 사람이 줄마다 확인하고 골라야 금고 상환으로 넣습니다. 입금일로 제때·지연을 셉니다.</p>
         </div>
         <button type="button" className="btn secondary" onClick={sample} data-testid="bank-sample">예시 내역 만들기 <Tag kind="synthetic" /></button>
       </div>

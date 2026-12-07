@@ -3,9 +3,9 @@
 export type ErrInfo = { number?: number; message: string; hint?: string };
 export const ERRORS: Record<string, ErrInfo> = {
   BadImo: { number: 6000, message: 'IMO 번호가 올바르지 않습니다' },
-  Unauthorized: { number: 6001, message: '권한이 없습니다', hint: '이 일은 매입 금융회사(운영자)만 합니다. 위에서 역할을 운영자로 바꾸세요.' },
+  Unauthorized: { number: 6001, message: '권한이 없습니다', hint: '이 일은 매입 금융회사(관리자 키)만 합니다. 위에서 역할을 매입 금융회사로 바꾸세요.' },
   NotAttestor: { number: 6002, message: '등록된 검증자가 아닙니다', hint: '심사 담당(검증 키 자리 1·2)이나 운영자(자리 0)로 서명해야 합니다.' },
-  MemberInactive: { number: 6003, message: '활성 회원이 아닙니다', hint: '운영자가 회원 화면에서 이 회원을 다시 켜야 합니다.' },
+  MemberInactive: { number: 6003, message: '활성 회원이 아닙니다', hint: '매입 금융회사(관리자)가 회원 화면에서 이 회원을 다시 켜야 합니다.' },
   WrongRole: { number: 6004, message: '이 역할로는 할 수 없는 작업입니다', hint: '역할을 바꿔서 다시 하세요.' },
   BadParams: { number: 6005, message: '설정값이 올바르지 않습니다' },
   VesselSanctioned: { number: 6006, message: '제재 명단에 오른 선박입니다', hint: '제재 명단에 오른 배의 송장은 등록하지 않습니다.' },
@@ -30,7 +30,7 @@ export const ERRORS: Record<string, ErrInfo> = {
   BadFlagTier: { number: 6025, message: '선적국 등급 값이 올바르지 않습니다' },
   ReserveLocked: { number: 6026, message: '열린 채권이 남아 있어 유보금을 돌려받을 수 없습니다', hint: '이 업체의 열린 채권이 모두 닫힌 뒤에 돌려받습니다.' },
   NothingToRelease: { number: 6027, message: '돌려받을 유보금이 없습니다', hint: '쌓인 유보금이 없습니다.' },
-  Paused: { number: 6028, message: '운영이 멈춘 상태입니다', hint: '운영자가 설정 화면에서 멈춤을 풀어야 합니다. 상환·인출·상각은 멈춤 중에도 됩니다.' },
+  Paused: { number: 6028, message: '운영이 멈춘 상태입니다', hint: '매입 금융회사(관리자)가 설정 화면에서 멈춤을 풀어야 합니다. 상환·인출·상각은 멈춤 중에도 됩니다.' },
   Overpayment: { number: 6029, message: '액면보다 많이 갚을 수 없습니다', hint: '남은 액면까지만 넣으세요.' },
   SupplierCapExceeded: { number: 6030, message: '한 공급업체에 대한 한도를 넘습니다', hint: '이 업체의 다른 채권이 상환되어 한도가 풀릴 때까지 기다리세요.' },
   BadArrivalOrder: { number: 6031, message: '이미 확정된 기항보다 앞서거나 너무 가까운 입항 시각입니다', hint: '같은 정박을 두 번 세지 않습니다. 공개 기록의 입항 시각을 다시 보세요.' },
@@ -49,12 +49,12 @@ export const ERRORS: Record<string, ErrInfo> = {
   DebtorNotConfirmed: { number: 6044, message: '돈 낼 회사(발주 회사)가 서류 대조로 확인되지 않은 송장은 이 설정에서 선지급하지 않습니다', hint: '먼저 심사 담당 두 사람이 발주서와 서류를 대조해 돈 낼 회사를 확인해야 합니다.' },
   BadPaidOn: { number: 6045, message: '은행 입금일이 선지급 전이거나 지금보다 뒤입니다', hint: '은행 내역의 입금일이 선지급 뒤이고 지금보다 앞인지 보세요.' },
   BankChargeExceeded: { number: 6046, message: '은행 수수료로 볼 부족분은 허용폭 안에서, 액면을 채우는 마지막 입금에만, 업체 몫으로 메울 수 있을 때만 인정합니다(넘으면 감액 종결)', hint: '모자란 금액이 허용폭을 넘습니다. 업체의 서면 동의를 받아 감액 종결로 가세요.' },
-  PostingLagNotOver: { number: 6047, message: '입금 반영 기간이 아직 지나지 않았습니다. 그 전에는 매입 금융회사만 선지급한 채권을 연체로 표시합니다', hint: '입금 반영 기간이 지나면 다시 하세요. 그 전에는 매입 금융회사(운영자)만 표시합니다.' },
+  PostingLagNotOver: { number: 6047, message: '입금 반영 기간이 아직 지나지 않았습니다. 그 전에는 매입 금융회사만 선지급한 채권을 연체로 표시합니다', hint: '입금 반영 기간이 지나면 다시 하세요. 그 전에는 매입 금융회사(관리자)만 표시합니다.' },
   SeniorWipedOut: { number: 6048, message: '선순위가 손실로 바닥났습니다. 옛 지분을 먼저 소각해야 새 예치를 받습니다', hint: '옛 지분을 먼저 소각해야 합니다.' },
   MintExtensionNotAllowed: { number: 6049, message: '달러 토큰 민트에 받지 않는 Token-2022 확장(이체 수수료, 이체 훅, 영구 위임, 기본 계좌 상태)이 있습니다' },
   // 프로그램 밖에서 나는 거절(시스템 프로그램·토큰 프로그램)
   NoteExists: { message: '같은 허가 줄의 채권이 이미 있습니다(같은 지문의 계정이 이미 쓰이고 있습니다)', hint: '줄 번호를 바꾸거나, 이미 올린 채권을 내 채권 목록에서 여세요.' },
-  AccountFrozen: { message: '지분 계좌가 아직 승인되지 않아 동결돼 있습니다', hint: '운영자가 회원·투자자 화면에서 이 투자자를 승인해야 합니다.' },
+  AccountFrozen: { message: '지분 계좌가 아직 승인되지 않아 동결돼 있습니다', hint: '매입 금융회사(관리자)가 회원·투자자 화면에서 이 투자자를 승인해야 합니다.' },
   MaskNotConfirmed: { message: '사진에서 주민등록번호·주소 칸을 가렸다는 확인이 없습니다', hint: '사진 단계에서 두 칸을 검은 상자로 가리고 "가렸다"를 고르세요.' },
 };
 

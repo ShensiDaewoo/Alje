@@ -1,6 +1,6 @@
 // 오프라인 모의 빌드(dist-mock)를 브라우저로 끝까지 눌러 보는 점검.
 //   npm -w web run build:mock && NODE_PATH=$(npm root -g) npm -w web run smoke
-// 업체 → 심사 담당 1·2 → 운영자(선지급, 은행 내역 대조) → 투자자 → 공개 순서로 돌고, 거절 두 가지(같은 줄 두 번, 대조 전 선지급)를 본다.
+// 업체 → 심사 담당 1·2 → 운영자(선지급, 은행 내역 대조) → 투자자 → 공개 순서로 돌고, 거절 두 가지(같은 줄 두 번, 대조 전 선지급)와 심사 막음(허가 지문 불일치, 보완 요청 왕복, 빈 발주 회사 칸, ⑦을 거둔 매입 보류)을 본다.
 // 콘솔 오류가 하나라도 있으면 실패로 끝난다. 화면 사진은 SMOKE_OUT(기본: 임시 폴더)에 남긴다.
 import { createRequire } from 'node:module';
 import { createServer } from 'node:http';
@@ -83,6 +83,9 @@ await page.goto(base + '#/s');
 await page.waitForSelector('#role');
 
 let fp = '';
+let permitNo = '';
+let vesselId = '';
+let fp2 = '';
 await step('업체 A: 대시보드', async () => {
   await role(page, 'supplierA');
   await page.waitForSelector('text=받을 돈');
@@ -91,6 +94,8 @@ await step('업체 A: 대시보드', async () => {
 await step('업체 A: 허가서 올리기 1단계(합성 값)', async () => {
   await go(page, '/s/new');
   await page.click('text=합성 값 채우기');
+  permitNo = await page.inputValue('#permitNo');
+  vesselId = (await page.inputValue('#vesselName')).replace(/^합성선\s*/, 'SYN-');
   await shot(page, 'd-wizard-1');
   await page.click('text=다음: 사진 가리기');
 });
@@ -106,6 +111,8 @@ await step('업체 A: 송장 줄과 지금 사면 미리보기', async () => {
   await page.waitForSelector('[data-testid=quote] >> text=받을 돈');
   await shot(page, 'd-wizard-3-lines');
   await final(page, '1-supplier-invoice-lines', '.stepper');
+  // 줄 2의 발주 회사 칸을 비운다(심사 화면이 서명을 막는지 아래에서 본다)
+  await page.locator('[data-line-card="1"] .field', { hasText: '발주 회사' }).locator('input').first().fill('');
   await page.click('text=다음: 확인');
   await page.click('[data-testid=submit]');
   await page.waitForSelector('[data-line-result=ok]', { timeout: 10000 });
@@ -113,7 +120,8 @@ await step('업체 A: 송장 줄과 지금 사면 미리보기', async () => {
   if (n !== 2) throw new Error(`등록된 줄 ${n}개(2개여야 함)`);
   const href = await page.locator('[data-line-result=ok] a').first().getAttribute('href');
   fp = (href || '').split('/notes/')[1] || '';
-  if (!fp) throw new Error('채권 지문을 못 찾음');
+  fp2 = ((await page.locator('[data-line-result=ok] a').nth(1).getAttribute('href')) || '').split('/notes/')[1] || '';
+  if (!fp || !fp2) throw new Error('채권 지문을 못 찾음');
 });
 await step('업체 A: 양식 7 한 행 미리보기와 시연 측정(B-018 · B-043)', async () => {
   await page.waitForSelector('[data-testid=form7-preview-row]', { timeout: 10000 });
@@ -141,18 +149,81 @@ await step('거절 2: 운영자가 대조 전에 선지급(증빙 없음)', asyn
   await page.waitForSelector('.errbox', { timeout: 10000 });
   await shot(page, 'd-note-reject-advance');
 });
+await step('att1: 허가번호가 다르면 서명 단추가 꺼지고, 보완 요청을 보낸다', async () => {
+  await role(page, 'att1');
+  await go(page, '/a/review/' + fp);
+  await page.fill('#rv-permitNo', permitNo + 'X');
+  await page.fill('#rv-vesselId', vesselId);
+  await page.click('[data-testid=permit-check]');
+  await page.waitForSelector('[data-testid=permit-result][data-match=no]');
+  for (const q of ['q2', 'q3', 'q5', 'q7', 'ext']) await page.check(`[data-q=${q}]`);
+  if (!(await page.locator('[data-testid=sign-verify]').isDisabled())) throw new Error('불일치인데 서명 단추가 켜져 있음');
+  await page.selectOption('[data-testid=supp-doc]', 'permit');
+  await page.fill('[data-testid=supp-reason]', '허가 지문이 다릅니다(합성)');
+  await page.click('[data-testid=supp-send]');
+  await page.waitForSelector('[data-supp-status=open]');
+  await page.waitForSelector('[data-testid=sign-blocker] >> text=보완 요청 1건');
+});
+await step('업체 A: 보완 요청에 회신', async () => {
+  await role(page, 'supplierA');
+  await go(page, '/notes/' + fp);
+  const li = page.locator('[data-supp-status=open]').first();
+  await li.waitFor();
+  const id = await li.getAttribute('data-supp-id');
+  await page.fill(`[data-testid=supp-answer-text-${id}]`, '다시 냈습니다(합성)');
+  await page.click(`[data-testid=supp-answer-${id}]`);
+  await page.waitForSelector(`[data-supp-id="${id}"][data-supp-status=answered]`);
+});
+await step('att1: 발주 회사 칸이 빈 줄은 서명하지 않는다', async () => {
+  await role(page, 'att1');
+  await go(page, '/a/review/' + fp2);
+  await page.fill('#rv-permitNo', permitNo);
+  await page.fill('#rv-vesselId', vesselId);
+  await page.click('[data-testid=permit-check]');
+  await page.waitForSelector('[data-testid=permit-result][data-match=yes]');
+  for (const q of ['q2', 'q3', 'q5', 'q7', 'ext']) await page.check(`[data-q=${q}]`);
+  await page.waitForSelector('[data-testid=debtor-empty]');
+  if (!(await page.locator('[data-testid=sign-verify]').isDisabled())) throw new Error('발주 회사 칸이 비었는데 서명 단추가 켜져 있음');
+  await page.waitForSelector('[data-testid=sign-blocker] >> text=발주 회사 칸이 비어');
+});
 for (const att of ['att1', 'att2']) {
   await step(`${att}: 대조 화면에서 일곱 질문 확인 후 서명`, async () => {
     await role(page, att);
     await go(page, '/a');
     await page.waitForSelector(`[data-queue-fp="${fp}"]`);
     await go(page, '/a/review/' + fp);
-    for (const q of ['q2', 'q3', 'q5', 'q7']) await page.check(`[data-q=${q}]`);
+    // 원본 허가번호와 선박 번호로 허가 지문을 다시 맞춘 뒤 ②③⑤⑦·외부 양도를 확인한다
+    await page.fill('#rv-permitNo', permitNo);
+    await page.fill('#rv-vesselId', vesselId);
+    await page.click('[data-testid=permit-check]');
+    await page.waitForSelector('[data-testid=permit-result][data-match=yes]');
+    for (const q of ['q2', 'q3', 'q5', 'q7', 'ext']) await page.check(`[data-q=${q}]`);
     if (att === 'att2') { await shot(page, 'd-review'); await final(page, '2-attestor-review', '.compare'); }
     await page.click('[data-testid=sign-verify]');
     await page.waitForSelector(`text=자리 ${att === 'att1' ? 1 : 2}의 서명이 체인에 있습니다`, { timeout: 10000 });
   });
 }
+await step('att2: ⑦을 거두면 매입 보류, 매입 금융회사는 선지급할 수 없다', async () => {
+  await page.waitForFunction(() => document.querySelector('[data-q=q7]')?.checked === true);
+  await page.uncheck('[data-q=q7]');
+  await page.click('[data-testid=save-checks]');
+  await page.waitForSelector('.toast >> text=점검표');
+  await role(page, 'admin');
+  await go(page, '/notes/' + fp);
+  await page.waitForSelector('[data-testid=purchase-hold][data-hold=PurchaseHold]');
+  const btn = page.locator('[data-action=advance]');
+  if ((await btn.getAttribute('aria-disabled')) !== 'true') throw new Error('매입 보류인데 선지급 단추가 열려 있음');
+  await page.click('[data-action=advance]', { force: true });
+  await page.waitForSelector('[data-testid=offchain-hold-note]');
+  if (await page.locator('[data-force=advance]').count()) throw new Error('매입 보류에 그래도 보내기 단추가 있음');
+  await shot(page, 'd-purchase-hold');
+  await role(page, 'att2');
+  await go(page, '/a/review/' + fp);
+  await page.waitForFunction(() => document.querySelector('[data-q=q7]')?.checked === false);
+  await page.check('[data-q=q7]');
+  await page.click('[data-testid=save-checks]');
+  await page.waitForSelector('.toast >> text=점검표');
+});
 await step('운영자: 선지급', async () => {
   await role(page, 'admin');
   await go(page, '/o');
@@ -171,6 +242,10 @@ await step('운영자: 은행 내역 대조 → 상환 → 채권 닫힘', async
   await page.click('[data-testid=bank-sample]');
   await page.click('[data-testid=bank-match]');
   await page.waitForSelector('[data-bank-row]');
+  // 미리 고르지 않는다. 금액·참조가 맞는 줄을 사람이 확인하고 고른다
+  const exact = page.locator('[data-bank-row][data-confidence=exact] input[type=checkbox]:not([disabled])');
+  if ((await exact.count()) === 0) throw new Error('금액·참조 일치 줄이 없음');
+  for (let i = 0; i < (await exact.count()); i++) await exact.nth(i).check();
   await page.click('[data-testid=bank-apply]');
   await page.click('[data-confirm=bank-apply]');
   await page.waitForSelector('text=반영됨', { timeout: 10000 });
@@ -186,6 +261,7 @@ await step('운영자: 설정·회원 화면', async () => {
   await page.waitForSelector('text=유보금 돌려주기');
   await go(page, '/o/settings');
   await page.waitForSelector('[data-testid=pause-state]');
+  await role(page, 'att0');
   await go(page, '/a/vessels');
   await page.waitForSelector('[data-call]');
   await shot(page, 'd-vessels');

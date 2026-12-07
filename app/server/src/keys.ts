@@ -14,11 +14,13 @@ export const ROLE_DEFS: RoleDef[] = [
   { id: 'supplierB', kind: 'supplier', label: '남항 선박용품 B(합성)', short: '업체 B', memberRole: 1 },
   { id: 'att1', kind: 'attestor', label: '심사 담당 1(매입 금융회사)', short: '심사 담당 1', attestorIndex: 1 },
   { id: 'att2', kind: 'attestor', label: '심사 담당 2(매입 금융회사)', short: '심사 담당 2', attestorIndex: 2 },
+  // 관리자 키(config.admin)는 매입 금융회사가 쥔다. 운영자는 쥐지 않는다(기획 3.5절, 하지 않는 말 70번)
   {
-    id: 'admin', kind: 'admin', label: '운영자(매입 금융회사, 합성)', short: '운영자', attestorIndex: 0,
-    note: '입항 기록 대조 자리(0)의 키(att0)도 운영자가 쓴다',
+    id: 'admin', kind: 'admin', label: '매입 금융회사(관리자, 합성)', short: '매입 금융회사',
+    note: '관리자 키: 선지급 요청·상환·분쟁 판정·취소·감액·상각·회원·멈춤. 입항 서명은 하지 않는다(자리 0은 운영자)',
   },
-  { id: 'att0', kind: 'attestor', label: '입항 기록 대조(자리 0, 운영자)', short: '입항 대조', attestorIndex: 0 },
+  // 검증 자리 0. 운영자가 공개 입항 기록과 맞춰 본 뒤 손으로 입항·출항에 서명한다. 관리자 키와 다른 키다
+  { id: 'att0', kind: 'operator', label: '운영자(검증 자리 0, 입항 기록 대조, 합성)', short: '운영자', attestorIndex: 0, note: '관리자 키는 쥐지 않는다' },
   { id: 'investor', kind: 'investor', label: '선순위 투자자(합성)', short: '투자자', memberRole: 2 },
   { id: 'investor2', kind: 'investor', label: '선순위 투자자 2(합성, 승인 전)', short: '투자자 2', memberRole: 2 },
   { id: 'junior', kind: 'junior', label: '후순위 투자자(합성)', short: '후순위', memberRole: 3 },
