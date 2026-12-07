@@ -44,8 +44,16 @@ const pilotLoss = (() => {
   if (at < 0 || !rows.length) throw new Error('sim/results/pilot_v6.md 1-2절 표를 찾지 못했다');
   return rows;
 })();
+// 공용 등록부 경합 시험(로컬, 네이티브)의 가장 최근 기록에서 결과 줄만 넣는다. 선지급과 묶이지 않았다(설계)
+const registryRace = (() => {
+  const f = readdirSync(runs).filter((x) => /^registry-race-.*\.txt$/.test(x)).sort().pop();
+  if (!f) return null;
+  const t = readFileSync(join(runs, f), 'utf8');
+  const m = /^test only_the_first_financier_claims_an_invoice \.\.\. (\w+)$/m.exec(t);
+  return m ? { file: f, result: m[1] } : null;
+})();
 const slim = { steps: rec.steps.map(({ n, scene, label, rejected }) => ({ n, scene, label, rejected })), checks: rec.checks.map(({ scene, label, actual }) => ({ scene, label, actual })),
-  snapshots: rec.snapshots, lossSplit: rec.lossSplit, summary: rec.summary, meta, realRecord, pilotLoss };
+  snapshots: rec.snapshots, lossSplit: rec.lossSplit, summary: rec.summary, meta, realRecord, pilotLoss, registryRace };
 const html = readFileSync(join(HERE, '..', 'web', 'template.html'), 'utf8').replace('/*__DATA__*/null', JSON.stringify(slim).replace(/</g, '\\u003c'));
 writeFileSync(join(HERE, '..', 'web', 'index.html'), html);
 console.log(`web/index.html ← ${file} (${(html.length / 1024).toFixed(0)}KB)`, meta);

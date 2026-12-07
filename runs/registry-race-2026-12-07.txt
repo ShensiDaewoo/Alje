@@ -1,0 +1,19 @@
+공용 등록부 경합 시험 기록(로컬 실행, 네이티브. 검증기·개발망 아님)
+날짜: 2026-12-07
+소스: 커밋 40a2715 위의 programs/registry (programs/ 아래 변경 0개)
+도구: cargo 1.100.1 (3acc79c0c 2026-11-05)
+
+시험: cargo test -p registry --test race
+시험이 보는 것(programs/registry/tests/race.rs의 주석 그대로 줄임):
+- 등록부 설정이 없으면 아무도 잡지 못한다
+- 관리자가 회원 금융회사 두 곳을 정한다. 다른 키는 목록을 바꾸지 못한다(NotAdmin), 목록 길이는 8까지
+- 목록에 없는 키는 공개된 지문을 먼저 잡지 못한다(NotFinancier)
+- 두 금융회사가 같은 블록 해시로 같은 송장 지문을 거의 같이 잡는다. 하나만 되고, 진 쪽은 "이미 있는 계정"으로 실패한다
+- 잡지 않은 금융회사는 놓을 수 없다(NotClaimant). 잡은 쪽이 놓으면 다른 금융회사가 잡을 수 있다
+- 목록에서 빠진 금융회사도 이미 잡은 송장은 놓을 수 있고, 그 뒤 다시 잡지는 못한다
+선지급(항적 프로그램)과는 묶여 있지 않다(설계). 둘째 금융회사는 아직 없다.
+
+아래는 시험 로그의 줄을 그대로 옮긴 것이다(빌드 줄은 뺐다).
+running 1 test
+test only_the_first_financier_claims_an_invoice ... ok
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.30s
