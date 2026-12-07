@@ -11,10 +11,16 @@
 //    "우대 선적국", 85% 가격을 기본처럼 쓴 값, "공개 규칙으로 검산" 등)이 다시 나타나면 잡는다.
 // 3. README.md와 web/template.html의 "흐름 한 번에 약 X SOL"이 최신 실행 기록의 solSpent(소수 둘째 자리)와 같은지 본다.
 //
-// 대상: README.md, docs/*.md(옛 판 보관본 docs/plan-internal.md는 뺀다), web/template.html.
+// 대상: README.md, docs/*.md(옛 판 보관본 docs/plan-internal.md는 뺀다), web/template.html, app/README.md(4번).
 //       기획서 사본 docs/plan.md가 있으면 그것도 본다.
 //       코드 주석도 옛 말을 되풀이하지 않게 programs/hangjeok/src/*.rs, programs/hangjeok/tests/*.rs, tools/*.py에서는
-//       2번(옛 주장)만 검사한다(코드의 숫자는 문서의 개수 표현이 아니다).
+//       2번(옛 주장)만 검사한다(코드의 숫자는 문서의 개수 표현이 아니다). 앱 화면 코드(app/web/src, app/server/src)도 같다(4번).
+// 4. 앱: app/README.md와 docs/app-design.md는 개수(1번의 프로그램 개수. 실행 기록의 거래 수는 앱 문서와 상관없어 빼고 보는데,
+//    docs/app-design.md는 docs/라 원래대로 다 본다)와 2번을 본다. 앱 화면 문구(app/web/src, 화면에 나가는 서버 문구 app/server/src)는
+//    2번만 본다. 여기에 더해 앱·데모 화면에서 쓰지 않는 말(UI_BANNED, 부록_하지않는말에서 기계로 볼 수 있는 것)을
+//    app/README.md, docs/app-design.md, 앱 화면 코드, web/template.html에서 본다. 같은 줄이 "설계"라고 밝히면 넘어가는 규칙이 있다.
+// 5. 사업성 숫자: sim/unit_economics.py가 만든 sim/results/unit_economics.json의 글이 기획서 사본(docs/plan.md)의 그 절에
+//    그대로 있어야 한다(기획서의 손 계산을 스크립트가 다시 셈한 값). JSON이 낡았는지는 CI가 스크립트를 다시 돌려 git diff로 본다.
 // 미룬 것: DEFER에 적은 파일·규칙의 어긋남은 목록에 찍되 실패로 세지 않는다(이 검사를 고치는 쪽이 손댈 수 없는
 //       문서를 다른 작업이 고칠 때까지만 둔다). 그 어긋남이 없어지면 "지울 것"으로 알린다.
 // 건너뛰기: 근거 있는 비교 언급(예: "선장 서명 85%면 연 19.8%")은 같은 줄에 <!-- check:skip -->를 단다(코드에서는 // check:skip, # check:skip).
@@ -68,8 +74,14 @@ const namedRun = (line) => {
   return names.length === 1 ? names[0] : latestRun;
 };
 
-// 미룬 것: [파일, 규칙 이름, 이유]. 이 검사를 고치는 쪽이 손댈 수 없는 문서의 어긋남만 둔다
+// 미룬 것: [파일, 규칙 이름(앞부분만 적어도 된다), 이유]. 이 검사를 고치는 쪽이 손댈 수 없는 문서의 어긋남만 둔다
+const AUTO_WHY = '화면 문구 검사(A-229)를 새로 넣으며 찾았다. 은행 CSV를 송장번호로 맞춘 줄의 이름표를 "송장번호로 맞춤(사람 확인)"처럼 바꿀 것. 앱 화면·서버·앱 문서는 다른 작업 갈래가 고친다';
 const DEFER = [
+  ['docs/app-design.md', '자동 대조·자동 일치', AUTO_WHY],
+  ['app/README.md', '자동 대조·자동 일치', AUTO_WHY],
+  ['app/web/src/api/mock/index.ts', '자동 대조·자동 일치', AUTO_WHY],
+  ['app/web/src/pages/operator/Bank.tsx', '자동 대조·자동 일치', AUTO_WHY],
+  ['app/server/src/bank.ts', '자동 대조·자동 일치', AUTO_WHY],
 ];
 
 // 다시 나타나면 안 되는 옛 주장
@@ -126,6 +138,26 @@ const STALE = [
   ['AI 코드 검토 두 번(→ 세 번. 6회차가 셋째다)', /검토자가\s*두\s*번\s*코드/],
 ];
 
+// 앱·데모 화면과 앱 문서에서 쓰지 않는 말(부록_하지않는말 중 기계로 볼 수 있는 것): [이름, 정규식, 이 말이 있으면 넘어가는 줄(없으면 null)]
+const UI_BANNED = [
+  ['"검증 완료"(하지 않는 말 25 → 일곱 질문 가운데 어느 것에 어느 서류로 답했고 어느 칸이 미확인인지)', /검증\s*완료/, null],
+  ['"연동"(하지 않는 말 36 → 공개된 방향이 맞닿을 뿐이고 어느 기관과도 협의하지 않았다. 앱은 CSV 파일을 받는다)', /연동(?!\s*(?:아님|이\s*아니|하지\s*않|은\s*없|되지\s*않|은\s*하지))/, null],
+  ['자동 대조·자동 일치(하지 않는 말 87·119 → 운영자가 맞춰 본 뒤 서명한다, 송장번호로 맞춤. 자동 대조는 설계)', /자동\s*(?:으로\s*)?(?:대조|일치|맞춤)(?![^.\n]{0,12}설계)/, null],
+  ['자동 대사(하지 않는 말 119 → 은행 내역 자동 대사는 설계)', /자동\s*대사(?![^.\n]{0,12}설계)/, null],
+  ['"독립 확인"(하지 않는 말 66 → 매입 금융회사 안의 두 사람 확인 기록)', /독립\s*(?:된\s*)?(?:확인|검증)(?!\S*\s*(?:도|이|은|는)?\s*아니)/, null],
+  ['"관리자 키는 운영자가 쥔다"(하지 않는 말 70 → 관리자 키는 매입 금융회사가 쥔다)', /관리자\s*키(?:는|를)\s*운영자/, null],
+  ['"운영자가 고른다"(매입 결정은 매입 금융회사가 한다)', /운영자가\s*고른다/, null],
+  ['"CI가 돈다"(하지 않는 말 131 → CI 설정은 있으나 원격 저장소가 없어 돈 적이 없다)', /CI(?:가|로)\s*(?:돈다|돌았|확인했)/, null],
+  ['지갑 서명을 지금 일처럼(하지 않는 말 133 → 서버가 역할별 시험 키로 서명한다. 지갑 서명은 설계)', /(?:지갑으로|자기\s*키로)\s*서명(?:한다|합니다)/, /설계|kind="design"/],
+  ['"④는 빈칸"(하지 않는 말 102 → ④는 칸이 없어 늘 미확인)', /④는\s*빈칸/, null],
+  ['"체인 기록에서 읽어 보인다"(데모 화면에 대해, 하지 않는 말 100)', /체인\s*기록에서\s*읽어\s*보인다/, null],
+  ['"세계 최초"·"국내 최초"(하지 않는 말 1)', /세계\s*최초|국내\s*최초/, null],
+  ['"토큰증권을 발행합니다"(하지 않는 말 27)', /토큰증권을\s*발행합니다/, null],
+  ['선장 휴대전화 서명을 지금 일처럼(하지 않는 말 29)', /선장이\s*휴대(?:전화|폰)로\s*서명(?:한다|합니다)/, /설계|kind="design"/],
+  ['"USDC를 그대로 쓴다"(하지 않는 말 134 → 시험용 달러 토큰)', /USDC를\s*그대로|USDC로\s*돌려\s*봤/, null],
+  ['"연체는 늦게 낸 회사에만 남는다"(하지 않는 말 108 → 그 회사와 그 배에 남는다)', /늦게\s*낸\s*회사에만/, null],
+];
+
 // 옛 말을 따옴표 안에서 인용하며 쓰지 말라고 적은 줄인지
 const BAN_NOTE = /쓰지\s*않|하지\s*않는\s*말|지웠다|→/;
 const quoted = (line, idx) => {
@@ -138,32 +170,54 @@ const quoted = (line, idx) => {
 // docs/plan.md(기획서 사본)는 docs/*.md에 들어 있으면 함께 보고, 없으면 건너뛴다. 옛 판 보관본은 뺀다.
 const docs = readdirSync(join(ROOT, 'docs')).filter((f) => f.endsWith('.md') && f !== 'plan-internal.md').map((f) => `docs/${f}`);
 const listDir = (dir, ext) => (existsSync(join(ROOT, dir)) ? readdirSync(join(ROOT, dir)).filter((f) => f.endsWith(ext)).map((f) => `${dir}/${f}`) : []);
-const CODE = [...listDir(`${prog}/src`, '.rs'), ...listDir(`${prog}/tests`, '.rs'), ...listDir('tools', '.py')];
-const FILES = ['README.md', ...docs, ...(docs.includes('docs/plan.md') ? [] : ['docs/plan.md']), 'web/template.html', ...CODE];
+// 하위 폴더까지 늘어놓는다(앱 화면 코드)
+const walk = (dir, re) => {
+  if (!existsSync(join(ROOT, dir))) return [];
+  return readdirSync(join(ROOT, dir), { withFileTypes: true }).flatMap((d) =>
+    d.isDirectory() ? walk(`${dir}/${d.name}`, re) : re.test(d.name) && !/\.generated\./.test(d.name) ? [`${dir}/${d.name}`] : []);
+};
+const APP_UI = [...walk('app/web/src', /\.(tsx?|css)$/), ...walk('app/server/src', /\.ts$/)];
+const APP_DOCS = ['app/README.md', 'docs/app-design.md'];
+const CODE = [...listDir(`${prog}/src`, '.rs'), ...listDir(`${prog}/tests`, '.rs'), ...listDir('tools', '.py'), ...APP_UI];
+const FILES = ['README.md', ...docs, ...(docs.includes('docs/plan.md') ? [] : ['docs/plan.md']), 'web/template.html', 'app/README.md', ...CODE];
+// 앱·데모 화면에서 쓰지 않는 말을 보는 파일
+const UI_FILES = new Set([...APP_DOCS, ...APP_UI, 'web/template.html']);
 const problems = [];
 const deferred = [];
+// 어긋남 하나를 적는다. DEFER에 [파일, 규칙 이름]이 있으면 미룬 것으로 센다
+const report = (f, name, msg) => {
+  const d = DEFER.find(([df, dn]) => df === f && name.startsWith(dn));
+  if (d) deferred.push([d, msg]);
+  else problems.push(msg);
+};
 for (const f of FILES) {
   if (!existsSync(join(ROOT, f))) continue;
   const isCode = CODE.includes(f);
+  const isUi = UI_FILES.has(f);
+  // 앱 문서(app/README.md)는 프로그램 개수만 본다. 실행 기록의 거래 수는 앱 문서와 상관없다(docs/app-design.md는 docs/라 다 본다)
+  const numberRules = isCode ? [] : f === 'app/README.md' ? () => RULES : (line) => [...RULES, ...RUN_RULES(runSummary(namedRun(line)))];
   const lines = read(f).split('\n');
   lines.forEach((line, i) => {
-    if (/<!--\s*check:skip\s*-->|(?:\/\/|#)\s*check:skip/.test(line)) return;
-    for (const [name, re, want] of isCode ? [] : [...RULES, ...RUN_RULES(runSummary(namedRun(line)))]) {
+    if (/<!--\s*check:skip\s*-->|(?:\/\/|#|\/\*)\s*check:skip/.test(line)) return;
+    for (const [name, re, want] of isCode ? [] : numberRules(line)) {
       const wants = Array.isArray(want) ? want : [want];
       for (const m of line.matchAll(re)) {
         const got = wants.map((_, k) => Number(m[k + 1]));
         if (!got.some((g, k) => g !== wants[k])) continue;
-        const msg = `${f}:${i + 1} ${name}: 문서 ${got.join(', ')}, 실제 ${wants.join(', ')}  | ${line.trim().slice(0, 90)}`;
-        const d = DEFER.find(([df, dn]) => df === f && dn === name);
-        if (d) deferred.push([d, msg]);
-        else problems.push(msg);
+        report(f, name, `${f}:${i + 1} ${name}: 문서 ${got.join(', ')}, 실제 ${wants.join(', ')}  | ${line.trim().slice(0, 90)}`);
       }
     }
     for (const [name, re] of STALE) {
       const m = re.exec(line);
       if (!m) continue;
       if (BAN_NOTE.test(line) && quoted(line, m.index)) continue;
-      problems.push(`${f}:${i + 1} 옛 주장(${name})  | ${line.trim().slice(0, 90)}`);
+      report(f, name, `${f}:${i + 1} 옛 주장(${name})  | ${line.trim().slice(0, 90)}`);
+    }
+    for (const [name, re, unless] of isUi ? UI_BANNED : []) {
+      const m = re.exec(line);
+      if (!m || (unless && unless.test(line))) continue;
+      if (BAN_NOTE.test(line) && quoted(line, m.index)) continue;
+      report(f, name, `${f}:${i + 1} 화면에서 쓰지 않는 말(${name})  | ${line.trim().slice(0, 90)}`);
     }
   });
 }
@@ -182,6 +236,25 @@ for (const f of ['README.md', 'web/template.html']) {
   });
   if (!seen) problems.push(`${f} 흐름 한 번의 SOL: "흐름 한 번에 약 X SOL" 표현이 없다(실제 ${solPerFlow})`);
 }
+
+// 5. 사업성 숫자: 스크립트가 셈한 글이 기획서 사본의 그 절에 있어야 한다
+const UE = 'sim/results/unit_economics.json';
+let ueRows = 0;
+if (existsSync(join(ROOT, UE)) && existsSync(join(ROOT, 'docs/plan.md'))) {
+  const plan = read('docs/plan.md').split('\n');
+  const heads = plan.map((l, i) => [i, /^#{2,3}\s+(\d+(?:\.\d+)?)\s/.exec(l)]).filter(([, m]) => m).map(([i, m]) => [i, m[1]]);
+  const range = (sec) => {
+    const k = heads.findIndex(([, n]) => n === sec);
+    return k < 0 ? [0, 0] : [heads[k][0], k + 1 < heads.length ? heads[k + 1][0] : plan.length];
+  };
+  for (const row of JSON.parse(read(UE)).rows) {
+    ueRows++;
+    const [a, b] = range(row.section);
+    if (!plan.slice(a, b).some((l) => l.includes(row.text)))
+      report('docs/plan.md', '사업성 숫자', `docs/plan.md ${row.section}절 사업성 숫자(${row.what}): 스크립트가 셈한 글 「${row.text}」이 그 절에 없다(${UE}, python3 sim/unit_economics.py)`);
+  }
+} else problems.push(`${UE}가 없다. python3 sim/unit_economics.py로 만든다`);
+truth.unitEconomicsRows = ueRows;
 
 console.log('실제 값:', truth);
 if (deferred.length) {
