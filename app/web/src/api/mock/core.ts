@@ -12,7 +12,7 @@ export const D = 3;
 export const P = {
   minTenorDays: 7, maxTenorDays: 120, graceDays: 5, writeoffDays: 30, postingLagDays: 20,
   registerWindowDays: 30, screeningMaxAgeDays: 1200, feePeriodDays: 60,
-  protocolFeeShareBps: 3000, reserveBps: 50, vesselCapBps: 3000, supplierCapBps: 3000, groupCapBps: 3000,
+  protocolFeeShareBps: 3000, reserveBps: 50, vesselCapBps: 200, supplierCapBps: 500, groupCapBps: 200,   // 서버 params.ts 와 같은 값(순자산 대비)
   juniorMinBps: 1500, minCallsForAdvance: 2, supplierHoldBps: 200, minPaidDealsBeforeAdvance: 1, threshold: 2,
   bankChargeMax: 30_000_000,
   rules: { ...R.DEFAULT_RULES } as R.RuleParams,

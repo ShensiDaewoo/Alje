@@ -41,6 +41,9 @@ export function NoteDetailPage({ fp }: { fp: string }) {
   const next = nextStepText(n);
   const mine = role?.kind === 'supplier' && role.pubkey === n.supplier.pubkey;
   const back = role?.kind === 'supplier' ? '/s/notes' : role?.kind === 'attestor' ? '/a' : role?.kind === 'admin' ? '/o/notes' : role?.kind === 'operator' ? '/a/notes' : homeOf(role?.kind);
+  // 공개·투자자 화면에는 업체 이름을 보이지 않는다(B-052). 가려도 공개 체인에 남은 지문·금액·상태는 누구나 읽는다
+  const staff = role?.kind === 'attestor' || role?.kind === 'operator' || role?.kind === 'admin';
+  const supplierName = staff || mine ? (n.supplier.label ?? short(n.supplier.pubkey)) : '업체(공개 화면에서 가림)';
   const open = n.status === 'registered' || n.status === 'advanced' || n.status === 'overdue' || n.status === 'disputed';
 
   return (
@@ -50,7 +53,7 @@ export function NoteDetailPage({ fp }: { fp: string }) {
           <div className="crumb"><Link href={back}>채권 목록</Link><span>/</span><span className="mono">{short(n.fp, 8, 6)}</span></div>
           <h1 className="row" style={{ gap: 12 }}>{n.vessel.label ?? '배'} · 줄 {n.line} <StatusChip status={n.status} impaired={n.impaired} />{n.status === 'overdue' && <span className="chip warn" data-testid="unpaid-chip">입금 미확인</span>}{n.review?.hold.held && <span className="chip warn" data-testid="hold-chip">{n.review.hold.code === 'SupplementOpen' ? '보완 대기' : '매입 보류'}</span>}</h1>
           <p className="lead">
-            {n.supplier.label ?? short(n.supplier.pubkey)} → {n.debtor.label ?? '발주 회사 칸 비움'} · 허가 <span className="mono">{n.offchain?.permitNoMasked ?? n.permitNo ?? short(n.permitKey, 8, 4)}</span> <Tag kind="synthetic" />
+            {supplierName} → {n.debtor.label ?? '발주 회사 칸 비움'} · 허가 <span className="mono">{n.offchain?.permitNoMasked ?? n.permitNo ?? short(n.permitKey, 8, 4)}</span> <Tag kind="synthetic" />
           </p>
         </div>
         {role?.kind === 'attestor' && n.status === 'registered' && n.docVotes.length < 2 && <Link href={`/a/review/${n.fp}`} className="btn route">대조 화면 열기</Link>}
@@ -84,7 +87,7 @@ export function NoteDetailPage({ fp }: { fp: string }) {
         <div className="stack">
           <Panel title="당사자와 값">
             <dl className="kv">
-              <dt>업체</dt><dd>{n.supplier.label ?? short(n.supplier.pubkey)}</dd>
+              <dt>업체</dt><dd>{supplierName}</dd>
               <dt>배</dt><dd><Link href={`/p/vessels/${n.vessel.key}`}>{n.vessel.label ?? short(n.vessel.key)}</Link> {n.vessel.grade && <GradeBadge grade={n.vessel.grade} score={n.vessel.score} />}</dd>
               <dt>돈 낼 회사</dt>
               <dd>

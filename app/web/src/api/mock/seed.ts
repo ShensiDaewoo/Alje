@@ -66,9 +66,9 @@ export function seed(c: MockChain) {
     };
   });
 
-  // 풀: 선순위 300,000 · 후순위 60,000
-  c.pool.poolCash = $(300_000); c.pool.seniorSharesTotal = $(300_000); c.role('investor')!.seniorShares = $(300_000);
-  c.pool.juniorCash = $(60_000); c.pool.juniorSharesTotal = $(60_000); c.role('junior')!.juniorShares = $(60_000);
+  // 풀: 선순위 2,400,000 · 후순위 600,000(서버 bootstrap 과 같은 크기. 한도 2%·5%가 같은 금액으로 보인다)
+  c.pool.poolCash = $(2_400_000); c.pool.seniorSharesTotal = $(2_400_000); c.role('investor')!.seniorShares = $(2_400_000);
+  c.pool.juniorCash = $(600_000); c.pool.juniorSharesTotal = $(600_000); c.role('junior')!.juniorShares = $(600_000);
 
   let permitSeq = 100;
   const permit = (supplier: string, vessel: string, total: number, d: number) => {

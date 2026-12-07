@@ -41,8 +41,8 @@ export class MockExtra {
   ];
 
   constructor(private c: MockChain, private emit: (type: string) => void) {
-    // seed.ts 가 넣은 후순위 예치(60,000)
-    this.juniorDep = c.pool.juniorCash > 0 ? 60_000_000_000 : 0;
+    // seed.ts 가 넣은 후순위 예치(600,000)
+    this.juniorDep = c.pool.juniorCash > 0 ? 600_000_000_000 : 0;
     for (const v of c.vessels) {
       const first = v.calls.find((x) => x.confirmed);
       if (v.confirmedGroup && first) this.groupSince.set(v.key, first.arrival);
