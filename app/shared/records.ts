@@ -1,0 +1,66 @@
+// 체인 밖 기록(서버 app/server/src/records.ts, 모의 app/web/src/api/mock/records.ts)의 계약.
+// 점수 이력, 채무자 고객확인, 감액 종결 업체 동의, 등록 연체정보 칸, 배의 당사자(신고 대리점·선주·계약 채무자), 기항 한 줄의 출처 표시.
+// 모두 앱 서버 저장소의 기록이다. 프로그램은 이 칸을 읽지 않는다(설계).
+import type { Grade, Hex32, Money } from './types';
+
+/** 점수 이력 한 점. 거래가 들어간 뒤 서버가 계정을 읽어 점수가 바뀌었으면 남긴다(체인 계정에는 지금 점수만 있다) */
+export type ScorePoint = { ts: number; score: number; grade: Grade; label: string; tx?: string | null };
+/** GET /api/records/score-history?kind=vessel|debtor&key= */
+export type ScoreHistory = { kind: 'vessel' | 'debtor'; key: Hex32; points: ScorePoint[]; method: string };
+
+/** 채무자 고객확인(매입 금융회사가 채무자당 한 번. 체인 밖). sanctions: 제재 명단 대조 결과 */
+export type KycSanctions = 'clear' | 'hit' | 'unchecked';
+export type DebtorKyc = {
+  debtorKey: Hex32; checkedOn: string; material: string; sanctions: KycSanctions; by: string; byLabel?: string; ts: number; memo?: string;
+  limited?: boolean;   // 매입 금융회사 쪽이 아닌 역할에는 했는지와 날짜만 준다
+};
+/** POST /api/records/kyc/:debtorKey (매입 금융회사) */
+export type KycInput = { checkedOn?: string; material: string; sanctions: KycSanctions; memo?: string };
+
+/** 감액 종결 업체 동의(체인 밖). 프로그램의 settle_short 는 이 동의를 보지 않는다(업체 서명 명령은 설계) */
+export type ShortConsent = {
+  fp: Hex32; by: string; byLabel?: string; ts: number; repaid: Money; face: Money; memo?: string; sha256: Hex32;
+  valid?: boolean;   // 동의한 받은 돈이 지금 받은 돈과 같은가(다르면 다시 동의받는다)
+};
+/** POST /api/records/consent/:fp (그 채권의 업체) */
+export type ShortConsentInput = { memo?: string };
+
+/** 등록 연체정보: 업체가 기존 조회회사에 직접 등록했다고 적어 둔 기록(체인 밖). 항적은 등록하지 않는다 */
+export type CreditRegistration = { fp: Hex32; by: string; ts: number; bureau: string; memo?: string };
+/** GET /api/records/credit/:fp — 등록 조건(만기 뒤 90일·분쟁 아님)과 적어 둔 기록 */
+export type CreditRegView = {
+  fp: Hex32; daysPastDue: number | null; needDays: number; eligible: boolean; reasons: string[]; record: CreditRegistration | null;
+};
+export type CreditRegInput = { bureau: string; memo?: string };
+
+/** 배의 당사자(합성). 신고 대리점은 채무자가 아니다. 계약 채무자는 송장의 발주 회사다 */
+export type VesselParties = {
+  vesselKey: Hex32; owner: string; agent: string; manager?: string | null;
+  debtors: { key: Hex32; name: string }[];   // 이 배의 송장에 적힌 계약 채무자(발주 회사)
+};
+/** 기항 한 줄의 출처 표시: 출처 · 기준 시각 · 선박 식별자 · 맞춘 결과(못 맞췄으면 까닭) */
+export type CallMatchView = {
+  arrival: number; source: string; asOf: number; idType: string; idValue: string; agent?: string;
+  matched: boolean; reason: string;
+};
+/** GET /api/records/vessel/:key */
+export type VesselRecords = { parties: VesselParties; calls: CallMatchView[] };
+/** GET /api/records/debtor/:key — 고객확인과 이 회사가 계약 채무자인 배(신고 대리점·선주와 나눔) */
+export type DebtorRecords = { kyc: DebtorKyc | null; vessels: { key: Hex32; name: string; agent: string; owner: string }[] };
+
+// ───────── 서버와 모의가 같이 쓰는 값 ─────────
+/** 합성 신고 대리점. 같은 대리점이 여러 배를 신고한다(대리점은 채무자가 아니다) */
+export const SYN_AGENTS = ['합성 해운대리점 P', '합성 선박대리점 Q', '합성 해운대리점 R'];
+/** 합성 배의 선주·신고 대리점. 이름표(S-01 등)에서 정해진다 */
+export function partiesOf(label: string | undefined): { owner: string; agent: string } {
+  const num = Number(/(\d+)/.exec(label ?? '')?.[1] ?? 0);
+  return { owner: `선주사 ${label ?? '?'}(합성)`, agent: SYN_AGENTS[num % SYN_AGENTS.length] };
+}
+/** 등록 연체정보를 적을 수 있는 만기 뒤 날 수(기획 5.2절: 만기 뒤 90일) */
+export const CREDIT_REG_DAYS = 90;
+/** 고객확인 제재 대조 결과의 화면 이름 */
+export const SANCTIONS_LABEL: Record<KycSanctions, string> = { clear: '해당 없음', hit: '명단에 있음', unchecked: '대조 안 함' };
+/** 감액 종결 동의가 없을 때 화면이 막는 까닭(서버·모의 같은 문장) */
+export const CONSENT_MISSING = '업체의 감액 종결 동의가 없습니다(체인 밖 운영 규칙). 프로그램은 이 동의를 보지 않습니다(업체 서명 명령은 설계).';
+export const CONSENT_STALE = '업체가 동의한 뒤 받은 돈이 바뀌었습니다. 업체의 감액 종결 동의를 다시 받아야 합니다(체인 밖 운영 규칙).';
+export const CONSENT_HINT = '업체가 자기 채권 화면에서 「감액 종결에 동의」를 누르면 열립니다.';

@@ -14,6 +14,7 @@ import { SEED_REVIEW } from './review.ts';
 import { DAY, demoParams, inferSecondsPerDay } from './params.ts';
 import { ensureRegistry } from './registry.ts';
 import { ensureSceneDebtors, startScene } from './demoScene.ts';
+import { alertSeedFinish, alertSeedStart } from './seedAlert.ts';
 import type { Log } from './validator.ts';
 
 type VesselSpec = {
@@ -37,7 +38,7 @@ export const vesselSyntheticId = (label: string) => `SYN-${label}`;
 export const vesselKeyOf = (label: string) => vesselKey(vesselSyntheticId(label)).toString('hex');
 
 type Target = 'awaitVerify' | 'oneVerify' | 'firstDeal' | 'advanced' | 'repaid' | 'late';
-type NoteSpec = {
+export type NoteSpec = {
   permitNo: string; supplier: RoleId; vessel: string; debtor: string; faceUsd: number; dueDays: number; recipient: 'owner' | 'buyer' | 'charterer';
   invoiceNo: string; target: Target; deliveryAgo?: number;
 };
@@ -212,6 +213,7 @@ export async function bootstrap(ctx: Ctx, log: Log, opts: { seed?: boolean; hist
   const spd = ctx.secondsPerDay;
   const late: NoteSpec = { permitNo: P(110), supplier: 'supplierA', vessel: 'S-02', debtor: 'C', faceUsd: 6_000, dueDays: 7, recipient: 'charterer', invoiceNo: 'A-2026-0110', target: 'advanced', deliveryAgo: Math.max(2, 7 * spd - 15) };
   await drive(ctx, late, log);
+  await alertSeedStart(ctx, log); // 입항 경보 예시(합성선 S-07): 첫 거래와 곧 만기가 되는 선지급 한 건(seedAlert.ts)
   for (const fd of [firstDeals[0], firstDeals[2], firstDeals[3], firstDeals[4]]) await drive(ctx, fd, log);
   ctx.seeding = '지난 거래';
   const history: NoteSpec[] = [8_000, 12_000, 6_500, 9_000, 15_000].map((face, i) => ({
@@ -221,6 +223,7 @@ export async function bootstrap(ctx: Ctx, log: Log, opts: { seed?: boolean; hist
   for (const h of history) await drive(ctx, h, log);
   ctx.seeding = '지난 거래(지연)';
   await drive(ctx, { ...late, target: 'late' }, log);
+  await alertSeedFinish(ctx, log); // S-07 연체 표시 → 다시 입항 확정 → ArrivalAlert(seedAlert.ts)
   ctx.seeding = '열린 채권';
   const open: NoteSpec[] = [
     { permitNo: P(130), supplier: 'supplierA', vessel: 'S-02', debtor: 'C', faceUsd: 7_200, dueDays: 120, recipient: 'buyer', invoiceNo: 'A-2026-0130', target: 'advanced' },
@@ -236,12 +239,12 @@ export async function bootstrap(ctx: Ctx, log: Log, opts: { seed?: boolean; hist
 }
 
 /** 채권 하나를 목표 상태까지 몬다. 이미 된 단계는 건너뛴다 */
-async function drive(ctx: Ctx, n: NoteSpec, log: Log) {
+export async function drive(ctx: Ctx, n: NoteSpec, log: Log) {
   const { chain } = ctx;
   const v = ctx.store.vessel(vesselKeyOf(n.vessel))!;
   const pk = permitKey(n.permitNo, v.synthetic_id);
   const fp = noteFingerprint(pk, 1).toString('hex');
-  const debtor = DEBTORS[n.debtor].name;
+  const debtor = DEBTORS[n.debtor]?.name ?? n.debtor; // 키(M·B·C)가 아니면 이름 그대로(seedAlert.ts)
   let s = await chain.snapshot(0);
   let note = s.notes.get(fp);
   if (!note) {

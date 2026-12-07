@@ -15,6 +15,7 @@ import type { RoleId } from './keys.ts';
 import { normName } from './store.ts';
 import { debtorGroup, money, navExit, noteView } from './views.ts';
 import { verifyWithReview } from './review.ts';
+import { recordScores } from './records.ts';
 
 export const HEX64 = /^[0-9a-f]{64}$/i;
 const usd = (x: unknown, what: string): bigint => {
@@ -42,6 +43,7 @@ export async function run(ctx: Ctx, o: RunOpts): Promise<TxResult & { fp?: strin
   if (o.fp) {
     out.fp = o.fp;
     const s = await ctx.chain.snapshot(0);
+    recordScores(ctx, s, o.label, r.tx ?? null); // 점수 이력(체인 밖, records.ts)
     const n = s.notes.get(o.fp);
     if (n) out.note = noteView(ctx, s, n, o.role) as TxResult extends { note?: infer N } ? N : never;
   }

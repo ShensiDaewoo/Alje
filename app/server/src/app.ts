@@ -20,6 +20,7 @@ import { reviewRoutes } from './review.ts';
 import { startValidator, type Log } from './validator.ts';
 import { debtorView, debtorsView, noteDetail, noteView, poolView, quote, rolesView, vesselView, vesselsView } from './views.ts';
 import { registerPublicRoutes } from './s3routes.ts';
+import { registerRecordRoutes } from './records.ts';
 
 type Req = { method: string; path: string; params: Record<string, string>; query: URLSearchParams; body: any; role: RoleId; raw: IncomingMessage; res: ServerResponse };
 type Out = { status?: number; json?: unknown; text?: string; contentType?: string; headers?: Record<string, string>; handled?: boolean };
@@ -183,6 +184,7 @@ export function createApp(cfg: AppConfig, opts: { log?: Log; seed?: boolean; ser
   registerDemoScene(route, ctx, cfg, log, (p) => { booting = Promise.all([booting, p]).then(() => {}); });
 
   const resolveVessel = (k: string) => ctx.store.vesselByAny(k)?.key ?? k;
+  registerRecordRoutes(route, ctx); // 점수 이력·고객확인·감액 동의·등록 연체정보·배의 당사자(체인 밖, server/src/records.ts)
   gate1Routes(ctx, route); // 관문 1 업체 도구·제재 대조·시연 측정(체인 밖, server/src/gate1.ts)
 
   // ───────────── 서버 ─────────────

@@ -1,0 +1,366 @@
+// 체인 밖 기록(S7). 앱 서버 저장소(node:sqlite)의 운영 기록이고, 프로그램은 이 칸을 읽지 않는다(설계).
+//   점수 이력        거래가 들어간 뒤 서버가 배·채무자 계정을 읽어 점수가 바뀌었으면 한 줄 남긴다(체인 계정에는 지금 점수만 있다)
+//   채무자 고객확인   매입 금융회사가 채무자당 한 번(기획 7.5절). 날짜·자료 이름·제재 대조 결과. 없으면 화면이 표시만 한다(막지 않는다)
+//   감액 종결 동의    업체의 서면 동의가 있을 때만 감액 종결한다(운영 규칙). 동의가 없으면 화면이 감액 종결 단추를 막는다.
+//                    프로그램의 settle_short 는 동의를 보지 않는다(업체 서명 명령은 설계)
+//   등록 연체정보     업체가 기존 조회회사에 90일 연체를 직접 등록했다고 적어 두는 칸. 항적은 등록하지 않는다
+//   배의 당사자       신고 대리점(채무자 아님) · 선주 · 관리회사(확정 그룹) · 계약 채무자(송장의 발주 회사). 모두 합성
+//   기항 한 줄 출처   출처 · 기준 시각 · 선박 식별자 · 맞춘 결과(못 맞췄으면 까닭)
+//
+// 경로(app.ts 가 registerRecordRoutes 한 줄로 등록한다)
+//   GET  /api/records/score-history?kind=vessel|debtor&key=
+//   GET  /api/records/kyc                 모든 채무자의 고객확인(매입 금융회사 쪽이 아니면 날짜만)
+//   GET  /api/records/debtor/:key         고객확인 + 이 회사가 계약 채무자인 배
+//   POST /api/records/kyc/:key            고객확인 적기(매입 금융회사)
+//   GET  /api/records/consent/:fp · POST  감액 종결 업체 동의 읽기·하기(그 채권의 업체)
+//   GET  /api/records/credit/:fp  · POST  등록 연체정보 칸 읽기·적기(그 채권의 업체)
+//   GET  /api/records/vessel/:key         배의 당사자와 기항 줄의 출처 표시
+import { createHash } from 'node:crypto';
+import { ST, groupKey, isZero, tier, type Note } from '@hangjeok/lib';
+import type {
+  CallMatchView, CreditRegInput, CreditRegView, CreditRegistration, DebtorKyc, DebtorRecords, KycInput, KycSanctions, ScoreHistory, ScorePoint,
+  ShortConsent, ShortConsentInput, VesselParties, VesselRecords,
+} from '../../shared/records.ts';
+import { CONSENT_HINT, CONSENT_MISSING, CONSENT_STALE, CREDIT_REG_DAYS, partiesOf } from '../../shared/records.ts';
+import type { ActionState } from '../../shared/types.ts';
+import { hex, type Snapshot } from './chain.ts';
+import { fail, type Ctx } from './ctx.ts';
+import type { RoleId } from './keys.ts';
+import type { Store } from './store.ts';
+import { groupScore, money, vesselView } from './views.ts';
+
+const SCHEMA = `
+CREATE TABLE IF NOT EXISTS score_history (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, kind TEXT NOT NULL, key TEXT NOT NULL, ts INTEGER NOT NULL, score INTEGER NOT NULL, label TEXT NOT NULL, tx TEXT
+);
+CREATE INDEX IF NOT EXISTS score_history_key ON score_history(kind, key);
+CREATE TABLE IF NOT EXISTS debtor_kyc (
+  debtor_key TEXT PRIMARY KEY, checked_on TEXT NOT NULL, material TEXT NOT NULL, sanctions TEXT NOT NULL, by_role TEXT NOT NULL, ts INTEGER NOT NULL, memo TEXT
+);
+CREATE TABLE IF NOT EXISTS short_consents (
+  fp TEXT PRIMARY KEY, by_role TEXT NOT NULL, ts INTEGER NOT NULL, repaid_micro TEXT NOT NULL, face_micro TEXT NOT NULL, memo TEXT, sha256 TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS credit_regs (fp TEXT PRIMARY KEY, by_role TEXT NOT NULL, ts INTEGER NOT NULL, bureau TEXT NOT NULL, memo TEXT);
+CREATE TABLE IF NOT EXISTS call_meta (
+  vessel_key TEXT NOT NULL, arrival INTEGER NOT NULL, as_of INTEGER NOT NULL, record_name TEXT, PRIMARY KEY (vessel_key, arrival)
+);
+`;
+const TABLES = ['score_history', 'debtor_kyc', 'short_consents', 'credit_regs', 'call_meta'];
+
+const ready = new WeakSet<Store>();
+const lastScores = new WeakMap<Store, Map<string, number>>();
+function db(ctx: Ctx) {
+  const st = ctx.store;
+  if (!ready.has(st)) {
+    st.db.exec(SCHEMA);
+    st.wipeHooks.push(() => { for (const t of TABLES) st.db.exec(`DELETE FROM ${t};`); lastScores.delete(st); });
+    ready.add(st);
+  }
+  return st.db;
+}
+
+const START = 500;
+const nowSec = () => Math.floor(Date.now() / 1000);
+const staffKinds = new Set(['admin', 'attestor', 'operator']);
+const isStaff = (ctx: Ctx, role: RoleId) => staffKinds.has(ctx.role(role).kind);
+
+// ───────────── 점수 이력 ─────────────
+function lastOf(ctx: Ctx): Map<string, number> {
+  let m = lastScores.get(ctx.store);
+  if (!m) {
+    m = new Map();
+    const rows = db(ctx).prepare('SELECT kind, key, score FROM score_history ORDER BY id').all() as { kind: string; key: string; score: number }[];
+    for (const r of rows) m.set(`${r.kind}|${r.key}`, r.score);
+    lastScores.set(ctx.store, m);
+  }
+  return m;
+}
+
+/** 거래 뒤(ops.run) 스냅숏에서 배·채무자 점수가 바뀌었으면 남긴다. 처음 보는 계정은 시작 점수(500)를 먼저 남긴다. 실패해도 거래에는 영향이 없다 */
+export function recordScores(ctx: Ctx, s: Snapshot, label: string, tx: string | null) {
+  try {
+    const d = db(ctx);
+    const last = lastOf(ctx);
+    const ins = d.prepare('INSERT INTO score_history (kind, key, ts, score, label, tx) VALUES (?, ?, ?, ?, ?, ?)');
+    const put = (kind: 'vessel' | 'debtor', key: string, score: number) => {
+      const k = `${kind}|${key}`;
+      const prev = last.get(k);
+      if (prev === score) return;
+      if (prev === undefined) {
+        ins.run(kind, key, s.now, START, '시작 점수', null);
+        last.set(k, START);
+        if (score === START) return;
+      }
+      ins.run(kind, key, s.now, score, label, tx);
+      last.set(k, score);
+    };
+    for (const [k, v] of s.vessels) put('vessel', k, v.score);
+    for (const [k, g] of s.groups) put('debtor', k, groupScore(g));
+  } catch { /* 기록 실패는 거래에 영향이 없다 */ }
+}
+
+export function scoreHistory(ctx: Ctx, kind: string, key: string): ScoreHistory {
+  if (kind !== 'vessel' && kind !== 'debtor') fail(400, 'BadInput', 'kind 는 vessel 이나 debtor 입니다.');
+  const k = (key ?? '').toLowerCase();
+  const rows = db(ctx).prepare('SELECT ts, score, label, tx FROM score_history WHERE kind = ? AND key = ? ORDER BY id').all(kind, k) as { ts: number; score: number; label: string; tx: string | null }[];
+  const points: ScorePoint[] = rows.map((r) => ({ ts: r.ts, score: r.score, grade: tier(r.score), label: r.label, tx: r.tx }));
+  return {
+    kind: kind as ScoreHistory['kind'], key: k, points,
+    method: '거래가 들어갈 때마다 서버가 계정을 읽어 점수가 바뀐 때만 남긴 체인 밖 기록입니다. 체인 계정에는 지금 점수만 있습니다.',
+  };
+}
+
+// ───────────── 채무자 고객확인 ─────────────
+type KycRow = { debtor_key: string; checked_on: string; material: string; sanctions: string; by_role: string; ts: number; memo: string | null };
+/** 합성 채무자(시드)의 고객확인. 신규 회사(업체가 마법사에서 새로 적은 이름)는 기록이 없어 화면에 "고객확인 기록 없음"이 보인다 */
+const SEED_KYC: Record<string, { daysAgo: number; material: string }> = {
+  'SYN-COMPANY-M': { daysAgo: 40, material: '국외기업 신용조사 보고서(합성 견본)' },
+  'SYN-COMPANY-B': { daysAgo: 35, material: '국외기업 신용조사 보고서(합성 견본)' },
+  'SYN-COMPANY-C': { daysAgo: 30, material: '국외기업 신용조사 보고서(합성 견본)' },
+  'SYN-COMPANY-A': { daysAgo: 20, material: '국외기업 신용조사 보고서(합성 견본)' },
+  'SYN-COMPANY-D': { daysAgo: 25, material: '국외기업 신용조사 보고서(합성 견본)' },
+};
+const dateAgo = (days: number) => new Date(Date.now() - days * 86_400_000).toISOString().slice(0, 10);
+function ensureKycSeed(ctx: Ctx) {
+  const d = db(ctx);
+  const ins = d.prepare('INSERT OR IGNORE INTO debtor_kyc (debtor_key, checked_on, material, sanctions, by_role, ts, memo) VALUES (?, ?, ?, ?, ?, ?, ?)');
+  for (const row of ctx.store.debtors()) {
+    const s = SEED_KYC[row.company_no];
+    if (s) ins.run(row.key, dateAgo(s.daysAgo), s.material, 'clear', 'admin', nowSec() - s.daysAgo * 86_400, '합성 자료(시드)');
+  }
+}
+function kycView(ctx: Ctx, r: KycRow, role: RoleId): DebtorKyc {
+  const full: DebtorKyc = {
+    debtorKey: r.debtor_key, checkedOn: r.checked_on, material: r.material, sanctions: r.sanctions as KycSanctions,
+    by: r.by_role, byLabel: ctx.roleDefs().find((x) => x.id === r.by_role)?.label, ts: r.ts, ...(r.memo ? { memo: r.memo } : {}),
+  };
+  if (isStaff(ctx, role)) return full;
+  // 매입 금융회사 쪽이 아니면 했는지와 날짜만 보인다(자료 이름·제재 대조 결과는 금융회사 내부 기록)
+  return { debtorKey: full.debtorKey, checkedOn: full.checkedOn, material: '', sanctions: 'unchecked', by: '', ts: full.ts, limited: true };
+}
+export function kycAll(ctx: Ctx, role: RoleId): DebtorKyc[] {
+  ensureKycSeed(ctx);
+  return (db(ctx).prepare('SELECT * FROM debtor_kyc').all() as KycRow[]).map((r) => kycView(ctx, r, role));
+}
+function kycOne(ctx: Ctx, key: string, role: RoleId): DebtorKyc | null {
+  ensureKycSeed(ctx);
+  const r = db(ctx).prepare('SELECT * FROM debtor_kyc WHERE debtor_key = ?').get(key.toLowerCase()) as KycRow | undefined;
+  return r ? kycView(ctx, r, role) : null;
+}
+export function saveKyc(ctx: Ctx, role: RoleId, key: string, body: KycInput): { ok: true; tx: string; kyc: DebtorKyc } {
+  if (ctx.role(role).kind !== 'admin') fail(403, 'RoleNotAllowed', '고객확인은 매입 금융회사(관리자)가 적습니다.', '매입 금융회사 역할로 바꾸세요.');
+  const k = (key ?? '').toLowerCase();
+  if (!/^[0-9a-f]{64}$/.test(k)) fail(400, 'BadInput', '채무자 지문은 64자 16진수입니다.');
+  if (!ctx.store.debtor(k)) fail(404, 'DebtorNotFound', '그런 채무자가 없습니다.');
+  const material = String(body?.material ?? '').trim().slice(0, 120);
+  if (!material) fail(400, 'BadInput', '확인 자료 이름을 적으세요(예: 신용조사 보고서).');
+  const sanctions = body?.sanctions;
+  if (sanctions !== 'clear' && sanctions !== 'hit' && sanctions !== 'unchecked') fail(400, 'BadInput', '제재 대조 결과는 clear · hit · unchecked 중 하나입니다.');
+  const checkedOn = /^\d{4}-\d{2}-\d{2}$/.test(String(body?.checkedOn ?? '')) ? String(body.checkedOn) : dateAgo(0);
+  const memo = String(body?.memo ?? '').trim().slice(0, 200) || null;
+  ensureKycSeed(ctx);
+  db(ctx).prepare(`INSERT INTO debtor_kyc (debtor_key, checked_on, material, sanctions, by_role, ts, memo) VALUES (?, ?, ?, ?, ?, ?, ?)
+    ON CONFLICT(debtor_key) DO UPDATE SET checked_on = excluded.checked_on, material = excluded.material, sanctions = excluded.sanctions,
+      by_role = excluded.by_role, ts = excluded.ts, memo = excluded.memo`).run(k, checkedOn, material, sanctions!, role, nowSec(), memo);
+  ctx.emit({ type: 'changed' });
+  return { ok: true, tx: '', kyc: kycOne(ctx, k, role)! };
+}
+
+// ───────────── 감액 종결 업체 동의 ─────────────
+type ConsentRow = { fp: string; by_role: string; ts: number; repaid_micro: string; face_micro: string; memo: string | null; sha256: string };
+function consentRow(ctx: Ctx, fp: string): ConsentRow | undefined {
+  return db(ctx).prepare('SELECT * FROM short_consents WHERE fp = ?').get(fp) as ConsentRow | undefined;
+}
+function consentView(ctx: Ctx, r: ConsentRow): ShortConsent {
+  return {
+    fp: r.fp, by: r.by_role, byLabel: ctx.roleDefs().find((x) => x.id === r.by_role)?.label, ts: r.ts,
+    repaid: money(r.repaid_micro), face: money(r.face_micro), sha256: r.sha256, ...(r.memo ? { memo: r.memo } : {}),
+  };
+}
+/** 동의가 지금 받은 돈과 맞는가(동의한 뒤 돈이 더 들어오면 다시 동의받는다) */
+function consentValid(r: ConsentRow | undefined, n: Note) { return Boolean(r && BigInt(r.repaid_micro) === n.repaid); }
+
+async function loadNote(ctx: Ctx, fp: string) {
+  if (!/^[0-9a-f]{64}$/i.test(fp ?? '')) fail(400, 'BadFingerprint', '채권 지문은 64자 16진수입니다.');
+  const s = await ctx.chain.snapshot(0);
+  const n = s.notes.get(fp.toLowerCase());
+  if (!n) fail(404, 'NoteNotFound', '그런 채권이 체인에 없습니다.');
+  return { s, n: n!, fp: fp.toLowerCase() };
+}
+function ownerOrStaff(ctx: Ctx, role: RoleId, n: Note, what: string) {
+  const own = ctx.role(role).kind === 'supplier' && ctx.pubkey(role).equals(n.supplier);
+  if (!own && !isStaff(ctx, role)) fail(403, 'RoleNotAllowed', `${what}은(는) 그 채권의 업체와 매입 금융회사 쪽만 봅니다.`);
+  return own;
+}
+
+export async function getConsent(ctx: Ctx, role: RoleId, fp: string): Promise<ShortConsent | null> {
+  const { n, fp: f } = await loadNote(ctx, fp);
+  ownerOrStaff(ctx, role, n, '감액 종결 동의');
+  const r = consentRow(ctx, f);
+  return r ? { ...consentView(ctx, r), valid: consentValid(r, n) } : null;
+}
+export async function giveConsent(ctx: Ctx, role: RoleId, fp: string, body: ShortConsentInput) {
+  const { s, n, fp: f } = await loadNote(ctx, fp);
+  if (!ownerOrStaff(ctx, role, n, '감액 종결 동의')) fail(403, 'RoleNotAllowed', '감액 종결 동의는 그 채권을 올린 업체가 합니다.', '업체 역할로 바꾸세요.');
+  if (n.advance === 0n || (n.status !== ST.ADVANCED && n.status !== ST.OVERDUE)) fail(409, 'BadStatus', '선지급한 열린 채권에만 감액 종결 동의를 합니다.');
+  if (n.repaid === 0n) fail(409, 'NothingPaid', '들어온 돈이 없어 감액 종결을 할 수 없습니다.');
+  const memo = String(body?.memo ?? '').trim().slice(0, 200) || null;
+  const ts = s.now;
+  // 동의서 한 장의 지문(체인 밖). 채권·받은 돈·액면·업체·시각을 묶는다
+  const sha = createHash('sha256').update(['short-consent', f, n.repaid.toString(), n.face.toString(), role, ts, memo ?? ''].join('|')).digest('hex');
+  db(ctx).prepare(`INSERT INTO short_consents (fp, by_role, ts, repaid_micro, face_micro, memo, sha256) VALUES (?, ?, ?, ?, ?, ?, ?)
+    ON CONFLICT(fp) DO UPDATE SET by_role = excluded.by_role, ts = excluded.ts, repaid_micro = excluded.repaid_micro, face_micro = excluded.face_micro,
+      memo = excluded.memo, sha256 = excluded.sha256`).run(f, role, ts, n.repaid.toString(), n.face.toString(), memo, sha);
+  ctx.store.audit({ ts, fp: f, subject: null, role, action: 'short_consent', label: `감액 종결 업체 동의(체인 밖, 받은 돈 $${(Number(n.repaid) / 1e6).toLocaleString('en-US')})`, tx: null, ok: 1, error: null });
+  ctx.emit({ type: 'note', fp: f });
+  return { ok: true as const, tx: '', consent: { ...consentView(ctx, consentRow(ctx, f)!), valid: true } };
+}
+
+/** views.actionsFor 가 부른다: 프로그램이 받을 감액 종결이라도 업체 동의가 없거나 낡았으면 화면이 막는다(체인 밖 운영 규칙) */
+export function consentGate(ctx: Ctx, n: Note, a: ActionState): ActionState {
+  if (!a.enabled) return a;
+  try {
+    const r = consentRow(ctx, hex(n.fingerprint));
+    if (consentValid(r, n)) return { ...a, label: '감액 종결(업체 동의 있음)' };
+    return {
+      ...a, enabled: false, code: 'ShortConsentMissing',
+      reason: r ? CONSENT_STALE : CONSENT_MISSING, hint: CONSENT_HINT,
+    };
+  } catch { return a; }
+}
+
+// ───────────── 등록 연체정보 ─────────────
+const REG_DAYS = CREDIT_REG_DAYS;
+type CreditRow = { fp: string; by_role: string; ts: number; bureau: string; memo: string | null };
+export async function creditView(ctx: Ctx, role: RoleId, fp: string): Promise<CreditRegView> {
+  const { s, n, fp: f } = await loadNote(ctx, fp);
+  ownerOrStaff(ctx, role, n, '등록 연체정보 칸');
+  return creditOf(ctx, s, n, f);
+}
+function creditOf(ctx: Ctx, s: Snapshot, n: Note, f: string): CreditRegView {
+  const spd = ctx.secondsPerDay;
+  const open = n.status === ST.ADVANCED || n.status === ST.OVERDUE || n.status === ST.DEFAULTED || n.status === ST.REGISTERED;
+  const days = open && s.now > Number(n.dueTs) ? Math.floor((s.now - Number(n.dueTs)) / spd) : null;
+  const reasons: string[] = [];
+  if (!open) reasons.push(n.status === ST.DISPUTED ? '분쟁 중인 건은 등록하지 않습니다' : '닫힌 채권입니다');
+  if (n.status === ST.DISPUTED && reasons.length === 0) reasons.push('분쟁 중인 건은 등록하지 않습니다');
+  if (open && n.repaid >= n.face) reasons.push('남은 돈이 없습니다');
+  if (open && (days ?? -1) < REG_DAYS) reasons.push(`만기 뒤 ${REG_DAYS}일이 지나야 합니다(지금 ${days === null ? '만기 전' : `${days}일`}, 시연 날짜)`);
+  const r = db(ctx).prepare('SELECT * FROM credit_regs WHERE fp = ?').get(f) as CreditRow | undefined;
+  return {
+    fp: f, daysPastDue: days, needDays: REG_DAYS, eligible: reasons.length === 0, reasons,
+    record: r ? { fp: r.fp, by: r.by_role, ts: r.ts, bureau: r.bureau, ...(r.memo ? { memo: r.memo } : {}) } as CreditRegistration : null,
+  };
+}
+export async function saveCredit(ctx: Ctx, role: RoleId, fp: string, body: CreditRegInput & { notified?: boolean; objectionClosed?: boolean }) {
+  const { s, n, fp: f } = await loadNote(ctx, fp);
+  if (!ownerOrStaff(ctx, role, n, '등록 연체정보 칸')) fail(403, 'RoleNotAllowed', '등록 연체정보는 그 채권의 업체가 조회회사에 직접 등록하고 여기 적어 둡니다.');
+  const v = creditOf(ctx, s, n, f);
+  if (!v.eligible) fail(409, 'NotEligible', `아직 등록할 수 없습니다: ${v.reasons.join(' · ')}.`);
+  if (!body?.notified || !body?.objectionClosed) fail(400, 'BadInput', '사전 통지를 보냈고 이의 기간이 끝났는지 확인해야 적습니다.');
+  const bureau = String(body?.bureau ?? '').trim().slice(0, 80);
+  if (!bureau) fail(400, 'BadInput', '등록한 조회회사 이름을 적으세요.');
+  const memo = String(body?.memo ?? '').trim().slice(0, 200) || null;
+  db(ctx).prepare(`INSERT INTO credit_regs (fp, by_role, ts, bureau, memo) VALUES (?, ?, ?, ?, ?)
+    ON CONFLICT(fp) DO UPDATE SET by_role = excluded.by_role, ts = excluded.ts, bureau = excluded.bureau, memo = excluded.memo`).run(f, role, s.now, bureau, memo);
+  ctx.store.audit({ ts: s.now, fp: f, subject: null, role, action: 'credit_reg', label: `등록 연체정보 기록(업체가 ${bureau}에 직접 등록, 체인 밖)`, tx: null, ok: 1, error: null });
+  ctx.emit({ type: 'note', fp: f });
+  return { ok: true as const, tx: '', credit: creditOf(ctx, s, n, f) };
+}
+
+// ───────────── 배의 당사자와 기항 줄 출처 ─────────────
+
+function vesselParties(ctx: Ctx, s: Snapshot, key: string): VesselParties {
+  const row = ctx.store.vessel(key);
+  const v = s.vessels.get(key);
+  const p = partiesOf(row?.label);
+  const gk = v && !isZero(v.confirmedGroup) ? hex(v.confirmedGroup) : row?.group_key ?? null;
+  const debtors = new Map<string, string>();
+  for (const n of s.notes.values()) {
+    if (hex(n.vesselKey) !== key || n.status === ST.CANCELLED) continue;
+    const dk = !isZero(n.debtorKey) ? hex(n.debtorKey) : ctx.store.note(hex(n.fingerprint))?.debtor_key ?? null;
+    if (!dk) continue;
+    const name = ctx.store.debtor(dk)?.name ?? ctx.store.note(hex(n.fingerprint))?.debtor_name ?? null;
+    if (name) debtors.set(dk, name);
+  }
+  return { vesselKey: key, owner: p.owner, agent: p.agent, manager: gk ? ctx.store.debtor(gk)?.name ?? null : null, debtors: [...debtors].map(([k, name]) => ({ key: k, name })) };
+}
+
+export async function vesselRecords(ctx: Ctx, keyIn: string): Promise<VesselRecords> {
+  const key = (ctx.store.vesselByAny(keyIn)?.key ?? keyIn ?? '').toLowerCase();
+  const s = await ctx.chain.snapshot();
+  const v = vesselView(ctx, s, key);
+  if (!v) fail(404, 'VesselNotFound', '그런 배가 없습니다.');
+  const d = db(ctx);
+  const row = ctx.store.vessel(key);
+  const parties = vesselParties(ctx, s, key);
+  const th = s.config?.threshold ?? 2;
+  const gap = s.config?.minCallGap ?? 6 * 3600;
+  const meta = new Map((d.prepare('SELECT * FROM call_meta WHERE vessel_key = ?').all(key) as { arrival: number; as_of: number; record_name: string | null }[]).map((m) => [m.arrival, m]));
+  const insMeta = d.prepare('INSERT OR IGNORE INTO call_meta (vessel_key, arrival, as_of, record_name) VALUES (?, ?, ?, NULL)');
+  const confirmed = (v!.calls ?? []).filter((c) => c.confirmed).map((c) => c.arrival);
+  const calls: CallMatchView[] = (v!.calls ?? []).map((c) => {
+    let m = meta.get(c.arrival);
+    if (!m) { insMeta.run(key, c.arrival, nowSec()); m = { arrival: c.arrival, as_of: nowSec(), record_name: null }; }
+    const pr = c.publicRecord;
+    const recName = m.record_name ?? pr?.vesselName ?? '';
+    const prevConfirmed = Math.max(0, ...confirmed.filter((a) => a < c.arrival));
+    let matched = false;
+    let reason: string;
+    if (c.confirmed && pr) { matched = true; reason = '맞춤: 공개 기록 줄의 선명·호출부호·입항 시각으로 운영자(자리 0)가 서명'; }
+    else if (c.confirmed) { matched = false; reason = '공개 기록에 맞는 줄 없음(입항신고번호를 찾지 못함). 서명은 있음'; }
+    else if (pr && row && recName && recName !== row.name) reason = `못 맞춤: 선명 불일치(공개 기록 "${recName}" · 배 "${row.name}")`;
+    else if (c.arrival > s.now) reason = '못 맞춤: 시각 밖(아직 오지 않은 입항 시각)';
+    else if (prevConfirmed && c.arrival < prevConfirmed + gap) reason = `못 맞춤: 시각 밖(직전 확정 입항과 ${Math.round(gap / 3600)}시간 안, BadArrivalOrder)`;
+    else if (c.needsSlot0) reason = '못 맞춤: 자리 0(공개 기록 대조) 서명 없음';
+    else if ((c.votes ?? []).length > 0) reason = `맞추는 중: 서명 ${(c.votes ?? []).length}/${th}(자리 0 포함)`;
+    else reason = '아직 맞추지 않음: 운영자(자리 0)의 입항 서명 대기';
+    return {
+      arrival: c.arrival, source: pr?.source ?? '체인 기항 계정(공개 기록 줄 없음)', asOf: m.as_of,
+      idType: pr ? '입항신고번호 · 호출부호' : '체인 기항 계정', idValue: pr ? `${pr.entryNo ?? '-'} · ${pr.callSign ?? row?.call_sign ?? '-'}` : '-',
+      agent: pr ? parties.agent : undefined, matched, reason,
+    };
+  });
+  return { parties, calls };
+}
+
+/** 시드: 공개 기록 줄에 적힌 선명이 배 이름과 다른 예(선명 불일치) */
+export function seedRecordName(ctx: Ctx, vesselKey: string, arrival: number, name: string) {
+  db(ctx).prepare(`INSERT INTO call_meta (vessel_key, arrival, as_of, record_name) VALUES (?, ?, ?, ?)
+    ON CONFLICT(vessel_key, arrival) DO UPDATE SET record_name = excluded.record_name`).run(vesselKey, arrival, nowSec(), name);
+}
+
+export async function debtorRecords(ctx: Ctx, role: RoleId, key: string): Promise<DebtorRecords> {
+  const k = (key ?? '').toLowerCase();
+  const s = await ctx.chain.snapshot();
+  const vessels: DebtorRecords['vessels'] = [];
+  const seen = new Set<string>();
+  for (const n of s.notes.values()) {
+    const dk = !isZero(n.debtorKey) ? hex(n.debtorKey) : ctx.store.note(hex(n.fingerprint))?.debtor_key ?? null;
+    const vk = hex(n.vesselKey);
+    if (dk !== k || seen.has(vk) || n.status === ST.CANCELLED) continue;
+    seen.add(vk);
+    const row = ctx.store.vessel(vk);
+    const p = partiesOf(row?.label);
+    vessels.push({ key: vk, name: row?.name ?? vk.slice(0, 8), agent: p.agent, owner: p.owner });
+  }
+  return { kyc: kycOne(ctx, k, role), vessels: vessels.sort((a, b) => a.name.localeCompare(b.name)) };
+}
+
+/** 합성 채무자 지문(시드와 시험에서 쓴다) */
+export const debtorKeyOf = (companyNo: string) => groupKey(companyNo).toString('hex');
+
+// ───────────── 경로 ─────────────
+type Req = { params: Record<string, string>; query: URLSearchParams; body: any; role: RoleId };
+type RouteFn = (method: string, pattern: string, h: (r: Req) => Promise<unknown>) => void;
+export function registerRecordRoutes(route: RouteFn, ctx: Ctx) {
+  route('GET', '/api/records/score-history', async (r) => scoreHistory(ctx, r.query.get('kind') ?? '', r.query.get('key') ?? ''));
+  route('GET', '/api/records/kyc', async (r) => kycAll(ctx, r.role));
+  route('POST', '/api/records/kyc/:key', async (r) => saveKyc(ctx, r.role, r.params.key, r.body ?? {}));
+  route('GET', '/api/records/debtor/:key', async (r) => debtorRecords(ctx, r.role, r.params.key));
+  route('GET', '/api/records/vessel/:key', async (r) => vesselRecords(ctx, r.params.key));
+  route('GET', '/api/records/consent/:fp', async (r) => getConsent(ctx, r.role, r.params.fp));
+  route('POST', '/api/records/consent/:fp', async (r) => giveConsent(ctx, r.role, r.params.fp, r.body ?? {}));
+  route('GET', '/api/records/credit/:fp', async (r) => creditView(ctx, r.role, r.params.fp));
+  route('POST', '/api/records/credit/:fp', async (r) => saveCredit(ctx, r.role, r.params.fp, r.body ?? {}));
+}
