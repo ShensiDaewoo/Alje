@@ -68,7 +68,8 @@ test('d. 시연 장면: 화면에서 준비하고 발표 숫자를 본다', asyn
       await E.go(admin, '/o/notes');
       await admin.getByRole('button', { name: /^입금 미확인/ }).click();
       await admin.locator('a.nrow', { hasText: '합성선 S-08' }).first().waitFor();
-      assert.equal(await admin.locator('a.nrow').count(), 1, '입금 미확인은 A의 줄 하나');
+      // 앞 시험이 남긴 연체 줄이 함께 보일 수 있다. S-08 에서는 A의 줄 하나만 입금 미확인이다
+      assert.equal(await admin.locator('a.nrow', { hasText: '합성선 S-08' }).count(), 1, 'S-08 에서 입금 미확인은 A의 줄 하나');
     });
     await T.step('A의 늦은 입금 반영 → A 440점, 배 480점', async () => {
       await page.locator('[data-testid="scene-late"]').click();
