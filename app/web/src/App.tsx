@@ -6,6 +6,8 @@ import { SupplierDashboard } from './pages/supplier/Dashboard';
 import { PermitWizard } from './pages/supplier/PermitWizard';
 import { SupplierNotes } from './pages/supplier/Notes';
 import { Report } from './pages/supplier/Report';
+import { SupplierLedger } from './pages/supplier/LedgerPage';
+import { MeasurePage } from './pages/supplier/Metrics';
 import { NoteDetailPage } from './pages/NoteDetail';
 import { AttestorQueue } from './pages/attestor/Queue';
 import { Review } from './pages/attestor/Review';
@@ -38,6 +40,7 @@ export function App() {
             <Route path="/s/new" component={PermitWizard} />
             <Route path="/s/notes" component={SupplierNotes} />
             <Route path="/s/report" component={Report} />
+            <Route path="/s/ledger" component={SupplierLedger} />
             <Route path="/notes/:fp">{(p) => <NoteDetailPage fp={p.fp} />}</Route>
             <Route path="/a" component={AttestorQueue} />
             <Route path="/a/review/:fp">{(p) => <Review fp={p.fp} />}</Route>
@@ -48,6 +51,7 @@ export function App() {
             <Route path="/o/notes">{() => <AllNotes title="채권 관리" operator />}</Route>
             <Route path="/o/members" component={Members} />
             <Route path="/o/settings" component={Settings} />
+            <Route path="/o/measure" component={MeasurePage} />
             <Route path="/i" component={PoolPage} />
             <Route path="/p" component={PublicOverview} />
             <Route path="/p/vessels/:key">{(p) => <VesselPage vkey={p.key} />}</Route>

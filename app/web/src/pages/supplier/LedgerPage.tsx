@@ -1,0 +1,236 @@
+// 업체 자신의 장부 맞춰 보기(B-061 · A-166 · A-014 · A-168 · A-127 · A-123) + 배 제재 명단 확인(A-171).
+// 매출 장부와 은행 입금 내역을 tools/reconcile.py 로 맞춰 보고 입금됨/입금 대기/만기 지남을 보인다.
+// 체인에 보내지 않고 점수에 들어가지 않는다. 여기서 양식 7 초안도 내려받는다(tools/form7.py).
+import { useState } from 'react';
+import { RoleHint } from '../../components/Shell';
+import { ErrorBox, Panel, Spinner, Tag } from '../../components/ui';
+import {
+  LEDGER_NOTE, LEDGER_STATE_LABEL, SCREEN_NOTE, useGate1,
+  type LedgerInput, type LedgerResult, type LedgerState, type ScreenResult,
+} from '../../api/gate1';
+import { ApiFailure, type ApiError } from '../../api/types';
+import { downloadText } from '../../lib/csv';
+import { useSession } from '../../lib/session';
+import { FORM7_TITLE } from './Form7Preview';
+import './supplier.css';
+
+const STATE_CHIP: Record<LedgerState, string> = { paid: 'ok', paidLate: 'paidLate', partial: 'warn', unpaid: 'info', overdue: 'bad' };
+const STATES: LedgerState[] = ['paid', 'paidLate', 'partial', 'unpaid', 'overdue'];
+const KIND_LABEL: Record<string, string> = { 자동: '도구가 맞춤', 사람: '사람이 볼 것', 대기: '만기 전' };
+const toErr = (e: unknown): ApiError => (e instanceof ApiFailure ? e.error : { code: 'ClientError', message: String(e) });
+const kstToday = () => new Date(Date.now() + 9 * 3600_000).toISOString().slice(0, 10);
+
+type Box = 'permits' | 'invoices' | 'bank' | 'aliases';
+const BOXES: { k: Box; label: string; help: string }[] = [
+  { k: 'invoices', label: '매출 장부(송장)', help: 'invoice_no, permit_no, line_no, debtor, amount, issued_on, due_on' },
+  { k: 'bank', label: '은행 입금 내역', help: 'paid_on, remitter, amount, memo' },
+  { k: 'permits', label: '적재허가 줄', help: 'permit_no, line_no, vessel, loaded_on, amount, buyer (+ permit_total, krw, source_file, source_page)' },
+];
+
+export function SupplierLedger() {
+  const { role } = useSession();
+  const g = useGate1();
+  const [inp, setInp] = useState<LedgerInput & { aliases: string; asof: string; bankCharge: string }>({ permits: '', invoices: '', bank: '', aliases: '', asof: kstToday(), bankCharge: '0' });
+  const [label, setLabel] = useState<string | null>(null);
+  const [res, setRes] = useState<LedgerResult | null>(null);
+  const [busy, setBusy] = useState<string | null>(null);
+  const [error, setError] = useState<ApiError | null>(null);
+  const [f7msg, setF7msg] = useState<string | null>(null);
+  if (role && role.kind !== 'supplier') return <div className="page"><RoleHint kinds={['supplier']} label="업체" /></div>;
+
+  const run = async (what: string, fn: () => Promise<void>) => {
+    setBusy(what); setError(null);
+    try { await fn(); } catch (e) { setError(toErr(e)); }
+    setBusy(null);
+  };
+  const load = (src: 'sample' | 'app') => run(src, async () => {
+    const t = src === 'sample' ? await g.ledgerSample() : await g.ledgerFromApp();
+    setInp({ permits: t.permits, invoices: t.invoices, bank: t.bank, aliases: t.aliases, asof: t.asof, bankCharge: t.bankCharge });
+    setLabel(t.label); setRes(null); setF7msg(null);
+  });
+  const reconcile = () => run('rec', async () => { setRes(await g.reconcileLedger(inp)); });
+  const form7 = () => run('f7', async () => {
+    const out = await g.ledgerForm7(inp);
+    downloadText(out.filename, out.csv);
+    void g.recordOutput('ledger-form7').catch(() => undefined);
+    const krw = out.krwFrom === 'ledger' ? '원화는 장부의 krw 칸' : out.krwFrom === 'mixed' ? '원화는 장부 krw 칸과 시연 환율이 섞임' : '원화는 시연 환율';
+    setF7msg(`${out.kept.length}행을 담았습니다(뺀 행 ${out.dropped.length}). ${krw}.`);
+  });
+  const dl = (kind: 'ledger-csv' | 'ledger-md') => {
+    if (!res) return;
+    if (kind === 'ledger-csv') downloadText(`장부대조_${res.asof}.csv`, res.csv);
+    else downloadText(`장부대조_${res.asof}.md`, res.markdown, 'text/markdown;charset=utf-8');
+    void g.recordOutput(kind).catch(() => undefined);
+  };
+  const readFile = (k: Box) => (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    void file.text().then((t) => { setInp((x) => ({ ...x, [k]: t })); setRes(null); });
+    e.target.value = '';
+  };
+  const ready = inp.invoices.trim() && inp.permits.trim();
+
+  return (
+    <div className="page stack">
+      <div className="page-head">
+        <div>
+          <h1>내 장부 맞춰 보기</h1>
+          <p className="lead">매출 장부와 은행 입금 내역을 나란히 놓고 송장마다 입금됐는지, 기다리는지, 만기가 지났는지 봅니다. <Tag kind="offchain" /></p>
+        </div>
+        <div className="row">
+          <button type="button" className="btn secondary" onClick={() => load('sample')} disabled={!!busy} data-testid="ledger-sample">{busy === 'sample' && <Spinner />}합성 예시 넣기</button>
+          <button type="button" className="btn secondary" onClick={() => load('app')} disabled={!!busy} data-testid="ledger-from-app">{busy === 'app' && <Spinner />}앱에 올린 채권으로 채우기</button>
+        </div>
+      </div>
+      <div className="callout land">
+        <div className="t">업체 자신의 기록입니다 <Tag kind="synthetic" /></div>
+        <p className="small" style={{ marginTop: 4 }} data-testid="ledger-note">{LEDGER_NOTE}</p>
+      </div>
+      <ErrorBox error={error} />
+
+      <Panel title="넣을 표" meta={label ?? 'CSV 글을 붙여 넣거나 파일을 고릅니다. 첫 줄은 칸 이름'}>
+        <div className="ledger-inputs">
+          {BOXES.map((b) => (
+            <div className="field" key={b.k}>
+              <label htmlFor={`ledger-${b.k}`}>{b.label}</label>
+              <textarea id={`ledger-${b.k}`} className="input mono" spellCheck={false} value={inp[b.k]} onChange={(e) => { setInp((x) => ({ ...x, [b.k]: e.target.value })); setRes(null); }} />
+              <span className="help">{b.help}</span>
+              <input type="file" accept=".csv,.txt,text/csv,text/plain" aria-label={`${b.label} 파일`} onChange={readFile(b.k)} />
+            </div>
+          ))}
+        </div>
+        <details style={{ marginTop: 12 }}>
+          <summary className="small">송금인 별칭(선택)</summary>
+          <div className="field" style={{ marginTop: 8 }}>
+            <label htmlFor="ledger-aliases">debtor, remitter_alias</label>
+            <textarea id="ledger-aliases" className="input mono" spellCheck={false} rows={3} value={inp.aliases} onChange={(e) => setInp((x) => ({ ...x, aliases: e.target.value }))} />
+            <span className="help">은행 내역의 송금인 이름이 장부의 채무자 이름과 다를 때 적습니다.</span>
+          </div>
+        </details>
+        <div className="ledger-opts" style={{ marginTop: 12 }}>
+          <div className="field">
+            <label htmlFor="ledger-asof">기준일</label>
+            <input id="ledger-asof" className="input" type="date" value={inp.asof} onChange={(e) => setInp((x) => ({ ...x, asof: e.target.value }))} />
+          </div>
+          <div className="field">
+            <label htmlFor="ledger-charge">은행 수수료로 볼 부족분 상한</label>
+            <input id="ledger-charge" className="input" inputMode="decimal" value={inp.bankCharge} onChange={(e) => setInp((x) => ({ ...x, bankCharge: e.target.value }))} />
+          </div>
+          <button type="button" className="btn route" onClick={reconcile} disabled={!!busy || !ready} data-testid="ledger-run">{busy === 'rec' && <Spinner />}맞춰 보기</button>
+          <button type="button" className="btn secondary" onClick={form7} disabled={!!busy || !inp.permits.trim()} data-testid="ledger-form7">{busy === 'f7' && <Spinner />}양식 7 초안 내려받기</button>
+        </div>
+        {f7msg && <p className="small" style={{ marginTop: 8 }} data-testid="ledger-form7-msg">{f7msg} {FORM7_TITLE}. 부산항만공사의 확인·인증이 아니고, 원본 적재허가서를 붙여 냅니다.</p>}
+      </Panel>
+
+      {res && <LedgerResultView res={res} onDl={dl} />}
+      <ScreenPanel />
+    </div>
+  );
+}
+
+function LedgerResultView({ res, onDl }: { res: LedgerResult; onDl: (k: 'ledger-csv' | 'ledger-md') => void }) {
+  return (
+    <>
+      <Panel title={`맞춰 본 결과 · 기준일 ${res.asof}`} meta={`송장 ${res.summary.invoices}건 · ${res.source}`}
+        actions={<span className="row" style={{ gap: 6 }}>
+          <button type="button" className="btn small secondary" onClick={() => onDl('ledger-csv')} data-testid="ledger-dl-csv">CSV</button>
+          <button type="button" className="btn small secondary" onClick={() => onDl('ledger-md')}>정리 글(.md)</button>
+        </span>}
+        className="flush">
+        <div className="pb">
+          <div className="row" style={{ gap: 8, flexWrap: 'wrap' }} data-testid="ledger-counts">
+            {STATES.map((s) => <span key={s} className={`chip ${STATE_CHIP[s]}`} data-state={s} data-count={res.counts[s]}>{LEDGER_STATE_LABEL[s]} {res.counts[s]}</span>)}
+          </div>
+          <p className="tiny sub" style={{ marginTop: 6 }}>「입금 미확인」은 이 은행 내역에서 입금을 찾지 못했다는 뜻입니다. 돈을 받지 못했다는 확정이 아닙니다. 사람이 볼 줄 {res.summary.review}건.</p>
+        </div>
+        <div className="tbl-wrap ledger-table">
+          <table className="tbl" data-testid="ledger-table">
+            <thead><tr><th>송장</th><th>허가 · 줄</th><th>채무자</th><th className="r">금액</th><th>만기</th><th>상태</th><th>입금</th><th>볼 것</th></tr></thead>
+            <tbody>{res.rows.map((r) => (
+              <tr key={r.invoiceNo} data-invoice={r.invoiceNo} data-state={r.state}>
+                <td className="mono">{r.invoiceNo}</td>
+                <td className="mono small">{r.permitNo} · {r.lineNo}</td>
+                <td>{r.debtor}</td>
+                <td className="r num">{r.amount}</td>
+                <td>{r.dueOn}</td>
+                <td><span className={`chip ${STATE_CHIP[r.state]}`}>{LEDGER_STATE_LABEL[r.state]}</span><div className="tiny sub">{KIND_LABEL[r.kind] ?? r.kind}</div></td>
+                <td className="small">{r.paid.length ? r.paid.map((p, i) => <div key={i}>{p.date} {p.amount}{p.byAlias ? ' (별칭)' : ''}{p.charge !== '0' && p.charge !== '0.00' ? ` · 수수료 ${p.charge}` : ''}</div>) : '—'}</td>
+                <td className="small">{[r.permitCheck !== '맞음' ? `허가 줄: ${r.permitCheck}` : '', r.buyerCheck !== '일치' ? r.buyerCheck : '', ...r.reasons].filter(Boolean).join(' · ') || '—'}</td>
+              </tr>
+            ))}</tbody>
+          </table>
+        </div>
+        <ul className="ledger-cards" data-testid="ledger-cards">
+          {res.rows.map((r) => (
+            <li key={r.invoiceNo} data-state={r.state}>
+              <div className="row" style={{ justifyContent: 'space-between', gap: 8 }}>
+                <b className="mono">{r.invoiceNo}</b><span className={`chip ${STATE_CHIP[r.state]}`}>{LEDGER_STATE_LABEL[r.state]}</span>
+              </div>
+              <div className="small">{r.debtor} · <span className="num">{r.amount}</span> · 만기 {r.dueOn}</div>
+              <div className="tiny sub">{r.permitNo} · 줄 {r.lineNo}{r.reasons.length ? ` · ${r.reasons.join(' · ')}` : ''}</div>
+            </li>
+          ))}
+        </ul>
+      </Panel>
+      <div className="grid-2e">
+        <Panel title="장부에 없는 입금" meta={`${res.unmatched.length}건`}>
+          {res.unmatched.length === 0 ? <p className="small sub">모든 입금이 송장에 붙었습니다.</p> : (
+            <ul className="list">{res.unmatched.map((u, i) => <li key={i} className="small" style={{ padding: '6px 0' }}>{u.date} · {u.remitter} · <span className="num">{u.amount}</span> · {u.why}</li>)}</ul>
+          )}
+        </Panel>
+        <Panel title="청구 증빙 묶음" meta={`묶음 ${res.bundle.length} · 먼저 볼 것 ${res.hold.length}`}>
+          <p className="small">만기가 지났고 입금을 찾지 못한 송장입니다. 원본 허가서와 송장을 함께 묶습니다.</p>
+          <p className="small mono" data-testid="ledger-bundle">{res.bundle.join(', ') || '없음'}</p>
+          {res.hold.length > 0 && <p className="small">묶기 전에 볼 것: <span className="mono">{res.hold.join(', ')}</span></p>}
+        </Panel>
+      </div>
+    </>
+  );
+}
+
+/** 배 제재 명단 확인(A-171): tools/screen.py 를 합성 명단에 돌리고 명단 해시를 보인다 */
+function ScreenPanel() {
+  const g = useGate1();
+  const [q, setQ] = useState('');
+  const [res, setRes] = useState<ScreenResult | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<ApiError | null>(null);
+  const go = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const v = q.trim();
+    if (!v) return;
+    setBusy(true); setError(null);
+    try { setRes(await g.screen(/^\d{7}$/.test(v) ? { imo: v } : { vessel: v })); } catch (err) { setError(toErr(err)); setRes(null); }
+    setBusy(false);
+  };
+  const r = res?.result;
+  return (
+    <Panel title={<>배 제재 명단 확인 <Tag kind="demo" /></>} meta="tools/screen.py · 합성 명단">
+      <form className="row" style={{ gap: 8, flexWrap: 'wrap', alignItems: 'flex-end' }} onSubmit={go}>
+        <div className="field" style={{ flex: '1 1 14em' }}>
+          <label htmlFor="screen-q">선명 또는 IMO 7자리</label>
+          <input id="screen-q" className="input" value={q} onChange={(e) => setQ(e.target.value)} placeholder="합성선 S-08 또는 9000001" />
+        </div>
+        <button type="submit" className="btn secondary" disabled={busy || !q.trim()} data-testid="screen-run">{busy && <Spinner />}명단 확인</button>
+      </form>
+      <ErrorBox error={error} />
+      {res && (
+        <div style={{ marginTop: 10 }} data-testid="screen-result">
+          <p>
+            {!r ? <span className="chip ok">명단에 없음</span>
+              : r.listed ? <span className="chip bad">제재 명단에 있음</span>
+                : r.detained || r.shadow_fleet ? <span className="chip warn">주의 표시 있음</span> : <span className="chip ok">명단에 없음</span>}
+            {' '}<span className="small">IMO {res.query.imo ?? '—'}{res.query.syntheticImo ? '(합성 번호)' : ''}{res.query.vessel ? ` · ${res.query.vessel}` : ''}</span>
+          </p>
+          {r && r.risks.length > 0 && <p className="small">{r.risks.join(' · ')}{r.sources.length ? ` (출처 ${r.sources.join(', ')})` : ''}</p>}
+          <dl className="kv small">
+            <dt>명단</dt><dd>{res.listName} · {res.listRows}줄</dd>
+            <dt>명단 해시</dt><dd className="mono" style={{ wordBreak: 'break-all' }} data-testid="screen-hash">{res.listHash}</dd>
+            <dt>확인 시각</dt><dd>{new Date(res.screenedAt * (res.screenedAt < 1e12 ? 1000 : 1)).toLocaleString('ko-KR')}</dd>
+          </dl>
+          <p className="tiny sub">{res.note || SCREEN_NOTE}</p>
+        </div>
+      )}
+    </Panel>
+  );
+}

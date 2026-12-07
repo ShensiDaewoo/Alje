@@ -37,7 +37,7 @@ export function navFor(kind: RoleKind | undefined): NavItem[] {
     case 'supplier':
       return [
         { href: '/s', label: '대시보드', icon: 'home' }, { href: '/s/new', label: '허가서 올리기', icon: 'upload' },
-        { href: '/s/notes', label: '내 채권', icon: 'list' }, { href: '/s/report', label: '실적표', icon: 'file' }, pub,
+        { href: '/s/notes', label: '내 채권', icon: 'list' }, { href: '/s/report', label: '양식 7 초안', icon: 'file' }, { href: '/s/ledger', label: '장부 대조', icon: 'bank' }, pub,
       ];
     case 'attestor':
       return [{ href: '/a', label: '서명 대기열', icon: 'check' }, { href: '/a/vessels', label: '배 심사·입항', icon: 'ship' }, { href: '/a/notes', label: '모든 채권', icon: 'list' }, pub];
@@ -45,7 +45,7 @@ export function navFor(kind: RoleKind | undefined): NavItem[] {
       return [
         { href: '/o', label: '선지급', icon: 'advance' }, { href: '/o/bank', label: '은행 내역 대조', icon: 'bank' },
         { href: '/o/notes', label: '채권 관리', icon: 'list' }, { href: '/a/vessels', label: '입항 확인', icon: 'ship' },
-        { href: '/o/members', label: '회원·투자자', icon: 'users' }, { href: '/o/settings', label: '설정·멈춤', icon: 'gear' }, pub,
+        { href: '/o/members', label: '회원·투자자', icon: 'users' }, { href: '/o/settings', label: '설정·멈춤', icon: 'gear' }, { href: '/o/measure', label: '시연 측정', icon: 'pool' }, pub,
       ];
     case 'investor': case 'junior':
       return [{ href: '/i', label: '풀과 내 지분', icon: 'pool' }, pub];
