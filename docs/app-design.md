@@ -123,7 +123,10 @@ app/
 | vessels · vessels/:key · screening · calls | 됨 | 운영자의 입항·심사 서명은 검증 자리 0 키 |
 | debtors · debtors/:key | 됨 | 별칭 포함 |
 | pool/{deposit, withdraw, junior-deposit, junior-withdraw} · suppliers/:pubkey/release-reserve · members · admin/pause | 됨 | |
-| reports/form7.csv | 됨 | `tools/form7.py`. 적재 허가 일자는 허가서를 올린 날로 둔다(시연) |
+| reports/form7.csv | 됨 | `tools/form7.py`. 부산항만공사 「선용품 선적 실적 확인서」(양식 7) 초안 표기, 공사 확인·인증 아님·원본 첨부 문구. 적재 허가 일자는 업체가 적은 허가일자(`permitDate`), 없으면 올린 날(시연). 원본 위치에 쪽수 |
+| (추가) gate1/ledger · gate1/ledger/form7 · gate1/ledger/sample · gate1/ledger/from-app | 됨 | 업체 자신의 장부 맞춰 보기(`tools/reconcile.py`)와 장부에서 양식 7(`tools/form7.py`, 원화는 장부 krw 칸). 체인 밖, 점수에 안 들어감 |
+| (추가) gate1/screen · gate1/screen/list | 됨 | `tools/screen.py` 를 합성 명단에 돌려 명단 해시·결과. 상업 이용 라이선스 [미] |
+| (추가) metrics/registration · metrics/output · metrics/supplier · metrics/summary | 됨 | 시연 측정: 브라우저가 잰 등록 시간, 첫 완성 출력, 달별·둘째 달. 체인 밖 |
 | events | 됨 | SSE |
 | demo/reset · demo/seed | 됨 | reset 은 서버가 띄운 검증기일 때만 |
 | (추가) GET quote · files/:sha · audit, POST notes/:fp/repay | 됨 | quote 는 읽기 전용 근사(체인의 한도·순서 검사와 같은 규칙) |
