@@ -39,7 +39,7 @@ export const SCENE = {
 
 const STEPS: { id: string; label: string }[] = [
   { id: 'vessel', label: '합성선 S-08: 제재 심사와 기항 두 번' },
-  { id: 'first', label: '앞선 거래 두 건(A 앞, B 앞): 금융 없이 기록, 입금 확인' },
+  { id: 'first', label: '앞선 거래 두 건(A 앞, B 앞): 금융 없이 기록, 심사 담당 두 사람의 입금 확인 서명(합성)' },
   { id: 'lines', label: '허가서 한 장(금액합계 8,000), 줄 1 A 4,800, 줄 2 B 3,200' },
   { id: 'reject', label: '셋째 줄과 같은 줄 다시 올리기: 프로그램이 거절' },
   { id: 'verify', label: '심사 담당 두 사람의 서류 대조' },

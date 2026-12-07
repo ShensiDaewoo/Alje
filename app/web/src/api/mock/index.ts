@@ -10,6 +10,7 @@ import type {
 import { ApiFailure } from '../types';
 import { D, MockChain, P, fail, statusCode, type MNote, type MVessel, type OpResult } from './core';
 import { seed } from './seed';
+import { buildScene, sceneView } from './scene';
 import { hex64, normName, sleep } from './util';
 import { parseCsv } from '../../lib/csv';
 import { renderSamplePermit } from '../../lib/samplePermit';
@@ -232,7 +233,7 @@ export class MockApi implements Api {
     if (!input.maskConfirmed) return fail('MaskNotConfirmed');
     if (!input.maskedImage) return { ok: false, error: { code: 'PhotoMissing', message: '가린 허가서 사진이 없습니다', hint: '사진 단계에서 사진을 고르고 가린 뒤 다시 하세요.' } };
     const v = c.vessel(input.vesselId || '') ?? c.vessel(input.vesselName.replace(/^합성선\s*/, '')) ?? c.vessel(input.vesselName);
-    if (!v) return { ok: false, error: { code: 'VesselUnknown', message: '이 선명의 선박 계정이 없습니다', hint: '오프라인 모의에는 합성선 S-02~S-08만 있습니다. 실제 서버는 IMO 번호로 선박 계정을 엽니다(open_vessel).' } };
+    if (!v) return { ok: false, error: { code: 'VesselUnknown', message: '이 선명의 선박 계정이 없습니다', hint: '오프라인 모의에는 합성선 S-01~S-08만 있습니다. 실제 서버는 IMO 번호로 선박 계정을 엽니다(open_vessel).' } };
     const permitNo = input.permitNo.trim().toUpperCase();
     if (!permitNo) return { ok: false, error: { code: 'BadPermitNo', message: '신청번호가 비었습니다' } };
     const pk = hex64('PERMIT|' + permitNo + '|' + v.label);
@@ -465,6 +466,13 @@ export class MockApi implements Api {
     return { filename: `form7-${s.id}-합성.csv`, csv };
   }
   subscribe(cb: (ev: { type: string; fp?: string }) => void) { this.listeners.add(cb); return () => { this.listeners.delete(cb); }; }
+  demoScene() { return this.read(() => sceneView(this.c)); }
+  /** 모의에서는 장면이 처음 자료에 들어 있다. fresh 면 처음 자료로 돌아가고, 없으면 지금 시각 기준으로 세운다 */
+  async demoScenePrepare(opts: { fresh?: boolean } = {}) {
+    if (opts.fresh) await this.demoReset();
+    else { await sleep(300); buildScene(this.c); this.emit('changed'); }
+    return sceneView(this.c);
+  }
   async demoReset() {
     await sleep(200);
     this.c = new MockChain(); seed(this.c); this.seededImages.clear();

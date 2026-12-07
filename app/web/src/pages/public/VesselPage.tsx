@@ -1,6 +1,7 @@
 import { Link } from 'wouter';
 import { ScoreGauge } from '../../components/charts';
 import { NoteList } from '../../components/NoteList';
+import { VesselNextInvoices } from '../../components/DemoParts';
 import { ErrorBox, Fig, Ledger, Loading, Panel, Tag } from '../../components/ui';
 import { chainTime, realAgo, short, usd } from '../../lib/format';
 import { useChainNow, useData } from '../../lib/session';
@@ -56,6 +57,7 @@ export function VesselPage({ vkey }: { vkey: string }) {
           </Panel>
         </div>
       </div>
+      <VesselNextInvoices vessel={v.label ?? v.key} notes={notes ?? []} />
       <Panel title="이 배의 채권" className="flush">
         <NoteList notes={notes ?? []} showSupplier filterable={false} />
       </Panel>

@@ -5,12 +5,14 @@ import { relDays, usd, pct } from '../lib/format';
 import { useChainNow, useSession } from '../lib/session';
 import { ActionBar } from './ActionBar';
 import { Empty, MiniTrack, StatusChip } from './ui';
+import { UnpaidChip, isUnpaid } from './DemoParts';
 
-export const FILTERS: { id: string; label: string; match: (s: NoteStatus) => boolean }[] = [
+export const FILTERS: { id: string; label: string; match: (s: NoteStatus, n?: NoteX, now?: number) => boolean }[] = [
   { id: 'all', label: '전체', match: () => true },
   { id: 'open', label: '진행 중', match: (s) => s === 'registered' },
   { id: 'advanced', label: '선지급됨', match: (s) => s === 'advanced' },
   { id: 'trouble', label: '연체·분쟁', match: (s) => s === 'overdue' || s === 'disputed' },
+  { id: 'unpaid', label: '입금 미확인', match: (_s, n, now) => !!n && now !== undefined && isUnpaid(n, now) },
   { id: 'closed', label: '닫힘', match: (s) => s === 'repaid' },
   { id: 'gone', label: '취소·상각', match: (s) => s === 'cancelled' || s === 'defaulted' },
 ];
@@ -25,9 +27,9 @@ export function NoteList({ notes, showActions = false, showSupplier = false, fil
   const list = useMemo(() => {
     const m = FILTERS.find((x) => x.id === f)!;
     const qq = q.trim().toLowerCase();
-    return notes.filter((n) => m.match(n.status) && (!qq || [n.vessel.label, n.debtor.label, n.offchain?.permitNoMasked, n.invoiceNo, n.supplier.label].some((s) => s?.toLowerCase().includes(qq))));
-  }, [notes, f, q]);
-  const counts = useMemo(() => Object.fromEntries(FILTERS.map((x) => [x.id, notes.filter((n) => x.match(n.status)).length])), [notes]);
+    return notes.filter((n) => m.match(n.status, n, now) && (!qq || [n.vessel.label, n.debtor.label, n.offchain?.permitNoMasked, n.invoiceNo, n.supplier.label].some((s) => s?.toLowerCase().includes(qq))));
+  }, [notes, f, q, now]);
+  const counts = useMemo(() => Object.fromEntries(FILTERS.map((x) => [x.id, notes.filter((n) => x.match(n.status, n, now)).length])), [notes, now]);
 
   return (
     <div>
@@ -47,7 +49,7 @@ export function NoteList({ notes, showActions = false, showSupplier = false, fil
           {list.map((n) => (
             <li key={n.fp}>
               <Link href={`/notes/${n.fp}`} className="nrow" data-fp={n.fp}>
-                <span><StatusChip status={n.status} impaired={n.impaired} /></span>
+                <span><StatusChip status={n.status} impaired={n.impaired} /><UnpaidChip n={n} now={now} /></span>
                 <span>
                   <span className="t">{n.vessel.label ?? '배'} · 줄 {n.line}</span>
                   <span className="s" style={{ display: 'block' }}>{showSupplier && n.supplier.label ? n.supplier.label + ' · ' : ''}<span className="mono">{n.offchain?.permitNoMasked ?? n.permitKey.slice(0, 10)}</span></span>

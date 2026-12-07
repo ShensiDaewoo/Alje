@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import type { ApiError, PoolMoveKind } from '../../api/types';
 import { LossLayers } from '../../components/charts';
+import { PilotLossTable } from '../../components/DemoParts';
 import { Dialog, MoneyMove } from '../../components/Dialog';
 import { RoleHint } from '../../components/Shell';
 import { ErrorBox, Fig, Ledger, Loading, Panel, Spinner, Tag } from '../../components/ui';
@@ -67,6 +68,7 @@ export function PoolPage() {
           </Panel>
         </div>
       </div>
+      <PilotLossTable />
     </div>
   );
 }

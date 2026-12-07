@@ -6,6 +6,7 @@ import {
   type PermitInput, type PermitResult, type PoolMoveKind, type PoolView, type Quote, type QuoteQuery, type RoleX, type TxResult,
   type VesselX,
 } from './types';
+import type { DemoScene } from './types';
 import { localQuote } from './quoteLocal';
 
 const BASE = '/api';
@@ -180,4 +181,10 @@ export class HttpApi implements Api {
     return () => es?.close();
   }
   async demoReset() { const r = await this.tx('/demo/reset', {}); return { ok: r.ok }; }
+  demoScene() { return this.get<DemoScene>('/demo/scene'); }
+  async demoScenePrepare(opts: { fresh?: boolean } = {}) {
+    const { status, json } = await this.raw('POST', '/demo/scene', opts);
+    if (status >= 400 || (json && typeof json === 'object' && (json as { ok?: boolean }).ok === false)) throw new ApiFailure(asError(json, status), status);
+    return json as DemoScene;
+  }
 }
