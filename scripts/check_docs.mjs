@@ -75,14 +75,7 @@ const namedRun = (line) => {
 };
 
 // 미룬 것: [파일, 규칙 이름(앞부분만 적어도 된다), 이유]. 이 검사를 고치는 쪽이 손댈 수 없는 문서의 어긋남만 둔다
-const AUTO_WHY = '화면 문구 검사(A-229)를 새로 넣으며 찾았다. 은행 CSV를 송장번호로 맞춘 줄의 이름표를 "송장번호로 맞춤(사람 확인)"처럼 바꿀 것. 앱 화면·서버·앱 문서는 다른 작업 갈래가 고친다';
-const DEFER = [
-  ['docs/app-design.md', '자동 대조·자동 일치', AUTO_WHY],
-  ['app/README.md', '자동 대조·자동 일치', AUTO_WHY],
-  ['app/web/src/api/mock/index.ts', '자동 대조·자동 일치', AUTO_WHY],
-  ['app/web/src/pages/operator/Bank.tsx', '자동 대조·자동 일치', AUTO_WHY],
-  ['app/server/src/bank.ts', '자동 대조·자동 일치', AUTO_WHY],
-];
+const DEFER = [];
 
 // 다시 나타나면 안 되는 옛 주장
 const STALE = [
