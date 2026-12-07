@@ -4,7 +4,7 @@ export * from '@shared/types';
 import type {
   BankApplyResult, BankStatementResult, DebtorX, FileInput, FileRef, Health, MatchProposal, MemberOp, NoteDetail, NoteInput,
   NoteActionPath, NoteQuery, NoteX, ParamItem, PermitInput, PermitResult, PoolMoveInput, PoolMoveKind, PoolView, Quote, QuoteQuery,
-  RoleX, TxResult, VesselX, ApiError,
+  RoleX, TxResult, VesselX, ApiError, PermitCheckResult, ReviewInput, ReviewMetrics, SupplementInput,
 } from '@shared/types';
 
 export type FileRefX = FileRef;
@@ -40,6 +40,12 @@ export interface Api {
   form7(supplierPubkey: string): Promise<{ filename: string; csv: string }>;
   subscribe(cb: (ev: { type: string; fp?: string }) => void): () => void;
   demoReset(): Promise<{ ok: boolean }>;
+  // 심사(체인 밖): 허가 지문 다시 맞추기·점검표·보완 요청·지표
+  permitCheck(fp: string, body: { permitNo: string; vesselId: string }): Promise<PermitCheckResult>;
+  saveReview(fp: string, body: ReviewInput): Promise<TxResult>;
+  requestSupplement(fp: string, body: SupplementInput): Promise<TxResult>;
+  answerSupplement(fp: string, id: number, answer: string): Promise<TxResult>;
+  reviewMetrics(): Promise<ReviewMetrics>;
 }
 
 /** GET 실패(서버가 오류 모양을 돌려주거나 닿지 않음) */

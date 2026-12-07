@@ -11,7 +11,9 @@ const ROLE_DEFS = [
   { id: 'supplierB', kind: 'supplier', label: '남항 선박용품 B(합성)', short: '업체 B' },
   { id: 'att1', kind: 'attestor', label: '심사 담당 1(매입 금융회사)', short: '심사 담당 1', attestorIndex: 1 },
   { id: 'att2', kind: 'attestor', label: '심사 담당 2(매입 금융회사)', short: '심사 담당 2', attestorIndex: 2 },
-  { id: 'admin', kind: 'admin', label: '운영자(매입 금융회사, 합성)', short: '운영자', attestorIndex: 0 },
+  // 관리자 키는 매입 금융회사가 쥔다. 검증 자리 0은 운영자(입항 기록 대조)의 다른 키다
+  { id: 'admin', kind: 'admin', label: '매입 금융회사(관리자, 합성)', short: '매입 금융회사' },
+  { id: 'att0', kind: 'operator', label: '운영자(검증 자리 0, 입항 기록 대조, 합성)', short: '운영자', attestorIndex: 0 },
   { id: 'investor', kind: 'investor', label: '선순위 투자자(합성)', short: '투자자' },
   { id: 'junior', kind: 'junior', label: '후순위 투자자(합성)', short: '후순위' },
   { id: 'public', kind: 'public', label: '공개 조회', short: '공개' },
@@ -97,7 +99,10 @@ export function seed(c: MockChain) {
     const r = c.run(id, role, fp, body, at(d));
     if (!r.ok) throw new Error(`seed ${id} ${r.error.code} ${r.error.hint ?? ''}`);
   };
-  const verify2 = (fp: string, d: number) => { run('verifyDocument', 'att1', fp, d); run('verifyDocument', 'att2', fp, d); };
+  // 대조 서명과 함께 점검표(체인 밖)를 남긴다. 합성 자료는 모두 확인한 것으로 둔다
+  const ALL = { q2: true, q3: true, q5: true, q7: true, ext: true };
+  const verify1 = (role: string, fp: string, d: number) => { run('verifyDocument', role, fp, d); c.saveReview(fp, role, ALL, true, '합성 자료', at(d)); };
+  const verify2 = (fp: string, d: number) => { verify1('att1', fp, d); verify1('att2', fp, d); };
   // 첫 거래: 입금 날 대조 → 업체 수금 신고 → 입금 확인 서명(금융 없음)
   const firstDeal = (supplier: string, vessel: string, debtor: string, face: number, d: number, paidD: number) => {
     const pk = permit(supplier, vessel, face, d);
@@ -114,7 +119,7 @@ export function seed(c: MockChain) {
   firstDeal('supplierA', 'S-03', '합성 외국 법인 B', 1800, -112, -64);
   firstDeal('supplierA', 'S-02', '합성 외국 선박관리회사 A', 2200, -110, -62);
 
-  // 갚지 않은 배(상각까지): 업체 B · 합성선 S-07 · 합성 선사 D
+  // 채무자가 갚지 않은 배(상각까지): 업체 B · 합성선 S-07 · 합성 선사 D
   {
     const pk = permit('supplierB', 'S-07', 4400, -95);
     const fp = note('supplierB', pk, 1, '합성 선사 D', 4400, 55, -95);
@@ -152,7 +157,7 @@ export function seed(c: MockChain) {
   {
     const pk = permit('supplierA', 'S-04', 6000, -2);
     const fp = note('supplierA', pk, 1, '관리회사 M(합성)', 6000, 60, -2);
-    receipt('supplierA', fp, -2); run('verifyDocument', 'att1', fp, -1);
+    receipt('supplierA', fp, -2); verify1('att1', fp, -1);
   }
   // 첫 거래(합성 용선사 K): 사지 않고 기록만
   {

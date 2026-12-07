@@ -1,5 +1,8 @@
 // 오프라인 모의 API. 서버(app/server)와 같은 모양으로 답하지만 이 브라우저 안에서만 돈다.
-import type { ActionId, BankLine, DebtorX, FileInput, MatchProposal, NoteView, PoolView, TxResult } from '@shared/types';
+import type {
+  ActionId, BankLine, DebtorX, FileInput, MatchProposal, NoteView, PermitCheckResult, PoolView, ReviewChecks, ReviewInput, ReviewMetrics,
+  SupplementDoc, SupplementInput, TxResult,
+} from '@shared/types';
 import { errorInfo } from '../errors';
 import { money, usdToMicro } from '../money';
 import * as R from '../rules';
@@ -13,6 +16,8 @@ import { seed } from './seed';
 import { hex64, normName, sleep } from './util';
 import { parseCsv } from '../../lib/csv';
 import { renderSamplePermit } from '../../lib/samplePermit';
+
+const DOC_LABEL: Record<SupplementDoc, string> = { permit: '적재허가서', receipt: '인수증', po: '발주서', invoice: '송장', debtor: '발주 회사 칸', other: '그 밖' };
 
 const PATH_TO_ACTION: Record<NoteActionPath, ActionId> = {
   countersign: 'countersign', verify: 'verifyDocument', advance: 'advance', payment: 'recordPayment', 'attest-paid': 'attestPaid',
@@ -83,7 +88,16 @@ export class MockApi implements Api {
       recipient: n.recipient, receiptAttached: !!n.receipt, invoiceNo: n.invoiceNo, permitNo: pm.permitNoMasked,
       offchain: { permitNoMasked: pm.permitNoMasked, vesselName: v.name, debtorName: n.debtorName || undefined, invoiceNo: n.invoiceNo, files, permitFields: pm.fields },
       actions: c.actionsFor(n, this.roleId, now),
+      review: this.reviewFor(n),
     };
+  }
+  /** 보완 사유·회신과 점검표 메모는 매입 금융회사 쪽과 그 채권의 업체만 본다(서버 reviewFor 와 같음) */
+  private reviewFor(n: MNote) {
+    const rv = this.c.reviewView(n);
+    const r = this.c.role(this.roleId);
+    const insider = !!r && (r.kind === 'attestor' || r.kind === 'admin' || r.kind === 'operator' || (r.kind === 'supplier' && r.id === n.supplier));
+    if (insider) return rv;
+    return { ...rv, records: rv.records.map(({ memo: _m, ...x }) => x), supplements: rv.supplements.map(({ answer: _a, ...x }) => ({ ...x, reason: '(사유는 매입 금융회사와 그 업체만 봅니다)' })) };
   }
   private seedImage(pk: string): string | undefined {
     if (this.seededImages.has(pk)) return this.seededImages.get(pk);
@@ -125,6 +139,7 @@ export class MockApi implements Api {
     return this.read(() => ({
       rpc: '(오프라인 모의: 이 브라우저 안)', cluster: 'other', validatorUp: true, programDeployed: true, configReady: true,
       chainTime: this.c.now(), demo: { secondsPerDay: D, signing: 'server-demo-keys', mock: true }, programId: '(모의) HJ' + hex64('program').slice(0, 30),
+      adminMatches: true, adminNotAttestor: true,
     } as HealthX));
   }
   roles(): Promise<RoleX[]> {
@@ -159,7 +174,7 @@ export class MockApi implements Api {
       { key: 'secondsPerDay', label: '시연 배속', value: D, unit: '초/일', display: `하루 = ${D}초`, group: '시간' },
       { key: 'tenor', label: '만기 범위', value: `${P.minTenorDays}-${P.maxTenorDays}`, unit: '일', display: `${P.minTenorDays}~${P.maxTenorDays}일`, group: '시간' },
       { key: 'grace', label: '만기 뒤 유예', value: P.graceDays, unit: '일', display: d(P.graceDays), group: '시간', note: '이 기간이 지나야 연체로 표시합니다' },
-      { key: 'postingLag', label: '입금 반영 기간', value: P.postingLagDays, unit: '일', display: d(P.postingLagDays), group: '시간', note: '이 기간 동안 선지급한 채권은 운영자만 연체로 표시합니다' },
+      { key: 'postingLag', label: '입금 반영 기간', value: P.postingLagDays, unit: '일', display: d(P.postingLagDays), group: '시간', note: '이 기간 동안 선지급한 채권은 매입 금융회사(관리자)만 연체로 표시합니다' },
       { key: 'writeoff', label: '상각까지', value: P.writeoffDays, unit: '일', display: '만기 뒤 ' + d(P.writeoffDays), group: '시간' },
       { key: 'registerWindow', label: '등록 가능 기간', value: P.registerWindowDays, unit: '일', display: '인수 뒤 ' + d(P.registerWindowDays), group: '시간' },
       { key: 'screeningMaxAge', label: '제재 심사 유효 기간', value: P.screeningMaxAgeDays, unit: '일', display: d(P.screeningMaxAgeDays), group: '시간' },
@@ -272,7 +287,132 @@ export class MockApi implements Api {
       const chg = usdToMicro(Number(body.bankChargeUsd ?? 0));
       return this.write(() => this.c.repay(this.roleId, fp, amt, Number(body.paidOn ?? this.c.now()), chg), fp);
     }
+    if (path === 'verify' && body.review && typeof body.review === 'object') return this.verifyWithReview(fp, body.review as ReviewInput);
     return this.write(() => this.c.run(PATH_TO_ACTION[path], this.roleId, fp, body), fp);
+  }
+
+  // ───────── 심사(체인 밖, 서버 review.ts 와 같은 규칙) ─────────
+  private permitMatch(pk: string, permitNo: string, vesselId: string): PermitCheckResult {
+    const raw = vesselId.trim();
+    // 합성선은 SYN-S-02 · S-02 · 합성선 S-02 어느 것으로 넣어도 같은 배로 본다. 모르는 값은 그대로 쓴다(실무 IMO)
+    const v = this.c.vessel(raw) ?? this.c.vessel(raw.replace(/^SYN-/i, '')) ?? this.c.vessel(raw.replace(/^합성선\s*/, ''));
+    const used = v ? 'SYN-' + v.label : raw;
+    const computed = hex64('PERMIT|' + permitNo.trim().toUpperCase() + '|' + (v ? v.label : raw));
+    const match = computed === pk;
+    return {
+      match, computed, expected: pk, vesselIdUsed: used,
+      note: match ? '다시 만든 허가 지문이 채권의 허가 지문과 같습니다.' : '다시 만든 허가 지문이 채권의 허가 지문과 다릅니다. 업체가 다른 지문을 적어 냈거나 원본 값이 다릅니다. 서명하지 않습니다.',
+    };
+  }
+  private checksOf(b: Partial<ReviewInput>): ReviewChecks {
+    return { q2: b.q2 === true, q3: b.q3 === true, q5: b.q5 === true, q7: b.q7 === true, ext: b.ext === true, ...(b.notice !== undefined ? { notice: !!b.notice } : {}), ...(b.account !== undefined ? { account: !!b.account } : {}) };
+  }
+  private reviewer(): string | null {
+    const r = this.c.role(this.roleId);
+    return r && r.kind === 'attestor' && (r.attestorIndex === 1 || r.attestorIndex === 2) ? null : '점검표와 보완 요청은 심사 담당(자리 1·2)이 합니다.';
+  }
+  private offFail(code: string, message: string, hint?: string): { ok: false; error: { code: string; message: string; hint?: string } } {
+    return { ok: false, error: { code, message, ...(hint ? { hint } : {}) } };
+  }
+  async permitCheck(fp: string, body: { permitNo: string; vesselId: string }): Promise<PermitCheckResult> {
+    await sleep(120);
+    const n = this.c.note(fp);
+    if (!n) throw new ApiFailure({ code: 'NoteNotFound', message: '그런 채권이 없습니다.' }, 404);
+    if (!body.permitNo?.trim() || !body.vesselId?.trim()) throw new ApiFailure({ code: 'BadInput', message: '원본 허가번호와 선박 번호를 넣으세요.' }, 400);
+    return this.permitMatch(n.permitKey, body.permitNo, body.vesselId);
+  }
+  private checksText(c: ReviewChecks, m: boolean | null) {
+    const L: [keyof ReviewChecks, string][] = [['q2', '②'], ['q3', '③'], ['q5', '⑤'], ['q7', '⑦'], ['ext', '외부 양도']];
+    const done = L.filter(([k]) => c[k]).map(([, l]) => l); const miss = L.filter(([k]) => !c[k]).map(([, l]) => l);
+    return `${done.length ? '확인 ' + done.join('·') : '확인 없음'}${miss.length ? ' · 미확인 ' + miss.join('·') : ''}${m === null ? '' : m ? ' · 허가 지문 같음' : ' · 허가 지문 다름'}`;
+  }
+  private async verifyWithReview(fp: string, rv: ReviewInput): Promise<TxResult> {
+    const who = this.roleId;
+    const n = this.c.note(fp);
+    if (n && (rv.permitNo || rv.vesselId)) {
+      const m = this.permitMatch(n.permitKey, rv.permitNo ?? '', rv.vesselId ?? '');
+      if (!m.match) { await sleep(200); return this.offFail('PermitFingerprintMismatch', '다시 만든 허가 지문이 채권의 허가 지문과 다릅니다. 서명을 보내지 않았습니다(체인 밖 규칙).', '원본 허가번호와 선박 번호를 다시 보세요. 같다면 업체에 보완을 요청합니다.'); }
+    }
+    if (n && this.c.openSupplements(fp) > 0) { await sleep(200); return this.offFail('SupplementOpen', '보완 요청이 열려 있습니다. 업체가 다시 낼 때까지 서명하지 않습니다(체인 밖 규칙).', '채권 화면에서 업체의 회신을 기다리세요.'); }
+    const empty = n && !n.debtorKey;
+    return this.write(() => {
+      const r = this.c.run('verifyDocument', who, fp, {});
+      if (r.ok && n) {
+        if (empty || rv.demoReject) { const last = n.timeline[n.timeline.length - 1]; if (last) last.label += ' · 발주 회사 칸 비움: 거절을 보이려는 서명(실무에서는 서명하지 않음)'; }
+        const c = this.checksOf(rv);
+        const m = rv.permitNo || rv.vesselId ? true : null;
+        const rec = this.c.saveReview(fp, who, c, m, rv.memo);
+        this.c.offLog(n, who, 'review_checks', `점검표 저장(체인 밖, 자리 ${rec.seat}): ${this.checksText(c, rec.permitMatch)}`);
+      }
+      return r;
+    }, fp, who);
+  }
+  saveReview(fp: string, body: ReviewInput): Promise<TxResult> {
+    return this.write(() => {
+      const bad = this.reviewer(); if (bad) return this.offFail('RoleNotAllowed', bad, '화면 위에서 심사 담당 역할로 바꾸세요.');
+      const n = this.c.note(fp); if (!n) return this.offFail('NoteNotFound', '그런 채권이 없습니다.');
+      const c = this.checksOf(body);
+      const m = body.permitNo || body.vesselId ? this.permitMatch(n.permitKey, body.permitNo ?? '', body.vesselId ?? '').match : null;
+      const rec = this.c.saveReview(fp, this.roleId, c, m, body.memo);
+      this.c.offLog(n, this.roleId, 'review_checks', `점검표 저장(체인 밖, 자리 ${rec.seat}): ${this.checksText(c, rec.permitMatch)}`);
+      return { ok: true, tx: '', fp };
+    }, fp);
+  }
+  requestSupplement(fp: string, body: SupplementInput): Promise<TxResult> {
+    return this.write(() => {
+      const bad = this.reviewer(); if (bad) return this.offFail('RoleNotAllowed', bad, '화면 위에서 심사 담당 역할로 바꾸세요.');
+      const n = this.c.note(fp); if (!n) return this.offFail('NoteNotFound', '그런 채권이 없습니다.');
+      if (n.status !== 'registered') return this.offFail('BadStatus', '등록 상태(선지급 전)의 채권에만 보완을 요청합니다.');
+      const reason = String(body.reason ?? '').trim().replace(/\s+/g, ' ');
+      if (!reason) return this.offFail('BadInput', '사유를 적으세요(무엇이 원본과 맞지 않는지).');
+      if (reason.length > 300) return this.offFail('BadInput', '사유는 300자까지입니다.');
+      const doc: SupplementDoc = (Object.keys(DOC_LABEL) as SupplementDoc[]).includes(body.doc) ? body.doc : 'other';
+      const me = this.c.role(this.roleId)!;
+      this.c.supplements.push({ id: ++this.c.supSeq, fp, doc, reason, by: me.id, byLabel: me.short, ts: this.c.now(), status: 'open' });
+      this.c.offLog(n, this.roleId, 'supplement_request', `보완 요청(체인 밖): ${DOC_LABEL[doc]} — ${reason}`);
+      return { ok: true, tx: '', fp };
+    }, fp);
+  }
+  answerSupplement(fp: string, id: number, answer: string): Promise<TxResult> {
+    return this.write(() => {
+      const n = this.c.note(fp); if (!n) return this.offFail('NoteNotFound', '그런 채권이 없습니다.');
+      if (this.roleId !== n.supplier) return this.offFail('RoleNotAllowed', '보완 회신은 이 채권을 올린 업체가 합니다.', '화면 위에서 그 업체 역할로 바꾸세요.');
+      const s = this.c.supplements.find((x) => x.id === id && x.fp === fp);
+      if (!s) return this.offFail('SupplementNotFound', '그런 보완 요청이 없습니다.');
+      if (s.status !== 'open') return this.offFail('AlreadyAnswered', '이미 회신한 보완 요청입니다.');
+      const a = String(answer ?? '').trim().replace(/\s+/g, ' ') || '고쳐서 다시 냈습니다';
+      Object.assign(s, { status: 'answered', answer: a, answeredTs: this.c.now(), answeredBy: this.roleId });
+      this.c.offLog(n, this.roleId, 'supplement_answer', `보완 회신(체인 밖): ${DOC_LABEL[s.doc]} — ${a}`);
+      return { ok: true, tx: '', fp };
+    }, fp);
+  }
+  reviewMetrics(): Promise<ReviewMetrics> {
+    return this.read(() => {
+      const c = this.c;
+      const byDoc: Record<string, number> = {};
+      for (const x of c.supplements) byDoc[DOC_LABEL[x.doc]] = (byDoc[DOC_LABEL[x.doc]] ?? 0) + 1;
+      const notes = c.notes.filter((n) => n.status !== 'cancelled');
+      let before = 0, purchaseHold = 0, supplementOpen = 0;
+      const prep: number[] = [];
+      for (const n of notes) {
+        const v = n.timeline.filter((t) => t.action === 'verifyDocument' && t.ok);
+        if (v.length >= P.threshold && v[P.threshold - 1].ts <= n.dueTs) before++;
+        const pm = c.permit(n.permitKey); const rc = n.timeline.find((t) => t.action === 'attachReceipt' && t.ok);
+        if (pm && rc && rc.ts >= pm.createdTs) prep.push(rc.ts - pm.createdTs);
+        if (n.status === 'registered') {
+          const h = c.reviewView(n).hold;
+          if (h.code === 'PurchaseHold' && n.docVotes.length >= P.threshold) purchaseHold++;
+          if (h.code === 'SupplementOpen') supplementOpen++;
+        }
+      }
+      prep.sort((a, b) => a - b);
+      return {
+        supplements: { total: c.supplements.length, open: c.supplements.filter((x) => x.status === 'open').length, answered: c.supplements.filter((x) => x.status === 'answered').length, byDoc },
+        notes: { registered: notes.length, reviewedBeforeDue: before, reviewedRatio: notes.length ? before / notes.length : null },
+        holds: { purchaseHold, supplementOpen },
+        prepSeconds: { median: prep.length ? prep[Math.floor(prep.length / 2)] : null, count: prep.length, note: '허가서 저장부터 인수증 첨부까지 체인 시각으로 잰 값입니다. 업체가 칸을 채우는 입력 시간은 재지 않았습니다(시간 기록 도구는 설계).' },
+      };
+    });
   }
 
   // ───────── 은행 내역 대조(tools/reconcile.py의 규칙을 줄여 옮김) ─────────
@@ -307,11 +447,11 @@ export class MockApi implements Api {
       if (byMemo.length === 1) {
         const n = byMemo[0];
         if (n.debtorKey !== rk) { used.add(n.fp); return { ...base, fp: null, label: `못 찾음(적요의 송장 ${n.invoiceNo}의 채무자와 송금인이 다름)`, confidence: 'none' }; }
-        return judge(n, '자동 일치');
+        return judge(n, '금액·송장번호 일치(확인 필요)');
       }
       const same = open.filter((n) => n.debtorKey === rk && !used.has(n.fp));
       const cand = same.filter((n) => { const rem = n.face - n.repaid; return amt === rem || (amt < rem && rem - amt <= R.bankChargeAllowMicro(n.face, P.bankChargeMax)); });
-      if (cand.length === 1) return judge(cand[0], '자동 일치(송장번호 없이 금액으로 맞춤)');
+      if (cand.length === 1) return judge(cand[0], '금액만 일치(송장번호 없음, 확인 필요)');
       return { ...base, fp: null, label: same.length ? '못 찾음(같은 채무자의 송장이 여럿이거나 금액이 맞지 않음)' : '못 찾음(송금인이 확인된 채무자가 아님)', confidence: 'none' };
     });
     return { lines, proposals, allowance: { maxUsd: P.bankChargeMax / 1e6, bps: 50 } };

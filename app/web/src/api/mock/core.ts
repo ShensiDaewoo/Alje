@@ -1,6 +1,6 @@
 // 오프라인 모의: 이 브라우저 안에서 도는 가짜 체인·서버. 프로그램 규칙(lib.rs)의 순서와 오류 이름을 따라 하지만
 // 체인에 아무것도 보내지 않는다. 금액은 micro(달러 × 10^6) 정수, 시각은 체인 시각(초)이다.
-import type { ActionId, ActionState, ApiError, NoteStatus, RoleKind, TimelineItem } from '@shared/types';
+import type { ActionId, ActionState, ApiError, NoteStatus, ReviewChecks, ReviewView, RoleKind, SupplementView, TimelineItem } from '@shared/types';
 import { errorInfo } from '../errors';
 import * as R from '../rules';
 import type { FileRefX, PermitFields, PublicCallRecord } from '../types';
@@ -46,6 +46,9 @@ export type MPool = {
   juniorSharesTotal: number; feeVault: number; supplierReserve: Record<string, number>; backdated: number; noteCount: number;
 };
 
+/** 심사 담당 한 사람의 점검표(체인 밖) */
+export type MReview = ReviewChecks & { role: string; seat: number; ts: number; permitMatch: boolean | null; memo?: string };
+
 export type OpResult = { ok: true; tx: string; fp?: string } | { ok: false; error: ApiError };
 
 const STATUS_CODE_OF: Record<NoteStatus, number> = { registered: 0, advanced: 1, repaid: 2, overdue: 3, disputed: 4, defaulted: 5, cancelled: 6 };
@@ -74,6 +77,10 @@ export class MockChain {
   notes: MNote[] = [];
   pairs: Record<string, number> = {};
   aliases: Record<string, string> = {}; // 송금인 별칭(정규화 이름) → 채무자 지문
+  // 심사(체인 밖): 채권 지문 → 역할 → 점검표, 보완 요청. 프로그램 상태가 아니다
+  reviews: Record<string, Record<string, MReview>> = {};
+  supplements: SupplementView[] = [];
+  supSeq = 0;
   pool: MPool = {
     paused: false, poolCash: 0, seniorLossTotal: 0, juniorCash: 0, seniorSharesTotal: 0, juniorSharesTotal: 0, feeVault: 0,
     supplierReserve: {}, backdated: 0, noteCount: 0,
@@ -120,8 +127,8 @@ export class MockChain {
   attestorSlot(roleId: string): number | null {
     const r = this.role(roleId);
     if (!r) return null;
-    if (r.kind === 'attestor' && r.attestorIndex !== undefined) return r.attestorIndex;
-    if (r.kind === 'admin') return 0;
+    // 자리 0은 운영자, 1·2는 심사 담당. 관리자 키(매입 금융회사)는 검증 자리가 아니다
+    if ((r.kind === 'attestor' || r.kind === 'operator') && r.attestorIndex !== undefined) return r.attestorIndex;
     return null;
   }
 
@@ -215,7 +222,7 @@ export class MockChain {
         if (slot !== null && n.docVotes.includes(slot)) return c('AlreadySigned', `이미 서명했습니다(자리 ${slot})`);
         return null;
       case 'advance': {
-        if (r.kind !== 'admin') return c('Unauthorized', '운영자(매입 금융회사)만 선지급합니다');
+        if (r.kind !== 'admin') return c('Unauthorized', '매입 금융회사(관리자)만 선지급합니다');
         if (this.pool.paused) return c('Paused');
         if (!this.role(n.supplier)?.active) return c('MemberInactive');
         if (n.status !== 'registered') return c('BadStatus', '등록 상태의 채권만 삽니다');
@@ -265,7 +272,7 @@ export class MockChain {
         if (n.advance === 0 && n.evidence === R.EVIDENCE_NONE) return c('NoEvidence', '증빙 없는 채권은 연체로 남기지 않습니다');
         // 입금 반영 기간 안의 남: 첫 호출은 연체 원금에만 넣고(상태 그대로), 두 번째는 거절
         if (n.advance > 0 && r.kind !== 'admin' && at <= overdueAt + P.postingLagDays * D && n.impaired) {
-          return c('PostingLagNotOver', `입금 반영 기간 ${P.postingLagDays}일 동안은 운영자만 연체로 표시합니다. 연체 원금에는 이미 넣었습니다 · ${days(overdueAt + P.postingLagDays * D - at)}일 남음`);
+          return c('PostingLagNotOver', `입금 반영 기간 ${P.postingLagDays}일 동안은 매입 금융회사(관리자)만 연체로 표시합니다. 연체 원금에는 이미 넣었습니다 · ${days(overdueAt + P.postingLagDays * D - at)}일 남음`);
         }
         return null;
       case 'openDispute':
@@ -274,11 +281,11 @@ export class MockChain {
         if (slot !== null && n.disputeVotes.includes(slot)) return c('AlreadySigned', `이미 서명했습니다(자리 ${slot})`);
         return null;
       case 'resolveDispute':
-        if (r.kind !== 'admin') return c('Unauthorized', '분쟁 판정은 운영자만 합니다');
+        if (r.kind !== 'admin') return c('Unauthorized', '분쟁 판정은 매입 금융회사(관리자)만 합니다');
         if (n.status !== 'disputed') return c('BadStatus');
         return null;
       case 'cancelUnadvanced':
-        if (r.kind !== 'admin') return c('Unauthorized', '취소는 운영자만 합니다');
+        if (r.kind !== 'admin') return c('Unauthorized', '취소는 매입 금융회사(관리자)만 합니다');
         if (n.advance !== 0 || (n.status !== 'registered' && n.status !== 'disputed')) return c('BadStatus', '선지급 전 등록·분쟁 상태만 취소합니다');
         return null;
       case 'dismissDispute':
@@ -286,12 +293,12 @@ export class MockChain {
         if (n.status !== 'disputed' || n.advance !== 0) return c('BadStatus', '선지급 전 분쟁만 기각합니다');
         return null;
       case 'settleShort':
-        if (r.kind !== 'admin') return c('Unauthorized', '감액 종결은 운영자만 합니다');
+        if (r.kind !== 'admin') return c('Unauthorized', '감액 종결은 매입 금융회사(관리자)만 합니다');
         if (!this.isOpenAdvance(n)) return c('BadStatus');
         if (n.repaid === 0) return c('NothingPaid', '들어온 돈이 없습니다');
         return null;
       case 'writeOff':
-        if (r.kind !== 'admin') return c('Unauthorized', '상각은 운영자만 합니다');
+        if (r.kind !== 'admin') return c('Unauthorized', '상각은 매입 금융회사(관리자)만 합니다');
         if (!this.isOpenAdvance(n)) return c('BadStatus', '선지급한 열린 채권만 상각합니다');
         if (at <= n.dueTs + P.writeoffDays * D) return c('NotYetDue', `만기 뒤 ${P.writeoffDays}일이 지나야 합니다 · ${days(n.dueTs + P.writeoffDays * D - at)}일 남음`);
         return null;
@@ -329,7 +336,13 @@ export class MockChain {
       if (s === 'registered' || s === 'advanced' || s === 'overdue') add('openDispute', n.advance > 0 ? '분쟁 제기 서명(선지급 원금은 연체 원금으로 잡힘)' : '분쟁 제기 서명');
       if (s === 'registered' || s === 'advanced') add('markOverdue', overdueLabel());
     } else if (r.kind === 'admin') {
-      if (s === 'registered') add('advance', '선지급');
+      if (s === 'registered') {
+        add('advance', '선지급');
+        // 프로그램이 받을 줄이라도 매입 보류(체인 밖 규칙)면 화면이 막는다
+        const a = out[out.length - 1];
+        const h = a.enabled ? this.reviewView(n).hold : ({ held: false } as ReviewView['hold']);
+        if (h.held) Object.assign(a, { enabled: false, code: h.code, reason: h.reason, hint: h.code === 'SupplementOpen' ? '업체가 보완 서류를 다시 내면 풀립니다.' : '심사 담당이 심사 화면에서 ⑦과 외부 양도를 확인하고 점검표를 저장하면 풀립니다.' });
+      }
       if (s === 'advanced' || s === 'overdue') { add('repay', '은행 내역으로 상환'); add('settleShort', '감액 종결'); add('writeOff', '상각'); }
       if (s === 'registered' || s === 'advanced') add('markOverdue', overdueLabel());
       if (s === 'disputed') { add('resolveDispute', '분쟁 판정'); if (n.advance === 0) add('dismissDispute', '분쟁 기각'); }
@@ -339,6 +352,33 @@ export class MockChain {
     }
     if (s === 'disputed' && n.advance > 0 && !n.impaired) add('markOverdue', overdueLabel());
     return out;
+  }
+
+  // ───────── 심사(체인 밖) ─────────
+  saveReview(fp: string, roleId: string, c: ReviewChecks, permitMatch: boolean | null, memo: string | undefined, at = this.now()) {
+    const seat = this.attestorSlot(roleId) ?? -1;
+    const prev = this.reviews[fp]?.[roleId];
+    (this.reviews[fp] ??= {})[roleId] = { ...c, role: roleId, seat, ts: at, permitMatch: permitMatch ?? prev?.permitMatch ?? null, ...(memo ? { memo } : {}) };
+    return this.reviews[fp][roleId];
+  }
+  openSupplements(fp: string) { return this.supplements.filter((x) => x.fp === fp && x.status === 'open').length; }
+  reviewView(n: MNote): ReviewView {
+    const recs = Object.values(this.reviews[n.fp] ?? {}).sort((a, b) => a.seat - b.seat);
+    const records = recs.map((r) => ({ ...r, label: this.role(r.role)?.short, signed: n.docVotes.includes(r.seat) }));
+    const sups = this.supplements.filter((x) => x.fp === n.fp);
+    const open = sups.filter((x) => x.status === 'open').length;
+    const q7Confirmed = recs.filter((r) => r.q7 && r.ext).length;
+    const reg = n.status === 'registered';
+    let hold: ReviewView['hold'] = { held: false };
+    if (reg && open > 0) hold = { held: true, code: 'SupplementOpen', reason: `보완 대기: 업체가 서류를 고쳐 다시 내야 합니다(열린 보완 요청 ${open}건, 체인 밖)` };
+    else if (reg && q7Confirmed < P.threshold) hold = { held: true, code: 'PurchaseHold', reason: `매입 보류(⑦ 미확인): 심사 담당 ${P.threshold}명이 양도 가능성과 외부 양도를 확인해야 삽니다. 지금 ${q7Confirmed}명. 체인 밖 규칙이라 프로그램은 막지 않고 화면이 막습니다` };
+    const stage: ReviewView['stage'] = !reg ? 'done' : open > 0 ? 'supplement' : n.docVotes.length >= P.threshold ? 'reviewed' : n.docVotes.length > 0 || recs.length > 0 ? 'reviewing' : 'received';
+    const label = { received: '접수', supplement: '보완 대기', reviewing: '대조 중', reviewed: '대조 끝', done: '심사 끝' }[stage];
+    return { records, q7Confirmed, need: P.threshold, hold, stage, stageLabel: label, supplements: sups.map((x) => ({ ...x })), openSupplements: open };
+  }
+  /** 체인 밖 기록을 채권 시간선에 남긴다(서명 없음) */
+  offLog(n: MNote, roleId: string, action: string, label: string, at = this.now()) {
+    n.timeline.push({ ts: at, role: this.role(roleId)?.short ?? roleId, action, label, ok: true });
   }
 
   /** 이 채권을 지금 사면 몇 %인가(채무자 그룹 점수, 서류 대조, 수신인, 선적국) */
@@ -526,7 +566,7 @@ export class MockChain {
     return { fee, protocol, reserve, hold, toSupplier: left - hold };
   }
 
-  /** 금고 상환(운영자). 은행 입금일·송금 참조·은행 수수료를 함께 적는다 */
+  /** 금고 상환(매입 금융회사). 은행 입금일·송금 참조·은행 수수료를 함께 적는다 */
   repay(roleId: string, fp: string, amount: number, paidOn: number, bankCharge: number, at = this.now()): OpResult {
     const n = this.note(fp);
     if (!n) return fail('AccountMismatch', '채권을 찾지 못했습니다.');
