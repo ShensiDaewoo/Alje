@@ -194,6 +194,7 @@ export type PermitInput = {
   master: { title: string; name: string; receivedAt: number; stamp: boolean };
   maskedImage?: { dataUrl: string; sha256: string; width: number; height: number; bytes: number };
   maskConfirmed: boolean;
+  permitDate?: string;   // (추가) 세관 기재란의 허가일자 YYYY-MM-DD. 있으면 양식 7 의 적재 허가 일자로 쓴다(없으면 올린 날)
 };
 export type PermitResult =
   | { ok: true; permitKey: Hex32; permitNoMasked: string; vesselKey: Hex32; existingLines?: number; allocated?: Money; totalFace?: Money; nextLine?: number }
