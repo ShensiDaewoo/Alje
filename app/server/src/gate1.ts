@@ -225,13 +225,13 @@ export class Gate1 {
     if (!sup) sup = kind === 'supplier' ? this.ctx.pubkey(role).toBase58() : '';
     if (!sup) fail(400, 'BadInput', 'supplier(업체 역할 id 나 공개 키)가 필요합니다.');
     const mine = kind === 'supplier' && this.ctx.pubkey(role).toBase58() === sup;
-    if (!mine && kind !== 'admin' && kind !== 'attestor') fail(403, 'RoleNotAllowed', '다른 업체의 측정은 운영자·심사 담당만 봅니다.', '역할을 운영자로 바꾸세요.');
+    if (!mine && kind !== 'admin' && kind !== 'operator' && kind !== 'attestor') fail(403, 'RoleNotAllowed', '다른 업체의 측정은 운영자·심사 담당만 봅니다.', '역할을 운영자로 바꾸세요.');
     return this.metricsOf(sup);
   }
 
   summary(role: RoleId): MetricsSummary {
     const kind = this.ctx.role(role).kind;
-    if (kind !== 'admin' && kind !== 'attestor') fail(403, 'RoleNotAllowed', '측정 합계는 운영자·심사 담당이 봅니다.', '역할을 운영자로 바꾸세요.');
+    if (kind !== 'admin' && kind !== 'operator' && kind !== 'attestor') fail(403, 'RoleNotAllowed', '측정 합계는 운영자·심사 담당이 봅니다.', '역할을 운영자로 바꾸세요.');
     const g = this.genesis();
     const db = this.ctx.store.db;
     const seen = new Set<string>(this.ctx.roleDefs().filter((d) => d.kind === 'supplier').map((d) => this.ctx.pubkey(d.id).toBase58()));

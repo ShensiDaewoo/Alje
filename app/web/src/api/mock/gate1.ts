@@ -297,13 +297,13 @@ export class MockGate1 implements Gate1Api {
     const c = chain(); const me = c.role(this.roleId);
     const sup = supplier ? (c.roles.find((r) => r.id === supplier || r.pubkey === supplier)?.pubkey ?? supplier) : me?.kind === 'supplier' ? me.pubkey! : '';
     if (!sup) bad('supplier(업체 역할 id 나 공개 키)가 필요합니다.');
-    if (!(me?.kind === 'admin' || me?.kind === 'attestor' || me?.pubkey === sup)) throw new ApiFailure({ code: 'RoleNotAllowed', message: '다른 업체의 측정은 운영자·심사 담당만 봅니다.' }, 403);
+    if (!(me?.kind === 'admin' || me?.kind === 'operator' || me?.kind === 'attestor' || me?.pubkey === sup)) throw new ApiFailure({ code: 'RoleNotAllowed', message: '다른 업체의 측정은 운영자·심사 담당만 봅니다.' }, 403);
     return this.metricsOf(sup);
   }
   async metricsSummary(): Promise<MetricsSummary> {
     await sleep(80);
     const c = chain(); const me = c.role(this.roleId);
-    if (!(me?.kind === 'admin' || me?.kind === 'attestor')) throw new ApiFailure({ code: 'RoleNotAllowed', message: '측정 합계는 운영자·심사 담당이 봅니다.', hint: '역할을 운영자로 바꾸세요.' }, 403);
+    if (!(me?.kind === 'admin' || me?.kind === 'operator' || me?.kind === 'attestor')) throw new ApiFailure({ code: 'RoleNotAllowed', message: '측정 합계는 운영자·심사 담당이 봅니다.', hint: '역할을 운영자로 바꾸세요.' }, 403);
     const suppliers = c.roles.filter((r) => r.kind === 'supplier').map((r) => this.metricsOf(r.pubkey!));
     return {
       suppliers,

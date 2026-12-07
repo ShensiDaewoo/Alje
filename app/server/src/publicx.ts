@@ -15,7 +15,7 @@ import { money, navFull } from './views.ts';
 
 const kindOf = (ctx: Ctx, role: RoleId) => ctx.role(role).kind;
 /** 운영자는 입항 기록 대조 자리(0)의 키로 서명한다(ops.ts 와 같은 규칙) */
-const attestorKey = (ctx: Ctx, role: RoleId): Keypair => (kindOf(ctx, role) === 'admin' ? ctx.keys.att0 : ctx.signer(role));
+const attestorKey = (ctx: Ctx, role: RoleId): Keypair => ctx.signer(role);
 const vkeyOf = (ctx: Ctx, k: string) => {
   const key = (ctx.store.vesselByAny(k)?.key ?? k).toLowerCase();
   if (!HEX64.test(key)) fail(400, 'BadInput', '배 지문은 64자 16진수입니다.');
@@ -27,7 +27,7 @@ const SYN_SOURCE = 'PORT-MIS 공개 자료 칸(합성 행)';
 /** 출항 서명. 시각은 공개 입항 기록의 출항 시각(없으면 본문의 departure). 운영자는 자리 0, 심사 담당은 자기 자리 */
 export async function attestDeparture(ctx: Ctx, role: RoleId, key: string, body: { arrival?: number; departure?: number }): Promise<TxResult> {
   const k = kindOf(ctx, role);
-  if (k !== 'admin' && k !== 'attestor') fail(403, 'RoleNotAllowed', '출항 서명은 운영자(자리 0)나 심사 담당이 합니다.', '화면 위에서 역할을 바꾸세요.');
+  if (k !== 'operator' && k !== 'attestor') fail(403, 'RoleNotAllowed', '출항 서명은 운영자(자리 0)나 심사 담당이 합니다.', '화면 위에서 역할을 바꾸세요.');
   const vkey = vkeyOf(ctx, key);
   const arrival = Math.floor(Number(body?.arrival));
   if (!Number.isFinite(arrival) || arrival <= 0) fail(400, 'BadInput', 'arrival(입항 시각, unix 초)이 필요합니다.');
@@ -37,7 +37,7 @@ export async function attestDeparture(ctx: Ctx, role: RoleId, key: string, body:
     fail(409, 'NoPublicDeparture', '공개 입항 기록에 출항 시각이 아직 없습니다(정박 중).', '공개 기록에 출항 시각이 들어온 뒤 그 시각과 맞춰 서명합니다.');
   }
   const signer = attestorKey(ctx, role);
-  const seat = k === 'admin' ? 0 : ctx.role(role).attestorIndex;
+  const seat = ctx.role(role).attestorIndex;
   const r = await run(ctx, {
     role, action: 'attest_departure', label: `출항 확인 서명(자리 ${seat ?? '?'}, 출항 ${new Date(departure * 1000).toISOString().slice(0, 16)}Z)`,
     ixs: [ix.attestDeparture({ attestor: signer.publicKey, vesselKey: Buffer.from(vkey, 'hex'), arrival, departure })], signers: [signer], subject: vkey,
@@ -48,7 +48,7 @@ export async function attestDeparture(ctx: Ctx, role: RoleId, key: string, body:
 
 /** 운영자(시연): 합성 공개 입항 기록 한 줄을 넣거나(지금 − 1시간 입항), 있는 줄에 출항 시각을 넣는다. 체인에는 아무것도 보내지 않는다 */
 export async function addPublicCall(ctx: Ctx, role: RoleId, key: string, body: PublicCallInput) {
-  if (kindOf(ctx, role) !== 'admin') fail(403, 'RoleNotAllowed', '공개 입항 기록을 들여오는 일은 운영자가 합니다.', '운영자 역할로 바꾸세요.');
+  if (kindOf(ctx, role) !== 'operator') fail(403, 'RoleNotAllowed', '공개 입항 기록을 들여오는 일은 운영자(자리 0)가 합니다.', '운영자 역할로 바꾸세요.');
   const vkey = vkeyOf(ctx, key);
   const row = ctx.store.vessel(vkey);
   if (!row) fail(404, 'VesselNotFound', '그런 배가 없습니다.');

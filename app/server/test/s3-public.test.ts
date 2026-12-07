@@ -119,8 +119,8 @@ test('입항 경보: 연체가 남은 배의 입항 확정 → ArrivalAlert, 그
   const before = (await get('/api/vessels/S-03')).json;
   assert.ok(before.overdueOpen >= 1);
 
-  const pc = ok(await post('/api/vessels/S-03/public-calls', 'admin', { kind: 'arrival' }), '합성 공개 입항 기록');
-  ok(await post('/api/vessels/S-03/calls', 'admin', { arrival: pc.arrival }), '입항 서명(자리 0)');
+  const pc = ok(await post('/api/vessels/S-03/public-calls', 'att0', { kind: 'arrival' }), '합성 공개 입항 기록');
+  ok(await post('/api/vessels/S-03/calls', 'att0', { arrival: pc.arrival }), '입항 서명(자리 0)');
   ok(await post('/api/vessels/S-03/calls', 'att1', { arrival: pc.arrival }), '입항 서명(자리 1)');
   const v = (await get('/api/vessels/S-03')).json;
   const call = v.calls.find((c: any) => c.arrival === pc.arrival);
@@ -135,10 +135,10 @@ test('입항 경보: 연체가 남은 배의 입항 확정 → ArrivalAlert, 그
   assert.match(a.tx, /^[1-9A-HJ-NP-Za-km-z]{60,}$/);
 
   // 출항: 공개 기록에 출항 시각이 없으면 서명할 수 없다 → 합성 출항 시각을 넣고 두 자리가 서명
-  rejected(await post('/api/vessels/S-03/departure', 'admin', { arrival: pc.arrival }), 'NoPublicDeparture');
-  const dep = ok(await post('/api/vessels/S-03/public-calls', 'admin', { kind: 'departure', arrival: pc.arrival }), '합성 출항 시각');
+  rejected(await post('/api/vessels/S-03/departure', 'att0', { arrival: pc.arrival }), 'NoPublicDeparture');
+  const dep = ok(await post('/api/vessels/S-03/public-calls', 'att0', { kind: 'departure', arrival: pc.arrival }), '합성 출항 시각');
   assert.ok(dep.departure >= pc.arrival);
-  ok(await post('/api/vessels/S-03/departure', 'admin', { arrival: pc.arrival }), '출항 서명(자리 0)');
+  ok(await post('/api/vessels/S-03/departure', 'att0', { arrival: pc.arrival }), '출항 서명(자리 0)');
   ok(await post('/api/vessels/S-03/departure', 'att2', { arrival: pc.arrival }), '출항 서명(자리 2)');
   const v2 = (await get('/api/vessels/S-03')).json.calls.find((c: any) => c.arrival === pc.arrival);
   assert.equal(v2.departure, dep.departure);

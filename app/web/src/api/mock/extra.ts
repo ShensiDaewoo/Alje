@@ -118,7 +118,7 @@ export class MockExtra {
         return out.sort((a, b) => b.arrival - a.arrival);
       }),
       attestDeparture: (vessel, body) => write(() => {
-        if (kind !== 'admin' && kind !== 'attestor') return err('RoleNotAllowed', '출항 서명은 운영자(자리 0)나 심사 담당이 합니다.', '화면 위에서 역할을 바꾸세요.');
+        if (kind !== 'operator' && kind !== 'attestor') return err('RoleNotAllowed', '출항 서명은 운영자(자리 0)나 심사 담당이 합니다.', '화면 위에서 역할을 바꾸세요.');
         const v = c.vessel(vessel);
         const call = v?.calls.find((x) => x.arrival === body.arrival);
         if (!v || !call) return fail('AccountMismatch', '그 입항 시각의 기항이 없습니다.');
@@ -135,7 +135,7 @@ export class MockExtra {
       }),
       addPublicCall: async (vessel, body): Promise<PublicCallResult> => {
         await sleep(120);
-        if (kind !== 'admin') return err('RoleNotAllowed', '공개 입항 기록을 들여오는 일은 운영자가 합니다.', '운영자 역할로 바꾸세요.');
+        if (kind !== 'operator') return err('RoleNotAllowed', '공개 입항 기록을 들여오는 일은 운영자(자리 0)가 합니다.', '운영자 역할로 바꾸세요.');
         const v = c.vessel(vessel);
         if (!v) return err('VesselNotFound', '그런 배가 없습니다.');
         const now = c.now();

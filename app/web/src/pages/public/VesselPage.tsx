@@ -120,8 +120,8 @@ function Calls({ v, calls }: { v: VesselS3; calls: PortCallX[] }) {
   const { api, roleId, role } = useSession();
   const { busy, err, run } = useSend();
   const x = extraOf(api, roleId);
-  const signer = role?.kind === 'admin' || role?.kind === 'attestor';
-  const slot = role?.kind === 'admin' ? 0 : role?.attestorIndex;
+  const signer = role?.kind === 'operator' || role?.kind === 'attestor';
+  const slot = role?.attestorIndex;
   const shown = calls.filter((c) => c.confirmed || (signer && c.publicRecord));
   // 출항 서명 단추는 가장 최근 확정 기항에만 둔다(지난 기항은 기록으로만 보인다)
   const lastConfirmed = Math.max(0, ...calls.filter((c) => c.confirmed).map((c) => c.arrival));
@@ -156,7 +156,7 @@ function Calls({ v, calls }: { v: VesselS3; calls: PortCallX[] }) {
                         {busy === 'dep' + c.arrival && <Spinner />}출항 서명(자리 {slot})
                       </button>
                     )}
-                    {role?.kind === 'admin' && c.confirmed && c.arrival === lastConfirmed && !pubDep && (
+                    {role?.kind === 'operator' && c.confirmed && c.arrival === lastConfirmed && !pubDep && (
                       <button type="button" className="btn secondary small" disabled={!!busy} data-testid="add-departure"
                         onClick={() => run('pd' + c.arrival, '합성 출항 시각 넣기', () => x.addPublicCall(v.key, { kind: 'departure', arrival: c.arrival }))}>
                         합성 출항 시각 넣기(시연)
@@ -169,7 +169,7 @@ function Calls({ v, calls }: { v: VesselS3; calls: PortCallX[] }) {
           })}
         </ul>
       )}
-      {role?.kind === 'admin' && (
+      {role?.kind === 'operator' && (
         <div style={{ marginTop: 8 }}>
           <button type="button" className="btn secondary small" disabled={!!busy} data-testid="add-public-call"
             onClick={() => run('pa', '합성 공개 입항 기록', () => x.addPublicCall(v.key, { kind: 'arrival' }))}>

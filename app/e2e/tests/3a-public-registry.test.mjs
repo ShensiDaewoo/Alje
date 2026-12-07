@@ -141,7 +141,7 @@ test('3a. 공개 화면 단서·업체 이름 가림, 공용 등록부 이중 �
     });
 
     // ── 운영자: 합성 재입항 기록 → 자리 0과 심사 담당 1이 입항 서명 → 경보 ──
-    const adm = await openAs('admin');
+    const adm = await openAs('att0');
     await T.step('운영자: 합성 입항 기록 한 줄 넣기, 입항 서명 두 자리', async () => {
       await E.go(adm, `/p/vessels/${vkey}`);
       await E.clearToasts(adm);

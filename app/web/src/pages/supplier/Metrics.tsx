@@ -59,7 +59,7 @@ export function SupplierMetricsPanel() {
 export function MeasurePage() {
   const { role } = useSession();
   const g = useGate1();
-  const allowed = role?.kind === 'admin' || role?.kind === 'attestor';
+  const allowed = role?.kind === 'admin' || role?.kind === 'operator' || role?.kind === 'attestor';
   const { data, error } = useLoad<MetricsSummary | undefined>(() => (allowed ? g.metricsSummary() : Promise.resolve(undefined)), [g, allowed]);
   if (role && !allowed) return <div className="page"><RoleHint kinds={['admin', 'attestor']} label="운영자" /></div>;
   return (
