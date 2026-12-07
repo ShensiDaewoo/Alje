@@ -15,13 +15,18 @@
 //   GET  /api/records/consent/:fp · POST  감액 종결 업체 동의 읽기·하기(그 채권의 업체)
 //   GET  /api/records/credit/:fp  · POST  등록 연체정보 칸 읽기·적기(그 채권의 업체)
 //   GET  /api/records/vessel/:key         배의 당사자와 기항 줄의 출처 표시
+//   GET  /api/records/parties/:fp · POST  채권 한 건의 다섯 이름(G-044)
+//   POST /api/records/group-basis/:key    채무자 그룹 근거(A-010, 매입 금융회사 쪽)
+//   GET  /api/masters/:key · DELETE       배의 선장 이름 보기·지우기(G-047, 체인 키는 남음)
 import { createHash } from 'node:crypto';
 import { ST, groupKey, isZero, tier, type Note } from '@hangjeok/lib';
 import type {
   CallMatchView, CreditRegInput, CreditRegView, CreditRegistration, DebtorKyc, DebtorRecords, KycInput, KycSanctions, ScoreHistory, ScorePoint,
-  ShortConsent, ShortConsentInput, VesselParties, VesselRecords,
+  FiveNames, GroupBasis, GroupBasisInput, MasterNames, NoteParties, ShortConsent, ShortConsentInput, VesselParties, VesselRecords,
 } from '../../shared/records.ts';
-import { CONSENT_HINT, CONSENT_MISSING, CONSENT_STALE, CREDIT_REG_DAYS, partiesOf } from '../../shared/records.ts';
+import {
+  CONSENT_HINT, CONSENT_MISSING, CONSENT_STALE, CREDIT_REG_DAYS, FIVE_KEYS, MASTER_ERASED, PAYER_HINT, differentPayer, invoiceToOf, partiesOf,
+} from '../../shared/records.ts';
 import type { ActionState } from '../../shared/types.ts';
 import { hex, type Snapshot } from './chain.ts';
 import { fail, type Ctx } from './ctx.ts';
@@ -44,8 +49,14 @@ CREATE TABLE IF NOT EXISTS credit_regs (fp TEXT PRIMARY KEY, by_role TEXT NOT NU
 CREATE TABLE IF NOT EXISTS call_meta (
   vessel_key TEXT NOT NULL, arrival INTEGER NOT NULL, as_of INTEGER NOT NULL, record_name TEXT, PRIMARY KEY (vessel_key, arrival)
 );
+CREATE TABLE IF NOT EXISTS note_parties (
+  fp TEXT PRIMARY KEY, owner TEXT NOT NULL, orderer TEXT NOT NULL, contract_debtor TEXT NOT NULL, invoice_to TEXT NOT NULL, remitter TEXT NOT NULL,
+  by_role TEXT NOT NULL, ts INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS group_basis (debtor_key TEXT PRIMARY KEY, material TEXT NOT NULL, dated TEXT NOT NULL, by_role TEXT NOT NULL, ts INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS master_names (vessel_key TEXT PRIMARY KEY, erased_ts INTEGER NOT NULL, by_role TEXT NOT NULL, count INTEGER NOT NULL);
 `;
-const TABLES = ['score_history', 'debtor_kyc', 'short_consents', 'credit_regs', 'call_meta'];
+const TABLES = ['score_history', 'debtor_kyc', 'short_consents', 'credit_regs', 'call_meta', 'note_parties', 'group_basis', 'master_names'];
 
 const ready = new WeakSet<Store>();
 const lastScores = new WeakMap<Store, Map<string, number>>();
@@ -344,7 +355,106 @@ export async function debtorRecords(ctx: Ctx, role: RoleId, key: string): Promis
     const p = partiesOf(row?.label);
     vessels.push({ key: vk, name: row?.name ?? vk.slice(0, 8), agent: p.agent, owner: p.owner });
   }
-  return { kyc: kycOne(ctx, k, role), vessels: vessels.sort((a, b) => a.name.localeCompare(b.name)) };
+  return { kyc: kycOne(ctx, k, role), groupBasis: isStaff(ctx, role) ? basisOne(ctx, k) : null, vessels: vessels.sort((a, b) => a.name.localeCompare(b.name)) };
+}
+
+// ───────────── 다섯 이름(G-044) ─────────────
+type PartiesRow = { fp: string; owner: string; orderer: string; contract_debtor: string; invoice_to: string; remitter: string; by_role: string; ts: number };
+export async function noteParties(ctx: Ctx, role: RoleId, fp: string): Promise<NoteParties> {
+  const { s, n, fp: f } = await loadNote(ctx, fp);
+  ownerOrStaff(ctx, role, n, '다섯 이름');
+  return partiesOfNote(ctx, s, n, f);
+}
+function partiesOfNote(ctx: Ctx, _s: Snapshot, n: Note, f: string): NoteParties {
+  const r = db(ctx).prepare('SELECT * FROM note_parties WHERE fp = ?').get(f) as PartiesRow | undefined;
+  const row = ctx.store.note(f);
+  const debtor = row?.debtor_name ?? '';
+  const v = ctx.store.vessel(hex(n.vesselKey));
+  const names: FiveNames = r
+    ? { owner: r.owner, orderer: r.orderer, contractDebtor: r.contract_debtor, invoiceTo: r.invoice_to, remitter: r.remitter }
+    : { owner: partiesOf(v?.label).owner, orderer: debtor, contractDebtor: debtor, invoiceTo: invoiceToOf(row?.recipient ?? 'buyer', debtor), remitter: '' };
+  return { fp: f, names, saved: Boolean(r), ...(r ? { by: r.by_role, ts: r.ts } : {}), payingAgent: differentPayer(names.remitter, names.contractDebtor) };
+}
+export async function saveNoteParties(ctx: Ctx, role: RoleId, fp: string, body: Partial<FiveNames>) {
+  const { s, n, fp: f } = await loadNote(ctx, fp);
+  const own = ownerOrStaff(ctx, role, n, '다섯 이름');
+  if (!own && ctx.role(role).kind !== 'admin') fail(403, 'RoleNotAllowed', '다섯 이름은 그 채권의 업체나 매입 금융회사가 적습니다.');
+  const cur = partiesOfNote(ctx, s, n, f).names;
+  const v: FiveNames = { ...cur };
+  for (const k of FIVE_KEYS) if (typeof body[k] === 'string') v[k] = String(body[k]).trim().slice(0, 120);
+  if (!v.contractDebtor) fail(400, 'BadInput', '계약상 채무자 칸은 비울 수 없습니다.');
+  db(ctx).prepare(`INSERT INTO note_parties (fp, owner, orderer, contract_debtor, invoice_to, remitter, by_role, ts) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+    ON CONFLICT(fp) DO UPDATE SET owner = excluded.owner, orderer = excluded.orderer, contract_debtor = excluded.contract_debtor,
+    invoice_to = excluded.invoice_to, remitter = excluded.remitter, by_role = excluded.by_role, ts = excluded.ts`)
+    .run(f, v.owner, v.orderer, v.contractDebtor, v.invoiceTo, v.remitter, role, s.now);
+  const out = partiesOfNote(ctx, s, n, f);
+  ctx.store.audit({ ts: s.now, fp: f, subject: 'note', role, action: 'note_parties', label: `다섯 이름 적기(체인 밖)${out.payingAgent ? ' · 돈 보낸 회사가 채무자와 다름: 지급 대리인 확인' : ''}`, tx: null, ok: 1, error: null });
+  return { ok: true as const, tx: '', parties: out };
+}
+
+/** 은행 줄의 송금인이 계약상 채무자(다섯 이름, 없으면 송장의 발주 회사)와 다르면 줄 이름에 붙이는 말. bank.ts 가 부른다 */
+export function payerHint(ctx: Ctx, fp: string, remitter: string): string {
+  const r = db(ctx).prepare('SELECT contract_debtor FROM note_parties WHERE fp = ?').get(fp) as { contract_debtor: string } | undefined;
+  const debtor = r?.contract_debtor ?? ctx.store.note(fp)?.debtor_name ?? '';
+  return debtor && differentPayer(remitter, debtor) ? PAYER_HINT : '';
+}
+
+// ───────────── 채무자 그룹 근거(A-010) ─────────────
+type BasisRow = { debtor_key: string; material: string; dated: string; by_role: string; ts: number };
+function ensureBasisSeed(ctx: Ctx) {
+  const ins = db(ctx).prepare('INSERT OR IGNORE INTO group_basis (debtor_key, material, dated, by_role, ts) VALUES (?, ?, ?, ?, ?)');
+  for (const [companyNo, x] of Object.entries(SEED_KYC)) ins.run(debtorKeyOf(companyNo), '그룹 관계 확인서(등기 사항·지분 관계, 합성 견본)', dateAgo(x.daysAgo + 3), 'att1', nowSec() - (x.daysAgo + 3) * 86_400);
+}
+function basisOne(ctx: Ctx, key: string): GroupBasis | null {
+  ensureBasisSeed(ctx);
+  const r = db(ctx).prepare('SELECT * FROM group_basis WHERE debtor_key = ?').get(key) as BasisRow | undefined;
+  if (!r) return null;
+  return { debtorKey: r.debtor_key, material: r.material, dated: r.dated, by: r.by_role, byLabel: ctx.role(r.by_role as RoleId)?.label, ts: r.ts };
+}
+export function saveGroupBasis(ctx: Ctx, role: RoleId, key: string, body: GroupBasisInput) {
+  if (!isStaff(ctx, role)) fail(403, 'RoleNotAllowed', '그룹 근거는 매입 금융회사 쪽(관리자·운영자·심사 담당)이 적습니다.');
+  const k = (key ?? '').toLowerCase();
+  if (!ctx.store.debtor(k)) fail(404, 'DebtorNotFound', '그런 채무자가 없습니다.');
+  const material = String(body?.material ?? '').trim().slice(0, 120);
+  if (!material) fail(400, 'BadInput', '근거 서류 이름을 적으세요.');
+  const dated = /^\d{4}-\d{2}-\d{2}$/.test(body?.dated ?? '') ? body.dated! : dateAgo(0);
+  ensureBasisSeed(ctx);
+  db(ctx).prepare(`INSERT INTO group_basis (debtor_key, material, dated, by_role, ts) VALUES (?, ?, ?, ?, ?)
+    ON CONFLICT(debtor_key) DO UPDATE SET material = excluded.material, dated = excluded.dated, by_role = excluded.by_role, ts = excluded.ts`).run(k, material, dated, role, nowSec());
+  return { ok: true as const, tx: '', groupBasis: basisOne(ctx, k)! };
+}
+
+// ───────────── 선장 이름 지우기(G-047) ─────────────
+export function masterNames(ctx: Ctx, role: RoleId, vesselKey: string): MasterNames {
+  if (!isStaff(ctx, role)) fail(403, 'RoleNotAllowed', '선장 이름은 매입 금융회사 쪽만 봅니다.');
+  const v = ctx.store.vessel(vesselKey) ?? ctx.store.vessels().find((x) => x.label === vesselKey);
+  if (!v) fail(404, 'VesselNotFound', '그런 배가 없습니다.');
+  const names = new Set<string>();
+  let permits = 0;
+  for (const p of ctx.store.permits()) {
+    if (p.vessel_key !== v!.key) continue;
+    permits++;
+    try { const nm = JSON.parse(p.fields)?.master?.name; if (nm && nm !== MASTER_ERASED) names.add(nm); } catch { /* 칸 없음 */ }
+  }
+  const e = db(ctx).prepare('SELECT erased_ts FROM master_names WHERE vessel_key = ?').get(v!.key) as { erased_ts: number } | undefined;
+  return { vesselKey: v!.key, names: [...names], permits, erasedTs: e?.erased_ts ?? null };
+}
+export function eraseMasterNames(ctx: Ctx, role: RoleId, vesselKey: string) {
+  if (ctx.role(role).kind !== 'admin') fail(403, 'RoleNotAllowed', '선장 이름 지우기는 매입 금융회사(관리자)가 합니다.');
+  const before = masterNames(ctx, role, vesselKey);
+  const upd = ctx.store.db.prepare('UPDATE permits SET fields = ? WHERE permit_key = ?');
+  for (const p of ctx.store.permits()) {
+    if (p.vessel_key !== before.vesselKey) continue;
+    try {
+      const f = JSON.parse(p.fields);
+      if (f?.master?.name && f.master.name !== MASTER_ERASED) { f.master.name = MASTER_ERASED; upd.run(JSON.stringify(f), p.permit_key); }
+    } catch { /* 칸 없음 */ }
+  }
+  const ts = nowSec();
+  db(ctx).prepare(`INSERT INTO master_names (vessel_key, erased_ts, by_role, count) VALUES (?, ?, ?, ?)
+    ON CONFLICT(vessel_key) DO UPDATE SET erased_ts = excluded.erased_ts, by_role = excluded.by_role, count = master_names.count + excluded.count`).run(before.vesselKey, ts, role, before.names.length);
+  ctx.store.audit({ ts, fp: null, subject: 'vessel', role, action: 'master_erase', label: `선장 이름 ${before.names.length}개 지움(체인 밖, 체인 키는 남음)`, tx: null, ok: 1, error: null });
+  return { ok: true as const, tx: '', masters: masterNames(ctx, role, before.vesselKey) };
 }
 
 /** 합성 채무자 지문(시드와 시험에서 쓴다) */
@@ -363,4 +473,9 @@ export function registerRecordRoutes(route: RouteFn, ctx: Ctx) {
   route('POST', '/api/records/consent/:fp', async (r) => giveConsent(ctx, r.role, r.params.fp, r.body ?? {}));
   route('GET', '/api/records/credit/:fp', async (r) => creditView(ctx, r.role, r.params.fp));
   route('POST', '/api/records/credit/:fp', async (r) => saveCredit(ctx, r.role, r.params.fp, r.body ?? {}));
+  route('GET', '/api/records/parties/:fp', async (r) => noteParties(ctx, r.role, r.params.fp));
+  route('POST', '/api/records/parties/:fp', async (r) => saveNoteParties(ctx, r.role, r.params.fp, r.body ?? {}));
+  route('POST', '/api/records/group-basis/:key', async (r) => saveGroupBasis(ctx, r.role, r.params.key, r.body ?? {}));
+  route('GET', '/api/masters/:key', async (r) => masterNames(ctx, r.role, r.params.key));
+  route('DELETE', '/api/masters/:key', async (r) => eraseMasterNames(ctx, r.role, r.params.key));
 }

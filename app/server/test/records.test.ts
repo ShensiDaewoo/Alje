@@ -13,7 +13,7 @@ const DATA = join(APP_ROOT, '.data', 'test-records');
 let app: App;
 let scene: any;
 
-async function api(method: 'GET' | 'POST', path: string, role = 'public', body?: unknown) {
+async function api(method: 'GET' | 'POST' | 'DELETE', path: string, role = 'public', body?: unknown) {
   const r = await fetch(app.url + path, {
     method, headers: { 'X-Role': role, ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}) },
     body: body !== undefined ? JSON.stringify(body) : undefined,
@@ -127,6 +127,64 @@ test('배의 당사자와 기항 줄: 대리점은 채무자와 따로, 줄마�
     if (c.matched) assert.match(c.reason, /^맞춤/);
   }
   assert.ok(r.calls.some((c: any) => c.matched));
+});
+
+test('다섯 이름(G-044): 기본값, 고치기, 은행 대조의 지급 대리인 확인', async () => {
+  const fp = scene.notes[0].fp;
+  const p0 = (await api('GET', `/api/records/parties/${fp}`, 'supplierA')).json;
+  assert.equal(p0.saved, false);
+  assert.equal(p0.names.contractDebtor, scene.notes[0].debtorName);
+  assert.equal(p0.names.orderer, scene.notes[0].debtorName);
+  assert.match(p0.names.owner, /선주사 .*\(합성\)/);
+  assert.equal(p0.payingAgent, false);
+  assert.equal((await api('GET', `/api/records/parties/${fp}`, 'public')).status, 403);
+  assert.equal((await api('POST', `/api/records/parties/${fp}`, 'att1', { remitter: 'x' })).json.error?.code, 'RoleNotAllowed');
+  assert.equal((await api('POST', `/api/records/parties/${fp}`, 'supplierA', { contractDebtor: '' })).json.error?.code, 'BadInput');
+  const agent = '송금 대행 X(합성)';
+  const saved = await api('POST', `/api/records/parties/${fp}`, 'supplierA', { remitter: agent });
+  assert.equal(saved.json.ok, true, JSON.stringify(saved.json));
+  assert.equal(saved.json.parties.payingAgent, true);
+  assert.equal(saved.json.parties.names.remitter, agent);
+  // 계약상 채무자를 다른 회사로 적으면, 발주 회사 이름으로 들어온 입금 줄에 "지급 대리인 확인"이 붙는다
+  assert.equal((await api('POST', `/api/records/parties/${fp}`, 'admin', { contractDebtor: '계약 채무자 Y(합성)' })).json.ok, true);
+  const n = (await api('GET', `/api/notes/${fp}`, 'admin')).json;
+  const left = (n.face.usd - n.repaid.usd).toFixed(2);
+  const csv = `paid_on,remitter,amount,memo,ref\n2026-12-01,${scene.notes[0].debtorName},${left},${n.invoiceNo} 대금,T-PAYER-1\n`;
+  const st = (await api('POST', '/api/bank/statements', 'admin', { csv })).json;
+  const row = st.proposals.find((x: any) => x.fp === fp);
+  assert.ok(row, JSON.stringify(st.proposals));
+  assert.match(row.label, /지급 대리인 확인/);
+});
+
+test('그룹 근거(A-010): 매입 금융회사 쪽만 보고 적는다', async () => {
+  const dk = scene.notes[1].debtorKey;
+  assert.equal((await api('POST', `/api/records/group-basis/${dk}`, 'supplierA', { material: 'x' })).json.error?.code, 'RoleNotAllowed');
+  assert.equal((await api('POST', `/api/records/group-basis/${dk}`, 'att1', { material: '' })).json.error?.code, 'BadInput');
+  const r = await api('POST', `/api/records/group-basis/${dk}`, 'att1', { material: '그룹 관계 확인서(합성)', dated: '2026-11-30' });
+  assert.equal(r.json.ok, true, JSON.stringify(r.json));
+  const d = (await api('GET', `/api/records/debtor/${dk}`, 'admin')).json;
+  assert.equal(d.groupBasis.material, '그룹 관계 확인서(합성)');
+  assert.equal(d.groupBasis.dated, '2026-11-30');
+  assert.equal(d.groupBasis.by, 'att1');
+  assert.equal((await api('GET', `/api/records/debtor/${dk}`, 'public')).json.groupBasis, null);
+});
+
+test('선장 이름 지우기(G-047): 화면의 허가서 칸에서 이름이 빠지고 체인 키는 남는다', async () => {
+  const vk = scene.vessel.key;
+  assert.equal((await api('GET', `/api/masters/${vk}`, 'public')).status, 403);
+  const m0 = (await api('GET', `/api/masters/${vk}`, 'admin')).json;
+  assert.ok(m0.names.length >= 1 && m0.permits >= 1, JSON.stringify(m0));
+  assert.equal((await api('DELETE', `/api/masters/${vk}`, 'att1')).status, 403);
+  const before = (await api('GET', `/api/vessels/${vk}`)).json;
+  const del = await api('DELETE', `/api/masters/${vk}`, 'admin');
+  assert.equal(del.json.ok, true, JSON.stringify(del.json));
+  assert.deepEqual(del.json.masters.names, []);
+  assert.ok(del.json.masters.erasedTs > 0);
+  const n = (await api('GET', `/api/notes/${scene.notes[1].fp}`, 'admin')).json;
+  assert.equal(n.offchain.permitFields.master.name, '(지움)');
+  assert.ok(!JSON.stringify(n).includes(m0.names[0]), '채권 화면 자료에 지운 이름이 없다');
+  const after = (await api('GET', `/api/vessels/${vk}`)).json;
+  assert.equal(after.key, before.key, '체인 계정은 그대로');
 });
 
 test('합성 자료의 입항 경보(A-108): S-07 재입항이 ArrivalAlert 를 남긴다', async () => {

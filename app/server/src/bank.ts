@@ -8,6 +8,7 @@ import { SERVER_DIR } from './config.ts';
 import { fail, type Ctx } from './ctx.ts';
 import type { RoleId } from './keys.ts';
 import { HEX64, loadNote, repay } from './ops.ts';
+import { payerHint } from './records.ts';
 import { money } from './views.ts';
 
 /** 따옴표를 아는 작은 CSV 읽기(BOM·CRLF·"" 처리) */
@@ -140,7 +141,7 @@ export async function statements(ctx: Ctx, role: RoleId, csv: string): Promise<B
       const charge = toMicro(p.charge);
       const po = paidOnOf(l.paid_on, Number(inv.n.advancedTs), s.now);
       const remitRef = refOf(l);
-      const label = (charge > 0n ? '은행 수수료 허용폭 안(사람 확인)' : p.by_amount ? '금액만 일치(송장번호 없음, 확인 필요)' : '금액·송장번호 일치(확인 필요)') + (p.by_alias ? ' · 별칭 송금' : '');
+      const label = (charge > 0n ? '은행 수수료 허용폭 안(사람 확인)' : p.by_amount ? '금액만 일치(송장번호 없음, 확인 필요)' : '금액·송장번호 일치(확인 필요)') + (p.by_alias ? ' · 별칭 송금' : '') + payerHint(ctx, inv.fp, l.remitter);
       proposals.push({
         row: l.row, fp: inv.fp, label, amount: money(l.micro), paidOn: po.ts, remitRef, bankCharge: money(charge),
         confidence: charge > 0n ? 'charge' : p.by_amount ? 'manual' : 'exact',

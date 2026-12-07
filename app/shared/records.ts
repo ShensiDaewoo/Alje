@@ -46,7 +46,7 @@ export type CallMatchView = {
 /** GET /api/records/vessel/:key */
 export type VesselRecords = { parties: VesselParties; calls: CallMatchView[] };
 /** GET /api/records/debtor/:key — 고객확인과 이 회사가 계약 채무자인 배(신고 대리점·선주와 나눔) */
-export type DebtorRecords = { kyc: DebtorKyc | null; vessels: { key: Hex32; name: string; agent: string; owner: string }[] };
+export type DebtorRecords = { kyc: DebtorKyc | null; groupBasis?: GroupBasis | null; vessels: { key: Hex32; name: string; agent: string; owner: string }[] };
 
 // ───────── 서버와 모의가 같이 쓰는 값 ─────────
 /** 합성 신고 대리점. 같은 대리점이 여러 배를 신고한다(대리점은 채무자가 아니다) */
@@ -64,3 +64,26 @@ export const SANCTIONS_LABEL: Record<KycSanctions, string> = { clear: '해당 �
 export const CONSENT_MISSING = '업체의 감액 종결 동의가 없습니다(체인 밖 운영 규칙). 프로그램은 이 동의를 보지 않습니다(업체 서명 명령은 설계).';
 export const CONSENT_STALE = '업체가 동의한 뒤 받은 돈이 바뀌었습니다. 업체의 감액 종결 동의를 다시 받아야 합니다(체인 밖 운영 규칙).';
 export const CONSENT_HINT = '업체가 자기 채권 화면에서 「감액 종결에 동의」를 누르면 열립니다.';
+
+// ───────── 다섯 이름(G-044) · 그룹 근거(A-010) · 선장 이름 지우기(G-047) ─────────
+/** 채권 한 건의 다섯 이름(체인 밖). 서로 다른 회사일 수 있다. 돈 보낸 회사가 계약 채무자와 다르면 "지급 대리인 확인" */
+export type FiveNames = { owner: string; orderer: string; contractDebtor: string; invoiceTo: string; remitter: string };
+export type NoteParties = {
+  fp: Hex32; names: FiveNames; saved: boolean; by?: string; ts?: number;
+  payingAgent: boolean;   // 돈 보낸 회사가 적혀 있고 계약 채무자와 다르다
+};
+export const FIVE_LABEL: Record<keyof FiveNames, string> = {
+  owner: '선박 소유자', orderer: '발주 법인', contractDebtor: '계약상 채무자', invoiceTo: '송장 받은 회사', remitter: '돈 보낸 회사',
+};
+export const FIVE_KEYS = Object.keys(FIVE_LABEL) as (keyof FiveNames)[];
+/** 채무자 그룹 근거(체인 밖): 같은 그룹으로 묶은 근거 서류 이름 · 날짜 · 확인자 */
+export type GroupBasis = { debtorKey: Hex32; material: string; dated: string; by: string; byLabel?: string; ts: number };
+export type GroupBasisInput = { material: string; dated?: string };
+/** 선장 이름(허가서 확인란)과 배의 연결. 지우면 화면·내보내기에서 이름이 빠지고 체인 키는 남는다 */
+export type MasterNames = { vesselKey: Hex32; names: string[]; permits: number; erasedTs: number | null };
+export const MASTER_ERASED = '(지움)';
+const normName = (s: string) => s.replace(/[\s.,()·]/g, '').toLowerCase();
+export const differentPayer = (remitter: string, debtor: string) => Boolean(remitter.trim()) && normName(remitter) !== normName(debtor);
+export const PAYER_HINT = ' · 지급 대리인 확인(돈 보낸 회사가 계약상 채무자와 다름)';
+/** 송장 받은 회사의 기본값(수신인 칸) */
+export const invoiceToOf = (recipient: string, debtor: string) => (recipient === 'owner' ? '선장 및 선주' : recipient === 'charterer' ? '용선자·관리회사' : debtor);
