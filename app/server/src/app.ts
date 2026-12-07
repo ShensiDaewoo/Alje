@@ -16,6 +16,7 @@ import * as ops from './ops.ts';
 import { inferSecondsPerDay, paramItems } from './params.ts';
 import { startValidator, type Log } from './validator.ts';
 import { debtorView, debtorsView, noteDetail, noteView, poolView, quote, rolesView, vesselView, vesselsView } from './views.ts';
+import { registerPublicRoutes } from './s3routes.ts';
 
 type Req = { method: string; path: string; params: Record<string, string>; query: URLSearchParams; body: any; role: RoleId; raw: IncomingMessage; res: ServerResponse };
 type Out = { status?: number; json?: unknown; text?: string; contentType?: string; headers?: Record<string, string>; handled?: boolean };
@@ -172,6 +173,8 @@ export function createApp(cfg: AppConfig, opts: { log?: Log; seed?: boolean; ser
     booting = runBootstrap();
     return { ok: true, tx: '', message: '합성 자료를 넣습니다(이미 있는 것은 건너뜁니다).' };
   });
+
+  registerPublicRoutes(route, ctx, { notSeeding, tx });
 
   const resolveVessel = (k: string) => ctx.store.vesselByAny(k)?.key ?? k;
 
