@@ -47,6 +47,9 @@ export function findSolanaBin(): string | null {
 export function loadConfig(over: Partial<AppConfig> = {}): AppConfig {
   const profile = (over.profile ?? (process.env.HJ_PROFILE as Profile) ?? 'dev') as Profile;
   const ports = { ...PORTS[profile] };
+  // HJ_PORT_BASE=31000 이면 rpc 31899, faucet 31990, gossip 31001, 동적 31002~31040, http 31787(여러 작업을 동시에 돌릴 때)
+  const base = process.env.HJ_PORT_BASE ? Number(process.env.HJ_PORT_BASE) : null;
+  if (base) Object.assign(ports, { rpc: base + 899, faucet: base + 990, gossip: base + 1, dyn: [base + 2, base + 40], http: base + 787 });
   if (process.env.HJ_RPC_PORT) ports.rpc = Number(process.env.HJ_RPC_PORT);
   const attach = Boolean(process.env.HJ_RPC) || Boolean(over.attach);
   const rpcUrl = over.rpcUrl ?? process.env.HJ_RPC ?? `http://127.0.0.1:${ports.rpc}`;

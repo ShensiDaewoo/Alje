@@ -15,9 +15,11 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const APP = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-const DATA = resolve(APP, process.env.E2E_DATA_DIR ?? '.data/e2e');
+const DATA = resolve(APP, process.env.E2E_DATA_DIR ?? (process.env.HJ_PORT_BASE ? `.data/e2e-${process.env.HJ_PORT_BASE}` : '.data/e2e'));
 const OUT = resolve(APP, process.env.E2E_OUT_DIR ?? '.data/e2e-out');
-const PORT = 28787; // HJ_PROFILE=e2e 의 HTTP 포트(RPC 28899)
+const PORT_BASE = process.env.HJ_PORT_BASE ? Number(process.env.HJ_PORT_BASE) : null;
+const PORT = PORT_BASE ? PORT_BASE + 787 : 28787; // HJ_PROFILE=e2e 의 HTTP 포트(RPC 28899). HJ_PORT_BASE 를 주면 그 묶음
+process.env.E2E_BASE = process.env.E2E_BASE ?? `http://127.0.0.1:${PORT}`;
 const BASE = `http://127.0.0.1:${PORT}`;
 const READY_TIMEOUT_S = Number(process.env.E2E_READY_TIMEOUT ?? 300);
 
