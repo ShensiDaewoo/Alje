@@ -225,3 +225,20 @@ export type MemberOp =
   | { op: 'setActive'; roleId: string; active: boolean }
   | { op: 'setInvestorApproved'; roleId: string; approved: boolean }
   | { op: 'register'; roleId: string };
+
+/** GET·POST /api/demo/scene (시연 장면: 합성선 S-08, 허가서 한 장에 발주 회사 A·B 두 줄). POST 본문 { fresh?: boolean } */
+export type DemoSceneStep = { id: string; label: string; done: boolean; current?: boolean };
+export type DemoScene = {
+  phase: 'none' | 'building' | 'partial' | 'ready' | 'failed';
+  steps: DemoSceneStep[];
+  error?: string | null;
+  startedAt?: number | null; elapsedMs?: number | null;   // 준비를 누른 뒤 걸린 시간(밀리초)
+  fresh?: boolean; canReset?: boolean;                     // 원장을 새로 시작했나, 새로 시작할 수 있나
+  supplier: string;                                        // 장면의 공급업체 역할 id
+  vessel: { key: Hex32; label: string };
+  permit: { key: Hex32; totalUsd: number };
+  notes: { who: 'A' | 'B'; line: number; fp: Hex32; debtorKey: Hex32; debtorName: string; invoiceNo: string; faceUsd: number }[];
+  firstDeals: { who: 'A' | 'B'; fp: Hex32; invoiceNo: string }[];
+  /** 실제 기록 한 줄. 체류 시간만 준다(날짜·시각·선석·선명·대리점은 주지 않는다) */
+  realCall: { label: string; kind: string; dwellHours: number; source: string };
+};

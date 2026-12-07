@@ -8,6 +8,7 @@ import { PROGRAM_ID } from '@hangjeok/lib';
 import type { Health, NoteActionPath, PoolMoveKind, QuoteQuery } from '../../shared/types.ts';
 import * as bank from './bank.ts';
 import { bootstrap } from './bootstrap.ts';
+import { registerDemoScene } from './demoScene.ts';
 import type { AppConfig } from './config.ts';
 import { Ctx, HttpError, fail, type ServerEvent } from './ctx.ts';
 import { form7 } from './form7.ts';
@@ -172,6 +173,8 @@ export function createApp(cfg: AppConfig, opts: { log?: Log; seed?: boolean; ser
     booting = runBootstrap();
     return { ok: true, tx: '', message: '합성 자료를 넣습니다(이미 있는 것은 건너뜁니다).' };
   });
+
+  registerDemoScene(route, ctx, cfg, log, (p) => { booting = Promise.all([booting, p]).then(() => {}); });
 
   const resolveVessel = (k: string) => ctx.store.vesselByAny(k)?.key ?? k;
 
