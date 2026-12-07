@@ -1,25 +1,44 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'wouter';
-import type { ApiError, PermitResult, Quote, TxResult } from '../../api/types';
+import type { ApiError, PermitResult, Quote, TxResult, VesselX } from '../../api/types';
+import { useGate1, type SupplierMetrics } from '../../api/gate1';
 import { MaskTool, type MaskedImage } from '../../components/MaskTool';
 import { RoleHint } from '../../components/Shell';
 import { ErrorBox, GradeBadge, Panel, Spinner, Tag } from '../../components/ui';
 import { daysLabel, pct, realAgo, short, usd } from '../../lib/format';
 import { useData, useSession } from '../../lib/session';
+import { Form7Preview } from './Form7Preview';
+import { PasteRow, matchVessel, type PasteKey } from './PasteRow';
 
 type Line = { id: number; line: string; debtorName: string; face: string; dueDays: string; recipient: 'buyer' | 'owner' | 'charterer'; invoiceNo: string };
 type Fields = {
   permitNo: string; bizRegNo: string; entryNo: string; vesselName: string; nationality: string; totalUsd: string;
-  masterTitle: string; masterName: string; receivedAt: string; stamp: boolean;
+  masterTitle: string; masterName: string; receivedAt: string; stamp: boolean; permitDate: string;
 };
-const EMPTY: Fields = { permitNo: '', bizRegNo: '', entryNo: '', vesselName: '', nationality: '', totalUsd: '', masterTitle: '선장', masterName: '', receivedAt: '', stamp: false };
+const EMPTY: Fields = { permitNo: '', bizRegNo: '', entryNo: '', vesselName: '', nationality: '', totalUsd: '', masterTitle: '선장', masterName: '', receivedAt: '', stamp: false, permitDate: '' };
+/** 칸의 출처(B-021): 붙여 넣음 · 손으로 넣거나 고침 · 합성 값 */
+type Origin = 'pasted' | 'typed' | 'synthetic';
+const ORIGIN_LABEL: Record<Origin, string> = { pasted: '가져옴', typed: '새로 넣음', synthetic: '합성' };
+/** 「합성 값 채우기」의 배: 발표 장면의 합성선 S-08(서버 배 목록에 있고 제재 명단이 아닐 때), 없으면 S-03, 그다음 기항이 많은 배 */
+export function demoVessel(vessels: VesselX[]): VesselX | undefined {
+  const free = vessels.filter((v) => !v.sanctionListed);
+  return matchVessel('S-08', free) ?? matchVessel('S-03', free) ?? [...free].sort((a, b) => b.callsConfirmed - a.callsConfirmed)[0];
+}
+const mmss = (ms: number) => { const s = Math.round(ms / 1000); return s >= 60 ? `${Math.floor(s / 60)}분 ${s % 60}초` : `${s}초`; };
 const num = (s: string) => Number(String(s).replace(/[,$\s]/g, ''));
 const STEPS = ['허가서 칸', '사진 가리기', '송장 줄', '확인하고 보내기'];
 
 export function PermitWizard() {
   const { api, role, spd, chainNow, txToast, bump } = useSession();
+  const g1 = useGate1();
   const [step, setStep] = useState(1);
   const [f, setF] = useState<Fields>(EMPTY);
+  const [origin, setOrigin] = useState<Partial<Record<keyof Fields, Origin>>>({});
+  // 시연 측정(B-043): 첫 입력부터 등록 성공까지 이 브라우저가 잰 시간
+  const startedAt = useRef<number | null>(null);
+  const usedSynthetic = useRef(false);
+  const [measured, setMeasured] = useState<{ ms: number; metrics?: SupplierMetrics; error?: string } | null>(null);
+  const touch = () => { if (startedAt.current === null) startedAt.current = Date.now(); };
   const [touched, setTouched] = useState(false);
   const [mask, setMask] = useState<MaskedImage | null>(null);
   const [lines, setLines] = useState<Line[]>([{ id: 1, line: '1', debtorName: '', face: '', dueDays: '60', recipient: 'buyer', invoiceNo: '' }]);
@@ -29,37 +48,55 @@ export function PermitWizard() {
   const vessels = useData((a) => a.vessels()).data ?? [];
   const debtors = useData((a) => a.debtors()).data ?? [];
 
-  const vessel = useMemo(() => {
-    const q = f.vesselName.trim().replace(/^합성선\s*/, '').toUpperCase();
-    return q ? vessels.find((v) => (v.label ?? '').toUpperCase().endsWith(q) || (v.name ?? '').toUpperCase() === f.vesselName.trim().toUpperCase()) : undefined;
-  }, [f.vesselName, vessels]);
+  // 선명 검사는 서버가 준 배 목록(합성 자료 전부)으로 한다. "합성선 S-08", "S-08", "s 08" 모두 같은 배
+  const vessel = useMemo(() => matchVessel(f.vesselName, vessels), [f.vesselName, vessels]);
   useEffect(() => { if (vessel?.flag && !f.nationality) setF((x) => ({ ...x, nationality: vessel.flag! })); }, [vessel]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (role && role.kind !== 'supplier') return <div className="page"><RoleHint kinds={['supplier']} label="업체" /></div>;
 
-  const set = (k: keyof Fields) => (e: React.ChangeEvent<HTMLInputElement>) => setF((x) => ({ ...x, [k]: e.target.type === 'checkbox' ? e.target.checked : e.target.value }));
+  const set = (k: keyof Fields) => (e: React.ChangeEvent<HTMLInputElement>) => {
+    touch();
+    setOrigin((o) => ({ ...o, [k]: 'typed' }));
+    setF((x) => ({ ...x, [k]: e.target.type === 'checkbox' ? e.target.checked : e.target.value }));
+  };
+  const applyPaste = (vals: Partial<Record<PasteKey, string>>) => {
+    touch();
+    const v = vals.vesselName ? matchVessel(vals.vesselName, vessels) : undefined;
+    setF((x) => ({ ...x, ...vals, ...(v ? { vesselName: v.name ?? vals.vesselName! } : {}), ...(v?.flag && !vals.nationality ? { nationality: v.flag } : {}) }));
+    setOrigin((o) => ({ ...o, ...Object.fromEntries(Object.keys(vals).map((k) => [k, 'pasted'])) }));
+  };
   const errs: Partial<Record<keyof Fields, string>> = {};
   if (!f.permitNo.trim()) errs.permitNo = '신청번호를 적으세요';
   if (!f.bizRegNo.trim()) errs.bizRegNo = '사업자등록번호를 적으세요';
   if (!f.entryNo.trim()) errs.entryNo = '최종입항신고번호를 적으세요';
   if (!f.vesselName.trim()) errs.vesselName = '선명을 적으세요';
-  else if (!vessel) errs.vesselName = vessels.length ? `이 이름의 배가 없습니다. 목록에서 고르세요(예: ${vessels[0].name ?? vessels[0].label})` : '배 목록을 읽는 중입니다';
+  else if (!vessel) errs.vesselName = vessels.length ? `이 이름의 배가 없습니다. 목록에서 고르세요(${vessels.slice(0, 8).map((v) => v.name ?? v.label).join(', ')}${vessels.length > 8 ? ' …' : ''})` : '배 목록을 읽는 중입니다';
   if (!f.nationality.trim()) errs.nationality = '국적을 적으세요';
   if (!(num(f.totalUsd) > 0)) errs.totalUsd = '금액합계(US$)를 적으세요';
   if (!f.masterName.trim()) errs.masterName = '선장 성명을 옮겨 적으세요';
   if (!f.stamp) errs.stamp = '선장 서명과 본선 스탬프가 있는 허가서만 올립니다';
   const step1ok = Object.keys(errs).length === 0;
 
+  // 합성 값(B-002·B-003): 발표 장면과 같은 허가 한 장 두 줄. 합성선 S-08 · 금액합계 8,000 · 발주 회사 A 4,800 / 외국 법인 B 3,200
   const fillSynthetic = () => {
+    touch();
+    usedSynthetic.current = true;
     const n = String(Math.floor(1000 + Math.random() * 8999));
     const tail = String(Math.floor(10000 + Math.random() * 89999));
+    const v = demoVessel(vessels);
+    const label = v?.label ?? 'S-08';
     setF({
       permitNo: `2026-030C${n}-01-${tail}`, bizRegNo: role?.id === 'supplierB' ? '000-00-00022(합성)' : '000-00-00011(합성)',
-      entryNo: `2026-${n}-SYN`, vesselName: '합성선 S-03', nationality: '마셜제도', totalUsd: '9600', masterTitle: '선장',
-      masterName: 'MASTER S-03(합성)', receivedAt: '', stamp: true,
+      entryNo: `2026-${n}-SYN`, vesselName: v?.name ?? `합성선 ${label}`, nationality: v?.flag ?? '라이베리아', totalUsd: '8000', masterTitle: '선장',
+      masterName: `MASTER ${label}(합성)`, receivedAt: '', stamp: true, permitDate: '',
     });
-    setLines([{ id: 1, line: '1', debtorName: '관리회사 M(합성)', face: '6400', dueDays: '60', recipient: 'buyer', invoiceNo: '' }, { id: 2, line: '2', debtorName: '외국 법인 B(합성)', face: '3200', dueDays: '60', recipient: 'buyer', invoiceNo: '' }]);
+    setOrigin(Object.fromEntries((Object.keys(EMPTY) as (keyof Fields)[]).map((k) => [k, 'synthetic'])));
+    setLines([
+      { id: 1, line: '1', debtorName: '발주 회사 A(합성 외국 선박관리회사)', face: '4800', dueDays: '60', recipient: 'buyer', invoiceNo: '' },
+      { id: 2, line: '2', debtorName: '외국 법인 B(합성)', face: '3200', dueDays: '60', recipient: 'buyer', invoiceNo: '' },
+    ]);
   };
+  const originCount = (o: Origin) => Object.values(origin).filter((x) => x === o).length;
 
   const total = num(f.totalUsd) || 0;
   const sum = lines.reduce((a, l) => a + (num(l.face) || 0), 0);
@@ -81,6 +118,7 @@ export function PermitWizard() {
         master: { title: f.masterTitle, name: f.masterName, receivedAt: f.receivedAt ? Math.floor(new Date(f.receivedAt).getTime() / 1000) : chainNow(), stamp: f.stamp },
         maskedImage: mask ? { dataUrl: mask.dataUrl, sha256: mask.sha256, width: mask.width, height: mask.height, bytes: mask.bytes } : undefined,
         maskConfirmed: !!mask,
+        ...(f.permitDate ? { permitDate: f.permitDate } : {}),
       });
       setPermitRes(pr);
     }
@@ -96,6 +134,16 @@ export function PermitWizard() {
       out.push({ id: l.id, line: Number(l.line), r });
     }
     setResults((prev) => (again ? [...prev, ...out] : out)); setSending(false); bump();
+    // 첫 보내기에서 한 줄이라도 등록되면 걸린 시간을 남긴다(체인 밖 · 시연 측정). 다시 보내기는 재지 않는다
+    const okFps = out.filter((x) => x.r.ok).map((x) => (x.r.ok ? x.r.note?.fp : undefined)).filter((x): x is string => !!x);
+    if (!again && okFps.length && startedAt.current !== null) {
+      const ms = Date.now() - startedAt.current;
+      setMeasured({ ms });
+      g1.recordRegistration({
+        ms, permitKey: pr.ok ? pr.permitKey : undefined, lines: lines.length, fps: okFps,
+        pastedFields: originCount('pasted'), typedFields: originCount('typed'), synthetic: usedSynthetic.current,
+      }).then((metrics) => setMeasured({ ms, metrics }), (e) => setMeasured({ ms, error: String(e?.error?.message ?? e) }));
+    }
   };
 
   const okCount = results.filter((x) => x.r.ok).length;
@@ -121,30 +169,38 @@ export function PermitWizard() {
 
       {/* 1. 서식 칸 */}
       <section hidden={step !== 1} aria-label="허가서 칸">
+        <PasteRow vessels={vessels} onApply={applyPaste} />
         <div className="form-sheet">
           <div className="ttl"><span>외국 선박용품등 적재허가(신청)서</span><span className="small sub" style={{ fontWeight: 400 }}>칸 이름과 번호는 서식 그대로입니다 · 굵은 칸이 채권의 열쇠</span></div>
-          <div className="cell key"><Fld id="permitNo" no="①" label="신청번호(허가번호)" value={f.permitNo} onChange={set('permitNo')} err={touched ? errs.permitNo : undefined} mono placeholder="2026-030C0123-01-00042" help="채권 지문의 재료입니다. 같은 허가 줄은 두 번 올라가지 않습니다" /></div>
-          <div className="cell"><Fld id="bizRegNo" no="⑥" label="사업자등록번호" value={f.bizRegNo} onChange={set('bizRegNo')} err={touched ? errs.bizRegNo : undefined} mono placeholder="000-00-00000" help="회원 확인용. 심사 담당이 대조합니다" /></div>
-          <div className="cell key"><Fld id="entryNo" no="⑨" label="최종입항신고번호" value={f.entryNo} onChange={set('entryNo')} err={touched ? errs.entryNo : undefined} mono help="그 배의 그 기항을 가리킵니다. 공개 입항 기록과 맞춥니다" /></div>
+          <div className="cell key"><Fld origin={origin.permitNo} id="permitNo" no="①" label="신청번호(허가번호)" value={f.permitNo} onChange={set('permitNo')} err={touched ? errs.permitNo : undefined} mono placeholder="2026-030C0123-01-00042" help="채권 지문의 재료입니다. 같은 허가 줄은 두 번 올라가지 않습니다" /></div>
+          <div className="cell"><Fld origin={origin.bizRegNo} id="bizRegNo" no="⑥" label="사업자등록번호" value={f.bizRegNo} onChange={set('bizRegNo')} err={touched ? errs.bizRegNo : undefined} mono placeholder="000-00-00000" help="회원 확인용. 심사 담당이 대조합니다" /></div>
+          <div className="cell key"><Fld origin={origin.entryNo} id="entryNo" no="⑨" label="최종입항신고번호" value={f.entryNo} onChange={set('entryNo')} err={touched ? errs.entryNo : undefined} mono help="그 배의 그 기항을 가리킵니다. 공개 입항 기록과 맞춥니다" /></div>
           <div className="cell key">
-            <Fld id="vesselName" no="⑩" label="선명" value={f.vesselName} onChange={set('vesselName')} err={touched ? errs.vesselName : undefined} list="vessel-list" placeholder="합성선 S-03" />
+            <Fld origin={origin.vesselName} id="vesselName" no="⑩" label="선명" value={f.vesselName} onChange={set('vesselName')} err={touched ? errs.vesselName : undefined} list="vessel-list" placeholder="합성선 S-03" />
             <datalist id="vessel-list">{vessels.map((v) => <option key={v.key} value={v.name ?? v.label} />)}</datalist>
             {vessel && (
               <div className="small" style={{ marginTop: 6 }}>
                 {vessel.sanctionListed
                   ? <span className="chip bad">제재 명단 · 등록 거절</span>
                   : <span className={`chip ${vessel.callsConfirmed >= 2 ? 'info' : 'warn'}`}>확정 기항 {vessel.callsConfirmed}회{vessel.callsConfirmed < 2 ? ' · 선지급은 2회부터' : ''}</span>}
-                {' '}<span className="sub">제재 심사 {realAgo(vessel.screenedAsOf, chainNow())}(실제 시간) · 배 점수 {vessel.score}점(관문 2에서는 값에 쓰지 않음)</span>
+                {' '}<span className="sub">제재 심사 {realAgo(vessel.screenedAsOf, chainNow())}(실제 시간)</span>
               </div>
             )}
           </div>
-          <div className="cell"><Fld id="nationality" no="⑬" label="국적" value={f.nationality} onChange={set('nationality')} err={touched ? errs.nationality : undefined} help="선적국 등급. 우선특권 인정 선적국이 아니면 5%p 깎습니다" /></div>
-          <div className="cell"><Fld id="totalUsd" label="금액합계(US$)" value={f.totalUsd} onChange={set('totalUsd')} err={touched ? errs.totalUsd : undefined} inputMode="decimal" placeholder="9,600" help="허가 건 전체 금액. 송장 줄 액면의 합이 이 값을 넘지 못합니다" /></div>
+          <div className="cell"><Fld origin={origin.nationality} id="nationality" no="⑬" label="국적" value={f.nationality} onChange={set('nationality')} err={touched ? errs.nationality : undefined} help="선적국 등급. 우선특권 인정 선적국이 아니면 5%p 깎습니다" /></div>
+          <div className="cell"><Fld origin={origin.totalUsd} id="totalUsd" label="금액합계(US$)" value={f.totalUsd} onChange={set('totalUsd')} err={touched ? errs.totalUsd : undefined} inputMode="decimal" placeholder="9,600" help="허가 건 전체 금액. 송장 줄 액면의 합이 이 값을 넘지 못합니다" /></div>
+          <div className="cell">
+            <div className="field">
+              <label htmlFor="permitDate">허가일자 <span className="sub" style={{ fontWeight: 400 }}>(세관 기재란 · 선택)</span>{origin.permitDate && <OriginTag o={origin.permitDate} />}</label>
+              <input id="permitDate" className="input" type="date" value={f.permitDate} onChange={set('permitDate')} />
+              <span className="help">양식 7의 적재 허가 일자로 씁니다. 비우면 허가서를 올린 날로 적습니다.</span>
+            </div>
+          </div>
           <div className="cell wide">
             <div className="lab" style={{ fontWeight: 600, fontSize: 13, color: 'var(--ink-2)', marginBottom: 6 }}>선장 물품인수 확인란</div>
             <div className="grid-2e" style={{ gap: 10 }}>
               <Fld id="masterTitle" label="직책" value={f.masterTitle} onChange={set('masterTitle')} />
-              <Fld id="masterName" label="성명" value={f.masterName} onChange={set('masterName')} err={touched ? errs.masterName : undefined} />
+              <Fld origin={origin.masterName} id="masterName" label="성명" value={f.masterName} onChange={set('masterName')} err={touched ? errs.masterName : undefined} />
               <div className="field">
                 <label htmlFor="receivedAt">인수일시</label>
                 <input id="receivedAt" className="input" type="datetime-local" value={f.receivedAt} onChange={set('receivedAt')} />
@@ -185,7 +241,15 @@ export function PermitWizard() {
               onChange={(nl) => setLines((ls) => ls.map((x) => (x.id === l.id ? nl : x)))} onRemove={lines.length > 1 ? () => setLines((ls) => ls.filter((x) => x.id !== l.id)) : undefined} index={i} />
           ))}
           <div className="row between">
-            <button type="button" className="btn secondary" onClick={() => setLines((ls) => [...ls, { id: Date.now(), line: String(Math.max(...ls.map((x) => Number(x.line) || 0)) + 1), debtorName: '', face: '', dueDays: '60', recipient: 'buyer', invoiceNo: '' }])}>줄 추가</button>
+            <span className="row" style={{ gap: 8 }}>
+              <button type="button" className="btn secondary" onClick={() => setLines((ls) => [...ls, { id: Date.now(), line: String(Math.max(...ls.map((x) => Number(x.line) || 0)) + 1), debtorName: '', face: '', dueDays: '60', recipient: 'buyer', invoiceNo: '' }])}>줄 추가</button>
+              {total > 0 && sum >= total && (
+                <button type="button" className="btn small ghost" data-testid="over-line" title="금액합계를 넘는 줄은 프로그램이 거절합니다(PermitOverAllocated)"
+                  onClick={() => setLines((ls) => [...ls, { id: Date.now(), line: String(Math.max(...ls.map((x) => Number(x.line) || 0)) + 1), debtorName: ls[0]?.debtorName ?? '', face: String(Math.max(100, Math.round(total * 0.1))), dueDays: '60', recipient: 'buyer', invoiceNo: '' }])}>
+                  금액합계를 넘는 줄 더하기(거절 시연)
+                </button>
+              )}
+            </span>
             <span className={`small ${sum > total ? '' : 'sub'}`} style={sum > total ? { color: 'var(--bad)', fontWeight: 600 } : undefined}>
               줄 액면 합계 <b className="num">{usd(sum)}</b> / 허가 금액합계 <b className="num">{usd(total)}</b>{sum > total ? ' · 넘으면 프로그램이 거절합니다(PermitOverAllocated)' : ''}
             </span>
@@ -209,6 +273,8 @@ export function PermitWizard() {
               <dt>선장 확인란</dt><dd>{f.masterTitle} {f.masterName} · 스탬프 {f.stamp ? '있음' : '없음'}</dd>
               <dt>가린 사진</dt><dd>{mask ? <span className="row" style={{ gap: 8 }}><img src={mask.dataUrl} alt="보낼 가린 사진" style={{ width: 56, border: '1px solid var(--line)', borderRadius: 3 }} /><span className="small">{(mask.bytes / 1024).toFixed(0)}KB · <code>{short(mask.sha256, 8, 4)}</code></span></span> : <span style={{ color: 'var(--bad)' }}>없음</span>}</dd>
               <dt>송장 줄</dt><dd>{lines.map((l) => <div key={l.id} className="small">줄 {l.line} · {l.debtorName || '발주 회사 칸 비움'} · <span className="num">{usd(num(l.face))}</span> · {l.dueDays}일</div>)}</dd>
+              {f.permitDate && <><dt>허가일자</dt><dd>{f.permitDate}</dd></>}
+              <dt>칸 출처</dt><dd className="small" data-testid="origin-counts">가져온 칸 {originCount('pasted')} · 새로 넣은 칸 {originCount('typed')}{originCount('synthetic') ? ` · 합성 값 ${originCount('synthetic')}` : ''}</dd>
             </dl>
           </Panel>
           <Panel title="어디에 남나">
@@ -233,7 +299,15 @@ export function PermitWizard() {
                 </li>
               ))}
             </ul>
+            {measured && (
+              <p className="small" style={{ marginTop: 8 }} data-testid="measured">
+                등록을 마치는 데 걸린 시간 <b>{mmss(measured.ms)}</b>(첫 입력부터 · 이 브라우저가 잼) <Tag kind="demo">시연 측정</Tag>
+                {measured.metrics && <span className="sub"> · 내 등록 {measured.metrics.registrations}건, 첫 완성 출력 {measured.metrics.outputs}줄</span>}
+                {measured.error && <span style={{ color: 'var(--warn)' }}> · 기록하지 못함: {measured.error}</span>}
+              </p>
+            )}
           </Panel>
+          {okCount > 0 && <Form7Preview permitNo={f.permitNo.trim()} />}
           </div>
         )}
         <div className="row between" style={{ marginTop: 16 }}>
@@ -249,13 +323,17 @@ export function PermitWizard() {
   );
 }
 
-function Fld({ id, no, label, value, onChange, err, help, mono, placeholder, inputMode, list }: {
+function OriginTag({ o }: { o: Origin }) {
+  return <span className={`origin ${o}`} data-origin={o}>{ORIGIN_LABEL[o]}</span>;
+}
+
+function Fld({ id, no, label, value, onChange, err, help, mono, placeholder, inputMode, list, origin }: {
   id: string; no?: string; label: string; value: string; onChange: (e: React.ChangeEvent<HTMLInputElement>) => void; err?: string; help?: string;
-  mono?: boolean; placeholder?: string; inputMode?: React.HTMLAttributes<HTMLInputElement>['inputMode']; list?: string;
+  mono?: boolean; placeholder?: string; inputMode?: React.HTMLAttributes<HTMLInputElement>['inputMode']; list?: string; origin?: Origin;
 }) {
   return (
     <div className="field">
-      <label htmlFor={id}>{no && <span className="no">{no}</span>}{label}</label>
+      <label htmlFor={id}>{no && <span className="no">{no}</span>}{label}{origin && <OriginTag o={origin} />}</label>
       <input id={id} className={`input${mono ? ' mono' : ''}`} value={value} onChange={onChange} placeholder={placeholder} inputMode={inputMode} list={list}
         aria-invalid={err ? true : undefined} aria-describedby={err ? id + '-err' : help ? id + '-help' : undefined} autoComplete="off" />
       {err ? <span className="err" id={id + '-err'}>{err}</span> : help ? <span className="help" id={id + '-help'}>{help}</span> : null}

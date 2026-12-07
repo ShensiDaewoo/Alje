@@ -1,0 +1,40 @@
+/* 업체 화면(관문 1 도구·붙여넣기·측정)만 쓰는 모양. 공통 모양은 styles/app.css */
+.paste-row { border: 1px dashed var(--line-strong); border-radius: var(--r-m); padding: 12px 14px; margin-bottom: 14px; background: var(--surface); }
+.paste-row textarea { width: 100%; resize: vertical; min-height: 56px; }
+.paste-map { margin-top: 10px; }
+.paste-meta { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.paste-cols { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 6px; }
+.paste-cols li { display: grid; grid-template-columns: 9.5em minmax(0, 1.3fr) minmax(0, 1fr) minmax(0, 1.4fr); gap: 8px; align-items: center; padding: 6px 8px; border: 1px solid var(--line); border-radius: var(--r-s); min-width: 0; }
+.paste-cols .col-n { font-size: 12.5px; color: var(--sub); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.paste-cols .col-v { font-family: var(--mono); font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.paste-cols .select { min-width: 0; width: 100%; }
+.paste-cols .col-chk { font-size: 12.5px; min-width: 0; }
+.col-chk.ok { color: var(--ok); }
+.col-chk.warn { color: var(--warn); }
+.col-chk.bad { color: var(--bad); font-weight: 600; }
+.col-chk.skip { color: var(--sub); }
+@media (max-width: 720px) {
+  .paste-cols li { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .paste-cols .col-chk { grid-column: 1 / -1; }
+}
+.origin { font-size: 11px; font-weight: 600; padding: 0 6px; border-radius: 4px; line-height: 1.6; }
+.origin.pasted { background: var(--info-bg); color: var(--info); }
+.origin.typed { background: var(--warn-bg); color: var(--warn); }
+.origin.synthetic { background: var(--land); color: var(--land-ink); }
+
+.f7-row { margin-top: 14px; }
+.f7-row table { min-width: 560px; }
+
+.ledger-inputs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+.ledger-inputs textarea { width: 100%; min-height: 150px; resize: vertical; font-size: 12.5px; }
+@media (max-width: 960px) { .ledger-inputs { grid-template-columns: minmax(0, 1fr); } .ledger-inputs textarea { min-height: 110px; } }
+.ledger-opts { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end; }
+.ledger-opts .field { width: auto; }
+.ledger-opts .input { max-width: 11em; }
+.chip.paidLate { background: var(--warn-bg); color: var(--warn); }
+.ledger-cards { list-style: none; padding: 0; margin: 0; display: none; }
+.ledger-cards li { border-top: 1px solid var(--line); padding: 10px 14px; }
+.ledger-cards li:first-child { border-top: 0; }
+@media (max-width: 720px) { .ledger-table { display: none; } .ledger-cards { display: block; } }
+
+.metric-months { list-style: none; padding: 0; margin: 6px 0 0; display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 13px; }
