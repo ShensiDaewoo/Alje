@@ -1,0 +1,142 @@
+// 체인 밖 기록 시험(/api/records/*): 점수 이력, 감액 종결 업체 동의(없으면 단추가 막힘), 고객확인, 등록 연체정보 조건,
+// 배의 당사자와 기항 줄 까닭, 그리고 합성 자료(HJ_SEED_HISTORY=1)에 넣는 S-07 입항 경보(A-108).
+import { after, before, test } from 'node:test';
+import assert from 'node:assert/strict';
+import { rmSync } from 'node:fs';
+import { join } from 'node:path';
+import { createApp, type App } from '../src/app.ts';
+import { APP_ROOT, loadConfig } from '../src/config.ts';
+import { alertSeedFinish, alertSeedStart } from '../src/seedAlert.ts';
+import { SYN_AGENTS } from '../../shared/records.ts';
+
+const DATA = join(APP_ROOT, '.data', 'test-records');
+let app: App;
+let scene: any;
+
+async function api(method: 'GET' | 'POST', path: string, role = 'public', body?: unknown) {
+  const r = await fetch(app.url + path, {
+    method, headers: { 'X-Role': role, ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}) },
+    body: body !== undefined ? JSON.stringify(body) : undefined,
+  });
+  return { status: r.status, json: (await r.json()) as any };
+}
+const action = async (fp: string, id: string, role = 'admin') => ((await api('GET', `/api/notes/${fp}`, role)).json.actions as any[]).find((a) => a.id === id);
+
+before(async () => {
+  rmSync(DATA, { recursive: true, force: true });
+  const cfg = loadConfig({ profile: 'test', dataDir: DATA, httpPort: 0, secondsPerDay: 2, seedHistory: false });
+  app = createApp(cfg, { log: (m) => { if (process.env.HJ_TEST_LOG) console.log(`[시험] ${m}`); } });
+  await app.start();
+  await app.ready;
+  assert.equal(app.ctx.seedError, null);
+  const t0 = Date.now();
+  let s = (await api('POST', '/api/demo/scene', 'public', {})).json;
+  while (s.phase === 'building') {
+    assert.ok(Date.now() - t0 < 120_000, '장면 준비가 120초 안에 끝나지 않았다');
+    await new Promise((r) => setTimeout(r, 500));
+    s = (await api('GET', '/api/demo/scene')).json;
+  }
+  assert.equal(s.phase, 'ready', `장면 준비 실패: ${s.error}`);
+  scene = s;
+});
+after(async () => { await app?.stop(); });
+
+test('점수 이력: 배와 채무자에 시작 점수와 연체 뒤 점수가 남는다', async () => {
+  const v = (await api('GET', `/api/records/score-history?kind=vessel&key=${scene.vessel.key}`)).json;
+  const scores = v.points.map((p: any) => p.score);
+  assert.equal(scores[0], 500);
+  assert.equal(scores[scores.length - 1], 390);
+  assert.equal(v.points[0].label, '시작 점수');
+  const dA = (await api('GET', `/api/records/score-history?kind=debtor&key=${scene.notes[0].debtorKey}`)).json;
+  assert.equal(dA.points[dA.points.length - 1].score, 350);
+  assert.equal((await api('GET', '/api/records/score-history?kind=x&key=1')).status, 400);
+});
+
+test('감액 종결: 업체 동의가 없으면 단추가 막히고, 받은 돈이 바뀌면 다시 막힌다', async () => {
+  const fp = scene.notes[0].fp;
+  // 동의할 받은 돈이 없으면 동의도 못 한다
+  const early = await api('POST', `/api/records/consent/${fp}`, 'supplierA', {});
+  assert.equal(early.json.error?.code, 'NothingPaid');
+  assert.equal((await api('POST', `/api/notes/${fp}/repay`, 'admin', { amountUsd: 1000, ref: 'T-PART-1' })).json.ok, true);
+  let a = await action(fp, 'settleShort');
+  assert.equal(a.enabled, false);
+  assert.equal(a.code, 'ShortConsentMissing');
+  assert.equal((await api('GET', `/api/records/consent/${fp}`, 'admin')).json, null);
+  assert.equal((await api('POST', `/api/records/consent/${fp}`, 'admin', {})).json.error?.code, 'RoleNotAllowed');
+  assert.equal((await api('GET', `/api/records/consent/${fp}`, 'public')).status, 403);
+  const given = await api('POST', `/api/records/consent/${fp}`, 'supplierA', { memo: '시험 동의' });
+  assert.equal(given.json.ok, true, JSON.stringify(given.json));
+  assert.match(given.json.consent.sha256, /^[0-9a-f]{64}$/);
+  const seen = (await api('GET', `/api/records/consent/${fp}`, 'admin')).json;
+  assert.equal(seen.valid, true);
+  assert.equal(seen.repaid.usd, 1000);
+  a = await action(fp, 'settleShort');
+  assert.equal(a.enabled, true);
+  assert.match(a.label, /업체 동의 있음/);
+  // 동의 뒤에 돈이 더 들어오면 동의가 낡는다
+  assert.equal((await api('POST', `/api/notes/${fp}/repay`, 'admin', { amountUsd: 100, ref: 'T-PART-2' })).json.ok, true);
+  a = await action(fp, 'settleShort');
+  assert.equal(a.enabled, false);
+  assert.match(a.reason, /받은 돈이 바뀌었습니다/);
+  assert.equal((await api('GET', `/api/records/consent/${fp}`, 'supplierA')).json.valid, false);
+  assert.equal((await api('POST', `/api/records/consent/${fp}`, 'supplierA', {})).json.ok, true);
+  assert.equal((await action(fp, 'settleShort')).enabled, true);
+  // 시간선에 체인 밖 동의가 남는다
+  const n = (await api('GET', `/api/notes/${fp}`, 'admin')).json;
+  assert.ok(n.timeline.some((t: any) => /감액 종결 업체 동의/.test(t.label)));
+});
+
+test('고객확인: 매입 금융회사만 적고, 다른 역할에는 날짜만', async () => {
+  const dk = scene.notes[1].debtorKey;
+  assert.equal((await api('POST', `/api/records/kyc/${dk}`, 'supplierA', { material: 'x', sanctions: 'clear' })).json.error?.code, 'RoleNotAllowed');
+  assert.equal((await api('POST', `/api/records/kyc/${dk}`, 'admin', { material: '', sanctions: 'clear' })).json.error?.code, 'BadInput');
+  const r = await api('POST', `/api/records/kyc/${dk}`, 'admin', { material: '신용조사 보고서(합성)', sanctions: 'clear', checkedOn: '2026-12-01' });
+  assert.equal(r.json.ok, true, JSON.stringify(r.json));
+  const full = (await api('GET', `/api/records/debtor/${dk}`, 'admin')).json;
+  assert.equal(full.kyc.material, '신용조사 보고서(합성)');
+  assert.equal(full.kyc.checkedOn, '2026-12-01');
+  const lim = (await api('GET', `/api/records/debtor/${dk}`, 'public')).json;
+  assert.equal(lim.kyc.limited, true);
+  assert.equal(lim.kyc.material, '');
+  assert.ok(lim.vessels.some((v: any) => v.key === scene.vessel.key && SYN_AGENTS.includes(v.agent)));
+  const all = (await api('GET', '/api/records/kyc', 'admin')).json;
+  assert.ok(all.some((k: any) => k.debtorKey === dk));
+});
+
+test('등록 연체정보: 만기 뒤 90일 전에는 적을 수 없다', async () => {
+  const fp = scene.notes[0].fp;
+  const v = (await api('GET', `/api/records/credit/${fp}`, 'supplierA')).json;
+  assert.equal(v.eligible, false);
+  assert.equal(v.needDays, 90);
+  assert.ok(v.reasons.some((x: string) => /90일/.test(x)));
+  const r = await api('POST', `/api/records/credit/${fp}`, 'supplierA', { bureau: '조회회사(합성)', notified: true, objectionClosed: true });
+  assert.equal(r.json.error?.code, 'NotEligible');
+  assert.equal((await api('POST', `/api/records/credit/${fp}`, 'admin', { bureau: 'x', notified: true, objectionClosed: true })).json.error?.code, 'RoleNotAllowed');
+});
+
+test('배의 당사자와 기항 줄: 대리점은 채무자와 따로, 줄마다 출처·기준 시각·식별자·까닭', async () => {
+  const r = (await api('GET', `/api/records/vessel/${scene.vessel.key}`)).json;
+  assert.ok(SYN_AGENTS.includes(r.parties.agent));
+  assert.match(r.parties.owner, /합성/);
+  const names = r.parties.debtors.map((d: any) => d.name);
+  assert.ok(names.includes(scene.notes[0].debtorName) && names.includes(scene.notes[1].debtorName), names.join(','));
+  assert.ok(!names.includes(r.parties.agent), '대리점은 계약 채무자 목록에 없다');
+  assert.ok(r.calls.length >= 2);
+  for (const c of r.calls) {
+    assert.ok(c.source && c.idType && c.reason && c.asOf > 0, JSON.stringify(c));
+    if (c.matched) assert.match(c.reason, /^맞춤/);
+  }
+  assert.ok(r.calls.some((c: any) => c.matched));
+});
+
+test('합성 자료의 입항 경보(A-108): S-07 재입항이 ArrivalAlert 를 남긴다', async () => {
+  const log = (m: string) => { if (process.env.HJ_TEST_LOG) console.log(`[경보 시드] ${m}`); };
+  await alertSeedStart(app.ctx, log);
+  await alertSeedFinish(app.ctx, log);
+  const v = (await api('GET', '/api/vessels/S-07')).json;
+  const alerts = (await api('GET', `/api/alerts/arrival?vessel=${v.key}`)).json;
+  assert.ok(alerts.length >= 1, '경보 한 건');
+  assert.ok(alerts[0].overdueOpen >= 1);
+  const calls = (await api('GET', `/api/records/vessel/${v.key}`)).json.calls;
+  assert.ok(calls.some((c: any) => c.matched));
+});
