@@ -383,6 +383,41 @@ await step('휴대폰: 업체 대시보드·허가서·채권', async () => {
   if (over3 > 1) throw new Error(`채권 화면이 가로로 ${over3}px 넘침`);
 });
 
+// 체인 밖 기록(모의): 배의 당사자·기항 줄 까닭·점수 이력, 채무자 고객확인, 감액 종결 업체 동의(맨 끝에 두어 앞 단계 숫자를 건드리지 않는다)
+await step('체인 밖 기록: 배 당사자·기항 줄·점수 이력, 고객확인, 감액 종결 동의', async () => {
+  const w = (sel) => page.waitForSelector(sel, { timeout: 10000 }).catch((e) => { throw new Error(`${sel}: ${e.message.split('\n')[0]}`); });
+  await role(page, 'public');
+  await go(page, '/p/vessels/S-07');
+  await w('[data-testid=vessel-parties] >> text=채무자 아님');
+  await w('[data-testid=call-line] >> text=출처:');
+  await w('[data-testid=score-point]');
+  await go(page, '/p');
+  await page.click('table >> text=관리회사 M(합성)');
+  await w('[data-testid=kyc-limited]');
+  const debtorHash = await page.evaluate(() => location.hash.slice(1));
+  await role(page, 'admin');
+  await go(page, debtorHash);
+  await w('[data-testid=kyc-record] >> text=신용조사 보고서');
+  // 시연 장면의 A 줄(연체)에 일부 입금을 넣고 감액 종결 단추를 본다
+  const fpA = await page.evaluate(() => {
+    const c = window.__hangjeokMock.chain;
+    const n = c.notes.find((x) => x.status === 'overdue' && x.advance > 0 && x.repaid === 0);
+    c.repay('admin', n.fp, 500_000_000, c.now(), 0);
+    return n.fp;
+  });
+  await go(page, '/notes/' + fpA);
+  await w('[data-action=settleShort][aria-disabled=true]');
+  await w('[data-testid=consent-none]');
+  await role(page, 'supplierA');
+  await go(page, '/notes/' + fpA);
+  await page.click('[data-testid=give-consent]');
+  await w('[data-testid=consent-record] >> text=업체 동의 있음');
+  await role(page, 'admin');
+  await go(page, '/notes/' + fpA);
+  await w('[data-action=settleShort]:not([aria-disabled]) >> text=업체 동의 있음');
+  await shot(page, 'r-consent');
+});
+
 await browser.close();
 server.close();
 console.log(results.join('\n'));
