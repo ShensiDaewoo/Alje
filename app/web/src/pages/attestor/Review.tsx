@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link } from 'wouter';
 import type { ApiError, FileRef, NoteDetail, PermitCheckResult, ReviewChecks, SupplementDoc, VesselX } from '../../api/types';
 import { ActionBar } from '../../components/ActionBar';
@@ -35,10 +35,15 @@ export function Review({ fp }: { fp: string }) {
   const [suppDoc, setSuppDoc] = useState<SupplementDoc>('receipt');
   const [suppReason, setSuppReason] = useState('');
   const mineRec = n?.review?.records.find((r) => r.role === role?.id);
-  useEffect(() => { setPc(null); setPermitNo(''); setVesselId(''); setErr(null); setSuppReason(''); }, [fp, role?.id]);
+  // 다른 채권이나 다른 역할로 바뀔 때만 입력을 비운다. 역할 자료가 늦게 읽혀 undefined → 역할로 바뀌는 것은 바뀜이 아니다
   // 이미 저장한 점검표가 있으면 그 값으로 시작한다(서명 뒤 ⑦을 확인해 다시 저장할 수 있게)
+  const seen = useRef<{ fp: string; role?: string; ts?: number }>({ fp, role: role?.id, ts: undefined });
   useEffect(() => {
-    setQ(mineRec ? { ...EMPTY, ...pick(mineRec) } : EMPTY);
+    const prev = seen.current;
+    seen.current = { fp, role: role?.id ?? prev.role, ts: mineRec?.ts };
+    const moved = prev.fp !== fp || (prev.role !== undefined && prev.role !== role?.id);
+    if (moved) { setPc(null); setPermitNo(''); setVesselId(''); setErr(null); setSuppReason(''); }
+    if (moved || prev.ts !== mineRec?.ts) setQ(mineRec ? { ...EMPTY, ...pick(mineRec) } : EMPTY);
   }, [fp, role?.id, mineRec?.ts]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (error && !n) return <div className="page"><ErrorBox error={error} title="채권을 읽지 못했습니다" /></div>;

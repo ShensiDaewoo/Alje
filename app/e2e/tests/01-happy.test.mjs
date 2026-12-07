@@ -163,7 +163,12 @@ test('a. 허가서에서 닫힘까지(업체 → 심사 두 사람 → 운영자
     // ── 바뀐 숫자: 업체 대시보드, 공개 채무자 화면 ──
     await T.step('업체 대시보드의 유보금이 늘어남', async () => {
       await E.go(sup, '/s');
-      const reserve1 = E.dollars(await E.figValue(sup, '유보금'));
+      // 역할 자료(유보금)는 서버 알림을 받은 뒤 다시 읽는다. 바쁜 기계에서는 조금 늦을 수 있어 기다린다
+      let reserve1 = E.dollars(await E.figValue(sup, '유보금'));
+      for (let i = 0; i < 30 && Math.abs(reserve1 - reserve0 - face * 0.02) >= 0.01; i++) {
+        await sup.waitForTimeout(500);
+        reserve1 = E.dollars(await E.figValue(sup, '유보금'));
+      }
       assert.ok(Math.abs(reserve1 - reserve0 - face * 0.02) < 0.01, `유보금 ${reserve0} → ${reserve1} (액면의 2% = ${face * 0.02})`);
       await sup.locator(`a.nrow[data-fp="${fp}"] .chip`, { hasText: '닫힘' }).waitFor();
       await E.shot(sup, 'a7-dashboard');
