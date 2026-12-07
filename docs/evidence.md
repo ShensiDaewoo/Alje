@@ -66,10 +66,10 @@
 
 | 사례 | 원인 | 항적의 대응 | 출처 |
 |---|---|---|---|
-| ConsolFreight (Centrifuge, 2023-08) | 270만 달러 풀의 최대 채무자가 청산 절차에 들어가 지급 동결. 단일 채무자 집중 | 선박·공급업체·채무자 그룹 한도를 프로그램이 강제(`vessel_cap_bps`, `supplier_cap_bps`, `group_cap_bps`). 첫 시범 풀(모의)은 채무자 한도 2%, 공급업체 5%, 후순위 20%이고 대형 채무자 한도는 등급 있는 채무자가 실제로 나올 때만 곳당 10%([텀시트](termsheet.md) 4·5절) | [CoinDesk](https://coindesk-coindesk-prod.cdn.arcpublishing.com/markets/2023/08/25/default-of-tokenized-loans-on-centrifuge-puts-makerdaos-investment-at-risk/) |
+| ConsolFreight (Centrifuge, 2023-08) | 270만 달러 풀의 최대 채무자가 청산 절차에 들어가 지급 동결. 단일 채무자 집중 | 선박·공급업체·채무자 그룹 한도를 프로그램이 강제(`vessel_cap_bps`, `supplier_cap_bps`, `group_cap_bps`). 첫 시범 풀(모의)은 채무자 한도 2%, 공급업체 5%, 후순위 20%이고 대형 채무자 한도는 신용등급이 확인된 대형 채무자가 실제로 나올 때만 곳당 10%([텀시트](termsheet.md) 4·5절) | [CoinDesk](https://coindesk-coindesk-prod.cdn.arcpublishing.com/markets/2023/08/25/default-of-tokenized-loans-on-centrifuge-puts-makerdaos-investment-at-risk/) |
 | Harbor Trade (2023) | 단일 차입자 대상 210만 달러 대출 부도 | 위와 같음 | [Unchained](https://unchainedcrypto.com/makerdao-halts-lending-to-tokenized-credit-pool-after-2-million-default/) |
-| Goldfinch | 심사 부실과 정보 미공개 | 증빙·심사·이력이 모두 체인에 남는다 | [Protos](https://protos.com/goldfinch-africa-lending-dream-ends-in-defaults-and-99-8-token-crash/) |
-| we.trade, Marco Polo, Contour, TradeLens | 채택 부족, 수익 모델 부재, 경쟁사 간 데이터 공유 거부 | 금융 수요가 없어도 쓰이는 입구(증빙 도구)부터 연다. 원문은 올리지 않고 지문만 올리며, 실제 데이터는 금액 해시·지문 키·연체 표시 권한이 구현되기 전에는 체인에 쓰지 않는다 | [GTR](https://www.gtreview.com/news/global/lessons-learned-from-industry-on-the-bumpy-road-to-trade-digitalisation/) |
+| Goldfinch | 심사 부실과 정보 미공개 | 대조 서명과 상환 기록이 프로그램에 남는다(지금은 합성 데이터만). 첫 실증은 체인 밖에서 하고, 실데이터를 체인에 올리는 길은 지금 설계로는 없다 | [Protos](https://protos.com/goldfinch-africa-lending-dream-ends-in-defaults-and-99-8-token-crash/) |
+| we.trade, Marco Polo, Contour, TradeLens | 채택 부족, 수익 모델 부재, 경쟁사 간 데이터 공유 거부 | 금융 수요가 없어도 쓰이는 입구(증빙 도구)부터 연다. 원문은 올리지 않고 지문만 올리며, 실데이터를 체인에 올리는 길은 지금 설계로는 없다. 금액·만기 제거와 기밀 이체, 매입 금융회사만 쥐는 지문 키, 매입 금융회사만 부르는 연체 표시, 평문이 아닌 입출항 시각의 넷을 다 하면 체인의 시각 검사를 할 수 없다(기획 5.1절) | [GTR](https://www.gtreview.com/news/global/lessons-learned-from-industry-on-the-bumpy-road-to-trade-digitalisation/) |
 
 ## 6. 새로움에 대해
 
