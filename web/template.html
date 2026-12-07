@@ -90,6 +90,7 @@ footer{margin-top:48px;color:var(--sub);font-size:13px}
 .f7 .f7v tr:first-child th,.f7 .f7v tr:first-child td{border-top:0}
 td code{white-space:nowrap}
 ol.flow{margin:8px 0 0;padding-left:20px} ol.flow li{margin:4px 0}
+.pl td+td{white-space:nowrap}
 @media (max-width:520px){ .why{grid-column:2;justify-self:start;margin-top:3px;white-space:normal} .f7 .f7h{display:none} .f7 .f7v{display:table} }
 </style>
 </head>
@@ -101,7 +102,7 @@ ol.flow{margin:8px 0 0;padding-left:20px} ol.flow li{margin:4px 0}
   <p class="notice" id="notice"></p>
 </header>
 <nav>
-  <a href="#supplier">업체 화면</a><a href="#lookup">배 조회</a><a href="#debtors">같은 배, 다른 채무자</a><a href="#calc">선지급 계산</a><a href="#run">실행 기록</a><a href="#loss">손실은 누가</a><a href="#status">현재 상태</a>
+  <a href="#supplier">업체 화면</a><a href="#lookup">배 조회</a><a href="#real">실제 기록</a><a href="#debtors">같은 배, 다른 채무자</a><a href="#calc">선지급 계산</a><a href="#run">실행 기록</a><a href="#loss">손실은 누가</a><a href="#status">현재 상태</a>
 </nav>
 
 <section id="supplier">
@@ -151,6 +152,12 @@ ol.flow{margin:8px 0 0;padding-left:20px} ol.flow li{margin:4px 0}
     <div class="chips" id="samples"></div>
     <div class="res" id="lookupRes"></div>
   </div>
+</section>
+
+<section id="real">
+  <h2>실제 기록 한 줄</h2>
+  <p class="lead">부산 신항 공개 입항 기록(PORT-MIS)에 있는 컨테이너선 한 척의 기항 하나입니다. 재현 시험이 읽는 배이고 "시연선 V-01"로만 부릅니다. 체류 시간만 보입니다.</p>
+  <div class="card" id="realCard"></div>
 </section>
 
 <section id="debtors">
@@ -203,7 +210,14 @@ ol.flow{margin:8px 0 0;padding-left:20px} ol.flow li{margin:4px 0}
 <section id="loss">
   <h2>손실은 누가 받나</h2>
   <p class="lead" id="lossLead"></p>
-  <div class="card bars" id="lossBars"></div>
+  <div class="card bars" id="pilotCard"></div>
+  <details id="scene7">
+    <summary><span>질문이 나오면: 흐름 장면 7(합성 극단 사례)</span><span class="n">시범 풀 조건이 아님</span></summary>
+    <div style="padding:0 14px 14px">
+      <p class="small" id="scene7Lead" style="margin-top:0"></p>
+      <div class="bars" id="lossBars"></div>
+    </div>
+  </details>
 </section>
 
 <section id="status">
@@ -296,6 +310,11 @@ const RELABEL={
   '(상태 0 = 등록됨, 선지급 0)':'(상태, 선지급 금액)',
   '셋째 줄은 취소됨(상태 6), 허가 건':'셋째 줄은 취소됨. 상태, 허가 건',
   '줄 4는 업체 신고. 상태 2 = 닫힘, 6 = 취소)':'줄 4는 업체 신고)',
+  // 장면 7과 장면 3의 "인수증만"은 서류 대조(인수증 해시 + 심사 담당 두 사람의 정족수)다. 기획서는 같은 장면을 "확인된 채무자 앞 송장, 서류 대조"로 적는다.
+  // 장면 7은 시범 풀 조건이 아닌 합성 극단 사례다(후순위 약 9%, 한도 30%)
+  '용선자 명의, 인수증만':'용선자 명의, 서류 대조(인수증 해시 + 정족수) · 합성 극단 사례',
+  '인수증만(−10%p)':'서류 대조(선장 서명 없음, −10%p)',
+  '인수증만(서류 대조) 75%':'서류 대조(인수증 해시 + 정족수) 75%',
 };
 const RELABEL_RE=new RegExp(Object.keys(RELABEL).sort((a,b)=>b.length-a.length).map(k=>k.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')).join('|'),'g');
 const relabel=s=>String(s).replace(RELABEL_RE,m=>RELABEL[m]);
@@ -455,10 +474,40 @@ document.getElementById('supForm').onsubmit=async e=>{
   document.getElementById('sCount').textContent='이 화면은 입력 7칸 · 사진 1장. 허가서만 올리면 약 1분 16초(계산값, 실측 아님). 발주서·송장·입금·채무자 칸은 아직 이 화면에 없고, 넣으면 약 1분 49초가 더 든다';
 };
 
-// 손실 배분
+// 실제 기록 한 줄(시연선 V-01): 체류 시간만. 합성 거래와 다른 칸에 둔다
+(function(){
+  const R=DATA.realRecord, el=document.getElementById('realCard');
+  if(!R){ el.innerHTML='<span class="small">이 화면에는 실제 기록 줄이 없습니다.</span>'; return; }
+  el.innerHTML='<p style="margin:0"><span class="pill ok">실제 기록</span> <b>'+esc(R.label)+'</b> · 체류 <b>'+R.dwellHours.toLocaleString('ko-KR',{minimumFractionDigits:1,maximumFractionDigits:1})+'시간</b></p>'
+    +'<p class="small" style="margin:8px 0 0">공개 입항 기록의 입항·출항 시각 차이입니다. 날짜·시각·선석·선명·대리점은 가립니다. 이 배에는 합성 거래나 연체를 붙이지 않습니다. 아래 "같은 배, 다른 채무자"부터는 합성 거래입니다(합성선 S-08).</p>';
+})();
+
+// 손실 순서: 먼저 시범 풀 모의(sim/results/pilot_v6.md 1-2절), 흐름 장면 7은 질문이 나올 때만 펼친다
+const PL=DATA.pilotLoss||[];
+const won=x=>/^0$/.test(x)?'0':x.replace(/\s*\(.*$/,'')+' 원';
+document.getElementById('lossLead').textContent='손실은 그 업체의 유보금, 후순위, 선순위 순서로 프로그램이 나눕니다. 아래 숫자는 시범 풀 모의(30억 원, 약정 자금 0원)이고 예측이 아닙니다.';
+(function(){
+  const el=document.getElementById('pilotCard');
+  if(!PL.length){ el.innerHTML='<span class="small">이 화면에는 시범 풀 모의 표가 없습니다.</span>'; return; }
+  const one=PL[0];
+  el.innerHTML='<p style="margin:0 0 8px"><span class="pill warn">모의 · 시범 풀 30억 원(선순위 24억 원 + 후순위 6억 원)</span></p>'
+   +'<p style="margin:0"><b>'+esc(one[0].replace('(2%)',''))+'(한도 2%) '+esc(won(one[1]))+' 전액 미지급 → 후순위 '+esc(won(one[2]))+', 선순위 '+esc(won(one[3]))+'</b></p>'
+   +'<p class="small" style="margin:4px 0 0">회수 0, 상환청구 없음, 첫 회전이라 공급업체 유보금이 0이라고 본 가장 나쁜 경우입니다. 남는 후순위 '+esc(won(one[4]))+'.</p>'
+   +'<div class="bar" style="height:22px;margin-top:10px"><i style="width:100%;background:#2f8f6b"></i></div>'
+   +'<div class="legend"><span><i style="background:#e0a526"></i>공급업체 유보금 0</span><span><i style="background:#2f8f6b"></i>후순위</span><span><i style="background:#c4453b"></i>선순위 0</span></div>'
+   +'<div style="overflow-x:auto;margin-top:12px"><table class="pl"><tr><th>일어난 일(전액 미지급, 회수 0)</th><th>잃은 선지급 원금</th><th>후순위</th><th>선순위</th><th>남는 후순위</th></tr>'
+   +PL.map(r=>'<tr>'+r.map((c,k)=>'<td>'+esc(k?(c==='0'?'0':c.replace(/억|만/,m=>m+' 원')):c)+'</td>').join('')+'</tr>').join('')+'</table></div>'
+   +'<p class="small" style="margin:8px 0 0">한도는 선순위 순자산(24억 원)으로 셉니다. 대형 채무자 한도(곳당 10%)는 신용등급이 확인된 대형 채무자가 실제로 나올 때만 엽니다. 출처: <code>sim/results/pilot_v6.md</code> 1-2절(모의).</p>';
+})();
+
+// 흐름 장면 7(합성 극단 사례): 실행 기록의 손실 배분
 const L=DATA.lossSplit; const T=fromRaw(L.total), a=fromRaw(L.fromSupplierReserve), b=fromRaw(L.fromSharedReserve), c=fromRaw(L.senior);
 const lossV=DATA.snapshots.vessels.find(v=>v.defaults>0);
-document.getElementById('lossLead').textContent='돈 낼 회사가 갚지 않은 채권'+(lossV?'(합성선 '+lossV.label+')':'')+'에서 선지급 '+usd(T)+'달러를 잃었을 때, 프로그램이 이 순서로 메웠습니다.';
+// 같은 배가 연체를 남긴 채 다시 들어와 입항이 확정된 순간의 경보(실행 기록의 확인 값)
+const alertOf=k=>{const x=DATA.checks.find(c=>c.label.indexOf('입항 확정 순간의 경보: '+k)===0); return x?x.actual:null;};
+const alN=alertOf('연체 건수'), alP=alertOf('미상환 원금');
+document.getElementById('scene7Lead').textContent='흐름 장면 7은 시범 풀 조건이 아닌 합성 극단 사례입니다. 후순위를 약 9%, 한도를 30%로 잡아 손실이 선순위까지 가는 경로를 일부러 보입니다. 돈 낼 회사가 갚지 않은 채권'+(lossV?'(합성선 '+lossV.label+')':'')+'에서 선지급 '+usd(T)+'달러를 잃었을 때 프로그램이 이 순서로 메웠습니다.'
+  +(alN!==null?' 그 배가 연체를 남긴 채 다시 들어와 입항이 확정된 순간 경보가 남았습니다(미결 연체 '+alN+'건, 미상환 원금 '+(alP!==null?fmtVal(alP):'-')+').':'');
 const pct=x=>(T?x/T*100:0).toFixed(1);
 document.getElementById('lossBars').innerHTML=
  '<div class="b"><div class="t"><span>1. 그 공급업체가 쌓아 둔 유보금</span><b>'+usd(a)+'달러</b></div></div>'
@@ -466,7 +515,7 @@ document.getElementById('lossBars').innerHTML=
 +'<div class="b"><div class="t"><span>3. 선순위 투자자</span><b>'+usd(c)+'달러</b></div></div>'
 +'<div class="bar" style="height:26px;margin-top:14px"><i style="width:'+pct(a)+'%;background:#e0a526"></i><i style="width:'+pct(b)+'%;background:#2f8f6b"></i><i style="width:'+pct(c)+'%;background:#c4453b"></i></div>'
 +'<div class="legend"><span><i style="background:#e0a526"></i>공급업체 유보금</span><span><i style="background:#2f8f6b"></i>후순위</span><span><i style="background:#c4453b"></i>선순위</span></div>'
-+'<p class="small" style="margin-bottom:0">다른 공급업체가 쌓아 둔 유보금은 돌려줄 돈이라 건드리지 않았습니다. 그 공급업체는 이어서 유보금을 그대로 돌려받았습니다. 이 흐름은 후순위를 약 9%, 한도를 30%로 잡아 선순위까지 가는 경로를 일부러 보입니다. 시범 풀 조건(후순위 20%, 채무자 한도 2%)이면 그 밖의 채무자 한 곳의 부도에서 선순위 손실은 0입니다. 대형 채무자(곳당 한도 10%) 세 곳이 함께 부도나면 모의 30억 원 풀에서 후순위 6억 원이 바닥나고 선순위가 1.2억 원을 잃습니다(회수 0, 유보금 없음으로 본 가장 나쁜 경우).</p>';
++'<p class="small" style="margin-bottom:0">다른 공급업체가 쌓아 둔 유보금은 돌려줄 돈이라 건드리지 않았습니다. 그 공급업체는 이어서 유보금을 그대로 돌려받았습니다. 시범 풀 조건(후순위 20%, 채무자 한도 2%)이면 그 밖의 채무자 한 곳의 부도에서 선순위 손실은 0입니다(위 표).</p>';
 
 // 같은 배, 다른 채무자: 실행 기록에 남은, B가 전액 갚은 직후의 두 채권(허가 한 건의 두 줄)
 (function(){

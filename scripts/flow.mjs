@@ -513,7 +513,7 @@ async function main() {
   await send('같은 배가 다시 입항: 자리 1', [I.attestPortCall(a1.publicKey, once.vk, onceArr2)], [a1]);
   check('입항이 확정되면 기항 2회', (await readVessel(once.vk)).callsConfirmed, 2);
   await send('선지급', [I.advance(supplier.publicKey, once.vk, OWNER_M, fp(1), mint, supToken)], [supplier]);
-  check('인수증만(서류 대조) 75%, 발주 회사(관리회사 M(합성)) 확인', (await readNote(fp(1))).advance, 7_500n * USDC);
+  check('서류 대조(인수증 해시 + 정족수) 75%, 발주 회사(관리회사 M(합성)) 확인', (await readNote(fp(1))).advance, 7_500n * USDC);
   await payFull(once, 1, 10_000n * USDC, supplier, supToken, OWNER_M);
 
   section('[4] 선적국과 수신인: 같은 증빙에서도 덜 준다');
@@ -568,7 +568,8 @@ async function main() {
   check('공급업체 2의 유보금', (await readSres(supplier2.publicKey)).balance, 200n * USDC);
   check('같은 관리회사의 두 배는 한 그룹으로 센다(갚은 뒤 그룹 미상환 0)', (await readGroup(OWNER_M)).outstanding, 0n);
 
-  section('[7] 갚지 않는 배: 그 밖의 선적국, 용선자 명의, 인수증만');
+  // 이름표만 고쳤다("인수증만" → 서류 대조. 기획서는 이 장면을 확인된 채무자 앞 송장의 서류 대조로 적는다). 2026-12-03 기록의 옛 이름표는 재생 화면이 바꿔 보인다
+  section('[7] 갚지 않는 배(합성 극단 사례): 그 밖의 선적국, 용선자 명의, 서류 대조(인수증 해시 + 정족수)');
   const bad = await setupVessel(BAD, FLAG.unfavored, 2, { group: groupKey('IMO-COMPANY-0000002') });
   // 첫 거래 규칙: 이 공급업체와 이 배의 관리회사는 처음 거래한다. 증빙이 있어도 첫 건은 매입하지 않고 기록만 한다
   const t7 = await chainNow();
@@ -586,7 +587,7 @@ async function main() {
   await verifyDoc(5, '인수증·적재허가서·발주서');
   await send('선지급', [I.advance(supplier.publicKey, bad.vk, bad.group, fp(5), mint, supToken)], [supplier]);
   const nBad = await readNote(fp(5));
-  check('인수증만(−10%p) + 그 밖의 선적국(−5%p) + 수신인이 선장 및 선주가 아님(−5%p) = 65%', nBad.advance, 13_000n * USDC);
+  check('서류 대조(선장 서명 없음, −10%p) + 그 밖의 선적국(−5%p) + 수신인이 선장 및 선주가 아님(−5%p) = 65%', nBad.advance, 13_000n * USDC);
   await send('위험이 나가 있는 동안 후순위가 먼저 빠져나가려는 시도(미상환 원금의 15%는 남아야 한다)', [I.junior('junior_withdraw', junior.publicKey, mint, jrToken, 10_000n * USDC)], [junior], { expectError: 'JuniorLocked' });
   const dueBad = Number(nBad.dueTs);
   await send('만기 전 연체 표시 시도', [I.markOverdue(payer.publicKey, bad.vk, fp(5), bad.group)], [payer], { expectError: 'NotYetDue' });
