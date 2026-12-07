@@ -1,0 +1,17 @@
+개발망 배포 비용 다시 잼(배포하지 않았다. 임대료만 물었다)
+날짜: 2026-12-07T07:34Z
+소스: 커밋 40a2715 위의 programs/hangjeok (programs/ 아래 변경 0개)
+도구: solana-cli 4.1.2, cargo-build-sbf 4.1.0 (platform-tools v1.54)
+
+굽기(개발망용 기본 설정): cargo build-sbf --manifest-path programs/hangjeok/Cargo.toml --sbf-out-dir <임시 폴더>
+결과: hangjeok.so 804344바이트(바이트코드 시험에 쓴 .so와 같은 크기). 앱의 로컬 검증기용 --arch v3 빌드는 755448바이트다.
+
+임대료(개발망 RPC https://api.devnet.solana.com 의 solana rent, 프로그램 데이터 계정 = .so 크기 + 머리 45바이트):
+  solana rent 804389  → 2.071631275 SOL   (지금 코드)
+  solana rent 753965  → 1.941892475 SOL   (3판 때 잰 753,960바이트. 기획서의 "약 1.94 SOL"과 같다)
+배포 버퍼: solana program deploy는 같은 크기의 버퍼 계정을 먼저 만들고 다 쓰면 닫아 돌려받는다.
+  그래서 배포하는 동안 지갑에 필요한 돈은 약 2.07 × 2 ≈ 4.14 SOL + 거래 수수료다(3판 값 약 3.9 SOL).
+  흐름 한 번(scripts/flow.mjs)은 약 0.70 SOL이다(최신 실행 기록의 solSpent).
+
+참고: 같은 크기를 로컬 검증기(solana-test-validator 4.1.2)에 물으면 5.599 SOL(804,389바이트)로 개발망보다 비싸다.
+로컬 검증기의 기본 임대료 값이 개발망과 다르기 때문이다. 개발망 비용은 개발망에 물은 위 값으로 쓴다.
