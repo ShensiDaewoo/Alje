@@ -11,7 +11,8 @@
     "build:mock": "tsc -p tsconfig.json --noEmit && vite build --mode mock --outDir dist-mock",
     "preview": "vite preview",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "smoke": "node scripts/smoke.mjs"
+    "smoke": "node scripts/smoke.mjs",
+    "smoke:public": "node scripts/smoke-public.mjs"
   },
   "dependencies": {
     "@fontsource/ibm-plex-mono": "^5.2.5",
