@@ -12,13 +12,14 @@ export const ROLE_FALLBACK: { id: string; kind: RoleKind; label: string }[] = [
   { id: 'supplierB', kind: 'supplier', label: '남항 선박용품 B(합성)' },
   { id: 'att1', kind: 'attestor', label: '심사 담당 1' },
   { id: 'att2', kind: 'attestor', label: '심사 담당 2' },
-  { id: 'admin', kind: 'admin', label: '운영자(매입 금융회사)' },
+  { id: 'admin', kind: 'admin', label: '매입 금융회사(관리자)' },
+  { id: 'att0', kind: 'operator', label: '운영자(검증 자리 0, 입항 기록 대조)' },
   { id: 'investor', kind: 'investor', label: '선순위 투자자' },
   { id: 'junior', kind: 'junior', label: '후순위 투자자' },
   { id: 'public', kind: 'public', label: '공개 조회' },
 ];
 export const SHORT: Record<string, string> = {
-  supplierA: '업체 A', supplierB: '업체 B', att1: '심사 담당 1', att2: '심사 담당 2', admin: '운영자', investor: '투자자', junior: '후순위', public: '공개',
+  supplierA: '업체 A', supplierB: '업체 B', att1: '심사 담당 1', att2: '심사 담당 2', admin: '매입 금융회사', att0: '운영자', investor: '투자자', junior: '후순위', public: '공개',
 };
 
 export function homeOf(kind: RoleKind | undefined): string {
@@ -26,6 +27,7 @@ export function homeOf(kind: RoleKind | undefined): string {
     case 'supplier': return '/s';
     case 'attestor': return '/a';
     case 'admin': return '/o';
+    case 'operator': return '/a/vessels';
     case 'investor': case 'junior': return '/i';
     default: return '/p';
   }
@@ -44,9 +46,11 @@ export function navFor(kind: RoleKind | undefined): NavItem[] {
     case 'admin':
       return [
         { href: '/o', label: '선지급', icon: 'advance' }, { href: '/o/bank', label: '은행 내역 대조', icon: 'bank' },
-        { href: '/o/notes', label: '채권 관리', icon: 'list' }, { href: '/a/vessels', label: '입항 확인', icon: 'ship' },
+        { href: '/o/notes', label: '채권 관리', icon: 'list' },
         { href: '/o/members', label: '회원·투자자', icon: 'users' }, { href: '/o/settings', label: '설정·멈춤', icon: 'gear' }, pub,
       ];
+    case 'operator':
+      return [{ href: '/a/vessels', label: '입항 확인', icon: 'ship' }, { href: '/a/notes', label: '모든 채권', icon: 'list' }, pub];
     case 'investor': case 'junior':
       return [{ href: '/i', label: '풀과 내 지분', icon: 'pool' }, pub];
     default:
@@ -58,7 +62,7 @@ function RolePicker() {
   const { roles, roleId, setRole } = useSession();
   const [, navigate] = useLocation();
   const list: (RoleX | (typeof ROLE_FALLBACK)[number])[] = roles.length ? roles : ROLE_FALLBACK;
-  const groups: [string, RoleKind[]][] = [['업체', ['supplier']], ['매입 금융회사', ['attestor', 'admin']], ['투자자', ['investor', 'junior']], ['누구나', ['public']]];
+  const groups: [string, RoleKind[]][] = [['업체', ['supplier']], ['매입 금융회사', ['attestor', 'admin']], ['운영자', ['operator']], ['투자자', ['investor', 'junior']], ['누구나', ['public']]];
   return (
     <div className="role-pick">
       <label htmlFor="role">역할(시연 키)</label>

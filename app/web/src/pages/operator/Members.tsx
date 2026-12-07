@@ -26,11 +26,11 @@ export function Members() {
   const list = (roles ?? []) as RoleX[];
   const suppliers = list.filter((r) => r.kind === 'supplier');
   const investors = list.filter((r) => r.kind === 'investor' || r.kind === 'junior');
-  const staff = list.filter((r) => r.kind === 'attestor' || r.kind === 'admin');
+  const staff = list.filter((r) => r.kind === 'attestor' || r.kind === 'operator' || r.kind === 'admin');
 
   return (
     <div className="page stack">
-      <RoleHint kinds={['admin']} label="운영자" />
+      <RoleHint kinds={['admin']} label="매입 금융회사(관리자)" />
       <div className="page-head">
         <div>
           <h1>회원·투자자</h1>
@@ -106,7 +106,7 @@ export function Members() {
       </Panel>
       <Panel title="검증 키 자리" meta="서명 정족수 2. 입항 확정에는 자리 0이 꼭 들어갑니다.">
         <ul className="list small">
-          {staff.map((r) => <li key={r.id} className="row between" style={{ padding: '8px 0' }}><span><b>{SHORT[r.id] ?? r.label}</b> · {r.label}</span><span className="chip plain">자리 {r.attestorIndex ?? (r.kind === 'admin' ? 0 : '-')}</span></li>)}
+          {staff.map((r) => <li key={r.id} className="row between" style={{ padding: '8px 0' }}><span><b>{SHORT[r.id] ?? r.label}</b> · {r.label}</span><span className="chip plain">{r.attestorIndex !== undefined ? `자리 ${r.attestorIndex}` : r.kind === 'admin' ? '관리자 키(검증 자리 아님)' : '-'}</span></li>)}
         </ul>
         <p className="small sub" style={{ marginTop: 8 }}>시연에서는 서버가 역할별 시험 키로 서명합니다. 실서비스는 사람마다 자기 지갑으로 서명합니다. <Tag kind="design" /></p>
       </Panel>

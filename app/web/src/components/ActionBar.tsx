@@ -16,6 +16,8 @@ const PRIMARY: ActionId[] = ['advance', 'verifyDocument', 'attachReceipt', 'atte
 const DANGER: ActionId[] = ['writeOff', 'cancelUnadvanced', 'settleShort', 'markOverdue'];
 
 type Pending = { a: ActionState; force: boolean } | null;
+/** 체인 밖 규칙으로 화면이 막는 까닭(프로그램에 보내지 않는다). 매입 보류·보완 대기 */
+const OFFCHAIN_HOLD = ['PurchaseHold', 'SupplementOpen'];
 
 /** 채권 하나의 행동 단추. 모두 note.actions에서 나온다(서버가 역할·상태·시각으로 계산). 막힌 단추는 이유를 보이고, 시연으로 보내서 거절을 볼 수 있다 */
 export function ActionBar({ note, exclude = [], compact = false, onDone }: { note: NoteX; exclude?: ActionId[]; compact?: boolean; onDone?: (r: TxResult) => void }) {
@@ -27,6 +29,8 @@ export function ActionBar({ note, exclude = [], compact = false, onDone }: { not
   const [whyOpen, setWhyOpen] = useState<ActionId | null>(null);
   const [upheld, setUpheld] = useState<'yes' | 'no'>('no');
   const [payAmount, setPayAmount] = useState(String(note.face.usd));
+  // 매입 금융회사가 연체로 표시하기 전 확인할 것(B-024). 화면 점검이고 프로그램 조건이 아니다
+  const [od, setOd] = useState({ po: false, received: false, noDispute: false });
   const fileRef = useRef<HTMLInputElement>(null);
   const actions = note.actions.filter((a) => !exclude.includes(a.id));
 
@@ -50,6 +54,8 @@ export function ActionBar({ note, exclude = [], compact = false, onDone }: { not
 
   const start = (a: ActionState, force = false) => {
     setWhyOpen(null);
+    if (force && a.code && OFFCHAIN_HOLD.includes(a.code)) return;
+    if (a.id === 'markOverdue') setOd({ po: false, received: false, noDispute: false });
     if (a.id === 'verifyDocument' && !force) { navigate(`/a/review/${note.fp}`); return; }
     if (a.id === 'repay') { navigate('/o/bank'); return; }
     if (a.id === 'attachReceipt') { fileRef.current?.click(); return; }
@@ -94,7 +100,7 @@ export function ActionBar({ note, exclude = [], compact = false, onDone }: { not
             title: '연체 원금에 넣을까요?', confirm: '연체 원금에 넣기', tone: 'danger',
             body: <>
               <p>입금 반영 기간 안입니다. 상태는 '선지급됨'으로 남고, 돌아오지 않은 원금만 손상 원금으로 잡아 환매 값에서 뺍니다.</p>
-              <MoneyMove rows={[['손상 원금(환매 값에서 뺌)', usd(unrecovered)], ['상태', '선지급됨 그대로'], ['연체 표시', '반영 기간이 끝난 뒤 누구나, 그 전에는 운영자만']]} />
+              <MoneyMove rows={[['손상 원금(환매 값에서 뺌)', usd(unrecovered)], ['상태', '선지급됨 그대로'], ['연체 표시', '반영 기간이 끝난 뒤 누구나, 그 전에는 매입 금융회사(관리자)만']]} />
               <p className="small sub" style={{ marginTop: 8 }}>반영 기간 안에 다시 부르면 프로그램이 거절합니다(PostingLagNotOver).</p>
             </>,
           };
@@ -102,6 +108,15 @@ export function ActionBar({ note, exclude = [], compact = false, onDone }: { not
         return {
           title: '연체로 표시할까요?', confirm: '연체 표시', tone: 'danger',
           body: <>
+            {role.kind === 'admin' && (
+              <div className="callout warn" style={{ marginBottom: 10 }} data-testid="overdue-checklist">
+                <div className="t">표시하기 전에 확인합니다(체인 밖)</div>
+                <label className="check" style={{ marginTop: 6 }}><input type="checkbox" checked={od.po} onChange={(e) => setOd((x) => ({ ...x, po: e.target.checked }))} /><span>발주서(PO)가 이 채무자 이름으로 있습니다</span></label>
+                <label className="check" style={{ marginTop: 4 }}><input type="checkbox" checked={od.received} onChange={(e) => setOd((x) => ({ ...x, received: e.target.checked }))} /><span>송장 접수일과 만기를 채무자에게 확인했습니다</span></label>
+                <label className="check" style={{ marginTop: 4 }}><input type="checkbox" checked={od.noDispute} onChange={(e) => setOd((x) => ({ ...x, noDispute: e.target.checked }))} /><span>품질·수량 다툼(분쟁)이 없습니다</span></label>
+                <p className="tiny sub" style={{ marginTop: 6 }}>연체 기록은 이 앱의 공개 조회에만 보이고, 다른 곳에 내보내지 않습니다.</p>
+              </div>
+            )}
             <p>돈은 움직이지 않습니다. {note.advance.usd > 0 ? '돌아오지 않은 원금을 손상 원금으로 잡아 환매 값 계산에서 뺍니다.' : '선지급하지 않은 채권이라 배 기록만 바뀝니다.'}</p>
             <MoneyMove rows={[
               ...(note.advance.usd > 0 ? [['손상 원금(환매 값에서 뺌)', usd(unrecovered)] as [ReactNode, ReactNode], ['채무자 그룹 점수', '−150점'] as [ReactNode, ReactNode]] : []),
@@ -138,7 +153,7 @@ export function ActionBar({ note, exclude = [], compact = false, onDone }: { not
         return {
           title: '선지급 전에 취소할까요?', confirm: '취소', tone: 'danger',
           body: <>
-            <p>돈은 움직이지 않습니다. 같은 줄 번호는 다시 쓸 수 없고, 고친 줄은 새 줄 번호로 올립니다.</p>
+            <p>돈은 움직이지 않습니다. 선지급 전 취소가 곧 매입 승인 철회입니다(따로 철회하는 기능은 없습니다). 같은 줄 번호는 다시 쓸 수 없고, 고친 줄은 새 줄 번호로 올립니다.</p>
             <MoneyMove rows={[['허가 건 배정액', '−' + usd(note.face)], ['풀 현금', '변화 없음']]} />
           </>,
         };
@@ -203,11 +218,21 @@ export function ActionBar({ note, exclude = [], compact = false, onDone }: { not
               {!a.enabled && whyOpen === a.id && (
                 <div className="popbox" role="dialog" aria-label={`${a.label}: 지금 할 수 없는 이유`}>
                   <p><b>지금은 할 수 없습니다.</b> {a.reason}</p>
-                  <div className="row" style={{ marginTop: 8 }}>
-                    <button type="button" className="btn small secondary" onClick={() => start(a, true)} data-force={a.id}>그래도 보내서 거절 보기</button>
-                    <button type="button" className="btn small ghost" onClick={() => setWhyOpen(null)}>닫기</button>
-                  </div>
-                  <p className="tiny sub" style={{ marginTop: 6 }}>시연: 거래를 보내면 프로그램이 같은 이유로 거절합니다.</p>
+                  {a.code && OFFCHAIN_HOLD.includes(a.code) ? (
+                    <>
+                      {a.hint && <p className="small" style={{ marginTop: 6 }}>{a.hint}</p>}
+                      <div className="row" style={{ marginTop: 8 }}><button type="button" className="btn small ghost" onClick={() => setWhyOpen(null)}>닫기</button></div>
+                      <p className="tiny sub" style={{ marginTop: 6 }} data-testid="offchain-hold-note">매입 금융회사의 체인 밖 심사 규칙입니다. 프로그램은 이 줄을 거절하지 않으므로 화면이 보내지 않습니다.</p>
+                    </>
+                  ) : (
+                    <>
+                      <div className="row" style={{ marginTop: 8 }}>
+                        <button type="button" className="btn small secondary" onClick={() => start(a, true)} data-force={a.id}>그래도 보내서 거절 보기</button>
+                        <button type="button" className="btn small ghost" onClick={() => setWhyOpen(null)}>닫기</button>
+                      </div>
+                      <p className="tiny sub" style={{ marginTop: 6 }}>시연: 거래를 보내면 프로그램이 같은 이유로 거절합니다.</p>
+                    </>
+                  )}
                 </div>
               )}
             </div>
@@ -221,7 +246,8 @@ export function ActionBar({ note, exclude = [], compact = false, onDone }: { not
         return (
           <Dialog open title={ex.title} onClose={() => setPending(null)} footer={<>
             <button type="button" className="btn secondary" onClick={() => setPending(null)}>그만두기</button>
-            <button type="button" className={ex.tone === 'danger' ? 'btn danger' : 'btn route'} disabled={busy !== null} data-confirm={pending.a.id}
+            <button type="button" className={ex.tone === 'danger' ? 'btn danger' : 'btn route'} data-confirm={pending.a.id}
+              disabled={busy !== null || (pending.a.id === 'markOverdue' && role.kind === 'admin' && !/연체 원금에/.test(pending.a.label) && !(od.po && od.received && od.noDispute))}
               onClick={() => send(pending.a, pending.a.id === 'resolveDispute' ? { upheld: upheld === 'yes' } : pending.a.id === 'recordPayment' ? { amountUsd: Number(payAmount.replace(/[,$\s]/g, '')) } : undefined)}>
               {busy !== null && <Spinner />}{ex.confirm}
             </button>

@@ -36,11 +36,11 @@ export function Settings() {
 
   return (
     <div className="page stack">
-      <RoleHint kinds={['admin']} label="운영자" />
+      <RoleHint kinds={['admin']} label="매입 금융회사(관리자)" />
       <div className="page-head">
         <div>
           <h1>설정·멈춤</h1>
-          <p className="lead">설정값은 체인의 설정 계정에 있고, 운영자도 화면에서 바꾸지 않습니다. 멈춤은 사고가 났을 때 새 돈이 나가는 길만 막습니다.</p>
+          <p className="lead">설정값은 체인의 설정 계정에 있고, 관리자 키(매입 금융회사)도 화면에서 바꾸지 않습니다. 멈춤은 사고가 났을 때 새 돈이 나가는 길만 막습니다.</p>
         </div>
       </div>
       <Panel title="멈춤" meta="새 선지급·예치·채권 등록을 막습니다. 상환·연체 표시·상각·환매는 막지 않습니다.">
