@@ -121,9 +121,9 @@ npm run dev        # 검증기 + 프로그램 적재 + 초기화 + 합성 자료
 
 | 역할 | 첫 화면 | 하는 일 |
 |---|---|---|
-| 업체 A·B | `#/s` 대시보드 | 허가서 올리기(서식 칸 → 사진 가리기 → 송장 줄과 「지금 사면」 미리보기 → 등록), 인수증 붙이기, 수금 신고, 양식 7 실적표 |
+| 업체 A·B | `#/s` 대시보드 | 허가서 올리기(표 한 줄 붙여넣기 또는 서식 칸 → 사진 가리기 → 송장 줄과 「지금 사면」 미리보기 → 등록 → 양식 7 한 행 미리보기), 인수증 붙이기, 수금 신고, 양식 7 초안(`#/s/report`), 내 장부 맞춰 보기·배 제재 명단 확인(`#/s/ledger`), 시연 측정 칸 |
 | 심사 담당 1·2 | `#/a` 서명 대기열 | 대조 화면(가린 사본 ↔ 적은 값, 일곱 질문), 대조·입금 확인·분쟁 서명, 배 심사·입항 |
-| 운영자 | `#/o` 선지급 | 선지급, 은행 내역 CSV 대조·반영, 채권 관리, 입항 확인, 회원·투자자 승인, 설정·멈춤 |
+| 운영자 | `#/o` 선지급 | 선지급, 은행 내역 CSV 대조·반영, 채권 관리, 입항 확인, 회원·투자자 승인, 설정·멈춤, 시연 측정 모음(`#/o/measure`) |
 | 투자자 · 투자자 2 · 후순위 | `#/i` 풀 | 풀 현황, 손실이 메워지는 순서, 예치·환매(투자자 2는 승인 전이라 예치가 거절된다) |
 | 공개 | `#/p` 개요 | 배·채무자 이력과 등급, 채권 항적. 만기와 유예가 지난 선지급 채권의 연체 표시 |
 
@@ -189,6 +189,13 @@ node e2e/run.mjs --keep     # 시험 뒤에도 서버를 띄워 둔다(Ctrl-C �
   - `POST /api/notes/:fp/files` 의 `{ kind: 'po'|'invoice'|'receipt', name, sha256, dataUrl? }`. 인수증만 체인에 해시를 남긴다(`attach_receipt`).
 - **은행 내역 CSV**: 머리글 `paid_on,remitter,amount,memo,ref`(한글 `입금일,송금인,금액,적요,참조` 도 된다). 금액은 달러이고 쉼표가 있어도 된다. 날짜만 있으면 그날 끝(한국 시각)으로 보고, 선지급 전이나 지금보다 뒤면 그 안으로 당기고 `paidOnAdjusted` 를 붙인다. `ref` 가 같은 줄(없으면 날짜·송금인·금액·적요가 같은 줄)은 두 번 반영하지 않는다.
 - **양식 7**: `GET /api/reports/form7.csv?supplier=<역할 id 또는 공개 키>`(BOM, CRLF). `&format=json` · `&format=md` 도 된다. 허가번호 전체는 그 업체와 운영자에게만 보인다. 시연 환율 1 USD = 1,400 KRW(합성).
+- **양식 7 표기**: 부산항만공사 「선용품 선적 실적 확인서」(양식 7, 공고 제2026-142호) 초안이다. 세관 서식이 아니다. 업체가 만든 정리본이고 공사의 확인·인증이 아니며 원본 적재허가서를 붙인다. `POST /api/permits` 의 `permitDate`(YYYY-MM-DD, 선택)가 있으면 적재 허가 일자로 쓴다(없으면 올린 날). `loadingDone`(`yes`|`no`, 선택)은 업체가 옮겨 적은 적재완료여부이고 체인에 보내지 않는다.
+- **관문 1 업체 도구**(체인 밖, `server/src/gate1.ts`, 형은 `shared/gate1.ts`). 업체 자신의 기록이며 점수에 들어가지 않는다.
+  - `GET /api/gate1/ledger/sample` 합성 장부(허가 줄·송장·입금·별칭), `GET /api/gate1/ledger/from-app` 이 업체가 앱에 올린 채권으로 만든 장부.
+  - `POST /api/gate1/ledger` `{ permits, invoices, bank, aliases?, asof?, bankCharge? }`(CSV 글) → `tools/reconcile.py` 결과(`rows[].state`: `paid`·`paidLate`·`partial`·`unpaid`·`overdue`, `counts`, `unmatched`, `bundle`, `hold`, `markdown`, `csv`). 업체 역할만.
+  - `POST /api/gate1/ledger/form7` 같은 입력 → `tools/form7.py` 의 양식 7 초안 CSV(BOM). 원화는 장부 `krw` 칸, 없으면 시연 환율(`krwFrom`).
+- **배 제재 명단 확인**(A-171, 심사 담당이 배 심사 서명에 쓸 값): `GET /api/gate1/screen?vessel=<선명·라벨>` 또는 `?imo=<7자리>`(`POST` 도 같은 몸). `tools/screen.py` 를 합성 명단(`tools/sample/maritime_sample.csv` + 제재 표시가 있는 합성선, 합성 IMO)에 돌려 `{ listHash(sha256), listRows, asOf, screenedAt, query, result: { imo, listed, detained, shadow_fleet, risks, sources } | null }` 를 준다. `GET /api/gate1/screen/list` 는 명단 해시·줄 수. 실제 명단의 상업 이용 라이선스는 [미].
+- **시연 측정**(체인 밖, 같은 sqlite): `POST /api/metrics/registration` `{ ms, permitKey?, lines, fps, pastedFields, typedFields, synthetic }`(업체, 브라우저가 잰 첫 입력~등록 성공 시간. 이 업체의 채권 지문만 첫 완성 출력으로 센다), `POST /api/metrics/output` `{ kind: 'form7'|'ledger-csv'|'ledger-md'|'ledger-form7' }`, `GET /api/metrics/supplier?supplier=`(그 업체, 운영자·심사 담당), `GET /api/metrics/summary`(운영자·심사 담당). 줄인 시간을 뜻하지 않는다.
 - **이벤트**: `GET /api/events`(SSE). 거래가 들어가면 `data: {"type":"note"|"pool"|"vessel"|"tx","fp":...}` 를 보낸다.
 
 ## 시험

@@ -15,6 +15,7 @@ async function noSideScroll(page, where) {
 
 test('c. 휴대폰(390px)에서 업체가 허가서 마법사를 끝냄', async () => {
   let page = null;
+  let vesselName = '';
   try {
     ({ page } = await E.open('supplierB', { viewport: { width: 390, height: 844 }, mobile: true }));
     await T.step('업체 B 대시보드', async () => {
@@ -28,6 +29,9 @@ test('c. 휴대폰(390px)에서 업체가 허가서 마법사를 끝냄', async 
       await page.waitForFunction(() => (document.querySelector('#nationality')?.value ?? '') !== '');
       // 합성 허가번호가 겹치지 않게 바꾼다
       await page.fill('#permitNo', E.permitNo('3'));
+      // 합성 값의 배는 서버 배 목록에서 고른다(S-08, 없으면 S-03 …)
+      vesselName = await page.inputValue('#vesselName');
+      assert.ok(vesselName, '합성 값이 선명을 채운다');
       await noSideScroll(page, '허가서 칸');
       await page.getByRole('button', { name: '다음: 사진 가리기' }).click();
     });
@@ -61,7 +65,7 @@ test('c. 휴대폰(390px)에서 업체가 허가서 마법사를 끝냄', async 
     await T.step('내 채권 목록에 두 줄이 보임', async () => {
       await page.getByRole('link', { name: '내 채권으로' }).click();
       await page.locator('main .page h1').first().waitFor();
-      await page.locator('a.nrow', { hasText: '합성선 S-03' }).first().waitFor();
+      await page.locator('a.nrow', { hasText: vesselName }).first().waitFor();
       await noSideScroll(page, '내 채권');
     });
     assert.deepEqual(page.errors, [], '화면 오류');

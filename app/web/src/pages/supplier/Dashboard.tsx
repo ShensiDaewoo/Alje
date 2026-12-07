@@ -5,6 +5,7 @@ import { ErrorBox, Fig, Ledger, Loading, Panel, Tag } from '../../components/ui'
 import { nextStepText } from '../../components/Wake';
 import { daysLabel, usd } from '../../lib/format';
 import { useData, useSession } from '../../lib/session';
+import { SupplierMetricsPanel } from './Metrics';
 
 export function SupplierDashboard() {
   const { role, spd } = useSession();
@@ -67,6 +68,11 @@ export function SupplierDashboard() {
               )}
             </Panel>
           </div>
+
+          <SupplierMetricsPanel />
+          <Panel title="내 장부 맞춰 보기" meta="체인 밖 · 점수에 들어가지 않음" actions={<Link href="/s/ledger" className="btn small secondary" data-testid="to-ledger">장부 열기</Link>}>
+            <p className="small">매출 장부와 은행 입금 내역을 놓고 송장마다 입금됨·입금 대기·만기 지남을 봅니다. 업체 자신의 기록이며 매입 금융회사의 확인이 아닙니다. 여기서 양식 7 초안도 내려받습니다.</p>
+          </Panel>
 
           <Panel title="최근 채권" actions={<Link href="/s/notes" className="btn small secondary">모두 보기</Link>} className="flush">
             <div><NoteList notes={list.slice(0, 6)} filterable={false} /></div>

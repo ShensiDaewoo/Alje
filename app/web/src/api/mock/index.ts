@@ -232,7 +232,7 @@ export class MockApi implements Api {
     if (!input.maskConfirmed) return fail('MaskNotConfirmed');
     if (!input.maskedImage) return { ok: false, error: { code: 'PhotoMissing', message: '가린 허가서 사진이 없습니다', hint: '사진 단계에서 사진을 고르고 가린 뒤 다시 하세요.' } };
     const v = c.vessel(input.vesselId || '') ?? c.vessel(input.vesselName.replace(/^합성선\s*/, '')) ?? c.vessel(input.vesselName);
-    if (!v) return { ok: false, error: { code: 'VesselUnknown', message: '이 선명의 선박 계정이 없습니다', hint: '오프라인 모의에는 합성선 S-02~S-08만 있습니다. 실제 서버는 IMO 번호로 선박 계정을 엽니다(open_vessel).' } };
+    if (!v) return { ok: false, error: { code: 'VesselUnknown', message: '이 선명의 선박 계정이 없습니다', hint: `오프라인 모의에 있는 배: ${c.vessels.map((x) => x.name).join(', ')}. 실제 서버는 IMO 번호로 선박 계정을 엽니다(open_vessel).` } };
     const permitNo = input.permitNo.trim().toUpperCase();
     if (!permitNo) return { ok: false, error: { code: 'BadPermitNo', message: '신청번호가 비었습니다' } };
     const pk = hex64('PERMIT|' + permitNo + '|' + v.label);
@@ -251,6 +251,8 @@ export class MockApi implements Api {
       fields: {
         permitNoMasked: masked, bizRegNo: input.bizRegNo, entryNo: input.entryNo, vesselName: input.vesselName, nationality: input.nationality,
         totalFace: money(total), master: input.master,
+        ...(input.permitDate && /^\d{4}-\d{2}-\d{2}$/.test(input.permitDate) ? { permitDate: input.permitDate } : {}),
+        ...(input.loadingDone === 'yes' || input.loadingDone === 'no' ? { loadingDone: input.loadingDone } : {}),
       },
       image: { kind: 'permit', name: '허가서(가린 사진).jpg', sha256: input.maskedImage.sha256, masked: true, dataUrl: input.maskedImage.dataUrl },
     });
@@ -460,8 +462,10 @@ export class MockApi implements Api {
     const head = ['순번', '적재 허가 일자', '적재허가서 신청번호', 'KRW(원)', 'USD($)', '원본 위치'];
     const today = new Date();
     const date = (ts: number) => { const d = new Date(today.getTime() - (c.now() - ts) / D * 86400_000); return d.toISOString().slice(0, 10); };
-    const body = rows.map((p, i) => [String(i + 1), date(p.createdTs), p.permitNo, String(Math.round((p.totalFace / 1e6) * 1380)), (p.totalFace / 1e6).toFixed(2), `업체 보관 폴더/${p.permitNo}.jpg`]);
-    const csv = [head, ...body].map((r) => r.map((x) => /[",\n]/.test(x) ? '"' + x.replace(/"/g, '""') + '"' : x).join(',')).join('\n') + '\n';
+    const pdate = (p: (typeof rows)[number]) => { const d = (p.fields as { permitDate?: string }).permitDate; return d && /^\d{4}-\d{2}-\d{2}$/.test(d) ? d : date(p.createdTs); };
+    const body = rows.map((p, i) => [String(i + 1), pdate(p), p.permitNo, String(Math.round((p.totalFace / 1e6) * 1400)), (p.totalFace / 1e6).toFixed(2), `업체 보관 폴더/${p.permitNo}.jpg 1쪽`]);
+    const note = ['선용품 선적 실적 확인서(양식 7) 초안 · 업체가 스스로 만든 정리본이며 부산항만공사의 확인·인증이 아니다 · 원본 적재허가서를 붙인다 · 시연 환율 1 USD = 1400 KRW(합성, 오프라인 모의)'];
+    const csv = [head, ...body, [], note].map((r) => r.map((x) => /[",\n]/.test(x) ? '"' + x.replace(/"/g, '""') + '"' : x).join(',')).join('\n') + '\n';
     return { filename: `form7-${s.id}-합성.csv`, csv };
   }
   subscribe(cb: (ev: { type: string; fp?: string }) => void) { this.listeners.add(cb); return () => { this.listeners.delete(cb); }; }

@@ -11,6 +11,7 @@ import { bootstrap } from './bootstrap.ts';
 import type { AppConfig } from './config.ts';
 import { Ctx, HttpError, fail, type ServerEvent } from './ctx.ts';
 import { form7 } from './form7.ts';
+import { gate1Routes } from './gate1.ts';
 import type { RoleId } from './keys.ts';
 import * as ops from './ops.ts';
 import { inferSecondsPerDay, paramItems } from './params.ts';
@@ -174,6 +175,7 @@ export function createApp(cfg: AppConfig, opts: { log?: Log; seed?: boolean; ser
   });
 
   const resolveVessel = (k: string) => ctx.store.vesselByAny(k)?.key ?? k;
+  gate1Routes(ctx, route); // 관문 1 업체 도구·제재 대조·시연 측정(체인 밖, server/src/gate1.ts)
 
   // ───────────── 서버 ─────────────
   const web = cfg.webDist;

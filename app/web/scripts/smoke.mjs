@@ -115,6 +115,11 @@ await step('업체 A: 송장 줄과 지금 사면 미리보기', async () => {
   fp = (href || '').split('/notes/')[1] || '';
   if (!fp) throw new Error('채권 지문을 못 찾음');
 });
+await step('업체 A: 양식 7 한 행 미리보기와 시연 측정(B-018 · B-043)', async () => {
+  await page.waitForSelector('[data-testid=form7-preview-row]', { timeout: 10000 });
+  await page.waitForSelector('[data-testid=measured] >> text=내 등록', { timeout: 10000 });
+  await shot(page, 'd-wizard-form7-row');
+});
 await step('거절 1: 같은 허가 줄 두 번 등록(NoteExists)', async () => {
   await page.click('[data-testid=resend]');
   await page.waitForSelector('[data-line-result=bad] >> text=NoteExists', { timeout: 10000 });
@@ -202,6 +207,50 @@ await step('공개: 개요와 채무자', async () => {
   await page.click('table >> text=관리회사 M(합성)');
   await page.waitForSelector('.gauge');
   await shot(page, 'd-public-debtor');
+});
+
+await step('업체 A로', async () => { await role(page, 'supplierA'); });
+await step('업체 A: 표 한 줄 붙여넣기(B-020)', async () => {
+  await go(page, '/s/new');
+  await page.fill('[data-testid=paste-input]', '2026-030C0999-01-00999,000-00-00011,26111234567,합성선 S-08,라이베리아,"8,000",MASTER S-08(합성)');
+  await page.waitForSelector('[data-paste-col="3"][data-paste-field=vesselName] .col-chk.ok');
+  await page.click('[data-testid=paste-apply]');
+  if ((await page.inputValue('#totalUsd')) !== '8000') throw new Error('금액합계가 채워지지 않음');
+  if ((await page.locator('[data-origin=pasted]').count()) !== 7) throw new Error('가져옴 표시가 일곱 칸이 아님');
+  await shot(page, 'd-wizard-paste');
+  await go(page, '/s/new');
+  await page.click('text=합성 값 채우기');
+  await page.waitForFunction(() => (document.querySelector('#vesselName')?.value ?? '').includes('S-08'));
+  await page.click('text=다음: 사진 가리기');
+  await page.click('text=합성 견본으로 해 보기');
+  await page.click('text=추천 칸 덮기');
+  await page.check('[data-testid=mask-confirm]');
+  await page.click('text=다음: 송장 줄');
+  await page.click('text=다음: 확인');
+  await page.click('[data-testid=submit]');
+  await page.waitForSelector('[data-line-result=ok]', { timeout: 10000 });
+});
+await step('업체 A: 장부 대조 · 양식 7 초안 · 제재 명단(B-061 · A-171)', async () => {
+  await go(page, '/s/ledger');
+  await page.click('[data-testid=ledger-sample]');
+  await page.click('[data-testid=ledger-run]');
+  await page.waitForSelector('[data-testid=ledger-counts]');
+  const n = async (st) => Number(await page.locator(`[data-testid=ledger-counts] [data-state=${st}]`).getAttribute('data-count'));
+  const got = [await n('paid'), await n('paidLate'), await n('unpaid'), await n('overdue')].join(',');
+  if (got !== '2,1,1,2') throw new Error('장부 대조 건수 ' + got + '(2,1,1,2 여야 함)');
+  await page.click('[data-testid=ledger-form7]');
+  await page.waitForSelector('[data-testid=ledger-form7-msg]');
+  await page.fill('#screen-q', '합성선 S-09');
+  await page.click('[data-testid=screen-run]');
+  await page.waitForSelector('[data-testid=screen-result] >> text=제재 명단에 있음');
+  await shot(page, 'd-ledger');
+  await go(page, '/s');
+  await page.waitForSelector('[data-testid=supplier-metrics]');
+});
+await step('운영자: 시연 측정 모음', async () => {
+  await role(page, 'admin');
+  await go(page, '/o/measure');
+  await page.waitForSelector('[data-testid=measure-table]');
 });
 
 // 휴대폰 너비(390): 업체 화면

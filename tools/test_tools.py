@@ -338,5 +338,40 @@ class Reconcile(unittest.TestCase):
             self.assertNotIn(word, out)
 
 
+class Timesheet(unittest.TestCase):
+    """A-165: 사람이 적은 기록지를 더할 뿐, 값을 짓지 않는다"""
+
+    ROWS = [
+        dict(person="갑", case_id="P1", task="양식 7 행", started_at="2026-12-07 09:00", ended_at="2026-12-07 09:02", tool="none", rows="4"),
+        dict(person="갑", case_id="P1", task="양식 7 행", started_at="2026-12-07 09:10", ended_at="2026-12-07T09:11:00", tool="", rows="2"),
+        dict(person="을", case_id="P2", task="양식 7 행", started_at="2026-12-07 10:00", ended_at="2026-12-07 10:01", tool="tool", rows="3"),
+        dict(person="을", case_id="P3", task="입금 맞추기", started_at="2026-12-07 11:00", ended_at="2026-12-07 10:59", tool="none"),
+        dict(person="을", case_id="", task="입금 맞추기", started_at="2026-12-07 11:00", ended_at="2026-12-07 11:05"),
+        dict(person="을", case_id="P4", task="입금 맞추기", started_at="어제", ended_at="2026-12-07 11:05"),
+    ]
+
+    def test_sums_cases_and_drops_bad_rows(self):
+        import timesheet as ts
+        kept, dropped = ts.load(self.ROWS)
+        self.assertEqual(len(kept), 3)
+        self.assertEqual([i for i, _ in dropped], [5, 6, 7])
+        s = {(x["task"], x["tool"]): x for x in ts.summarize(kept)}
+        self.assertEqual(set(s), {("양식 7 행", "none"), ("양식 7 행", "tool")})
+        none = s[("양식 7 행", "none")]
+        self.assertEqual((none["cases"], none["total_s"], none["median_s"]), (1, 180.0, 180.0))  # 같은 건의 두 줄을 더한다
+        self.assertEqual(none["per_row_s"], 30.0)                                              # 180초 ÷ 6줄
+        self.assertEqual(s[("양식 7 행", "tool")]["per_row_s"], 20.0)
+
+    def test_no_records_means_no_numbers(self):
+        import timesheet as ts
+        out = ts.render(ts.summarize([]), [])
+        self.assertIn("값을 짓지 않는다", out)
+        self.assertNotIn("|", out)
+        kept, dropped = ts.load(self.ROWS)
+        text = ts.render(ts.summarize(kept), dropped)
+        for word in ("절감", "줄였", "아껴", "아낀"):
+            self.assertNotIn(word, text)
+
+
 if __name__ == "__main__":
     unittest.main()
