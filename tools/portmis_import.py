@@ -82,7 +82,7 @@ def convert(rows, origin=None, since=None):
             continue
         seen.add(key)
         row = {f: r.get(f, "") for f in FIELDS}
-        row.update(origin=o, arr=kst(arr), dep=kst(dep) if dep else "", arr_unix=arr, dep_unix=dep,
+        row.update(line=i, origin=o, arr=kst(arr), dep=kst(dep) if dep else "", arr_unix=arr, dep_unix=dep,
                    dwell_hours=round((dep - arr) / 3600, 1) if dep else None)
         out.append(row)
     counts = {o: sum(1 for x in out if x["origin"] == o) for o in ORIGINS}

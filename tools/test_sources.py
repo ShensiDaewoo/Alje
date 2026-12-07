@@ -151,6 +151,11 @@ class OwnAlerts(unittest.TestCase):
             {"invoice_no": "B", "vessel": "합성선 S-02", "due_on": "2099-03-01", "status": "전액", "remaining": "0", "debtor": "x"}]}
         self.assertEqual(own.alerts(led, synth())["alerts"], [])
 
+    def test_one_line_per_invoice_with_the_latest_call(self):
+        led = {"asof": "2099-04-30", "rows": [{"invoice_no": "A", "vessel": "합성선 S-02", "due_on": "2099-01-15", "status": "만기 지남", "remaining": "10", "debtor": "x"}]}
+        res = own.alerts(led, synth())
+        self.assertEqual([(a["invoice"], a["arrival"]) for a in res["alerts"]], [("A", "2099-04-18")])
+
     def test_synthetic_ledger_never_alerts_on_a_real_row(self):
         led = {"asof": "2099-04-30", "rows": [{"invoice_no": "A", "vessel": "REALSHIP", "due_on": "2099-03-01", "status": "만기 지남", "remaining": "10", "debtor": "x"}]}
         calls = [dict(row(T0, name="REALSHIP", cs="R1", origin="실제"))]

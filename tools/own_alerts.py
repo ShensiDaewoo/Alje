@@ -12,6 +12,7 @@
   --calls   portmis_import.py 결과({rows: [...]}) 또는 줄 목록. 배는 선명, 호출부호, 선박고유번호 가운데 하나가 장부의 배 칸과 같으면 같은 배로 본다.
 규칙
   경보: 상태가 만기 지남·부분·없음이고 남은 금액이 있고 만기가 기준일 앞인 송장 + 그 배의 입항이 만기 뒤 ~ 기준일 사이에 있다.
+        송장마다 한 줄이고, 만기 뒤 입항이 여럿이면 가장 최근 입항을 적는다.
   장부가 합성이면(--ledger-origin 합성, 기본) 실제 줄의 배에는 경보를 붙이지 않는다(RealVesselSynthetic). 반대도 같다.
   대리점이 같다는 것만으로는 걸지 않는다(이 도구는 대리점 칸을 보지 않는다).
 업체 자신의 장부에서 만든 경보다. 체인에 보내지 않고 점수에 들어가지 않는다.
@@ -61,15 +62,15 @@ def alerts(ledger, calls, asof=None, ledger_origin="합성"):
             continue
         due_end = parse_time(str(due) + " 23:59")
         mine = [c for c in crows if norm(vessel) in (norm(c.get("name")), norm(c.get("callsign")), norm(c.get("vessel")))]
-        for c in mine:
-            t = c.get("arr_unix") or parse_time(c.get("arr"))
-            if not (due_end < int(t) <= asof_end):
-                continue
-            inv = pick(r, "invoice_no", "invoiceNo", "no")
-            if c.get("origin") == other:
-                refused.append(dict(invoice=inv, vessel=vessel, code="RealVesselSynthetic",
-                                    reason=f"{other} 줄의 배에는 {ledger_origin} 장부의 경보를 붙이지 않습니다"))
-                continue
+        inv = pick(r, "invoice_no", "invoiceNo", "no")
+        after = sorted(((int(c.get("arr_unix") or parse_time(c.get("arr"))), c) for c in mine), key=lambda x: x[0])
+        after = [(t, c) for t, c in after if due_end < t <= asof_end]
+        if any(c.get("origin") == other for _, c in after):
+            refused.append(dict(invoice=inv, vessel=vessel, code="RealVesselSynthetic",
+                                reason=f"{other} 줄의 배에는 {ledger_origin} 장부의 경보를 붙이지 않습니다"))
+        after = [(t, c) for t, c in after if c.get("origin") != other]
+        if after:  # 송장마다 한 줄: 만기 뒤 가장 최근 입항
+            t, c = after[-1]
             day = dt.datetime.fromtimestamp(int(t), KST).strftime("%Y-%m-%d")
             text = (f"송장 {inv} · {pick(r, 'debtor')} · 남은 {pick(r, 'remaining', 'rem')} · 만기 {due} · "
                     f"{vessel} 입항 {day}({c.get('origin') or '출처 미상'} 기록)")
