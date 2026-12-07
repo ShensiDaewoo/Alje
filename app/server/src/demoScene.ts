@@ -57,6 +57,11 @@ const stateOf = (ctx: Ctx): State => {
   return s;
 };
 
+/** 시연 장면의 발주 회사 A·B를 저장소에 미리 넣는다(체인에는 아무것도 보내지 않는다).
+ *  업체가 허가서 마법사의 합성 예시(발주 회사 A)를 먼저 써도 같은 지문을 쓰게 해, 뒤에 장면을 세울 때 이름이 겹치지 않게 한다 */
+export function ensureSceneDebtors(store: { upsertDebtor(d: { key: string; name: string; company_no: string; synthetic: number }): void }) {
+  for (const d of [SCENE.debtorA, SCENE.debtorB]) store.upsertDebtor({ key: groupKey(d.companyNo).toString('hex'), name: d.name, company_no: d.companyNo, synthetic: 1 });
+}
 const debtorKeyA = () => groupKey(SCENE.debtorA.companyNo).toString('hex');
 const debtorKeyB = () => groupKey(SCENE.debtorB.companyNo).toString('hex');
 const keyOf = (who: 'A' | 'B') => (who === 'A' ? debtorKeyA() : debtorKeyB());

@@ -13,7 +13,7 @@ import { attachFile, attestPortCall, attestScreening, createPermit, members, not
 import { SEED_REVIEW } from './review.ts';
 import { DAY, demoParams, inferSecondsPerDay } from './params.ts';
 import { ensureRegistry } from './registry.ts';
-import { startScene } from './demoScene.ts';
+import { ensureSceneDebtors, startScene } from './demoScene.ts';
 import type { Log } from './validator.ts';
 
 type VesselSpec = {
@@ -148,6 +148,7 @@ export async function bootstrap(ctx: Ctx, log: Log, opts: { seed?: boolean; hist
 
   await ensureRegistry(ctx, log).catch((e) => log(`공용 등록부 준비 실패(시연만 막힌다): ${e}`));
 
+  ensureSceneDebtors(store); // 시연 장면의 발주 회사 A·B(저장소 행만)
   if (opts.seed === false) { ctx.seeding = null; ctx.seeded = true; return; }
 
   // ── 채무자 ──
