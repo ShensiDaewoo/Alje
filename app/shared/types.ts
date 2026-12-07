@@ -5,7 +5,8 @@
 export type Money = { micro: string; usd: number };
 export type Hex32 = string; // 64자 hex
 
-export type RoleKind = 'admin' | 'attestor' | 'supplier' | 'investor' | 'junior' | 'public';
+// admin = 매입 금융회사(관리자 키), operator = 운영자(검증 자리 0, 입항 기록 대조). 두 키는 다르다
+export type RoleKind = 'admin' | 'operator' | 'attestor' | 'supplier' | 'investor' | 'junior' | 'public';
 export type Role = {
   id: string;            // 'admin' | 'att0' | 'att1' | 'att2' | 'supplierA' | 'supplierB' | 'investor' | 'investor2' | 'junior' | 'public'
   kind: RoleKind;
@@ -67,6 +68,7 @@ export type NoteView = {
     files?: { kind: 'permit' | 'po' | 'invoice' | 'receipt'; name: string; sha256: Hex32; masked?: boolean }[];
   };
   actions: ActionState[];       // 지금 고른 역할 기준
+  review?: ReviewView;          // (체인 밖) 심사 담당 점검표·매입 보류·보완 요청. 프로그램 상태가 아니다
 };
 
 export type TimelineItem = { ts: number; role: string; action: string; label: string; tx?: string; ok: boolean; error?: ApiError };
@@ -103,7 +105,8 @@ export type Health = {
   managedValidator?: boolean;  // 서버가 띄운 검증기인가(아니면 HJ_RPC 로 붙은 것)
   programStale?: boolean;      // 원장의 프로그램이 지금 소스로 구운 .so 와 다르다(npm run reset)
   programSha256?: string;      // 적재한 .so 의 sha256
-  adminMatches?: boolean;      // 체인 설정의 관리자가 서버의 운영자 키인가
+  adminMatches?: boolean;      // 체인 설정의 관리자가 서버의 관리자 키(매입 금융회사)인가
+  adminNotAttestor?: boolean;  // 관리자 키가 검증 자리(0·1·2)에 없는가(운영자 자리 0 키와 다른 키)
 };
 
 export type ApiError = { code: string; number?: number; message: string; hint?: string; logs?: string[] };
@@ -112,7 +115,7 @@ export type TxResult = { ok: true; tx: string; note?: NoteView } | { ok: false; 
 // 은행 내역 대조(tools/reconcile.py와 같은 규칙)
 export type BankLine = { row: number; date: string; amount: Money; remitter: string; ref: string };
 export type MatchProposal = {
-  row: number; fp: Hex32 | null; label: string;      // '자동 일치' | '금액 다름' | '은행 수수료 허용폭 안' | '못 찾음' ...
+  row: number; fp: Hex32 | null; label: string;      // '금액·송장번호 일치(확인 필요)' | '금액 다름' | '은행 수수료 허용폭 안' | '못 찾음' ...
   amount: Money; paidOn: number; remitRef: Hex32; bankCharge: Money; confidence: 'exact' | 'charge' | 'manual' | 'none';
   // (서버 추가) 선택 칸
   date?: string; remitter?: string; memo?: string; ref?: string;
@@ -225,3 +228,52 @@ export type MemberOp =
   | { op: 'setActive'; roleId: string; active: boolean }
   | { op: 'setInvestorApproved'; roleId: string; approved: boolean }
   | { op: 'register'; roleId: string };
+
+// ───────── 심사(체인 밖, app/server/src/review.ts) ─────────
+// 점검표·매입 보류·보완 요청은 앱 서버 저장소의 운영 기록이다. 프로그램에는 이 칸과 상태가 없다(⑦·외부 양도 칸은 설계).
+
+/** 심사 담당 한 사람의 점검표. q2 허가(금액합계·줄 번호 포함), q3 인수, q5 발주 회사, q7 양도 제한 없음, ext 외부 양도·담보 없음 */
+export type ReviewChecks = {
+  q2: boolean; q3: boolean; q5: boolean; q7: boolean; ext: boolean;
+  notice?: boolean;   // 양도 통지·승낙 방법 확인(선택)
+  account?: boolean;  // 수금 계좌 확인(선택. 기본은 지급 계좌를 바꾸지 않는다)
+};
+/** POST /api/review/:fp/checks (점검표만 저장) · POST /api/notes/:fp/verify 의 본문 { review } */
+export type ReviewInput = ReviewChecks & {
+  permitNo?: string; vesselId?: string;   // 원본 허가번호·선박 번호(실무 IMO, 합성선은 합성 식별자). 서버가 허가 지문을 다시 만들어 맞춘다. 원문은 저장하지 않는다
+  memo?: string;
+  demoReject?: boolean;                   // 발주 회사 칸이 빈 줄에 거절을 보이려고 서명한다(실무에서는 서명하지 않는다)
+};
+export type ReviewRecord = ReviewChecks & {
+  role: string; seat: number; label?: string; ts: number;
+  permitMatch: boolean | null;            // 다시 만든 허가 지문이 채권의 허가 지문과 같은가(null = 맞춰 보지 않음)
+  signed: boolean;                        // 이 자리의 대조 서명이 체인에 있는가
+  memo?: string;
+};
+export type SupplementDoc = 'permit' | 'receipt' | 'po' | 'invoice' | 'debtor' | 'other';
+export type SupplementView = {
+  id: number; fp: string; doc: SupplementDoc; reason: string; by: string; byLabel?: string; ts: number;
+  status: 'open' | 'answered';
+  answer?: string; answeredTs?: number; answeredBy?: string;
+};
+export type ReviewView = {
+  records: ReviewRecord[];
+  q7Confirmed: number;                    // ⑦·외부 양도를 둘 다 확인한 심사 담당 수
+  need: number;                           // 필요한 사람 수(정족수와 같다)
+  hold: { held: boolean; code?: 'PurchaseHold' | 'SupplementOpen'; reason?: string };   // 매입 보류(체인 밖 규칙)
+  stage: 'received' | 'supplement' | 'reviewing' | 'reviewed' | 'done';                  // 접수 · 보완 대기 · 대조 중 · 대조 끝 · 끝(선지급·닫힘 등)
+  stageLabel: string;
+  supplements: SupplementView[];
+  openSupplements: number;
+};
+/** POST /api/notes/:fp/permit-check { permitNo, vesselId } */
+export type PermitCheckResult = { match: boolean; computed: string; expected: string; vesselIdUsed: string; note: string };
+/** POST /api/notes/:fp/supplements { doc, reason } · POST /api/notes/:fp/supplements/:id/answer { answer } */
+export type SupplementInput = { doc: SupplementDoc; reason: string };
+/** GET /api/review/metrics — 운영 지표(체인 밖 기록에서 센다) */
+export type ReviewMetrics = {
+  supplements: { total: number; open: number; answered: number; byDoc: Record<string, number> };
+  notes: { registered: number; reviewedBeforeDue: number; reviewedRatio: number | null };
+  holds: { purchaseHold: number; supplementOpen: number };
+  prepSeconds: { median: number | null; count: number; note: string };
+};

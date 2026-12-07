@@ -10,6 +10,7 @@ import { hex } from './chain.ts';
 import type { Ctx } from './ctx.ts';
 import type { RoleId } from './keys.ts';
 import { attachFile, attestPortCall, attestScreening, createPermit, members, noteAction, poolMove, registerNote } from './ops.ts';
+import { SEED_REVIEW } from './review.ts';
 import { DAY, demoParams, inferSecondsPerDay } from './params.ts';
 import type { Log } from './validator.ts';
 
@@ -71,11 +72,13 @@ export async function bootstrap(ctx: Ctx, log: Log, opts: { seed?: boolean } = {
 
   // ── 설정·달러 토큰 ──
   ctx.seeding = '설정';
+  // 관리자 키(매입 금융회사)와 운영자의 자리 0 키는 다른 키여야 한다(기획 3.5절). 같으면 시작하지 않는다
+  if ([keys.att0, keys.att1, keys.att2].some((k) => k.publicKey.equals(admin.publicKey))) throw new Error('관리자 키가 검증 자리 키와 같습니다. app/.data 의 키 파일을 지우고 다시 시작하세요.');
   let cfgAcc = await chain.config();
   if (cfgAcc) {
     ctx.mint = cfgAcc.mint;
     if (!cfgAcc.admin.equals(admin.publicKey)) {
-      ctx.seedError = '체인 설정의 관리자가 서버의 운영자 키와 다릅니다. 이 앱이 만든 원장이 아니면 npm run reset 으로 새로 시작하세요.';
+      ctx.seedError = '체인 설정의 관리자가 서버의 관리자 키(매입 금융회사)와 다릅니다. 이 앱이 만든 원장이 아니면 npm run reset 으로 새로 시작하세요.';
       ctx.seeding = null;
       log(ctx.seedError);
       return;
@@ -173,13 +176,13 @@ export async function bootstrap(ctx: Ctx, log: Log, opts: { seed?: boolean } = {
     const s = await chain.snapshot(0);
     const acc = s.vessels.get(key);
     if (!acc || bits(acc.screenVotes).length < 2) {
-      await mustTx(attestScreening(ctx, 'admin', key, { sanctionListed: Boolean(v.sanction), flagTier: v.tier, groupKey: g }), `${v.label} 제재 심사(자리 0)`);
+      await mustTx(attestScreening(ctx, 'att0', key, { sanctionListed: Boolean(v.sanction), flagTier: v.tier, groupKey: g }), `${v.label} 제재 심사(자리 0)`);
       await mustTx(attestScreening(ctx, 'att1', key, { sanctionListed: Boolean(v.sanction), flagTier: v.tier, groupKey: g }), `${v.label} 제재 심사(자리 1)`);
     }
     for (const a of arrivals) {
       const s2 = await chain.snapshot(0);
       const pc = s2.calls.find((x) => hex(x.vkey) === key && Number(x.arrival) === a);
-      if (!pc || !(pc.arrivalVotes & 1)) await mustTx(attestPortCall(ctx, 'admin', key, { arrival: a }), `${v.label} 입항 확인(자리 0)`);
+      if (!pc || !(pc.arrivalVotes & 1)) await mustTx(attestPortCall(ctx, 'att0', key, { arrival: a }), `${v.label} 입항 확인(자리 0)`);
       if (!pc || bits(pc.arrivalVotes).length < 2) await mustTx(attestPortCall(ctx, 'att1', key, { arrival: a }), `${v.label} 입항 확인(자리 1)`);
     }
   }
@@ -256,10 +259,10 @@ async function drive(ctx: Ctx, n: NoteSpec, log: Log) {
   if (n.target === 'awaitVerify') return;
   const step = async () => { s = await chain.snapshot(0); note = s.notes.get(fp)!; };
   await step();
-  if (note!.status === ST.REGISTERED && !(note!.docVotes & 0b010)) await mustTx(noteAction(ctx, 'att1', fp, 'verify'), `대조 1 ${n.permitNo}`);
+  if (note!.status === ST.REGISTERED && !(note!.docVotes & 0b010)) await mustTx(noteAction(ctx, 'att1', fp, 'verify', { review: { ...SEED_REVIEW, permitNo: n.permitNo, vesselId: v.synthetic_id } }), `대조 1 ${n.permitNo}`);
   if (n.target === 'oneVerify') return;
   await step();
-  if (note!.status === ST.REGISTERED && !(note!.docVotes & 0b100)) await mustTx(noteAction(ctx, 'att2', fp, 'verify'), `대조 2 ${n.permitNo}`);
+  if (note!.status === ST.REGISTERED && !(note!.docVotes & 0b100)) await mustTx(noteAction(ctx, 'att2', fp, 'verify', { review: { ...SEED_REVIEW, permitNo: n.permitNo, vesselId: v.synthetic_id } }), `대조 2 ${n.permitNo}`);
   await step();
   if (n.target === 'firstDeal') {
     if (note!.status === ST.REGISTERED) await mustTx(noteAction(ctx, n.supplier, fp, 'payment'), `수금 신고 ${n.permitNo}`);

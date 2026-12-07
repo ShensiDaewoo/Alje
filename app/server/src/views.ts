@@ -13,6 +13,7 @@ import { hex, pairOf, type Snapshot } from './chain.ts';
 import type { Ctx } from './ctx.ts';
 import type { RoleId } from './keys.ts';
 import type { AuditRow, VesselRow } from './store.ts';
+import { reviewView } from './review.ts';
 
 export const money = (micro: bigint | number | string): Money => {
   const m = BigInt(micro);
@@ -114,7 +115,8 @@ export function actionsFor(ctx: Ctx, s: Snapshot, n: Note, roleId: RoleId): Acti
   const st = n.status;
   const isOwner = def.kind === 'supplier' && n.supplier.equals(me);
   const isAdmin = def.kind === 'admin';
-  const seat = def.kind === 'attestor' ? def.attestorIndex! : -1;
+  const isOperator = def.kind === 'operator';
+  const seat = def.kind === 'attestor' || isOperator ? def.attestorIndex! : -1;
   const isReviewer = seat === 1 || seat === 2;
   const mine = (votes: number) => seat >= 0 && ((votes >> seat) & 1) === 1;
   const confirmed = n.debtorConfirmed && !isZero(n.debtorKey);
@@ -127,7 +129,7 @@ export function actionsFor(ctx: Ctx, s: Snapshot, n: Note, roleId: RoleId): Acti
     const ok = !c.requireConfirmedDebtor || confirmed;
     out.push(act('recordPayment', ok, ok ? undefined : why('DebtorNotConfirmed', '심사 담당 두 사람이 서류를 대조하기 전에는 수금 신고를 받지 않습니다.')));
   }
-  if ((isReviewer || isAdmin) && st === ST.REGISTERED && n.evidence < EVIDENCE.MASTER) {
+  if ((isReviewer || isAdmin || isOperator) && st === ST.REGISTERED && n.evidence < EVIDENCE.MASTER) {
     const call = s.calls.find((pc) => pc.vkey.equals(n.vesselKey) && pc.arrival === BigInt(ctx.store.note(hex(n.fingerprint))?.arrival ?? -1));
     const left = call ? Number(call.arrival) + c.maxStay - now : -1;
     const departed = call && call.departure !== 0n && bits(call.departureVotes).length >= c.threshold && (call.departureVotes & c.portAttestorMask) !== 0;
@@ -141,8 +143,18 @@ export function actionsFor(ctx: Ctx, s: Snapshot, n: Note, roleId: RoleId): Acti
   }
   if ((isAdmin || isOwner) && st === ST.REGISTERED) {
     const ck = advanceCheck(s, n);
-    out.push(act('advance', ck.ok, ck.ok ? undefined : { code: ck.code, message: ck.message },
-      ck.ok && ck.bps !== undefined ? `선지급 실행(${(ck.bps / 100).toFixed(0)}%, $${(Number(ck.amount) / 1e6).toLocaleString('en-US')})` : undefined));
+    // 프로그램 조건을 먼저 본다. 프로그램이 받을 줄이라도 심사 담당의 ⑦·외부 양도 확인이 모자라거나 보완 요청이 열려 있으면
+    // 화면이 선지급 단추를 막는다(매입 보류, 체인 밖 규칙. 프로그램은 막지 않는다)
+    const hold = ck.ok ? reviewView(ctx, s, n).hold : { held: false as const, code: undefined, reason: undefined };
+    const label = ck.ok && ck.bps !== undefined ? `선지급 실행(${(ck.bps / 100).toFixed(0)}%, $${(Number(ck.amount) / 1e6).toLocaleString('en-US')})` : undefined;
+    if (hold.held) {
+      out.push(act('advance', false, {
+        code: hold.code, message: hold.reason,
+        hint: hold.code === 'SupplementOpen' ? '업체가 보완 서류를 다시 내면 풀립니다.' : '심사 담당이 심사 화면에서 ⑦과 외부 양도를 확인하고 점검표를 저장하면 풀립니다.',
+      }, label));
+    } else {
+      out.push(act('advance', ck.ok, ck.ok ? undefined : { code: ck.code, message: ck.message }, label));
+    }
   }
   // 입금 확인: 제때 받은 건은 첫 거래로 센다. 연체로 표시된 뒤 받은 건은 배의 미결 연체를 풀 때만 서명한다(정족수가 모이면 풀린다)
   const wasOverdue = n.prevStatus === ST.OVERDUE;
@@ -243,6 +255,7 @@ export function noteView(ctx: Ctx, s: Snapshot, n: Note, roleId: RoleId): NoteX 
       files, permitFields, invoiceNo: row?.invoice_no ?? undefined,
     },
     actions: c ? actionsFor(ctx, s, n, roleId) : [],
+    review: reviewView(ctx, s, n),
   };
 }
 
