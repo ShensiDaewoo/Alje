@@ -1,6 +1,6 @@
 target/
 keys/
-node_modules/
+node_modules
 .anchor/
 *.log
 __pycache__/
