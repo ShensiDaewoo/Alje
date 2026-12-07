@@ -1,6 +1,7 @@
 // 흐름: 체인 밖 기록. 업체 허가서 → 심사 두 사람 → 선지급 → 은행 내역으로 일부만 입금 →
 //   감액 종결 단추는 업체 동의가 없어 막힘(B-088) → 업체가 동의 → 매입 금융회사가 감액 종결 → 닫힘(감액).
 //   채권 화면의 세 상태(A-127), 배 화면의 당사자·기항 줄 까닭·점수 이력(B-051·B-034·B-007), 채무자 고객확인(A-041),
+//   다섯 이름과 지급 대리인 확인(G-044), 선장 이름 지우기(G-047), 그룹 근거(A-010),
 //   공개 화면에는 입금 미확인 거르기가 없음. 화면만 쓴다.
 import { after, test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -111,6 +112,30 @@ test('7a. 감액 종결 업체 동의 · 세 상태 · 배와 채무자의 체�
       await adm.locator('.wake li', { hasText: '감액 종결 업체 동의' }).waitFor();
     });
 
+    await T.step('업체: 다섯 이름(돈 보낸 회사가 다르면 지급 대리인 확인)', async () => {
+      await E.go(sup, `/notes/${fp}`);
+      const box = sup.locator('[data-testid="note-parties"]');
+      await box.waitFor();
+      assert.match(await box.locator('[data-party="contractDebtor"]').innerText(), /관리회사 M\(합성\)/);
+      assert.match(await box.locator('[data-party="owner"]').innerText(), /선주사 S-01\(합성\)/);
+      assert.equal(await sup.locator('[data-testid="paying-agent"]').count(), 0);
+      await sup.locator('[data-testid="parties-edit"]').click();
+      await sup.fill('[data-testid="parties-form"] input[name="party-remitter"]', '송금 대행 X(합성)');
+      await sup.locator('[data-testid="parties-save"]').click();
+      await E.expectToastOk(sup, '다섯 이름');
+      await sup.locator('[data-testid="paying-agent"]').waitFor();
+    });
+    await T.step('매입 금융회사: 배의 선장 이름 지우기(체인 키는 남음)', async () => {
+      await E.go(adm, '/p/vessels/S-01');
+      await adm.locator('[data-testid="master-names"]', { hasText: 'MASTER S-01(합성)' }).waitFor();
+      await adm.locator('[data-testid="master-erase"]').click();
+      await E.expectToastOk(adm, '선장 이름');
+      await adm.locator('[data-testid="master-names"]', { hasText: '남은 이름이 없습니다' }).waitFor();
+      await E.go(adm, `/notes/${fp}`);
+      await adm.locator('dl.kv dd', { hasText: '(지움)' }).first().waitFor();
+      assert.doesNotMatch(await adm.locator('main').innerText(), /MASTER S-01\(합성\)/);
+    });
+
     const pub = await openAs('public');
     await T.step('공개: 채권 화면에는 입금 미확인 대신 안내, 목록에는 입금 미확인 거르기가 없음', async () => {
       await E.go(pub, `/notes/${fp}`);
@@ -152,6 +177,9 @@ test('7a. 감액 종결 업체 동의 · 세 상태 · 배와 채무자의 체�
       await E.expectToastOk(adm, '고객확인');
       await adm.locator('[data-testid="kyc-record"]', { hasText: '다시 확인' }).waitFor();
       assert.match(await adm.locator('[data-testid="debtor-vessels"]').innerText(), /합성선 S-01/);
+      // 그룹 근거(A-010): 매입 금융회사 쪽만 본다
+      await adm.locator('[data-testid="group-basis-record"]', { hasText: '그룹 관계 확인서' }).waitFor();
+      assert.equal(await pub.locator('[data-testid="group-basis"]').count(), 0, '공개 화면에는 그룹 근거가 없다');
     });
     await T.step('목록 거르기: 업체에는 입금 미확인, 공개에는 없음', async () => {
       await E.go(sup, '/s/notes');

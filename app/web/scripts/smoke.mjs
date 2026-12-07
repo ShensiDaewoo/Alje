@@ -416,6 +416,21 @@ await step('체인 밖 기록: 배 당사자·기항 줄·점수 이력, 고객�
   await go(page, '/notes/' + fpA);
   await w('[data-action=settleShort]:not([aria-disabled]) >> text=업체 동의 있음');
   await shot(page, 'r-consent');
+  // 다섯 이름(G-044): 돈 보낸 회사를 적으면 지급 대리인 확인
+  await w('[data-testid=note-parties] [data-party=contractDebtor]');
+  await page.click('[data-testid=parties-edit]');
+  await page.fill('[data-testid=parties-form] input[name=party-remitter]', '송금 대행 X(합성)');
+  await page.click('[data-testid=parties-save]');
+  await w('[data-testid=paying-agent]');
+  // 그룹 근거(A-010)와 선장 이름 지우기(G-047)
+  await go(page, debtorHash);
+  await w('[data-testid=group-basis-record]');
+  await go(page, '/p/vessels/S-08');
+  await w('[data-testid=master-names] >> text=MASTER');
+  await page.click('[data-testid=master-erase]');
+  await w('[data-testid=master-names] >> text=남은 이름이 없습니다');
+  await go(page, '/notes/' + fpA);
+  await w('dl.kv dd >> text=(지움)');
 });
 
 await browser.close();
