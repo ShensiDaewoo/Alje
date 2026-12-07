@@ -83,6 +83,23 @@ await page.goto(base + '#/s');
 await page.waitForSelector('#role');
 
 let fp = '';
+// 시연 장면(합성선 S-08): 모의 처음 자료에 들어 있다. 발표 숫자가 서버 모드와 같은지 본다
+await step('시연 장면: 3,360 / 2,240, 65%·1.8% 대 70%·1.2%, 입금 미확인, 4,800만', async () => {
+  await role(page, 'public');
+  await go(page, '/demo');
+  await page.waitForSelector('.page[data-scene-phase="ready"]');
+  await page.waitForSelector('[data-line="A"] [data-advance] >> text=$3,360');
+  await page.waitForSelector('[data-line="B"] [data-advance] >> text=$2,240');
+  await page.waitForSelector('[data-line="A"] [data-unpaid]');
+  await page.waitForSelector('[data-testid="scene-rejections"] >> text=PermitOverAllocated');
+  await page.waitForSelector('[data-compare] tr[data-row="A 앞"] [data-rate] >> text=65%');
+  const fee = (sel) => page.locator(sel).first().innerText();
+  if (!/1\.8%/.test(await fee('[data-compare] tr[data-row="A 앞"] [data-fee]'))) throw new Error('A 앞 수수료가 1.8%가 아님');
+  if (!/70%/.test(await fee('[data-compare] tr[data-row="B 앞"] [data-rate]')) || !/1\.2%/.test(await fee('[data-compare] tr[data-row="B 앞"] [data-fee]'))) throw new Error('B 앞이 70%·1.2%가 아님');
+  await page.waitForSelector('[data-compare] tr[data-row="none"] >> text=DebtorNotConfirmed');
+  await page.waitForSelector('[data-losstable] >> text=4,800만 원');
+  await shot(page, 'd-demo-scene');
+});
 let permitNo = '';
 let vesselId = '';
 let fp2 = '';

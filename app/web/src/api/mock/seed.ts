@@ -1,7 +1,9 @@
 // 모의 서버의 합성 자료. 실제 배·회사·허가번호가 아니다(합성선 S-02~S-09, 관리회사 M(합성) 등).
+// 합성선 S-08 은 시연 장면(scene.ts)의 배다. 발주 회사 A·외국 법인 B의 이력은 그 장면에서만 생긴다.
 // 지난 일은 같은 명령을 지난 체인 시각으로 돌려서 만든다(그래서 잔액·이력·지분 값이 서로 맞는다).
 import { D, MockChain, P, type MCall, type MVessel } from './core';
 import { base58, hex64 } from './util';
+import { buildScene } from './scene';
 import { usdToMicro } from '../money';
 
 const $ = usdToMicro;
@@ -26,7 +28,6 @@ const VESSELS: { label: string; type: string; flag: string; tier: number; calls:
   { label: 'S-05', type: '자동차운반선', flag: '몰타', tier: 2, calls: [-100, -4], pending: { at: -1, votes: [1] } },
   { label: 'S-06', type: '벌크선', flag: '라이베리아', tier: 1, calls: [-200], pending: { at: -3, votes: [] } },
   { label: 'S-07', type: '일반화물선', flag: '파나마', tier: 1, calls: [-160, -108, -60] },
-  { label: 'S-08', type: '일반화물선', flag: '라이베리아', tier: 1, calls: [-170, -85, -30] },
   { label: 'S-09', type: '유조선', flag: '그 밖(합성)', tier: 2, calls: [-40], sanction: true },
 ];
 
@@ -43,7 +44,7 @@ export function seed(c: MockChain) {
   c.role('junior')!.usd = $(80_000);
 
   // 채무자 그룹
-  for (const name of ['관리회사 M(합성)', '발주 회사 A(합성 외국 선박관리회사)', '외국 법인 B(합성)', '합성 용선사 K', '합성 선사 D']) c.ensureGroup(name);
+  for (const name of ['관리회사 M(합성)', '용선사 C(합성)', '외국 법인 B(합성)', '합성 용선사 K', '합성 선사 D']) c.ensureGroup(name);
   c.aliases[normalize('M 해운대리점(합성)')] = c.debtorKeyFor('관리회사 M(합성)');
 
   // 배와 기항(공개 입항 기록은 PORT-MIS 공개 자료의 칸 모양만 따른 합성 행)
@@ -118,7 +119,7 @@ export function seed(c: MockChain) {
   firstDeal('supplierA', 'S-02', '관리회사 M(합성)', 4000, -118, -70);
   firstDeal('supplierB', 'S-03', '관리회사 M(합성)', 2500, -115, -66);
   firstDeal('supplierA', 'S-03', '외국 법인 B(합성)', 1800, -112, -64);
-  firstDeal('supplierA', 'S-02', '발주 회사 A(합성 외국 선박관리회사)', 2200, -110, -62);
+  firstDeal('supplierA', 'S-02', '용선사 C(합성)', 2200, -110, -62);
 
   // 채무자가 갚지 않은 배(상각까지): 업체 B · 합성선 S-07 · 합성 선사 D
   {
@@ -140,10 +141,10 @@ export function seed(c: MockChain) {
     receipt('supplierA', fp, -56); verify2(fp, -55); run('advance', 'admin', fp, -55);
     const r = c.repay('admin', fp, $(9975), at(-26), $(25), at(-26)); if (!r.ok) throw new Error('seed repay2 ' + r.error.code);
   }
-  // 만기가 지났고 입금이 없는 선지급(연체 표시 대상): 발주 회사 A(합성 외국 선박관리회사)
+  // 만기가 지났고 입금이 없는 선지급(연체 표시 대상): 용선사 C(합성)
   {
     const pk = permit('supplierA', 'S-02', 9800, -63);
-    const fp = note('supplierA', pk, 1, '발주 회사 A(합성 외국 선박관리회사)', 9800, 57, -63);
+    const fp = note('supplierA', pk, 1, '용선사 C(합성)', 9800, 57, -63);
     receipt('supplierA', fp, -63); verify2(fp, -62); run('advance', 'admin', fp, -61);
   }
   // 같은 배, 다른 채무자: 허가 한 건의 두 줄
@@ -183,6 +184,8 @@ export function seed(c: MockChain) {
     const fp = note('supplierB', pk, 1, '관리회사 M(합성)', 7300, 60, -12);
     receipt('supplierB', fp, -12); run('openDispute', 'att1', fp, -6); run('openDispute', 'att2', fp, -6);
   }
+  // 시연 장면(합성선 S-08): 허가서 한 장, 발주 회사 A·B 두 줄
+  buildScene(c, T);
   void P;
 }
 

@@ -5,6 +5,7 @@ import { relDays, usd, pct } from '../lib/format';
 import { useChainNow, useSession } from '../lib/session';
 import { ActionBar } from './ActionBar';
 import { Empty, MiniTrack, StatusChip } from './ui';
+import { UnpaidChip, isUnpaid } from './DemoParts';
 
 // 만기 경과·연체 표시·분쟁·감액은 서로 다른 일이라 따로 거른다(만기가 지났다고 곧 연체 표시가 아니다)
 export const FILTERS: { id: string; label: string; match: (n: NoteX, now: number) => boolean }[] = [
@@ -14,6 +15,7 @@ export const FILTERS: { id: string; label: string; match: (n: NoteX, now: number
   { id: 'advanced', label: '선지급됨', match: (n) => n.status === 'advanced' },
   { id: 'pastDue', label: '만기 경과', match: (n, now) => (n.status === 'advanced' || n.status === 'registered') && n.dueTs < now },
   { id: 'overdue', label: '연체 표시', match: (n) => n.status === 'overdue' },
+  { id: 'unpaid', label: '입금 미확인', match: (n, now) => isUnpaid(n, now) },
   { id: 'disputed', label: '분쟁', match: (n) => n.status === 'disputed' },
   { id: 'closed', label: '닫힘', match: (n) => n.status === 'repaid' && n.face.usd - n.repaid.usd - n.bankCharge.usd <= 0.005 },
   { id: 'short', label: '감액', match: (n) => n.status === 'repaid' && n.face.usd - n.repaid.usd - n.bankCharge.usd > 0.005 },
@@ -53,8 +55,7 @@ export function NoteList({ notes, showActions = false, showSupplier = false, fil
             <li key={n.fp}>
               <Link href={`/notes/${n.fp}`} className="nrow" data-fp={n.fp}>
                 <span>
-                  <StatusChip status={n.status} impaired={n.impaired} />
-                  {n.status === 'overdue' && <span className="chip warn" style={{ marginLeft: 4 }}>입금 미확인</span>}
+                  <StatusChip status={n.status} impaired={n.impaired} /><UnpaidChip n={n} now={now} />
                   {n.status === 'registered' && n.review?.hold.held && <span className="chip warn" style={{ marginLeft: 4 }} data-hold={n.review.hold.code}>{n.review.hold.code === 'SupplementOpen' ? '보완 대기' : '매입 보류'}</span>}
                 </span>
                 <span>

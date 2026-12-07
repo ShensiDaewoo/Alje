@@ -6,6 +6,7 @@ import {
   type PermitInput, type PermitResult, type PoolMoveKind, type PoolView, type Quote, type QuoteQuery, type RoleX, type TxResult,
   type VesselX, type PermitCheckResult, type ReviewInput, type ReviewMetrics, type SupplementInput,
 } from './types';
+import type { DemoScene } from './types';
 import { localQuote } from './quoteLocal';
 
 const BASE = '/api';
@@ -189,4 +190,10 @@ export class HttpApi implements Api {
   requestSupplement(fp: string, body: SupplementInput) { return this.tx(`/review/${encodeURIComponent(fp)}/supplements`, body); }
   answerSupplement(fp: string, id: number, answer: string) { return this.tx(`/review/${encodeURIComponent(fp)}/supplements/${id}/answer`, { answer }); }
   reviewMetrics() { return this.get<ReviewMetrics>('/review/metrics'); }
+  demoScene() { return this.get<DemoScene>('/demo/scene'); }
+  async demoScenePrepare(opts: { fresh?: boolean } = {}) {
+    const { status, json } = await this.raw('POST', '/demo/scene', opts);
+    if (status >= 400 || (json && typeof json === 'object' && (json as { ok?: boolean }).ok === false)) throw new ApiFailure(asError(json, status), status);
+    return json as DemoScene;
+  }
 }

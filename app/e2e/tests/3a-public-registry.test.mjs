@@ -24,9 +24,10 @@ test('3a. 공개 화면 단서·업체 이름 가림, 공용 등록부 이중 �
     // ── 업체 A: 금융 없는 짧은 만기 줄(합성선 S-03) ──
     const sup = await openAs('supplierA');
     let fp = '';
+    const permitNo = E.permitNo('3');
     await T.step('업체: 만기 7일 줄 등록(합성선 S-03)', async () => {
       await E.go(sup, '/s/new');
-      await E.fillPermitFields(sup, { permitNo: E.permitNo('3'), vessel: '합성선 S-03', totalUsd: face, masterName: 'MASTER S-03(합성)' });
+      await E.fillPermitFields(sup, { permitNo, vessel: '합성선 S-03', totalUsd: face, masterName: 'MASTER S-03(합성)' });
       await sup.getByRole('button', { name: '다음: 사진 가리기' }).click();
       await sup.getByRole('button', { name: '합성 견본으로 해 보기' }).click();
       await sup.waitForFunction(() => (document.querySelector('.mask-stage canvas')?.width ?? 0) > 0);
@@ -50,8 +51,7 @@ test('3a. 공개 화면 단서·업체 이름 가림, 공용 등록부 이중 �
       for (const [role, seat] of [['att1', 1], ['att2', 2]]) {
         const a = await openAs(role);
         await E.go(a, `/a/review/${fp}`);
-        for (const q of ['q2', 'q3', 'q5', 'q7']) await a.check(`[data-q="${q}"]`);
-        await a.locator('[data-testid="sign-verify"]').click();
+        await E.reviewAndSign(a, { permitNo, vesselId: 'SYN-S-03' });
         await E.expectToastOk(a, `자리 ${seat}`);
       }
     });
@@ -72,7 +72,6 @@ test('3a. 공개 화면 단서·업체 이름 가림, 공용 등록부 이중 �
     await T.step('공개: 배·채무자 화면에 업체 이름이 없음, 그룹 한도는 설정값', async () => {
       await E.go(pub, `/p/vessels/${vkey}`);
       await pub.locator('text=이 배의 채권').waitFor();
-      await pub.locator('[data-testid="next-invoice"]').waitFor();
       const vt = await pub.locator('main').innerText();
       for (const s of SUPPLIER_LABELS) assert.ok(!vt.includes(s), `배 화면에 업체 이름(${s})이 보인다`);
       assert.match(vt, /관리회사 그룹 확정 시각/);

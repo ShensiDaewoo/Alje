@@ -6,6 +6,7 @@ import type {
   NoteActionPath, NoteQuery, NoteX, ParamItem, PermitInput, PermitResult, PoolMoveInput, PoolMoveKind, PoolView, Quote, QuoteQuery,
   RoleX, TxResult, VesselX, ApiError, PermitCheckResult, ReviewInput, ReviewMetrics, SupplementInput,
 } from '@shared/types';
+import type { DemoScene } from '@shared/types';
 
 export type FileRefX = FileRef;
 export type HealthX = Health & { demo: Health['demo'] & { mock?: boolean } };
@@ -46,6 +47,9 @@ export interface Api {
   requestSupplement(fp: string, body: SupplementInput): Promise<TxResult>;
   answerSupplement(fp: string, id: number, answer: string): Promise<TxResult>;
   reviewMetrics(): Promise<ReviewMetrics>;
+  /** 시연 장면(합성선 S-08): 상태 읽기, 준비(fresh 면 원장을 새로 시작) */
+  demoScene(): Promise<DemoScene>;
+  demoScenePrepare(opts?: { fresh?: boolean }): Promise<DemoScene>;
 }
 
 /** GET 실패(서버가 오류 모양을 돌려주거나 닿지 않음) */

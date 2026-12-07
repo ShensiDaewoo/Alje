@@ -8,6 +8,7 @@ import { PROGRAM_ID } from '@hangjeok/lib';
 import type { Health, NoteActionPath, PoolMoveKind, QuoteQuery } from '../../shared/types.ts';
 import * as bank from './bank.ts';
 import { bootstrap } from './bootstrap.ts';
+import { registerDemoScene } from './demoScene.ts';
 import type { AppConfig } from './config.ts';
 import { Ctx, HttpError, fail, type ServerEvent } from './ctx.ts';
 import { form7 } from './form7.ts';
@@ -179,6 +180,7 @@ export function createApp(cfg: AppConfig, opts: { log?: Log; seed?: boolean; ser
   });
 
   registerPublicRoutes(route, ctx, { notSeeding, tx });
+  registerDemoScene(route, ctx, cfg, log, (p) => { booting = Promise.all([booting, p]).then(() => {}); });
 
   const resolveVessel = (k: string) => ctx.store.vesselByAny(k)?.key ?? k;
   gate1Routes(ctx, route); // 관문 1 업체 도구·제재 대조·시연 측정(체인 밖, server/src/gate1.ts)

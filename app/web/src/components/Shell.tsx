@@ -33,6 +33,9 @@ export function homeOf(kind: RoleKind | undefined): string {
   }
 }
 
+/** 시연 장면(발표 대본의 순서). 모든 역할의 메뉴 끝에 붙는다 */
+export const DEMO_NAV: NavItem = { href: '/demo', label: '시연 장면', icon: 'replay' };
+
 export function navFor(kind: RoleKind | undefined): NavItem[] {
   const pub: NavItem = { href: '/p', label: '공개 조회', icon: 'eye' };
   switch (kind) {
@@ -107,7 +110,7 @@ export function Shell({ children }: { children: ReactNode }) {
   const [loc] = useLocation();
   const bridgeRef = useRef<HTMLElement>(null);
   const kind = role?.kind ?? ROLE_FALLBACK.find((r) => r.id === roleId)?.kind;
-  const nav = navFor(kind);
+  const nav = [...navFor(kind), DEMO_NAV];
   const [theme, setTheme] = useState(() => { try { return localStorage.getItem('hj-theme') || 'auto'; } catch { return 'auto'; } });
 
   useEffect(() => {

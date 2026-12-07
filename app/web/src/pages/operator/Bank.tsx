@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'wouter';
 import type { ApiError, BankApplyResult, BankStatementResult, MatchProposal, NoteX } from '../../api/types';
 import { ApiFailure } from '../../api/types';
@@ -8,6 +8,7 @@ import { ErrorBox, Panel, Spinner, Tag } from '../../components/ui';
 import { toCsv } from '../../lib/csv';
 import { chainTime, usd } from '../../lib/format';
 import { useData, useSession } from '../../lib/session';
+import { takeBankPrefill } from '../demo/DemoScene';
 
 const CONF: Record<MatchProposal['confidence'], { chip: string; text: string }> = {
   exact: { chip: 'info', text: '금액·참조 일치(확인 필요)' },
@@ -34,6 +35,8 @@ export function Bank() {
 
   const load = (text: string, name: string | null) => { setCsv(text); setFileName(name); setRes(null); setApplied(null); setErr(null); };
   const onFile = async (f?: File) => { if (f) load(await f.text(), f.name); };
+  // 시연 장면 화면이 넘겨 준 은행 내역(합성)이 있으면 채워 둔다
+  useEffect(() => { const p = takeBankPrefill(); if (p) load(p.csv, p.name); }, []);
 
   const sample = () => {
     const open = (notes ?? []).filter((n) => (n.status === 'advanced' || n.status === 'overdue') && n.debtor.label).sort((x, y) => (y.advancedTs ?? 0) - (x.advancedTs ?? 0));

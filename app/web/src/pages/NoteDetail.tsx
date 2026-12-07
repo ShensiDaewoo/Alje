@@ -5,6 +5,7 @@ import { ActionBar } from '../components/ActionBar';
 import { homeOf } from '../components/Shell';
 import { ErrorBox, Fig, GradeBadge, Ledger, Loading, Panel, Spinner, StatusChip, Tag } from '../components/ui';
 import { nextStepText, plannedSteps, Wake } from '../components/Wake';
+import { LinkTable } from '../components/DemoParts';
 import { readFileForUpload } from '../lib/files';
 import { chainTime, pct, relDays, short, usd } from '../lib/format';
 import { useChainNow, useData, useSession } from '../lib/session';
@@ -73,6 +74,8 @@ export function NoteDetailPage({ fp }: { fp: string }) {
         <Fig k="수수료" v={n.feeBps ? pct(n.feeBps) : '-'} d="받은 돈에서 먼저 뗍니다" />
         <Fig k="만기" v={relDays(n.dueTs, now, spd)} d={`${chainTime(n.dueTs)}${n.impaired ? ' · 손상 처리됨' : ''}`} />
       </Ledger>
+
+      <LinkTable n={n} now={now} />
 
       <div className="grid-2">
         <Panel title="항적" meta="지나온 길(실선)과 남은 길(점선). 거절도 기록합니다.">

@@ -13,6 +13,7 @@ import { attachFile, attestPortCall, attestScreening, createPermit, members, not
 import { SEED_REVIEW } from './review.ts';
 import { DAY, demoParams, inferSecondsPerDay } from './params.ts';
 import { ensureRegistry } from './registry.ts';
+import { startScene } from './demoScene.ts';
 import type { Log } from './validator.ts';
 
 type VesselSpec = {
@@ -41,7 +42,7 @@ type NoteSpec = {
   invoiceNo: string; target: Target; deliveryAgo?: number;
 };
 
-export async function bootstrap(ctx: Ctx, log: Log, opts: { seed?: boolean } = {}) {
+export async function bootstrap(ctx: Ctx, log: Log, opts: { seed?: boolean; history?: boolean } = {}) {
   const { chain, store, keys } = ctx;
   const conn = chain.conn;
   ctx.seeding = '시작';
@@ -159,7 +160,7 @@ export async function bootstrap(ctx: Ctx, log: Log, opts: { seed?: boolean } = {
   // ── 배 ──
   ctx.seeding = '배';
   const now0 = await chain.now();
-  const full = ctx.cfg.seedHistory;
+  const full = opts.history ?? ctx.cfg.seedHistory;
   for (const [i, v] of VESSELS.entries()) {
     if (!full && !['S-01', 'S-02', 'S-03', 'S-05'].includes(v.label)) continue;
     const key = vesselKeyOf(v.label);
@@ -193,11 +194,11 @@ export async function bootstrap(ctx: Ctx, log: Log, opts: { seed?: boolean } = {
   // ── 채권 ──
   const P = (n: number) => `SYN-2026-030C${String(n).padStart(4, '0')}-01`;
   const firstDeals: NoteSpec[] = [
-    { permitNo: P(101), supplier: 'supplierA', vessel: 'S-01', debtor: 'M', faceUsd: 4_000, dueDays: 60, recipient: 'owner', invoiceNo: 'A-2026-0101', target: 'firstDeal' },
-    { permitNo: P(102), supplier: 'supplierA', vessel: 'S-02', debtor: 'C', faceUsd: 1_800, dueDays: 60, recipient: 'owner', invoiceNo: 'A-2026-0102', target: 'firstDeal' },
-    { permitNo: P(103), supplier: 'supplierA', vessel: 'S-03', debtor: 'B', faceUsd: 2_200, dueDays: 60, recipient: 'owner', invoiceNo: 'A-2026-0103', target: 'firstDeal' },
-    { permitNo: P(201), supplier: 'supplierB', vessel: 'S-01', debtor: 'M', faceUsd: 2_500, dueDays: 60, recipient: 'owner', invoiceNo: 'B-2026-0201', target: 'firstDeal' },
-    { permitNo: P(202), supplier: 'supplierB', vessel: 'S-03', debtor: 'B', faceUsd: 1_500, dueDays: 60, recipient: 'owner', invoiceNo: 'B-2026-0202', target: 'firstDeal' },
+    { permitNo: P(101), supplier: 'supplierA', vessel: 'S-01', debtor: 'M', faceUsd: 4_000, dueDays: 60, recipient: 'buyer', invoiceNo: 'A-2026-0101', target: 'firstDeal' },
+    { permitNo: P(102), supplier: 'supplierA', vessel: 'S-02', debtor: 'C', faceUsd: 1_800, dueDays: 60, recipient: 'buyer', invoiceNo: 'A-2026-0102', target: 'firstDeal' },
+    { permitNo: P(103), supplier: 'supplierA', vessel: 'S-03', debtor: 'B', faceUsd: 2_200, dueDays: 60, recipient: 'buyer', invoiceNo: 'A-2026-0103', target: 'firstDeal' },
+    { permitNo: P(201), supplier: 'supplierB', vessel: 'S-01', debtor: 'M', faceUsd: 2_500, dueDays: 60, recipient: 'buyer', invoiceNo: 'B-2026-0201', target: 'firstDeal' },
+    { permitNo: P(202), supplier: 'supplierB', vessel: 'S-03', debtor: 'B', faceUsd: 1_500, dueDays: 60, recipient: 'buyer', invoiceNo: 'B-2026-0202', target: 'firstDeal' },
   ];
   ctx.seeding = '첫 거래';
   if (!full) {
@@ -213,7 +214,7 @@ export async function bootstrap(ctx: Ctx, log: Log, opts: { seed?: boolean } = {
   for (const fd of [firstDeals[0], firstDeals[2], firstDeals[3], firstDeals[4]]) await drive(ctx, fd, log);
   ctx.seeding = '지난 거래';
   const history: NoteSpec[] = [8_000, 12_000, 6_500, 9_000, 15_000].map((face, i) => ({
-    permitNo: P(120 + i), supplier: 'supplierA' as const, vessel: 'S-01', debtor: 'M', faceUsd: face, dueDays: 60, recipient: 'owner' as const,
+    permitNo: P(120 + i), supplier: 'supplierA' as const, vessel: 'S-01', debtor: 'M', faceUsd: face, dueDays: 60, recipient: 'buyer' as const,
     invoiceNo: `A-2026-012${i}`, target: 'repaid' as const,
   }));
   for (const h of history) await drive(ctx, h, log);
@@ -222,14 +223,15 @@ export async function bootstrap(ctx: Ctx, log: Log, opts: { seed?: boolean } = {
   ctx.seeding = '열린 채권';
   const open: NoteSpec[] = [
     { permitNo: P(130), supplier: 'supplierA', vessel: 'S-02', debtor: 'C', faceUsd: 7_200, dueDays: 120, recipient: 'buyer', invoiceNo: 'A-2026-0130', target: 'advanced' },
-    { permitNo: P(131), supplier: 'supplierA', vessel: 'S-01', debtor: 'M', faceUsd: 9_800, dueDays: 60, recipient: 'owner', invoiceNo: 'A-2026-0131', target: 'oneVerify' },
-    { permitNo: P(210), supplier: 'supplierB', vessel: 'S-03', debtor: 'B', faceUsd: 3_400, dueDays: 45, recipient: 'owner', invoiceNo: 'B-2026-0210', target: 'awaitVerify' },
+    { permitNo: P(131), supplier: 'supplierA', vessel: 'S-01', debtor: 'M', faceUsd: 9_800, dueDays: 60, recipient: 'buyer', invoiceNo: 'A-2026-0131', target: 'oneVerify' },
+    { permitNo: P(210), supplier: 'supplierB', vessel: 'S-03', debtor: 'B', faceUsd: 3_400, dueDays: 45, recipient: 'buyer', invoiceNo: 'B-2026-0210', target: 'awaitVerify' },
   ];
   for (const o of open) await drive(ctx, o, log);
   ctx.seeding = null;
   ctx.seeded = true;
   store.setMeta('seeded', 'full');
   log('합성 자료 넣기 끝');
+  await startScene(ctx, log); // 시연 장면(합성선 S-08). 실패해도 다른 합성 자료는 그대로 쓴다
 }
 
 /** 채권 하나를 목표 상태까지 몬다. 이미 된 단계는 건너뛴다 */

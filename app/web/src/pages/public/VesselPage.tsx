@@ -1,11 +1,12 @@
 import { useState } from 'react';
 import { Link } from 'wouter';
 import { extraOf } from '../../api/extra';
-import type { ApiError, PortCallX, Quote, TxResult, VesselS3 } from '../../api/types';
+import type { ApiError, PortCallX, TxResult, VesselS3 } from '../../api/types';
 import { ScoreGauge } from '../../components/charts';
 import { NoteList } from '../../components/NoteList';
-import { ErrorBox, Fig, GradeBadge, Ledger, Loading, Panel, Spinner, Tag } from '../../components/ui';
-import { chainTime, pct, realAgo, short, usd } from '../../lib/format';
+import { VesselNextInvoices } from '../../components/DemoParts';
+import { ErrorBox, Fig, Ledger, Loading, Panel, Spinner, Tag } from '../../components/ui';
+import { chainTime, realAgo, short, usd } from '../../lib/format';
 import { useChainNow, useData, useSession } from '../../lib/session';
 
 const FLAG_TIER = ['확인 안 됨(5%p 삭감)', '우선특권 인정 선적국', '그 밖 선적국(5%p 삭감)'];
@@ -77,7 +78,7 @@ export function VesselPage({ vkey }: { vkey: string }) {
           </Panel>
         </div>
       </div>
-      <NextInvoice v={v} />
+      <VesselNextInvoices vessel={v.label ?? v.key} notes={notes ?? []} />
       <Panel title="이 배의 채권" meta="공개 화면에는 업체 이름을 보이지 않습니다" className="flush">
         <NoteList notes={notes ?? []} filterable={false} />
         <p className="small sub" style={{ padding: '8px 18px 14px' }}>화면에서 가려도 공개 체인에 남은 것(지문, 금액, 상태)은 누구나 읽습니다. 가리는 것은 보호가 아닙니다.</p>
@@ -183,42 +184,3 @@ function Calls({ v, calls }: { v: VesselS3; calls: PortCallX[] }) {
   );
 }
 
-/** 같은 배 다음 송장(3,000달러)의 값을 채무자별로 나란히. 서버 미리보기(quote)를 그대로 쓴다 */
-function NextInvoice({ v }: { v: VesselS3 }) {
-  const FACE = 3000;
-  const { data: debtors } = useData((a) => a.debtors());
-  const list = (debtors ?? []).slice(0, 4);
-  const names = list.map((d) => d.label ?? '').join('|');
-  const { data: quotes } = useData(async (a) => {
-    const rows = await Promise.all(list.map((d) => a.quote({ debtor: d.key, debtorName: d.label, faceUsd: FACE, recipient: 'owner', vessel: v.key }).catch(() => null)));
-    return { rows };
-  }, [v.key, names]);
-  if (!list.length) return null;
-  const cell = (q: Quote | null | undefined) => {
-    if (!q) return <td colSpan={3} className="sub">-</td>;
-    // 업체별 조건(첫 거래)은 이 표에서 보지 않는다
-    const bl = (q.blockers ?? []).filter((b) => b.code !== 'FirstDealNotClosed');
-    if (!q.advanceRateBps) return <td colSpan={3}><span className="chip bad">사지 않음</span> <span className="small sub">{bl[0]?.code}</span></td>;
-    return (<>
-      <td className="r num">{pct(q.advanceRateBps)}{q.advance ? ` (${usd(q.advance)})` : ''}</td>
-      <td className="r num">{pct(q.feeBps ?? 0)}</td>
-      <td>{bl.length === 0 ? <span className="chip ok">살 수 있음</span> : <span className="chip warn" title={bl.map((b) => b.message).join(' / ')}>막힘 · {bl[0].code}</span>}</td>
-    </>);
-  };
-  return (
-    <Panel title={`다음 송장 ${FACE.toLocaleString('en-US')}달러이면`} meta="수신인 '선장 및 선주', 서류 대조 기준 · 서버 미리보기(프로그램과 같은 조건, 읽기 전용)" className="flush">
-      <div className="tbl-wrap">
-        <table className="tbl" data-testid="next-invoice">
-          <thead><tr><th>돈 낼 회사</th><th>점수·등급</th><th className="r">선지급</th><th className="r">수수료</th><th>지금</th></tr></thead>
-          <tbody>
-            {list.map((d, i) => (
-              <tr key={d.key}><td>{d.label ?? short(d.key, 8, 4)}</td><td><GradeBadge grade={d.grade} score={d.score} /></td>{cell(quotes?.rows[i])}</tr>
-            ))}
-            <tr><td>발주 회사 칸 비움</td><td className="sub">-</td><td colSpan={3}><span className="chip bad">사지 않음</span> <span className="small sub">돈 낼 회사를 확인할 수 없습니다</span></td></tr>
-          </tbody>
-        </table>
-      </div>
-      <p className="small sub" style={{ padding: '8px 18px 14px' }}>같은 배라도 돈 낼 회사의 결제 이력에 따라 값이 다릅니다. 이름은 모두 합성입니다. 업체별 첫 거래 조건(FirstDealNotClosed)은 여기서 보지 않습니다.</p>
-    </Panel>
-  );
-}
