@@ -1,0 +1,83 @@
+{
+  "kind": "항적 당사자 기록 내보내기",
+  "version": 1,
+  "exportedAt": "2099-12-01T00:00:00.000Z",
+  "chainTime": 4103000000,
+  "party": {
+    "role": "supplierA",
+    "label": "영도 선용품 A(합성)",
+    "pubkey": null
+  },
+  "notes": [
+    {
+      "fp": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+      "invoiceNo": "INV-9001-1",
+      "permitNoMasked": "SYN-2099-030C9001-01-*****",
+      "line": 1,
+      "debtor": "관리회사 M(합성)",
+      "vessel": "합성선 S-01",
+      "status": "repaid",
+      "face": "6400000000",
+      "advance": "4480000000",
+      "repaid": "6400000000",
+      "bankCharge": "0",
+      "dueTs": 4102444800,
+      "paidOn": 4102358400,
+      "settledTs": 4102358500,
+      "files": [
+        {
+          "kind": "receipt",
+          "name": "인수증-S01(합성).jpg",
+          "sha256": "b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2"
+        }
+      ],
+      "txs": [
+        {
+          "ts": 4097000000,
+          "action": "register_note",
+          "label": "채권 등록",
+          "tx": "5yntheticTx1"
+        },
+        {
+          "ts": 4102358500,
+          "action": "repay_note",
+          "label": "은행 내역 대조 상환",
+          "tx": "5yntheticTx2"
+        }
+      ]
+    },
+    {
+      "fp": "c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3",
+      "invoiceNo": "INV-9001-2",
+      "permitNoMasked": "SYN-2099-030C9001-01-*****",
+      "line": 2,
+      "debtor": "외국 법인 B(합성)",
+      "vessel": "합성선 S-01",
+      "status": "advanced",
+      "face": "3200000000",
+      "advance": "2240000000",
+      "repaid": "1000000000",
+      "bankCharge": "0",
+      "dueTs": 4103000000,
+      "paidOn": null,
+      "settledTs": null,
+      "files": [],
+      "txs": [
+        {
+          "ts": 4097000100,
+          "action": "register_note",
+          "label": "채권 등록",
+          "tx": "5yntheticTx3"
+        }
+      ]
+    }
+  ],
+  "totals": {
+    "count": 2,
+    "face": "9600000000",
+    "repaid": "7400000000",
+    "remaining": "2200000000"
+  },
+  "notesSha256": "5895290b48d5d8433e9e1dc4f092e588c07063453f1be3e64f4cf4df9e53053f",
+  "note": "합성 표본(tools/test_bundles.py 와 README 용). 실제 거래가 아니다."
+}
