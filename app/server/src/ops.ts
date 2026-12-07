@@ -311,7 +311,7 @@ export async function noteAction(ctx: Ctx, role: RoleId, fp: string, path: NoteA
       }
       ixs.push(ix.countersignNote({ master: master.publicKey, vesselKey: vk, arrival: call!.arrival, fp: fpb }));
       signers.push(master);
-      return go('countersign_note', '선장 서명(시연: 자리 0·1이 합성 선장 키를 올리고 그 키로 서명. 관문 2에서는 비율을 올리지 않음)', ixs, signers);
+      return go('countersign_note', '선장 서명(시연: 운영자·심사 담당 1이 합성 선장 키를 올리고 그 키로 서명. 관문 2에서는 비율을 올리지 않음)', ixs, signers);
     }
     case 'resolve': {
       if (typeof body.upheld !== 'boolean') fail(400, 'BadInput', 'upheld(인용이면 true, 기각이면 false)가 필요합니다.');
@@ -341,7 +341,7 @@ export async function noteAction(ctx: Ctx, role: RoleId, fp: string, path: NoteA
   }
 }
 
-/** 상환. 운영자의 수금 계좌에 은행 입금액을 넣고(시연: 민트로 발행) 같은 거래에서 repay_note 를 부른다 */
+/** 상환. 매입 금융회사(관리자 키)의 수금 계좌에 은행 입금액을 넣고(시연: 민트로 발행) 같은 거래에서 repay_note 를 부른다 */
 export async function repay(ctx: Ctx, role: RoleId, n: Note, a: { amount: bigint; paidOn: number; remitRef: Buffer; bankCharge: bigint; label: string; row?: number | null }) {
   const me = ctx.signer(role);
   const mint = ctx.usdMint();
@@ -349,7 +349,7 @@ export async function repay(ctx: Ctx, role: RoleId, n: Note, a: { amount: bigint
   const payerToken = ctx.usdAta(me.publicKey);
   const signers = [me];
   if (kindOf(ctx, role) === 'admin' && a.amount > 0n) {
-    // 은행 입금이 운영자의 수금 계좌에 들어온 것을 시연에서는 달러 토큰 발행으로 흉내 낸다(운영자가 민트 권한을 가진 시험 민트)
+    // 은행 입금이 관리자 키의 수금 계좌에 들어온 것을 시연에서는 달러 토큰 발행으로 흉내 낸다(관리자 키가 민트 권한을 가진 시험 민트)
     ixs.push(createMintToCheckedInstruction(mint, payerToken, ctx.keys.admin.publicKey, a.amount, 6, [], TOKEN));
   }
   ixs.push(ix.repayNote({
@@ -480,7 +480,7 @@ export async function releaseReserve(ctx: Ctx, role: RoleId, pubkey: string) {
   if (!r0 || r0.kind !== 'supplier') fail(404, 'SupplierNotFound', '서버가 키를 가진 업체가 아닙니다.');
   const kind = kindOf(ctx, role);
   if (kind === 'supplier' && !ctx.pubkey(role).equals(target)) fail(403, 'RoleNotAllowed', '자기 유보금만 돌려받습니다.');
-  if (kind !== 'supplier' && kind !== 'admin') fail(403, 'RoleNotAllowed', '유보금 돌려주기는 운영자나 그 업체가 합니다.');
+  if (kind !== 'supplier' && kind !== 'admin') fail(403, 'RoleNotAllowed', '유보금 돌려주기는 매입 금융회사(관리자)나 그 업체가 합니다.');
   const sk = ctx.signer(r0!.id);
   return run(ctx, {
     role, action: 'release_supplier_reserve', label: `유보금 돌려주기(${r0!.label})${kind === 'admin' ? ' — 프로그램이 요구하는 업체 서명은 서버의 업체 시험 키로' : ''}`,

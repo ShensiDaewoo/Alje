@@ -244,6 +244,19 @@ export function reviewView(ctx: Ctx, s: Snapshot, n: Note): ReviewView {
   return { records, q7Confirmed, need, hold, stage, stageLabel: STAGE[stage], supplements: sups, openSupplements: open };
 }
 
+/** 역할에 맞춰 보인다. 보완 사유·회신과 점검표 메모는 매입 금융회사 쪽(심사 담당·관리자·운영자)과 그 채권의 업체만 본다 */
+export function reviewFor(ctx: Ctx, s: Snapshot, n: Note, roleId: RoleId): ReviewView {
+  const rv = reviewView(ctx, s, n);
+  const d = ctx.role(roleId);
+  const insider = d.kind === 'attestor' || d.kind === 'admin' || d.kind === 'operator' || (d.kind === 'supplier' && ctx.pubkey(roleId).equals(n.supplier));
+  if (insider) return rv;
+  return {
+    ...rv,
+    records: rv.records.map(({ memo: _m, ...r }) => r),
+    supplements: rv.supplements.map(({ answer: _a, ...x }) => ({ ...x, reason: '(사유는 매입 금융회사와 그 업체만 봅니다)' })),
+  };
+}
+
 // ───────────── 운영 지표(A-181) ─────────────
 export async function metrics(ctx: Ctx): Promise<ReviewMetrics> {
   const s = await ctx.chain.snapshot();

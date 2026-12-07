@@ -13,7 +13,7 @@ import { hex, pairOf, type Snapshot } from './chain.ts';
 import type { Ctx } from './ctx.ts';
 import type { RoleId } from './keys.ts';
 import type { AuditRow, VesselRow } from './store.ts';
-import { reviewView } from './review.ts';
+import { reviewFor, reviewView } from './review.ts';
 
 export const money = (micro: bigint | number | string): Money => {
   const m = BigInt(micro);
@@ -255,7 +255,7 @@ export function noteView(ctx: Ctx, s: Snapshot, n: Note, roleId: RoleId): NoteX 
       files, permitFields, invoiceNo: row?.invoice_no ?? undefined,
     },
     actions: c ? actionsFor(ctx, s, n, roleId) : [],
-    review: reviewView(ctx, s, n),
+    review: reviewFor(ctx, s, n, roleId),
   };
 }
 
