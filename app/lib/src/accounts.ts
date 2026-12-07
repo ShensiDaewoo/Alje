@@ -2,7 +2,7 @@
 import { PublicKey } from '@solana/web3.js';
 import { accountDisc } from './encode.ts';
 
-type FieldType = 'pk' | 'pk3' | 'b32' | 'b5' | 'bool' | 'u8' | 'u16' | 'u32' | 'u64' | 'i64' | 'i64x4' | 'u16x4';
+type FieldType = 'pk' | 'pk3' | 'pk6' | 'b32' | 'b5' | 'bool' | 'u8' | 'u16' | 'u32' | 'u64' | 'i64' | 'i64x4' | 'u16x4';
 type Schema = [string, FieldType][];
 
 const PARAMS: Schema = [
@@ -14,12 +14,18 @@ const PARAMS: Schema = [
   ['bankChargeMax', 'u64'], ['postingLag', 'u32'],
 ];
 
+/** 7회차 추가 설정(state.rs 의 ConfigExt). Config 맨 끝에 있다. 모든 칸이 0이면 이 칸이 생기기 전 동작이다 */
+const CONFIG_EXT: Schema = [
+  ['extSet', 'bool'], ['docAttestorMask', 'u8'], ['overdueAdminOnly', 'bool'], ['debtorKeyByFinancier', 'bool'],
+  ['requireSupplierConsent', 'bool'], ['depositAtExitNav', 'bool'], ['noOwnerHaircutIfConfirmed', 'bool'], ['retiredAttestors', 'pk6'],
+];
+
 export const SCHEMAS: Record<string, Schema> = {
   Config: [['admin', 'pk'], ['attestors', 'pk3'], ['threshold', 'u8'], ['portCode', 'b5'], ['mint', 'pk'], ['shareMint', 'pk'],
     ['vault', 'pk'], ['reserveVault', 'pk'], ['feeVault', 'pk'], ...PARAMS,
     ['outstandingPrincipal', 'u64'], ['seniorLossTotal', 'u64'], ['noteCount', 'u64'], ['supplierReserveTotal', 'u64'], ['bump', 'u8'],
     ['poolCash', 'u64'], ['impairedPrincipal', 'u64'], ['paused', 'bool'], ['pendingAdmin', 'pk'], ['juniorSharesTotal', 'u64'], ['juniorCash', 'u64'],
-    ['backdatedRepayments', 'u64']],
+    ['backdatedRepayments', 'u64'], ...CONFIG_EXT],
   Vessel: [['vkey', 'b32'], ['sanctionListed', 'bool'], ['listHash', 'b32'], ['screenedAsOf', 'i64'], ['screenVotes', 'u8'], ['flagTier', 'u8'],
     ['callsConfirmed', 'u32'], ['onTime', 'u32'], ['late', 'u32'], ['shortPaid', 'u32'], ['overdueOpen', 'u32'], ['defaults', 'u32'],
     ['disputesOpen', 'u32'], ['totalDaysLate', 'u32'], ['outstanding', 'u64'], ['lifetimeFace', 'u64'], ['noteCount', 'u32'], ['score', 'u16'], ['bump', 'u8'],
@@ -32,7 +38,7 @@ export const SCHEMAS: Record<string, Schema> = {
     ['advance', 'u64'], ['feeBps', 'u16'], ['repaid', 'u64'], ['settledTs', 'i64'], ['bump', 'u8'],
     ['docVotes', 'u8'], ['advancedTs', 'i64'], ['impaired', 'bool'], ['feePeriods', 'u8'], ['groupKey', 'b32'], ['disputeVotes', 'u8'],
     ['debtorKey', 'b32'], ['debtorConfirmed', 'bool'], ['permitKey', 'b32'], ['line', 'u16'], ['paidVotes', 'u8'],
-    ['bankCharge', 'u64'], ['paidOn', 'i64'], ['remitRef', 'b32']],
+    ['bankCharge', 'u64'], ['paidOn', 'i64'], ['remitRef', 'b32'], ['paidVotesOn', 'i64'], ['shortConsent', 'u64']],
   Permit: [['permitKey', 'b32'], ['vesselKey', 'b32'], ['supplier', 'pk'], ['totalFace', 'u64'], ['allocated', 'u64'], ['lines', 'u16'], ['bump', 'u8']],
   SupplierReserve: [['supplier', 'pk'], ['balance', 'u64'], ['openNotes', 'u32'], ['bump', 'u8'], ['outstanding', 'u64']],
   Group: [['groupKey', 'b32'], ['outstanding', 'u64'], ['bump', 'u8'],
@@ -55,7 +61,16 @@ export interface Params {
 }
 export const PARAM_KEYS = PARAMS.map(([k]) => k) as (keyof Params)[];
 
-export interface Config extends Params {
+/** 7회차 추가 설정. `extSet` 은 init_config_ext 를 불렀는지, `retiredAttestors` 는 물러난 검증 키(최근 6개)다 */
+export interface ConfigExt {
+  extSet: boolean; docAttestorMask: number; overdueAdminOnly: boolean; debtorKeyByFinancier: boolean;
+  requireSupplierConsent: boolean; depositAtExitNav: boolean; noOwnerHaircutIfConfirmed: boolean; retiredAttestors: PublicKey[];
+}
+export const CONFIG_EXT_KEYS = CONFIG_EXT.map(([k]) => k) as (keyof ConfigExt)[];
+/** ConfigExt 의 바이트 수(Config 맨 끝) */
+export const CONFIG_EXT_SIZE = 7 + 32 * 6;
+
+export interface Config extends Params, ConfigExt {
   admin: PublicKey; attestors: PublicKey[]; threshold: number; portCode: Buffer; mint: PublicKey; shareMint: PublicKey;
   vault: PublicKey; reserveVault: PublicKey; feeVault: PublicKey;
   outstandingPrincipal: bigint; seniorLossTotal: bigint; noteCount: bigint; supplierReserveTotal: bigint; bump: number;
@@ -79,7 +94,7 @@ export interface Note {
   advance: bigint; feeBps: number; repaid: bigint; settledTs: bigint; bump: number;
   docVotes: number; advancedTs: bigint; impaired: boolean; feePeriods: number; groupKey: Buffer; disputeVotes: number;
   debtorKey: Buffer; debtorConfirmed: boolean; permitKey: Buffer; line: number; paidVotes: number;
-  bankCharge: bigint; paidOn: bigint; remitRef: Buffer;
+  bankCharge: bigint; paidOn: bigint; remitRef: Buffer; paidVotesOn: bigint; shortConsent: bigint;
 }
 export interface Permit { permitKey: Buffer; vesselKey: Buffer; supplier: PublicKey; totalFace: bigint; allocated: bigint; lines: number; bump: number }
 export interface SupplierReserve { supplier: PublicKey; balance: bigint; openNotes: number; bump: number; outstanding: bigint }
@@ -106,6 +121,7 @@ export function decodeAccount<K extends keyof AccountTypes>(name: K, data: Uint8
     switch (t) {
       case 'pk': r[field] = new PublicKey(buf.subarray(o, o + 32)); o += 32; break;
       case 'pk3': r[field] = [0, 1, 2].map((i) => new PublicKey(buf.subarray(o + 32 * i, o + 32 * i + 32))); o += 96; break;
+      case 'pk6': r[field] = [0, 1, 2, 3, 4, 5].map((i) => new PublicKey(buf.subarray(o + 32 * i, o + 32 * i + 32))); o += 192; break;
       case 'b32': r[field] = Buffer.from(buf.subarray(o, o + 32)); o += 32; break;
       case 'b5': r[field] = Buffer.from(buf.subarray(o, o + 5)); o += 5; break;
       case 'bool': r[field] = buf[o] === 1; o += 1; break;
@@ -124,7 +140,7 @@ export function decodeAccount<K extends keyof AccountTypes>(name: K, data: Uint8
 
 /** 해독에 필요한 최소 바이트 수(구분자 포함) */
 export function accountSize(name: keyof AccountTypes): number {
-  const w: Record<FieldType, number> = { pk: 32, pk3: 96, b32: 32, b5: 5, bool: 1, u8: 1, u16: 2, u32: 4, u64: 8, i64: 8, i64x4: 32, u16x4: 8 };
+  const w: Record<FieldType, number> = { pk: 32, pk3: 96, pk6: 192, b32: 32, b5: 5, bool: 1, u8: 1, u16: 2, u32: 4, u64: 8, i64: 8, i64x4: 32, u16x4: 8 };
   return 8 + SCHEMAS[name].reduce((a, [, t]) => a + w[t], 0);
 }
 
@@ -138,6 +154,7 @@ export function encodeAccount<K extends keyof AccountTypes>(name: K, value: Part
     switch (t) {
       case 'pk': parts.push(x ? (x as PublicKey).toBuffer() : b(32)); break;
       case 'pk3': parts.push(Buffer.concat([0, 1, 2].map((i) => ((x as PublicKey[] | undefined)?.[i]?.toBuffer() ?? b(32))))); break;
+      case 'pk6': parts.push(Buffer.concat([0, 1, 2, 3, 4, 5].map((i) => ((x as PublicKey[] | undefined)?.[i]?.toBuffer() ?? b(32))))); break;
       case 'b32': parts.push(x ? Buffer.from(x as Buffer) : b(32)); break;
       case 'b5': parts.push(x ? Buffer.from(x as Buffer) : b(5)); break;
       case 'bool': parts.push(Buffer.from([x ? 1 : 0])); break;

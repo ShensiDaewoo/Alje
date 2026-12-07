@@ -1,11 +1,11 @@
-// 명령 35개의 인코더와 계정 목록. 순서와 쓰기·서명 표시는 programs/hangjeok/src/lib.rs 의 #[derive(Accounts)] 와
+// 명령 39개의 인코더와 계정 목록. 순서와 쓰기·서명 표시는 programs/hangjeok/src/lib.rs 의 #[derive(Accounts)] 와
 // scripts/flow.mjs 의 I.* 를 따른다. 비어 있는 선택 계정(Option<Account>) 자리는 프로그램 주소로 채운다(Anchor 규칙).
 import { PublicKey, SystemProgram, TransactionInstruction, type AccountMeta } from '@solana/web3.js';
 import { NO_GROUP, PROGRAM_ID, TOKEN } from './constants.ts';
 import { bool, bytes32, disc, i64, pk, u16, u32, u64, u8 } from './encode.ts';
 import { CONFIG, FEE, RESERVE, SHARE, VAULT, callPda, groupPda, juniorPda, memberPda, notePda, pairPda, permitPda, sresPda, vesselPda } from './pda.ts';
 import { noteFingerprint } from './fingerprint.ts';
-import type { Params } from './accounts.ts';
+import type { ConfigExt, Params } from './accounts.ts';
 
 const SYS = SystemProgram.programId;
 const acc = (pubkey: PublicKey, w = false, s = false): AccountMeta => ({ pubkey, isWritable: w, isSigner: s });
@@ -15,14 +15,23 @@ const ix = (name: string, keys: AccountMeta[], ...data: Buffer[]) =>
 type B32 = Uint8Array | Buffer;
 type Int = number | bigint;
 
-/** 명령 이름(프로그램의 함수 이름) 35개 */
+/** 명령 이름(프로그램의 함수 이름) 39개. 끝의 넷은 7회차 추가 설정(P1) 명령이다 */
 export const INSTRUCTION_NAMES = [
   'initialize', 'init_pool', 'register_member', 'set_member_active', 'set_investor_approved', 'set_paused', 'set_attestor',
   'propose_admin', 'accept_admin', 'open_vessel', 'attest_screening', 'attest_port_call', 'attest_departure', 'enroll_master_key',
   'register_note', 'countersign_note', 'attach_receipt', 'verify_document', 'record_payment', 'attest_paid', 'mark_overdue',
   'open_dispute', 'resolve_dispute', 'cancel_unadvanced', 'dismiss_unadvanced_dispute', 'deposit', 'withdraw', 'advance',
   'repay_note', 'settle_short', 'write_off', 'junior_deposit', 'junior_withdraw', 'write_down_worthless', 'release_supplier_reserve',
+  'init_config_ext', 'attest_paid_on', 'set_debtor_key', 'consent_settle_short',
 ] as const;
+
+/** 7회차 추가 설정(ConfigExt) 인코딩. `extSet`·`retiredAttestors` 는 프로그램이 적는 칸이라 0으로 보낸다(199바이트) */
+export function encodeConfigExt(x: Partial<ConfigExt>): Buffer {
+  return Buffer.concat([
+    bool(false), u8(x.docAttestorMask ?? 0), bool(Boolean(x.overdueAdminOnly)), bool(Boolean(x.debtorKeyByFinancier)),
+    bool(Boolean(x.requireSupplierConsent)), bool(Boolean(x.depositAtExitNav)), bool(Boolean(x.noOwnerHaircutIfConfirmed)), Buffer.alloc(32 * 6),
+  ]);
+}
 
 export function encodeParams(p: Params): Buffer {
   return Buffer.concat([
@@ -59,6 +68,9 @@ export const setInvestorApproved = (a: { admin: PublicKey; owner: PublicKey; inv
 export const setPaused = (a: { admin: PublicKey; paused: boolean }) => ix('set_paused', [acc(a.admin, false, true), acc(CONFIG, true)], bool(a.paused));
 export const setAttestor = (a: { admin: PublicKey; index: number; attestor: PublicKey }) =>
   ix('set_attestor', [acc(a.admin, false, true), acc(CONFIG, true)], u8(a.index), pk(a.attestor));
+/** 7회차 추가 설정. 관리자, 풀을 만들기(init_pool) 전에 한 번만. 부르지 않으면 모든 칸이 0(지금 동작) */
+export const initConfigExt = (a: { admin: PublicKey; ext: Partial<ConfigExt> }) =>
+  ix('init_config_ext', [acc(a.admin, false, true), acc(CONFIG, true)], encodeConfigExt(a.ext));
 export const proposeAdmin = (a: { admin: PublicKey; newAdmin: PublicKey }) => ix('propose_admin', [acc(a.admin, false, true), acc(CONFIG, true)], pk(a.newAdmin));
 export const acceptAdmin = (a: { newAdmin: PublicKey }) => ix('accept_admin', [acc(a.newAdmin, false, true), acc(CONFIG, true)]);
 
@@ -117,6 +129,15 @@ export const attestPaid = (a: { attestor: PublicKey; supplier: PublicKey; fp: B3
   ix('attest_paid', [acc(a.attestor, false, true), acc(CONFIG), acc(notePda(a.fp), true), acc(pairPda(a.supplier, a.group), true),
     ...(a.vesselKey ? [acc(vesselPda(a.vesselKey), true)] : [])]);
 
+/** 은행 입금일을 적는 입금 확인(G-008). paidOn: 은행 내역의 입금일, remitRef: 송금 참조 해시. 계정은 attest_paid 와 같다 */
+export const attestPaidOn = (a: { attestor: PublicKey; supplier: PublicKey; fp: B32; group: B32; paidOn: Int; remitRef: B32; vesselKey?: B32 }) =>
+  ix('attest_paid_on', [acc(a.attestor, false, true), acc(CONFIG), acc(notePda(a.fp), true), acc(pairPda(a.supplier, a.group), true),
+    ...(a.vesselKey ? [acc(vesselPda(a.vesselKey), true)] : [])], i64(a.paidOn), bytes32(a.remitRef));
+
+/** 발주 회사 지문을 심사 담당이 넣는다(G-013, 추가 설정 debtorKeyByFinancier 에서만). 대조 서명 전에만 */
+export const setDebtorKey = (a: { attestor: PublicKey; fp: B32; debtorKey: B32 }) =>
+  ix('set_debtor_key', [acc(a.attestor, false, true), acc(CONFIG), acc(notePda(a.fp), true)], bytes32(a.debtorKey));
+
 /** group: 선지급한 채권이면 그 채권의 채무자 그룹(필수), 아니면 null */
 export const markOverdue = (a: { caller: PublicKey; vesselKey: B32; fp: B32; group?: B32 | null }) =>
   ix('mark_overdue', [acc(a.caller, false, true), acc(CONFIG, true), acc(vesselPda(a.vesselKey), true), acc(notePda(a.fp), true),
@@ -142,6 +163,9 @@ const closeKeys = (a: CloseArgs) => [acc(a.authority, false, true), acc(CONFIG, 
 export const resolveDispute = (a: CloseArgs & { upheld: boolean }) => ix('resolve_dispute', closeKeys(a), bool(a.upheld));
 export const settleShort = (a: CloseArgs) => ix('settle_short', closeKeys({ ...a, permitKey: null }));
 export const writeOff = (a: CloseArgs) => ix('write_off', closeKeys({ ...a, permitKey: null }));
+/** 업체(채권 주인)의 감액 종결 동의(G-018, 추가 설정 requireSupplierConsent 에서만). minRepaid: 동의한 최소 회수액 */
+export const consentSettleShort = (a: { supplier: PublicKey; fp: B32; minRepaid: Int }) =>
+  ix('consent_settle_short', [acc(a.supplier, false, true), acc(CONFIG), acc(notePda(a.fp), true)], u64(a.minRepaid));
 
 type CancelArgs = { authority: PublicKey; supplier: PublicKey; vesselKey: B32; fp: B32; permitKey: B32 };
 const cancelKeys = (a: CancelArgs) => [acc(a.authority, false, true), acc(CONFIG), acc(vesselPda(a.vesselKey), true), acc(notePda(a.fp), true),

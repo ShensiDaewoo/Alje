@@ -53,4 +53,11 @@ export const PROGRAM_ERRORS: ProgramErrorDef[] = [
   { code: "MintExtensionNotAllowed", number: 6049, message: "달러 토큰 민트에 받지 않는 Token-2022 확장(이체 수수료, 이체 훅, 영구 위임, 기본 계좌 상태, 멈춤)이 있습니다" },
   { code: "LastSharesHoldRecovery", number: 6050, message: "마지막 지분은 남은 장부 값(연체 원금 등 회수될 돈)이 있는 동안 다 태울 수 없습니다. 한 단위 이상 남기면 회수된 돈이 그 지분으로 갑니다" },
   { code: "JuniorDeficit", number: 6051, message: "후순위 지분이 없는데 연체 원금이 공동 준비금보다 많습니다. 새 후순위 돈이 옛 손실을 메우게 되므로 연체가 정리된 뒤 예치합니다" },
+  { code: "ExtAlreadySet", number: 6052, message: "추가 설정은 풀을 만들기 전에 한 번만 정합니다" },
+  { code: "FeatureOff", number: 6053, message: "이 설정에서는 쓰지 않는 명령입니다(추가 설정이 꺼져 있습니다)" },
+  { code: "SeatNotAllowed", number: 6054, message: "이 자리는 서류 대조·입금 확인에 서명하지 않습니다" },
+  { code: "AttestorRetired", number: 6055, message: "물러난 검증 키는 다른 자리로 다시 쓰지 못합니다" },
+  { code: "PaidOnMismatch", number: 6056, message: "입금 확인 서명의 은행 입금일·송금 참조가 먼저 들어온 서명과 다릅니다" },
+  { code: "SupplierConsentMissing", number: 6057, message: "업체의 감액 동의가 없거나 들어온 돈이 업체가 동의한 최소 회수액보다 적습니다" },
+  { code: "DebtorKeyBySupplier", number: 6058, message: "이 설정에서는 발주 회사 지문을 업체가 적지 않습니다(매입 금융회사가 넣습니다)" },
 ];

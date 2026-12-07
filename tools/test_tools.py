@@ -90,6 +90,23 @@ class VesselKey(unittest.TestCase):
             fp.vessel_key(KEY, "9074728")
 
 
+class DebtorKey(unittest.TestCase):
+    def test_same_value_as_app_lib_group_key(self):
+        # app/lib groupKey("1234567890", 0x11×32)와 같은 값
+        self.assertEqual(fp.debtor_key(bytes([0x11]) * 32, "1234567890").hex(),
+                         "576894124aa737ed358e377d85197df82b250415f662cda9d9a4fd5cdaf56000")
+        self.assertNotEqual(fp.debtor_key(bytes(32), "1234567890"), fp.debtor_key(bytes([0x11]) * 32, "1234567890"))
+
+    def test_cli_needs_the_financier_role(self):
+        import subprocess
+        tool = str(Path(__file__).parent / "fingerprint.py")
+        bad = subprocess.run([sys.executable, "-I", tool, "--debtor", "11" * 32, "1234567890"], capture_output=True, text=True)
+        self.assertNotEqual(bad.returncode, 0)
+        self.assertIn("매입 금융회사", bad.stderr)
+        ok = subprocess.run([sys.executable, "-I", tool, "--debtor", "--role", "financier", "11" * 32, "1234567890"], capture_output=True, text=True)
+        self.assertEqual(ok.stdout.strip(), "576894124aa737ed358e377d85197df82b250415f662cda9d9a4fd5cdaf56000")
+
+
 class Screen(unittest.TestCase):
     def test_sanctioned_detained_and_clear(self):
         r = {x["imo"]: x for x in screen.screen(SAMPLE, [9321483, 9000015, 9074729])}

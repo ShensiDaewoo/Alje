@@ -106,4 +106,19 @@ pub enum HjError {
     LastSharesHoldRecovery,
     #[msg("후순위 지분이 없는데 연체 원금이 공동 준비금보다 많습니다. 새 후순위 돈이 옛 손실을 메우게 되므로 연체가 정리된 뒤 예치합니다")]
     JuniorDeficit,
+    // ── 7회차 추가 설정(P1). 번호가 바뀌지 않게 끝에만 붙인다 ──
+    #[msg("추가 설정은 풀을 만들기 전에 한 번만 정합니다")]
+    ExtAlreadySet,
+    #[msg("이 설정에서는 쓰지 않는 명령입니다(추가 설정이 꺼져 있습니다)")]
+    FeatureOff,
+    #[msg("이 자리는 서류 대조·입금 확인에 서명하지 않습니다")]
+    SeatNotAllowed,
+    #[msg("물러난 검증 키는 다른 자리로 다시 쓰지 못합니다")]
+    AttestorRetired,
+    #[msg("입금 확인 서명의 은행 입금일·송금 참조가 먼저 들어온 서명과 다릅니다")]
+    PaidOnMismatch,
+    #[msg("업체의 감액 동의가 없거나 들어온 돈이 업체가 동의한 최소 회수액보다 적습니다")]
+    SupplierConsentMissing,
+    #[msg("이 설정에서는 발주 회사 지문을 업체가 적지 않습니다(매입 금융회사가 넣습니다)")]
+    DebtorKeyBySupplier,
 }

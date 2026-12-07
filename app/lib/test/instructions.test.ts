@@ -1,9 +1,9 @@
-// 명령 35개: 계정 수·서명·쓰기 표시를 lib.rs 의 #[derive(Accounts)] 와, 데이터 길이를 함수 인자와 맞춰 본다.
+// 명령 39개: 계정 수·서명·쓰기 표시를 lib.rs 의 #[derive(Accounts)] 와, 데이터 길이를 함수 인자와 맞춰 본다.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { Keypair, PublicKey, type TransactionInstruction } from '@solana/web3.js';
-import { ix, INSTRUCTION_NAMES, encodeParams, PROGRAM_ID, disc, noteFingerprint, notePda, permitPda, CONFIG, type Params } from '../src/index.ts';
+import { ix, INSTRUCTION_NAMES, encodeParams, encodeConfigExt, CONFIG_EXT_SIZE, PROGRAM_ID, disc, noteFingerprint, notePda, permitPda, CONFIG, type Params } from '../src/index.ts';
 import { accountsStructs, instructionSigs } from './rust-parse.ts';
 
 const k = () => Keypair.generate().publicKey;
@@ -54,17 +54,29 @@ const BUILT: Record<string, TransactionInstruction> = {
   junior_withdraw: ix.juniorWithdraw({ provider: k(), mint: k(), providerToken: k(), shares: 1n }),
   write_down_worthless: ix.writeDownWorthless({ juniorOwner: k(), holderShare: k() }),
   release_supplier_reserve: ix.releaseSupplierReserve({ supplier: k(), mint: k(), supplierToken: k() }),
+  init_config_ext: ix.initConfigExt({ admin: k(), ext: { docAttestorMask: 0b110, overdueAdminOnly: true } }),
+  attest_paid_on: ix.attestPaidOn({ attestor: k(), supplier: k(), fp: b32(2), group: b32(3), paidOn: 100, remitRef: b32(6) }),
+  set_debtor_key: ix.setDebtorKey({ attestor: k(), fp: b32(2), debtorKey: b32(3) }),
+  consent_settle_short: ix.consentSettleShort({ supplier: k(), fp: b32(2), minRepaid: 5n }),
 };
 // settle_short·write_off 는 permit 자리를 비우므로 따로 만든다(계정 묶음은 resolve_dispute 와 같다)
 BUILT.settle_short = ix.settleShort(close);
 BUILT.write_off = ix.writeOff(close);
 
-test('명령은 35개이고 lib.rs 의 #[program] 함수와 같다', () => {
-  const sigs = instructionSigs(undefined, encodeParams(DEMO_PARAMS).length);
-  assert.equal(INSTRUCTION_NAMES.length, 35);
+test('명령은 39개이고 lib.rs 의 #[program] 함수와 같다', () => {
+  const sigs = instructionSigs(undefined, encodeParams(DEMO_PARAMS).length, CONFIG_EXT_SIZE);
+  assert.equal(INSTRUCTION_NAMES.length, 39);
   for (const name of INSTRUCTION_NAMES) assert.ok(sigs[name], `lib.rs 에 ${name} 이 없다`);
   const extra = Object.keys(sigs).filter((n) => !(INSTRUCTION_NAMES as readonly string[]).includes(n));
-  if (extra.length) console.log(`  (참고) 클라이언트에 아직 없는 새 명령: ${extra.join(', ')}`);
+  assert.deepEqual(extra, [], `클라이언트에 없는 명령: ${extra.join(', ')}`);
+});
+
+test('추가 설정 인코딩은 199바이트이고 프로그램이 적는 칸(set, 물러난 키)은 0으로 보낸다', () => {
+  const b = encodeConfigExt({ docAttestorMask: 0b110, requireSupplierConsent: true });
+  assert.equal(b.length, CONFIG_EXT_SIZE);
+  assert.equal(b.length, 199);
+  assert.deepEqual([...b.subarray(0, 7)], [0, 0b110, 0, 0, 1, 0, 0]);
+  assert.ok(b.subarray(7).every((x) => x === 0));
 });
 
 test('설정값 인코딩은 88바이트(Params 필드 28개)', () => {
@@ -74,7 +86,7 @@ test('설정값 인코딩은 88바이트(Params 필드 28개)', () => {
 for (const name of INSTRUCTION_NAMES) {
   test(`${name}: 구분자, 계정 목록(서명·쓰기), 인자 길이`, () => {
     const structs = accountsStructs();
-    const sigs = instructionSigs(undefined, encodeParams(DEMO_PARAMS).length);
+    const sigs = instructionSigs(undefined, encodeParams(DEMO_PARAMS).length, CONFIG_EXT_SIZE);
     const built = BUILT[name];
     assert.ok(built, `${name} 시험 입력이 없다`);
     assert.ok(built.programId.equals(PROGRAM_ID));

@@ -23,7 +23,7 @@
 ```
 app/
   shared/types.ts     서버–화면 계약(이 문서 3절)
-  lib/                프로그램 클라이언트: 명령 35개 인코더, PDA, 계정 해독, 오류 52개 표(errors.rs에서 생성), 지문(HMAC) — flow.mjs에서 뽑아 정리
+  lib/                프로그램 클라이언트: 명령 39개 인코더, PDA, 계정 해독, 오류 59개 표(errors.rs에서 생성), 지문(HMAC) — flow.mjs에서 뽑아 정리
   server/             Node 22 + TypeScript(tsx로 실행). HTTP API, 검증기 관리, 체인 밖 저장소(node:sqlite), 파이썬 도구 호출
   web/                React + Vite + TypeScript. 역할별 화면
   e2e/                Playwright 라이브러리 + node:test. 로컬 검증기를 띄워 화면 시험 8개 묶음을 실제로 돈다
@@ -56,7 +56,9 @@ app/
 | POST | /api/notes/:fp/verify | 심사 담당 | `verify_document`(서류 대조, 채무자 확정). `review`(원본 허가번호·선박 번호·점검표)를 받아 허가 지문이 다르거나 보완 요청이 열려 있으면 409 |
 | POST | /api/notes/:fp/advance | 매입 금융회사 | `advance`(프로그램이 요구하는 업체 서명은 서버의 업체 시험 키로) |
 | POST | /api/notes/:fp/payment | 업체 | `record_payment`(금융 없는 채권의 수금 신고) |
-| POST | /api/notes/:fp/attest-paid | 심사 담당 | `attest_paid` |
+| POST | /api/notes/:fp/attest-paid | 심사 담당 | `attest_paid`. 본문에 `paidOn`(은행 입금일)이 있으면 `attest_paid_on` |
+| POST | /api/notes/:fp/debtor-key | 심사 담당(자리 1·2) | `set_debtor_key`(추가 설정 `debtor_key_by_financier`에서만). 매입 금융회사 키 `.data/keys/financier-hmac.key`(0600)로 발주 회사 지문을 만든다 |
+| POST | /api/notes/:fp/consent-short | 업체 | `consent_settle_short`(추가 설정 `require_supplier_consent`에서만) |
 | POST | /api/notes/:fp/overdue | 누구나(조건) | `mark_overdue` |
 | POST | /api/notes/:fp/dispute | 심사 담당 | `open_dispute` |
 | POST | /api/notes/:fp/resolve · /cancel · /dismiss | 매입 금융회사 | `resolve_dispute` · `cancel_unadvanced` · `dismiss_unadvanced_dispute` |
@@ -146,8 +148,8 @@ app/
 - 공용 등록부 시연은 `registry.so` 를 검증기에 함께 올릴 때만 돈다. 선지급과 연결 안 됨.
 - 실제 기록 한 줄은 체류 시간만 낸다. 날짜·선석·선명·대리점은 내보내지 않는다.
 - demo/reset 과 `demo/scene` 의 `fresh` 는 서버가 띄운 검증기일 때만 된다.
-- 클라이언트(`app/lib`)는 명령 35개(`write_down_worthless` 포함)와 오류 52개, 공용 등록부 명령을 덮는다. 오류 표는 `errors.rs` 에서 만든다(`npm run gen`).
-- 시험: lib 단위 80개, API 18개(실제 검증기. `api` 7, `gate1` 6, `s3-public` 4, `scene` 1).
+- 클라이언트(`app/lib`)는 명령 39개(`write_down_worthless`와 7회차 추가 설정 명령 넷 포함)와 오류 59개, 공용 등록부 명령을 덮는다. 오류 표는 `errors.rs` 에서 만든다(`npm run gen`).
+- 시험: lib 단위 87개, API 20개(실제 검증기. `api` 7, `gate1` 6, `s3-public` 4, `scene` 1, `ext-p1` 2).
 - 남은 것: 지갑 서명(지금은 서버의 시연 키).
 
 ## 화면·e2e 상태 (2026-12-07)

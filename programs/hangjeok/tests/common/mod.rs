@@ -1150,3 +1150,63 @@ impl Env {
         arrival
     }
 }
+
+// ───────────── 7회차 추가 설정(P1) ─────────────
+
+impl Env {
+    /// 설정 → 추가 설정 → 풀 순서로 만든 상태.
+    pub async fn with_ext(p: Params, ext: ConfigExt) -> Self {
+        let mut e = Self::bare().await;
+        e.initialize(p).await.unwrap();
+        e.init_config_ext(ext).await.unwrap();
+        e.init_pool().await.unwrap();
+        e
+    }
+
+    pub async fn init_config_ext(&mut self, ext: ConfigExt) -> TxResult {
+        let admin = self.admin.insecure_clone();
+        self.init_config_ext_by(&admin, ext).await
+    }
+
+    pub async fn init_config_ext_by(&mut self, who: &Keypair, ext: ConfigExt) -> TxResult {
+        self.admin_ix(who, hangjeok::instruction::InitConfigExt { ext }).await
+    }
+
+    /// 검증 키 한 곳이 발주 회사 지문을 넣는다(G-013).
+    pub async fn set_debtor_key(&mut self, who: &Keypair, n: u8, debtor_key: [u8; 32]) -> TxResult {
+        let i = ix(
+            hangjeok::accounts::VerifyDocument { attestor: who.pubkey(), config: config_pda(), note: note_pda(&fp(n)) },
+            hangjeok::instruction::SetDebtorKey { debtor_key },
+        );
+        self.send(&[i], &[who]).await
+    }
+
+    /// 검증 키 한 곳이 은행 입금일을 적어 입금 확인에 서명한다(G-008). 배를 넘기면 그 배 계정을 끝에 붙인다.
+    pub async fn attest_paid_on(&mut self, who: usize, n: u8, paid_on: i64, remit_ref: [u8; 32], vessel: Option<u32>) -> TxResult {
+        let a = self.att[who].insecure_clone();
+        let f = fp(n);
+        let nt = self.note_fp(f).await;
+        let mut i = ix(
+            hangjeok::accounts::AttestPaid {
+                attestor: a.pubkey(),
+                config: config_pda(),
+                note: note_pda(&f),
+                pair: pair_pda(&nt.supplier, &nt.group_key),
+            },
+            hangjeok::instruction::AttestPaidOn { paid_on, remit_ref },
+        );
+        if let Some(imo) = vessel {
+            i.accounts.push(AccountMeta::new(vessel_pda(imo), false));
+        }
+        self.send(&[i], &[&a]).await
+    }
+
+    /// 업체가 감액 종결에 동의한다(G-018).
+    pub async fn consent_settle_short(&mut self, who: &Keypair, n: u8, min_repaid: u64) -> TxResult {
+        let i = ix(
+            hangjeok::accounts::ConsentSettleShort { supplier: who.pubkey(), config: config_pda(), note: note_pda(&fp(n)) },
+            hangjeok::instruction::ConsentSettleShort { min_repaid },
+        );
+        self.send(&[i], &[who]).await
+    }
+}

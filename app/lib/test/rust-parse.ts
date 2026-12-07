@@ -49,11 +49,11 @@ export function accountsStructs(src = read('lib.rs')): Record<string, AccField[]
 }
 
 const SIZES: Record<string, number> = {
-  u8: 1, bool: 1, u16: 2, u32: 4, u64: 8, i64: 8, Pubkey: 32, '[Pubkey; 3]': 96, '[u8; 5]': 5, '[u8; 32]': 32, '[i64; 4]': 32, '[u16; 4]': 8,
+  u8: 1, bool: 1, u16: 2, u32: 4, u64: 8, i64: 8, Pubkey: 32, '[Pubkey; 3]': 96, '[Pubkey; 6]': 192, '[u8; 5]': 5, '[u8; 32]': 32, '[i64; 4]': 32, '[u16; 4]': 8,
 };
 
 /** 명령마다 (계정 구조체 이름, 인자 바이트 수) */
-export function instructionSigs(src = read('lib.rs'), paramsSize: number): Record<string, { accounts: string; argBytes: number }> {
+export function instructionSigs(src = read('lib.rs'), paramsSize: number, extSize = 0): Record<string, { accounts: string; argBytes: number }> {
   const out: Record<string, { accounts: string; argBytes: number }> = {};
   const mod = src.slice(src.indexOf('pub mod hangjeok'));
   const re = /pub fn (\w+)\(\s*ctx: Context<(\w+)>([^)]*)\)/g;
@@ -64,6 +64,7 @@ export function instructionSigs(src = read('lib.rs'), paramsSize: number): Recor
     for (const a of args) {
       const ty = a.split(':').slice(1).join(':').trim();
       if (ty === 'Params') bytes += paramsSize;
+      else if (ty === 'ConfigExt') bytes += extSize;
       else if (SIZES[ty] !== undefined) bytes += SIZES[ty];
       else throw new Error(`모르는 인자 형식 ${ty}`);
     }
@@ -82,7 +83,8 @@ export function stateLayouts(src = read('state.rs')): Record<string, string[]> {
     const body = block(src, m.index + m[0].length - 1);
     raw[m[1]] = body.split('\n').map((l) => l.trim()).filter((l) => l.startsWith('pub ')).map((l) => l.replace(/^pub \w+: /, '').replace(/,$/, ''));
   }
-  for (const [name, types] of Object.entries(raw)) out[name] = types.flatMap((t) => (t === 'Params' ? raw.Params : [t]));
+  // 설정 계정 안의 Params(가운데)와 ConfigExt(맨 끝)는 펼친다
+  for (const [name, types] of Object.entries(raw)) out[name] = types.flatMap((t) => (t === 'Params' ? raw.Params : t === 'ConfigExt' ? raw.ConfigExt : [t]));
   return out;
 }
 

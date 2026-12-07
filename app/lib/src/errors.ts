@@ -57,6 +57,13 @@ export const HINTS: Record<string, string> = {
   MintExtensionNotAllowed: '이체 수수료·이체 훅·영구 위임·기본 동결 확장이 없는 달러 민트를 쓰세요.',
   LastSharesHoldRecovery: '마지막 지분은 한 단위 이상 남기세요. 연체 원금이 회수되면 그 몫이 돌아옵니다.',
   JuniorDeficit: '먼저 연체 원금을 상각하거나 회수해 공동 준비금보다 작게 만든 뒤 후순위 예치를 받으세요.',
+  ExtAlreadySet: '추가 설정은 풀을 만들기 전에 한 번만 정합니다. 바꾸려면 새로 배포해 처음부터 정하세요.',
+  FeatureOff: '이 배포의 추가 설정에서 꺼져 있는 명령입니다. 설정 화면의 추가 설정을 확인하세요.',
+  SeatNotAllowed: '서류 대조·입금 확인은 정해진 심사 담당 자리(보통 자리 1·2)의 키로 서명하세요.',
+  AttestorRetired: '물러난 검증 키는 다시 올리지 못합니다. 새 키를 만들어 그 자리에 올리세요.',
+  PaidOnMismatch: '먼저 들어온 입금 확인 서명과 같은 은행 입금일·송금 참조로 서명하세요(입금일 없는 서명과 섞지 않습니다).',
+  SupplierConsentMissing: '업체가 감액 종결에 동의해야 합니다(업체 채권 화면). 들어온 돈이 동의한 최소 회수액 이상인지 확인하세요.',
+  DebtorKeyBySupplier: '발주 회사 지문은 비워서 등록하세요. 매입 금융회사의 심사 담당이 지문을 넣습니다.',
 };
 export const GENERIC_HINT = '프로그램이 이 거래를 받지 않았습니다. 오류 이름과 로그를 확인하세요.';
 

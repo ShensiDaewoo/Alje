@@ -6,7 +6,7 @@
 ```
 app/
   shared/types.ts   서버–화면 계약
-  lib/              프로그램 클라이언트: 명령 35개, PDA, 계정 해독, 오류 표(errors.rs 에서 생성), 지문, 거래 보내기
+  lib/              프로그램 클라이언트: 명령 39개, PDA, 계정 해독, 오류 표(errors.rs 에서 생성), 지문, 거래 보내기
   server/           Node 22 + TypeScript(tsx). HTTP API, 검증기 관리, 체인 밖 저장소(node:sqlite), 파이썬 도구 호출
   web/              화면(React + Vite). VITE_API=http(서버) · mock(브라우저 안 모의)
   e2e/              화면 시험(Playwright 라이브러리 + node:test). `npm run e2e`
@@ -61,6 +61,7 @@ npm run dev        # 검증기 + 프로그램 적재 + 초기화 + 합성 자료
 | `HJ_SECONDS_PER_DAY` | `3` | 시연 배속(하루 = 몇 초). 초기화할 때만 쓰인다 |
 | `HJ_SEED_HISTORY` | `1` | `0` 이면 과거 거래 없이 첫 거래 한 건만 넣는다(빠르다) |
 | `HJ_SKIP_BUILD` · `HJ_KEEP_LEDGER` · `HJ_NO_WEB` | | 위 설명 |
+| `HJ_CONFIG_EXT` | 없음(모두 꺼짐) | 7회차 추가 설정을 JSON 으로. 예: `{"docAttestorMask":6,"debtorKeyByFinancier":true}`. 새 원장에서 풀을 만들기 전에 한 번만 들어간다(`init_config_ext`). `debtorKeyByFinancier` 를 켜면 업체는 발주 회사 이름만 내고, 심사 담당 1·2가 `POST /api/notes/:fp/debtor-key` 로 매입 금융회사 키(`.data/keys/financier-hmac.key`, 0600)로 만든 지문을 넣는다. 화면에는 아직 이 행동의 단추가 없다 |
 
 ### 포트
 
@@ -228,9 +229,10 @@ node e2e/run.mjs --keep     # 시험 뒤에도 서버를 띄워 둔다(Ctrl-C �
 
 ## 시험
 
-`npm test` 는 lib 단위 시험 80개(명령 계정 목록을 `lib.rs` 와, 오류 표를 `errors.rs` 와 맞춰 본다. 공용 등록부 클라이언트 포함)와 API 시험 18개를 돈다. API 시험은 시험 포트(18899)에 검증기를 띄우고 `.data/test-api` 를 쓰며 끝나면 검증기를 끈다.
+`npm test` 는 lib 단위 시험 87개(명령 계정 목록을 `lib.rs` 와, 오류 표를 `errors.rs` 와 맞춰 본다. 공용 등록부 클라이언트 포함)와 API 시험 20개를 돈다. API 시험은 시험 포트(18899)에 검증기를 띄우고 `.data/test-api` 를 쓰며 끝나면 검증기를 끈다.
 - `api.test.ts`(7): 흐름(허가서 → 송장 줄 → 인수증 → 심사 담당 두 사람 대조 → 매입 금융회사 선지급 → 은행 CSV 대조·반영 → 닫힘, 풀 현금 증가, 배·채무자 점수 540), 거절(대조 전 선지급 `NoEvidence`, 같은 줄 두 번 `AlreadyInUse`, 반영 기간 전 남의 연체 표시: 첫 호출은 연체 원금에만 넣고 상태는 `advanced`·`impaired`, 다시 부르면 `PostingLagNotOver`, 승인 전 투자자의 예치 `AccountFrozen`), 관리자 키와 운영자 자리 0 키의 분리, 보완 요청 왕복.
 - `gate1.test.ts`(6): 업체 장부 대조, 장부에서 양식 7, 제재 명단 확인, 합성 IMO, 시연 측정.
 - `s3-public.test.ts`(4): 공용 등록부 시연, 값 0인 지분 정리의 거절, 입항 경보와 출항 서명, 실제 기록 한 줄(체류 시간만).
 - `scene.test.ts`(1): 시연 장면을 세우고 발표 숫자(3,360 · 70% · 1.2% 등)를 확인한다.
+- `ext-p1.test.ts`(2): 7회차 추가 설정을 켠 원장(`HJ_CONFIG_EXT`와 같은 설정). 풀 전에 한 번 들어가는지, 매입 금융회사 키 파일(0600)로 넣은 발주 회사 지문, 업체가 지문을 보내면 `DebtorKeyBySupplier`, 자리 0의 대조 서명 `SeatNotAllowed`, 선지급 전 감액 동의 거절.
 - 화면 e2e 8개 묶음은 위 「e2e」, 모의 모드 점검 스크립트 2개(`web/scripts/smoke.mjs`, `smoke-public.mjs`)는 위 실행 표.

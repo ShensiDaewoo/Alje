@@ -148,6 +148,30 @@ pub struct Config {
     /// 연체로 표시된 뒤 들어온 상환 중 은행 입금일이 만기+유예 안이라 정상으로 센 건수(입금일 소급).
     /// 입금일은 매입 금융회사가 적어 넣는 값이라 이 수를 따로 세어 조회에 보인다
     pub backdated_repayments: u64,
+    /// 7회차 추가 설정(보충 기획 3.0절). `Params`를 늘리지 않으려고 맨 끝에 둔다(가운데 칸이 밀리면 해독기가 깨진다).
+    /// `init_config_ext`로 풀을 만들기 전에 한 번만 정하고, 부르지 않으면 모든 칸이 0이며 0은 이 칸이 생기기 전 동작이다
+    pub ext: ConfigExt,
+}
+
+/// 7회차 추가 설정. 모두 0(거짓)이면 이 칸이 생기기 전과 같게 돈다. 바꾸는 명령은 없다(설정값 바꾸기는 관리자도 못 한다).
+#[derive(AnchorSerialize, AnchorDeserialize, Clone, Copy, InitSpace, Debug, Default, PartialEq)]
+pub struct ConfigExt {
+    /// `init_config_ext`를 불렀는가(두 번째는 `ExtAlreadySet`)
+    pub set: bool,
+    /// G-006 서류 대조 자리 고정: 서류 대조·입금 확인에 서명할 수 있는 검증 키 자리(비트맵). 0이면 아무 자리. 관문 2 권장 0b110
+    pub doc_attestor_mask: u8,
+    /// G-011 실데이터 배포의 연체 표시 권한: 선지급한 채권의 연체 상태·점수는 관리자만 바꾼다(남은 연체 원금만 넣는다)
+    pub overdue_admin_only: bool,
+    /// G-013 발주 회사 지문은 매입 금융회사(검증 키 `set_debtor_key`)만 넣는다. 업체가 등록 때 적으면 `DebtorKeyBySupplier`
+    pub debtor_key_by_financier: bool,
+    /// G-018 감액 종결은 업체가 동의(`consent_settle_short`)한 최소 회수액 이상 들어왔을 때만
+    pub require_supplier_consent: bool,
+    /// G-023 선순위 예치도 연체 원금을 뺀 순자산(인출과 같은 값)으로 지분을 매긴다
+    pub deposit_at_exit_nav: bool,
+    /// G-046 확인된 채무자 앞 송장에는 수신인(소유자 명의 아님) 삭감을 붙이지 않는다. 기본 false(지금처럼 깎는다)
+    pub no_owner_haircut_if_confirmed: bool,
+    /// G-049 물러난 검증 키(`set_attestor`가 바꾼 옛 키). 가장 최근 6개만 남는 고리다. 여기 있는 키는 어느 자리에도 다시 올리지 못한다
+    pub retired_attestors: [Pubkey; 6],
 }
 
 /// 채무자 그룹별 미상환 선지급 원금. 그룹 지문이 없는(확인되지 않은) 배들은 모두 '미확인' 그룹 하나로 묶인다.
@@ -359,6 +383,12 @@ pub struct Note {
     pub bank_charge: u64,
     /// 매입 금융회사가 넣은 상환 중 가장 늦은 은행 입금일. 전액 입금·감액 종결의 정상·지연과 수수료 기간은 이 날로 센다
     pub paid_on: i64,
-    /// 마지막으로 넣은 상환의 송금 참조 해시(은행 내역의 참조 번호를 해시한 값)
+    /// 마지막으로 넣은 상환의 송금 참조 해시(은행 내역의 참조 번호를 해시한 값). 금융을 쓰지 않은 채권은
+    /// 입금 확인 서명(`attest_paid_on`)이 적은 송금 참조 해시
     pub remit_ref: [u8; 32],
+    /// G-008 금융을 쓰지 않은 채권의 입금 확인 서명(`attest_paid_on`)이 적은 은행 입금일. 첫 서명이 정하고 다음 서명은 같아야 한다.
+    /// 0이면 입금일 없이 서명한 옛 경로(`attest_paid`, 업체 신고 시각으로 센다)이거나 서명 전이다
+    pub paid_votes_on: i64,
+    /// G-018 업체가 감액 종결에 동의한 최소 회수액(0이면 동의 없음)
+    pub short_consent: u64,
 }
