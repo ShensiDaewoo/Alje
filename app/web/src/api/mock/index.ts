@@ -10,6 +10,7 @@ import type {
 import { ApiFailure } from '../types';
 import { D, MockChain, P, fail, statusCode, type MNote, type MVessel, type OpResult } from './core';
 import { seed } from './seed';
+import { MockExtra } from './extra';
 import { hex64, normName, sleep } from './util';
 import { parseCsv } from '../../lib/csv';
 import { renderSamplePermit } from '../../lib/samplePermit';
@@ -26,13 +27,16 @@ export class MockApi implements Api {
   private roleId = 'public';
   private listeners = new Set<(ev: { type: string; fp?: string }) => void>();
   private seededImages = new Map<string, string>();
+  private x: MockExtra;
 
   constructor() {
     seed(this.c);
+    this.x = new MockExtra(this.c, (t) => this.emit(t));
     // 시험 도구용: 체인 시각을 건너뛴다(화면에는 없는 기능. 오프라인 모의에서만)
     (window as unknown as { __hangjeokMock?: unknown }).__hangjeokMock = {
       skipDays: (n: number) => { this.c.offset += Math.round(n * D); this.emit('time'); },
       chain: this.c,
+      extra: this.x,
     };
   }
 
@@ -107,8 +111,8 @@ export class MockApi implements Api {
       overdueOpen: v.h.overdueOpen, defaults: v.h.defaults, disputesOpen: v.disputesOpen,
       outstanding: money(c.outstanding((n) => n.vesselKey === v.key)), lifetimeFace: money(v.lifetimeFace),
       confirmedGroup: v.confirmedGroup, recentArrivals: v.calls.filter((x) => x.confirmed).map((x) => x.arrival),
-      screeningVotes: v.screeningVotes,
-      calls: v.calls.map((x) => ({ arrival: x.arrival, departure: x.departure, votes: x.votes, confirmed: x.confirmed, needsSlot0: !x.confirmed && x.votes.length >= P.threshold && !x.votes.includes(0), onChain: x.votes.length > 0 || x.confirmed, publicRecord: x.publicRecord })),
+      screeningVotes: v.screeningVotes, ...this.x.vesselFields(v),
+      calls: v.calls.map((x) => ({ arrival: x.arrival, departure: x.departure, votes: x.votes, confirmed: x.confirmed, needsSlot0: !x.confirmed && x.votes.length >= P.threshold && !x.votes.includes(0), onChain: x.votes.length > 0 || x.confirmed, publicRecord: x.publicRecord, ...this.x.callFields(v, x) })),
     };
   }
   private debtorView(key: string): DebtorX {
@@ -117,6 +121,7 @@ export class MockApi implements Api {
     return {
       key: g.key, label: g.label, score: s, grade: R.tier(s), onTime: g.h.onTime, late: g.h.late, shortPaid: g.h.shortPaid,
       overdueOpen: g.h.overdueOpen, defaults: g.h.defaults, outstanding: money(used), capUsed: money(used), capLimit: money(R.mulBps(c.navFull(), P.groupCapBps)),
+      ...this.x.debtorFields(key),
     };
   }
 
@@ -364,7 +369,7 @@ export class MockApi implements Api {
       if (call.confirmed) return fail('BadArrivalOrder', '이미 확정된 기항입니다. 같은 정박을 두 번 세지 않습니다.');
       if (call.votes.includes(slot)) return fail('BadStatus', `이미 서명했습니다(자리 ${slot}).`);
       call.votes = [...call.votes, slot].sort();
-      if (call.votes.length >= P.threshold && call.votes.includes(0)) { call.confirmed = true; call.departure = call.departure ?? null; }
+      if (call.votes.length >= P.threshold && call.votes.includes(0)) { call.confirmed = true; call.departure = call.departure ?? null; this.x.callConfirmed(v, call); }
       return { ok: true, tx: this.sig() };
     });
   }
@@ -397,7 +402,7 @@ export class MockApi implements Api {
         } else {
           if (p.juniorSharesTotal > 0 && p.juniorCash === 0) return fail('JuniorWipedOut');
           const sh = p.juniorSharesTotal && p.juniorCash ? Math.floor((amt * p.juniorSharesTotal) / p.juniorCash) : amt;
-          p.juniorCash += amt; p.juniorSharesTotal += sh; r.juniorShares += sh;
+          p.juniorCash += amt; p.juniorSharesTotal += sh; r.juniorShares += sh; this.x.junior('dep', amt);
         }
         return { ok: true, tx: this.sig() };
       }
@@ -412,7 +417,7 @@ export class MockApi implements Api {
         if (sh > r.juniorShares) return fail('Overpayment', '가진 지분보다 많이 환매할 수 없습니다.');
         const amt = Math.floor((sh * p.juniorCash) / p.juniorSharesTotal);
         if (p.juniorCash - amt < R.mulBps(c.outstanding(), P.juniorMinBps)) return fail('JuniorLocked', `미상환 원금의 ${P.juniorMinBps / 100}%($${(R.mulBps(c.outstanding(), P.juniorMinBps) / 1e6).toLocaleString('en-US')})는 남아야 합니다.`);
-        p.juniorCash -= amt; p.juniorSharesTotal -= sh; r.juniorShares -= sh; r.usd += amt;
+        p.juniorCash -= amt; p.juniorSharesTotal -= sh; r.juniorShares -= sh; r.usd += amt; this.x.junior('wd', amt);
       }
       return { ok: true, tx: this.sig() };
     });
@@ -469,6 +474,7 @@ export class MockApi implements Api {
     await sleep(200);
     this.c = new MockChain(); seed(this.c); this.seededImages.clear();
     (window as unknown as { __hangjeokMock: { chain: MockChain } }).__hangjeokMock.chain = this.c;
+    this.x = new MockExtra(this.c, (t) => this.emit(t)); (window as unknown as { __hangjeokMock: { extra: MockExtra } }).__hangjeokMock.extra = this.x;
     this.emit('reset');
     return { ok: true };
   }
