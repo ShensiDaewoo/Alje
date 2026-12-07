@@ -50,7 +50,7 @@ export function navFor(kind: RoleKind | undefined): NavItem[] {
     case 'investor': case 'junior':
       return [{ href: '/i', label: '풀과 내 지분', icon: 'pool' }, pub];
     default:
-      return [pub, { href: './replay/index.html', label: '실행 기록 재생', icon: 'replay', external: true }];
+      return [pub, { href: '/i', label: '풀', icon: 'pool' }, { href: '/p/registry', label: '공용 등록부(시연)', icon: 'list' }, { href: './replay/index.html', label: '실행 기록 재생', icon: 'replay', external: true }];
   }
 }
 

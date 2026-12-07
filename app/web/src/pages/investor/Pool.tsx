@@ -6,6 +6,7 @@ import { RoleHint } from '../../components/Shell';
 import { ErrorBox, Fig, Ledger, Loading, Panel, Spinner, Tag } from '../../components/ui';
 import { usd } from '../../lib/format';
 import { useData, useSession } from '../../lib/session';
+import { PoolExtraSections } from './PoolExtra';
 
 const price = (p: number | null | undefined) => (p === null || p === undefined ? '-' : `$${p.toFixed(4)}`);
 
@@ -60,13 +61,16 @@ export function PoolPage() {
           <Panel title="이 풀이 하지 않는 것">
             <ul className="small" style={{ margin: 0, paddingLeft: 18 }}>
               <li>원금을 보장하지 않습니다. 선순위도 후순위가 다 쓰이면 손실을 떠안습니다.</li>
-              <li>값(선지급 비율)은 채무자 결제 이력으로 프로그램이 정합니다. 운영자가 고르지 않습니다.</li>
+              <li>지분 토큰은 어떤 권리도 표시하지 않습니다. 금전 대가 없이 시험망에서만 씁니다.</li>
+              <li>감액 종결·분쟁 판정·상각·상환은 관리자(매입 금융회사)가 정하고, 업그레이드 권한은 배포한 키에 있습니다.</li>
+              <li>이 프로젝트는 투자자 돈을 받지 않습니다.</li>
               <li>후순위는 미상환 원금의 15%를 밑돌게 환매할 수 없습니다(JuniorLocked).</li>
               <li>시연의 돈은 시험용 달러 토큰입니다. <Tag kind="demo" /></li>
             </ul>
           </Panel>
         </div>
       </div>
+      <PoolExtraSections />
     </div>
   );
 }
