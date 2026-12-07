@@ -5,6 +5,7 @@ import type { ApiError, PortCallX, TxResult, VesselS3 } from '../../api/types';
 import { ScoreGauge } from '../../components/charts';
 import { NoteList } from '../../components/NoteList';
 import { VesselNextInvoices } from '../../components/DemoParts';
+import { ScoreHistoryPanel, VesselRecordsPanel } from '../../components/Records';
 import { ErrorBox, Fig, Ledger, Loading, Panel, Spinner, Tag } from '../../components/ui';
 import { chainTime, realAgo, short, usd } from '../../lib/format';
 import { useChainNow, useData, useSession } from '../../lib/session';
@@ -78,6 +79,8 @@ export function VesselPage({ vkey }: { vkey: string }) {
           </Panel>
         </div>
       </div>
+      <VesselRecordsPanel vkey={v.key} />
+      <ScoreHistoryPanel kind="vessel" k={v.key} />
       <VesselNextInvoices vessel={v.label ?? v.key} notes={notes ?? []} />
       <Panel title="이 배의 채권" meta="공개 화면에는 업체 이름을 보이지 않습니다" className="flush">
         <NoteList notes={notes ?? []} filterable={false} />

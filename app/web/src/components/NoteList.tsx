@@ -6,6 +6,7 @@ import { useChainNow, useSession } from '../lib/session';
 import { ActionBar } from './ActionBar';
 import { Empty, MiniTrack, StatusChip } from './ui';
 import { UnpaidChip, isUnpaid } from './DemoParts';
+import { seesUnpaid } from './Records';
 
 // 만기 경과·연체 표시·분쟁·감액은 서로 다른 일이라 따로 거른다(만기가 지났다고 곧 연체 표시가 아니다)
 export const FILTERS: { id: string; label: string; match: (n: NoteX, now: number) => boolean }[] = [
@@ -28,20 +29,26 @@ export function NoteList({ notes, showActions = false, showSupplier = false, fil
   const [f, setF] = useState('all');
   const [q, setQ] = useState('');
   const now = useChainNow(2000);
-  const { spd } = useSession();
+  const { spd, role } = useSession();
+  // 입금 미확인은 그 채권의 업체와 매입 금융회사 쪽만 본다(공개·투자자 화면에는 거르기도 칩도 없다)
+  const sees = (n: NoteX) => seesUnpaid(role?.kind, role?.kind === 'supplier' && role.pubkey === n.supplier.pubkey);
+  const filters = FILTERS.filter((x) => x.id !== 'unpaid' || seesUnpaid(role?.kind, role?.kind === 'supplier'));
   const list = useMemo(() => {
     const m = FILTERS.find((x) => x.id === f)!;
     const qq = q.trim().toLowerCase();
-    return notes.filter((n) => m.match(n, now) && (!qq || [n.vessel.label, n.debtor.label, n.offchain?.permitNoMasked, n.invoiceNo, n.supplier.label].some((s) => s?.toLowerCase().includes(qq))));
-  }, [notes, f, q, now]);
-  const counts = useMemo(() => Object.fromEntries(FILTERS.map((x) => [x.id, notes.filter((n) => x.match(n, now)).length])), [notes, now]);
+    return notes.filter((n) => m.match(n, now) && (m.id !== 'unpaid' || sees(n)) && (!qq || [n.vessel.label, n.debtor.label, n.offchain?.permitNoMasked, n.invoiceNo, n.supplier.label].some((s) => s?.toLowerCase().includes(qq))));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [notes, f, q, now, role?.id]);
+  const counts = useMemo(() => Object.fromEntries(FILTERS.map((x) => [x.id, notes.filter((n) => x.match(n, now) && (x.id !== 'unpaid' || sees(n))).length])),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [notes, now, role?.id]);
 
   return (
     <div>
       {filterable && (
         <div className="row" style={{ padding: '12px 18px', borderBottom: '1px solid var(--line)' }}>
           <div className="filters" role="group" aria-label="상태로 거르기">
-            {FILTERS.map((x) => (
+            {filters.map((x) => (
               <button key={x.id} type="button" aria-pressed={f === x.id} onClick={() => setF(x.id)}>{x.label} <span className="num">{counts[x.id]}</span></button>
             ))}
           </div>
@@ -55,7 +62,7 @@ export function NoteList({ notes, showActions = false, showSupplier = false, fil
             <li key={n.fp}>
               <Link href={`/notes/${n.fp}`} className="nrow" data-fp={n.fp}>
                 <span>
-                  <StatusChip status={n.status} impaired={n.impaired} /><UnpaidChip n={n} now={now} />
+                  <StatusChip status={n.status} impaired={n.impaired} />{sees(n) && <UnpaidChip n={n} now={now} />}
                   {n.status === 'registered' && n.review?.hold.held && <span className="chip warn" style={{ marginLeft: 4 }} data-hold={n.review.hold.code}>{n.review.hold.code === 'SupplementOpen' ? '보완 대기' : '매입 보류'}</span>}
                 </span>
                 <span>

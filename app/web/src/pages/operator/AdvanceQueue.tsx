@@ -4,6 +4,7 @@ import { ActionBar } from '../../components/ActionBar';
 import { RoleHint } from '../../components/Shell';
 import { Empty, ErrorBox, Fig, GradeBadge, Ledger, Loading, Panel, StatusChip, Tag } from '../../components/ui';
 import { pct, relDays, usd } from '../../lib/format';
+import { KycFlag } from '../../components/Records';
 import { useChainNow, useData, useSession } from '../../lib/session';
 
 /** 매입 금융회사(관리자)의 선지급 대기열: 살 수 있는 줄과 지금 사지 못하는 줄(까닭 포함), 심사 지표 */
@@ -76,7 +77,7 @@ function Row({ n, now, spd }: { n: NoteX; now: number; spd: number }) {
             <span className="small sub">{n.supplier.label}</span>
           </div>
           <div className="small" style={{ marginTop: 3 }}>
-            {n.debtor.label ?? <span style={{ color: 'var(--warn)' }}>발주 회사 칸 비움</span>} {n.debtor.grade && <GradeBadge grade={n.debtor.grade} score={n.debtor.score} />}
+            {n.debtor.label ?? <span style={{ color: 'var(--warn)' }}>발주 회사 칸 비움</span>} {n.debtor.grade && <GradeBadge grade={n.debtor.grade} score={n.debtor.score} />} <KycFlag debtorKey={n.debtor.key} />
             {' '}· 액면 <span className="num">{usd(n.face)}</span>
             {n.advanceRateBps ? <> · 선지급 {pct(n.advanceRateBps)} = <b className="num">{usd(n.face.usd * n.advanceRateBps / 10000)}</b></> : null}
             {' '}· 대조 {n.docVotes.length}/2 · 만기 {relDays(n.dueTs, now, spd)}
