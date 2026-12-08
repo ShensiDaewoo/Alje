@@ -80,7 +80,10 @@ test('7a. 감액 종결 업체 동의 · 세 상태 · 배와 채무자의 체�
       const row = adm.locator('tr', { hasText: invoiceNo }).first();
       await row.waitFor();
       await row.locator('input[type="checkbox"]').check();
+      // 둘째 길: 업체의 수납 계좌 조회 동의 기록이 없으면 경고(A-047, 막지 않음)
+      await adm.locator('[data-testid="account-consent-warn"]').first().waitFor();
       await adm.locator('[data-testid="bank-apply"]').click();
+      await adm.locator('dialog [data-testid="account-consent-warn"]').first().waitFor();
       await adm.locator('[data-confirm="bank-apply"]').click();
       await row.locator('.chip.ok', { hasText: '반영됨' }).waitFor({ timeout: 30_000 });
     });
@@ -191,6 +194,35 @@ test('7a. 감액 종결 업체 동의 · 세 상태 · 배와 채무자의 체�
       // 그룹 근거(A-010): 매입 금융회사 쪽만 본다
       await adm.locator('[data-testid="group-basis-record"]', { hasText: '그룹 관계 확인서' }).waitFor();
       assert.equal(await pub.locator('[data-testid="group-basis"]').count(), 0, '공개 화면에는 그룹 근거가 없다');
+      // 돈을 내는 쪽 여섯 경우(A-104): 매입 금융회사 쪽이 나누고, 목록에서 거른다
+      await adm.locator('[data-testid="debtor-case-none"]').waitFor();
+      await adm.locator('[data-testid="debtor-case-edit"]').click();
+      await adm.selectOption('select[name="debtor-case"]', '3');
+      await adm.locator('[data-testid="debtor-case-save"]').click();
+      await E.expectToastOk(adm, '채무자 분류');
+      await adm.locator('[data-testid="debtor-case-record"][data-case="3"]').waitFor();
+      assert.equal(await pub.locator('[data-testid="debtor-case"]').count(), 0, '공개 화면에는 분류 칸이 없다');
+      await E.go(adm, '/p');
+      await adm.locator('td[data-case="3"]').first().waitFor();
+      await adm.selectOption('[data-testid="case-filter"]', '3');
+      await adm.locator('tr[data-debtor]', { hasText: '관리회사 M(합성)' }).waitFor();
+      assert.equal(await adm.locator('td[data-case="none"]').count(), 0, '거르면 미분류 줄이 빠진다');
+      await E.go(pub, '/p');
+      await pub.locator('tr[data-debtor]').first().waitFor();
+      assert.equal(await pub.locator('[data-testid="case-filter"]').count(), 0, '공개 목록에는 경우 거르기가 없다');
+    });
+    await T.step('업체: 수납 계좌 조회 동의 적기, 송장 판본 1판', async () => {
+      await E.go(sup, '/s');
+      await sup.locator('[data-testid="account-consent-none"]').waitFor();
+      await sup.locator('[data-testid="account-consent-edit"]').click();
+      await sup.locator('[data-testid="account-consent-save"]').click();
+      await E.expectToastOk(sup, '수납 계좌 조회 동의');
+      await sup.locator('[data-testid="account-consent-record"]').waitFor();
+      await E.go(sup, `/notes/${fp}`);
+      const v = sup.locator('[data-testid="invoice-versions"] li[data-version="1"]');
+      await v.waitFor();
+      assert.equal(await v.getAttribute('data-current'), '1');
+      assert.match(await v.innerText(), /첫 등록/);
     });
     await T.step('목록 거르기: 업체에는 입금 미확인, 공개에는 없음', async () => {
       await E.go(sup, '/s/notes');

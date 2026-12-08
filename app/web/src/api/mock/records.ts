@@ -5,13 +5,14 @@ import {
   MEASURES_METHOD, PAYER_HINT, SUPPLIER_BIZ, bizMaterial, type BizCheck, type DocView, type FiveNames, type Measures, type GroupBasis, type MasterNames, type NoteParties,
   type CallMatchView, type CreditRegView, type CreditRegistration, type DebtorKyc, type DebtorRecords, type KycSanctions, type ScorePoint,
   type ShortConsent, type VesselRecords,
+  CASE_NOS, INVOICE_VERSIONS_NOTE, STATUS_NAME_KO, type AccountConsent, type CaseNo, type DebtorCase, type InvoiceVersion,
 } from '@shared/records';
 import type { ActionState, ApiError } from '@shared/types';
 import { money } from '../money';
 import * as R from '../rules';
 import type { RecordsApi } from '../records';
 import { ApiFailure } from '../types';
-import { D, P, type MNote, type MockChain } from './core';
+import { D, P, statusCode, type MNote, type MockChain } from './core';
 import { hex64, sleep } from './util';
 
 type Row = { kind: 'vessel' | 'debtor'; key: string; ts: number; score: number; label: string; tx: string | null };
@@ -36,6 +37,8 @@ export class MockRecords {
   views: Record<string, DocView[]> = {};
   basis: Record<string, GroupBasis> = {};
   erased: Record<string, number> = {};
+  cases: Record<string, DebtorCase> = {};
+  acct: Record<string, AccountConsent> = {};
   private kycSeeded = false;
 
   // ── MockChain 이 부르는 고리 ──
@@ -160,7 +163,7 @@ export class MockRecords {
           seen.set(n.vesselKey, { key: n.vesselKey, name: v?.name ?? n.vesselKey.slice(0, 8), agent: p.agent, owner: p.owner });
         }
         this.ensureBasis(c);
-        return { kyc: this.kyc[key] ? kycView(this.kyc[key]) : null, groupBasis: staff() ? this.basis[key] ?? null : null, vessels: [...seen.values()].sort((a, b) => a.name.localeCompare(b.name)) };
+        return { kyc: this.kyc[key] ? kycView(this.kyc[key]) : null, groupBasis: staff() ? this.basis[key] ?? null : null, debtorCase: staff() ? this.cases[key] ?? null : null, vessels: [...seen.values()].sort((a, b) => a.name.localeCompare(b.name)) };
       }),
       vessel: (key) => later((): VesselRecords => {
         const v = c.vessel(key);
@@ -313,6 +316,64 @@ export class MockRecords {
           verifiedByDue: { due, verified, ratio: due ? verified / due : null },
           method: MEASURES_METHOD + ' (오프라인 모의)',
         };
+      }),
+      debtorCases: () => later(() => {
+        if (!staff()) throw new ApiFailure({ code: 'RoleNotAllowed', message: '채무자 분류는 매입 금융회사 쪽(관리자·운영자·심사 담당)이 봅니다.' }, 403);
+        return Object.values(this.cases).map((x) => ({ ...x }));
+      }),
+      saveDebtorCase: (key, body) => later(() => {
+        if (!staff()) return err('RoleNotAllowed', '채무자 분류는 매입 금융회사 쪽(관리자·운영자·심사 담당)이 적습니다.');
+        const g = c.group(key);
+        if (!g) return err('DebtorNotFound', '그런 채무자가 없습니다.');
+        const kase = Number(body.kase);
+        if (!CASE_NOS.includes(kase as CaseNo)) return err('BadInput', '경우는 1~6 가운데 하나입니다(기획 4.3절).');
+        const basis = String(body.basis ?? '').trim().slice(0, 160);
+        if (!basis) return err('BadInput', '무엇을 보고 나눴는지(서류 이름) 적으세요.');
+        this.cases[g.key] = { debtorKey: g.key, kase: kase as CaseNo, basis, by: roleId, byLabel: role()?.label, ts: c.now() };
+        return { ok: true as const, tx: '', debtorCase: { ...this.cases[g.key] } };
+      }),
+      accountConsents: () => later(() => {
+        const all = Object.values(this.acct).sort((a, b) => a.ts - b.ts);
+        if (staff()) return all.map((x) => ({ ...x }));
+        if (role()?.kind === 'supplier') return all.filter((x) => x.supplier === role()?.pubkey).map((x) => ({ ...x }));
+        throw new ApiFailure({ code: 'RoleNotAllowed', message: '수납 계좌 조회 동의는 그 업체와 매입 금융회사 쪽만 봅니다.' }, 403);
+      }),
+      saveAccountConsent: (body) => later(() => {
+        const k = role()?.kind;
+        let sup = k === 'supplier' ? role() : undefined;
+        if (k === 'admin') {
+          const t = String(body.supplier ?? '');
+          sup = c.roles.find((r) => r.kind === 'supplier' && (r.id === t || r.pubkey === t));
+          if (!sup) return err('BadInput', 'supplier(업체 역할 id 나 공개 키)가 필요합니다.');
+        } else if (k !== 'supplier') return err('RoleNotAllowed', '수납 계좌 조회 동의는 업체나 매입 금융회사(관리자)가 적습니다.');
+        const scope = String(body.scope ?? '').trim().slice(0, 160);
+        if (!scope) return err('BadInput', '조회 범위(계좌·기간·건)를 적으세요.');
+        const dated = /^\d{4}-\d{2}-\d{2}$/.test(body.dated ?? '') ? body.dated! : dateAgo(0);
+        const pk = sup!.pubkey ?? sup!.id;
+        this.acct[pk] = { supplier: pk, supplierLabel: sup!.label, dated, scope, by: roleId, byLabel: role()?.label, ts: c.now() };
+        return { ok: true as const, tx: '', consent: { ...this.acct[pk] } };
+      }),
+      invoiceVersions: (fp) => later(() => {
+        const n = note(fp);
+        if (!owner(n) && !staff()) throw new ApiFailure({ code: 'RoleNotAllowed', message: '송장 판본은 그 채권의 업체와 매입 금융회사 쪽만 봅니다.' }, 403);
+        const WHY: Record<string, string> = { cancelUnadvanced: '선지급 전 취소', resolveDispute: '분쟁 인용(채권 취소)', dismissDispute: '분쟁 기각(선지급 전)' };
+        const regTs = (m: MNote) => m.timeline.find((x) => x.action === 'register' && x.ok)?.ts ?? m.deliveryTs;
+        const same = c.notes.filter((m) => m.supplier === n.supplier && m.invoiceNo === n.invoiceNo).sort((a, b) => regTs(a) - regTs(b) || a.fp.localeCompare(b.fp));
+        const versions: InvoiceVersion[] = [];
+        let prev: InvoiceVersion | null = null;
+        for (const [i, m] of same.entries()) {
+          const cancelled = m.status === 'cancelled';
+          const closing = m.timeline.filter((x) => x.ok && WHY[x.action]).at(-1);
+          const v: InvoiceVersion = {
+            no: i + 1, fp: m.fp, status: STATUS_NAME_KO(statusCode(m.status)), registeredTs: regTs(m), invoiceSha: m.files.filter((f) => f.kind === 'invoice').at(-1)?.sha256 ?? null, prevSha: prev?.invoiceSha ?? null,
+            reason: i === 0 ? '첫 등록' : prev && prev.closedTs ? `재등록(앞 판본 ${prev.closedWhy ?? '닫힘'} 뒤)` : '재등록(앞 판본이 아직 열려 있음)',
+            closedTs: cancelled ? closing?.ts ?? null : null, closedWhy: cancelled ? (closing ? WHY[closing.action] : '취소') : null, current: false,
+          };
+          versions.push(v); prev = v;
+        }
+        const cur = versions.filter((v) => !v.closedWhy).at(-1) ?? versions.at(-1);
+        if (cur) cur.current = true;
+        return { invoiceNo: n.invoiceNo, supplier: c.role(n.supplier)?.pubkey ?? n.supplier, versions, note: INVOICE_VERSIONS_NOTE + ' (오프라인 모의)' };
       }),
       masters: (key) => later(() => {
         if (!staff()) throw new ApiFailure({ code: 'RoleNotAllowed', message: '선장 이름은 매입 금융회사 쪽만 봅니다.' }, 403);

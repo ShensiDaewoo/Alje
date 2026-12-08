@@ -1,6 +1,7 @@
 // 체인 밖 기록(서버 records.ts)을 부르는 길. http 이면 서버로, mock 이면 이 브라우저 안의 모의(mock/records.ts)로 간다.
 // 점수 이력, 채무자 고객확인, 감액 종결 업체 동의, 등록 연체정보 칸, 배의 당사자와 기항 줄 출처. 프로그램은 이 칸을 읽지 않는다.
 import type {
+  AccountConsent, AccountConsentInput, DebtorCase, DebtorCaseInput, InvoiceVersions,
   BizCheck, CreditRegInput, CreditRegView, DebtorKyc, DocView, DebtorRecords, FiveNames, GroupBasis, GroupBasisInput, KycInput, MasterNames, Measures, NoteParties, ScoreHistory,
   ShortConsent, ShortConsentInput, VesselRecords,
 } from '@shared/records';
@@ -30,6 +31,11 @@ export interface RecordsApi {
   bizCheck(fp: string): Promise<BizCheck>;
   views(fp: string): Promise<DocView[]>;
   markViewed(fp: string): Promise<RecResult<{ views: DocView[] }>>;
+  debtorCases(): Promise<DebtorCase[]>;
+  saveDebtorCase(debtorKey: string, body: DebtorCaseInput): Promise<RecResult<{ debtorCase: DebtorCase }>>;
+  accountConsents(): Promise<AccountConsent[]>;
+  saveAccountConsent(body: AccountConsentInput): Promise<RecResult<{ consent: AccountConsent }>>;
+  invoiceVersions(fp: string): Promise<InvoiceVersions>;
 }
 
 function asError(j: unknown, status: number): ApiError {
@@ -89,6 +95,11 @@ function http(roleId: string): RecordsApi {
     bizCheck: (fp) => get(`/biz-check/${k(fp)}`),
     views: (fp) => get(`/views/${k(fp)}`),
     markViewed: (fp) => post(`/views/${k(fp)}`, {}),
+    debtorCases: () => get('/debtor-cases'),
+    saveDebtorCase: (key, body) => post(`/debtor-case/${k(key)}`, body),
+    accountConsents: () => get('/account-consent'),
+    saveAccountConsent: (body) => post('/account-consent', body),
+    invoiceVersions: (fp) => get(`/invoice-versions/${k(fp)}`),
   };
 }
 

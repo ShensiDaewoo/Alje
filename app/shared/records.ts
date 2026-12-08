@@ -2,6 +2,7 @@
 // 점수 이력, 채무자 고객확인, 감액 종결 업체 동의, 등록 연체정보 칸, 배의 당사자(신고 대리점·선주·계약 채무자), 기항 한 줄의 출처 표시.
 // 모두 앱 서버 저장소의 기록이다. 프로그램은 이 칸을 읽지 않는다(설계).
 import type { Grade, Hex32, Money } from './types';
+import { STATUS_CODE, STATUS_LABEL } from './types';
 
 /** 점수 이력 한 점. 거래가 들어간 뒤 서버가 계정을 읽어 점수가 바뀌었으면 남긴다(체인 계정에는 지금 점수만 있다) */
 export type ScorePoint = { ts: number; score: number; grade: Grade; label: string; tx?: string | null };
@@ -46,7 +47,7 @@ export type CallMatchView = {
 /** GET /api/records/vessel/:key */
 export type VesselRecords = { parties: VesselParties; calls: CallMatchView[] };
 /** GET /api/records/debtor/:key — 고객확인과 이 회사가 계약 채무자인 배(신고 대리점·선주와 나눔) */
-export type DebtorRecords = { kyc: DebtorKyc | null; groupBasis?: GroupBasis | null; vessels: { key: Hex32; name: string; agent: string; owner: string }[] };
+export type DebtorRecords = { kyc: DebtorKyc | null; groupBasis?: GroupBasis | null; debtorCase?: DebtorCase | null; vessels: { key: Hex32; name: string; agent: string; owner: string }[] };
 
 // ───────── 서버와 모의가 같이 쓰는 값 ─────────
 /** 합성 신고 대리점. 같은 대리점이 여러 배를 신고한다(대리점은 채무자가 아니다) */
@@ -108,3 +109,36 @@ export const SUPPLIER_BIZ: Record<string, string> = { supplierA: '000-00-00011',
 export const bizMaterial = (s: string) => 'BIZ|' + s.replace(/\D/g, '');
 /** GET /api/records/biz-check/:fp — 허가서 ⑥ 의 해시가 그 업체의 회원 등록 해시(id_hash)와 같은가 */
 export type BizCheck = { fp: Hex32; written: string | null; writtenHash: string | null; memberHash: string | null; match: boolean | null; note: string };
+
+// ───────── 채무자 여섯 경우(A-104, 기획 4.3절) ─────────
+export type CaseNo = 1 | 2 | 3 | 4 | 5 | 6;
+/** 돈을 내는 쪽의 여섯 경우. 회수 수단·한도가 달라진다(기획 4.3절 표를 줄인 말) */
+export const DEBTOR_CASES: Record<CaseNo, { name: string; recovery: string }> = {
+  1: { name: '① 정기선사(본사나 한국 법인)', recovery: '거래 지속, 한국 법인이면 국내 소송' },
+  2: { name: '② 국내 선박대리점', recovery: '자기 명의로 약정했으면 대리점, 대리인 표시면 선주. 건별 서류로 가림' },
+  3: { name: '③ 선박관리회사', recovery: '그 회사와의 거래 지속, 그 회사가 맡은 다른 배의 입항. 회사로 셈' },
+  4: { name: '④ 외국 선주가 직접', recovery: '인정 선적국이면 우선특권, 재입항 때 가압류, 공유 이력' },
+  5: { name: '⑤ 나용선자', recovery: '선적국 법에 따른 우선특권. 선주와 채무자가 다름' },
+  6: { name: '⑥ 다른 공급업체(하위 공급)', recovery: '국내 소송뿐. 우선특권 없음' },
+};
+export const CASE_NOS: CaseNo[] = [1, 2, 3, 4, 5, 6];
+/** 채무자 한 곳의 분류(체인 밖, 매입 금융회사 쪽이 서류를 보고 적는다) */
+export type DebtorCase = { debtorKey: Hex32; kase: CaseNo; basis: string; by: string; byLabel?: string; ts: number };
+export type DebtorCaseInput = { kase: number; basis?: string };
+
+// ───────── 수납 계좌 조회 동의(A-047) ─────────
+/** 업체가 수납 계좌의 입금 내역 조회를 허락한 기록(체인 밖). 없으면 둘째 길(업체 계좌로 받아 대조) 상환 단추에 경고 */
+export type AccountConsent = { supplier: string; supplierLabel?: string; dated: string; scope: string; by: string; byLabel?: string; ts: number };
+export type AccountConsentInput = { dated?: string; scope: string; supplier?: string };
+export const ACCOUNT_CONSENT_MISSING = '수납 계좌 조회 동의 기록이 없습니다. 둘째 길(업체 계좌로 받아 대조)은 업체가 그 계좌의 입금 내역 조회를 허락한 건만 씁니다(운영 규칙). 프로그램은 이 기록을 보지 않습니다.';
+
+// ───────── 송장 판본 장부(A-059) ─────────
+/** 같은 업체·같은 송장번호로 등록된 채권들. 취소와 재등록이 차례로 남는다. 체인 상태와 서버 기록(감사 줄)에서 읽어 엮는다 */
+export type InvoiceVersion = {
+  no: number; fp: Hex32; status: string; registeredTs: number; invoiceSha: Hex32 | null; prevSha: Hex32 | null;
+  reason: string; closedTs: number | null; closedWhy: string | null; current: boolean;
+};
+export type InvoiceVersions = { invoiceNo: string; supplier: string; versions: InvoiceVersion[]; note: string };
+/** 체인 상태 번호 → 화면 이름 */
+export const STATUS_NAME_KO = (code: number) => STATUS_LABEL[STATUS_CODE[code]] ?? String(code);
+export const INVOICE_VERSIONS_NOTE = '같은 업체가 같은 송장번호로 올린 채권을 등록 순서로 엮었습니다. 송장번호를 바꿔 다시 올리면 따로 잡힙니다. 판본 해시는 붙인 송장 파일의 SHA-256 입니다.';

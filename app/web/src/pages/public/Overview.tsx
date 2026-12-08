@@ -3,12 +3,19 @@ import { ErrorBox, Fig, GradeBadge, Ledger, Loading, Panel, Tag } from '../../co
 import { usd } from '../../lib/format';
 import { useData } from '../../lib/session';
 import { RealRecordCard } from './VesselPage';
+import { useState } from 'react';
+import { CaseFilter, useDebtorCases } from '../../components/Records';
+import { DEBTOR_CASES } from '@shared/records';
 
 /** 누구나 보는 화면: 풀 상태, 배와 채무자의 결제 이력 */
 export function PublicOverview() {
   const { data: pool, error } = useData((a) => a.pool());
   const { data: vessels } = useData((a) => a.vessels());
   const { data: debtors } = useData((a) => a.debtors());
+  // 매입 금융회사 쪽에만: 돈을 내는 쪽 여섯 경우(A-104, 체인 밖) 칸과 거르기
+  const cases = useDebtorCases();
+  const [caseF, setCaseF] = useState('');
+  const shown = (debtors ?? []).filter((d) => !caseF || (caseF === 'none' ? !cases.byKey.has(d.key) : cases.byKey.get(d.key) === Number(caseF)));
   return (
     <div className="page stack">
       <div className="page-head">
@@ -35,14 +42,15 @@ export function PublicOverview() {
         </Ledger>
       )}
       <div className="grid-2e">
-        <Panel title="채무자(발주 회사 그룹)" meta="관문 2: 확인된 채무자 앞 송장만 삽니다" className="flush">
+        <Panel title="채무자(발주 회사 그룹)" meta="관문 2: 확인된 채무자 앞 송장만 삽니다" className="flush" actions={cases.staff ? <CaseFilter value={caseF} onChange={setCaseF} /> : undefined}>
           <div className="tbl-wrap">
             <table className="tbl">
-              <thead><tr><th>채무자</th><th>등급</th><th className="r">제때</th><th className="r">지연·감액</th><th className="r">상각</th></tr></thead>
+              <thead><tr><th>채무자</th>{cases.staff && <th>경우 <Tag kind="offchain" /></th>}<th>등급</th><th className="r">제때</th><th className="r">지연·감액</th><th className="r">상각</th></tr></thead>
               <tbody>
-                {(debtors ?? []).map((d) => (
-                  <tr key={d.key}>
+                {shown.map((d) => (
+                  <tr key={d.key} data-debtor={d.key}>
                     <td><Link href={`/p/debtors/${d.key}`}>{d.label ?? d.key.slice(0, 8)}</Link></td>
+                    {cases.staff && <td className="small" data-case={cases.byKey.get(d.key) ?? 'none'} title={cases.byKey.has(d.key) ? DEBTOR_CASES[cases.byKey.get(d.key)!].name : undefined}>{cases.byKey.has(d.key) ? DEBTOR_CASES[cases.byKey.get(d.key)!].name.slice(0, 1) : '미분류'}</td>}
                     <td><GradeBadge grade={d.grade} score={d.score} /></td>
                     <td className="r num">{d.onTime}</td>
                     <td className="r num">{d.late} · {d.shortPaid}</td>

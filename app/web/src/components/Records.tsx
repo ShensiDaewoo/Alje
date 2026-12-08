@@ -2,7 +2,10 @@
 // 채권의 세 상태(A-127: 입금 미확인 · 만기 경과 · 등록 연체정보), 감액 종결 업체 동의(B-088). 프로그램은 이 칸을 읽지 않는다.
 import { Fragment, useEffect, useState } from 'react';
 import { Link } from 'wouter';
-import { FIVE_KEYS, FIVE_LABEL, SANCTIONS_LABEL, type DebtorKyc, type FiveNames, type GroupBasis, type KycSanctions, type ScorePoint } from '@shared/records';
+import {
+  ACCOUNT_CONSENT_MISSING, CASE_NOS, DEBTOR_CASES, FIVE_KEYS, FIVE_LABEL, SANCTIONS_LABEL,
+  type CaseNo, type DebtorCase, type DebtorKyc, type FiveNames, type GroupBasis, type KycSanctions, type ScorePoint,
+} from '@shared/records';
 import type { ApiError, NoteX, RoleKind } from '../api/types';
 import { recordsOf } from '../api/records';
 import { chainTime, short, usd } from '../lib/format';
@@ -176,6 +179,7 @@ export function DebtorRecordsPanel({ dkey }: { dkey: string }) {
           : <button type="button" className="btn secondary small" style={{ marginTop: 8 }} onClick={() => setEdit(true)} data-testid="kyc-edit">{data?.kyc ? '다시 적기' : '고객확인 적기'}</button>)}
         <p className="small sub" style={{ marginTop: 8 }}>체인 밖 기록입니다. 프로그램은 고객확인을 보지 않습니다.</p>
         {(role?.kind === 'admin' || role?.kind === 'operator' || role?.kind === 'attestor') && <GroupBasisBox dkey={dkey} basis={data?.groupBasis ?? null} onDone={reload} />}
+        {(role?.kind === 'admin' || role?.kind === 'operator' || role?.kind === 'attestor') && <DebtorCaseBox dkey={dkey} kase={data?.debtorCase ?? null} onDone={reload} />}
       </Panel>
       <Panel title={<>이 회사가 계약 채무자인 배 <Tag kind="synthetic" /></>} meta="송장의 발주 회사 기준. 신고 대리점·선주와 나눕니다" id="debtor-vessels">
         {(data?.vessels ?? []).length === 0 ? <p className="small sub">아직 없습니다.</p> : (
@@ -308,6 +312,115 @@ function GroupBasisBox({ dkey, basis, onDone }: { dkey: string; basis: GroupBasi
       ) : <button type="button" className="btn secondary small" onClick={() => setEdit(true)} data-testid="group-basis-edit">{basis ? '근거 다시 적기' : '근거 적기'}</button>}
       <ErrorBox error={err} title="거절" />
     </div>
+  );
+}
+
+// ───────── 채무자 여섯 경우(A-104) ─────────
+function DebtorCaseBox({ dkey, kase, onDone }: { dkey: string; kase: DebtorCase | null; onDone: () => void }) {
+  const { rec, busy, err, send } = useRec();
+  const [edit, setEdit] = useState(false);
+  const [no, setNo] = useState<CaseNo>(kase?.kase ?? 1);
+  const [basis, setBasis] = useState('발주서·송장의 명의(합성)');
+  return (
+    <div style={{ marginTop: 12, borderTop: '1px solid var(--line)', paddingTop: 10 }} data-testid="debtor-case">
+      <div className="small"><b>돈을 내는 쪽(여섯 경우)</b> <Tag kind="offchain" /> <span className="sub">회수 수단·한도가 달라집니다</span></div>
+      {kase ? (
+        <p className="small" data-testid="debtor-case-record" data-case={kase.kase}>{DEBTOR_CASES[kase.kase].name} · {DEBTOR_CASES[kase.kase].recovery}<br /><span className="sub">근거 {kase.basis} · {kase.byLabel ?? kase.by}</span></p>
+      ) : <p className="small" data-testid="debtor-case-none"><span className="chip plain">미분류</span></p>}
+      {edit ? (
+        <form className="stack" style={{ gap: 6 }} onSubmit={async (e) => { e.preventDefault(); if (await send('채무자 분류', () => rec.saveDebtorCase(dkey, { kase: no, basis }))) { setEdit(false); onDone(); } }}>
+          <label className="small">경우 <select className="input" name="debtor-case" value={no} onChange={(e) => setNo(Number(e.target.value) as CaseNo)}>
+            {CASE_NOS.map((k) => <option key={k} value={k}>{DEBTOR_CASES[k].name}</option>)}
+          </select></label>
+          <label className="small">무엇을 보고 나눴나 <input className="input" name="debtor-case-basis" value={basis} onChange={(e) => setBasis(e.target.value)} /></label>
+          <div><button type="submit" className="btn route small" disabled={busy} data-testid="debtor-case-save">{busy && <Spinner />}분류 적기</button></div>
+        </form>
+      ) : <button type="button" className="btn secondary small" onClick={() => setEdit(true)} data-testid="debtor-case-edit">{kase ? '다시 나누기' : '나누기'}</button>}
+      <ErrorBox error={err} title="거절" />
+    </div>
+  );
+}
+
+/** 채무자 목록의 경우 칸과 거르기(매입 금융회사 쪽만, 체인 밖) */
+export function useDebtorCases(): { staff: boolean; byKey: Map<string, CaseNo> } {
+  const { roleId, role } = useSession();
+  const staff = role?.kind === 'admin' || role?.kind === 'operator' || role?.kind === 'attestor';
+  const { data } = useData((a) => (staff ? recordsOf(a, roleId).debtorCases() : Promise.resolve([])), [roleId, staff]);
+  return { staff, byKey: new Map((data ?? []).map((x) => [x.debtorKey, x.kase] as const)) };
+}
+export function CaseFilter({ value, onChange }: { value: string; onChange: (v: string) => void }) {
+  return (
+    <select className="input small" style={{ width: 'auto' }} value={value} onChange={(e) => onChange(e.target.value)} data-testid="case-filter" aria-label="돈을 내는 쪽으로 거르기">
+      <option value="">모든 경우</option>
+      {CASE_NOS.map((k) => <option key={k} value={k}>{DEBTOR_CASES[k].name}</option>)}
+      <option value="none">미분류</option>
+    </select>
+  );
+}
+
+// ───────── 수납 계좌 조회 동의(A-047) ─────────
+export function AccountConsentPanel() {
+  const { role } = useSession();
+  const { rec, busy, err, send, roleId } = useRec();
+  const { data, reload } = useData((a) => recordsOf(a, roleId).accountConsents(), [roleId]);
+  const [edit, setEdit] = useState(false);
+  const [scope, setScope] = useState('수납 계좌 1개, 관문 2 매입 건의 입금 내역(합성)');
+  const [dated, setDated] = useState(today());
+  if (role?.kind !== 'supplier') return null;
+  const mine = data?.[0];
+  return (
+    <Panel title={<>수납 계좌 조회 동의 <Tag kind="offchain" /></>} meta="둘째 길(업체 계좌로 받아 대조)을 쓰는 건만" id="account-consent">
+      <div data-testid="account-consent">
+        {mine ? <p className="small" data-testid="account-consent-record"><span className="chip ok">동의 기록 있음</span> {mine.dated} · {mine.scope}</p>
+          : <p className="small" data-testid="account-consent-none"><span className="chip warn">동의 기록 없음</span> 매입 금융회사가 은행 내역으로 상환을 넣을 때 경고가 뜹니다.</p>}
+        {edit ? (
+          <form className="stack" style={{ gap: 6 }} onSubmit={async (e) => { e.preventDefault(); if (await send('수납 계좌 조회 동의', () => rec.saveAccountConsent({ scope, dated }))) { setEdit(false); reload(); } }}>
+            <label className="small">조회 범위 <input className="input" name="acct-scope" value={scope} onChange={(e) => setScope(e.target.value)} /></label>
+            <label className="small">동의한 날 <input className="input" type="date" value={dated} onChange={(e) => setDated(e.target.value)} /></label>
+            <div><button type="submit" className="btn route small" disabled={busy} data-testid="account-consent-save">{busy && <Spinner />}동의 적기</button></div>
+          </form>
+        ) : <button type="button" className="btn secondary small" style={{ marginTop: 6 }} onClick={() => setEdit(true)} data-testid="account-consent-edit">{mine ? '다시 적기' : '동의 적기'}</button>}
+        <p className="small sub" style={{ marginTop: 8 }}>체인 밖 기록입니다. 프로그램은 이 동의를 보지 않습니다. 싫으면 첫째 길(지급처 변경)이나 관문 1만 씁니다.</p>
+        <ErrorBox error={err} title="거절" />
+      </div>
+    </Panel>
+  );
+}
+/** 은행 대조 화면: 고른 줄의 업체 가운데 조회 동의 기록이 없는 곳(막지 않고 경고) */
+export function AccountConsentWarning({ suppliers }: { suppliers: { pubkey: string; label?: string }[] }) {
+  const { roleId } = useSession();
+  const { data } = useData((a) => recordsOf(a, roleId).accountConsents().catch(() => null), [roleId]);
+  if (!data) return null;
+  const have = new Set(data.map((x) => x.supplier));
+  const missing = suppliers.filter((x, i) => !have.has(x.pubkey) && suppliers.findIndex((y) => y.pubkey === x.pubkey) === i);
+  if (!missing.length) return null;
+  return (
+    <div className="callout warn" data-testid="account-consent-warn">
+      <div className="t">수납 계좌 조회 동의 기록 없음: {missing.map((x) => x.label ?? short(x.pubkey)).join(', ')}</div>
+      <p className="small" style={{ marginTop: 4 }}>{ACCOUNT_CONSENT_MISSING}</p>
+    </div>
+  );
+}
+
+// ───────── 송장 판본 장부(A-059) ─────────
+export function InvoiceVersionsPanel({ n, mine }: { n: NoteX; mine: boolean }) {
+  const { roleId, role } = useSession();
+  const staff = role?.kind === 'admin' || role?.kind === 'operator' || role?.kind === 'attestor';
+  const { data } = useData((a) => (mine || staff ? recordsOf(a, roleId).invoiceVersions(n.fp) : Promise.resolve(null)), [n.fp, roleId, mine, staff, n.status]);
+  if (!data || data.versions.length === 0) return null;
+  return (
+    <Panel title={<>송장 판본 <Tag kind="offchain" /></>} meta={`송장번호 ${data.invoiceNo || '-'} · ${data.versions.length}판`} id="invoice-versions">
+      <ol className="list small" data-testid="invoice-versions" style={{ margin: 0, paddingLeft: 0, listStyle: 'none' }}>
+        {data.versions.map((v) => (
+          <li key={v.fp} data-version={v.no} data-current={v.current ? '1' : '0'} style={{ padding: '6px 0', borderTop: v.no > 1 ? '1px solid var(--line)' : undefined }}>
+            <div><b>{v.no}판</b> {v.current && <span className="chip ok">현재</span>} <span className="mono">{v.fp === n.fp ? short(v.fp, 6, 4) : <Link href={`/notes/${v.fp}`}>{short(v.fp, 6, 4)}</Link>}</span> · {v.reason}</div>
+            <div className="sub">상태 {v.status}{v.closedWhy ? ` · ${v.closedWhy}${v.closedTs ? ` ${chainTime(v.closedTs)}` : ''}` : ''}</div>
+            <div className="sub">송장 해시 <span className="mono">{v.prevSha ? short(v.prevSha, 6, 4) : '-'}</span> → {v.invoiceSha ? <span className="mono">{short(v.invoiceSha, 6, 4)}</span> : '송장 파일 없음'}</div>
+          </li>
+        ))}
+      </ol>
+      <p className="small sub" style={{ marginTop: 8 }}>{data.note}</p>
+    </Panel>
   );
 }
 

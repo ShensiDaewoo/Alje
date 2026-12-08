@@ -2,6 +2,7 @@
 // 배의 당사자와 기항 줄 까닭, 그리고 합성 자료(HJ_SEED_HISTORY=1)에 넣는 S-07 입항 경보(A-108).
 import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { createApp, type App } from '../src/app.ts';
@@ -220,6 +221,67 @@ test('⑥ 사업자등록번호 ↔ 회원 등록 해시(A-023)', async () => {
   assert.match(b.memberHash, /^[0-9a-f]{64}$/);
   assert.equal(b.match, true, JSON.stringify(b));
   assert.equal((await api('GET', `/api/records/biz-check/${fp}`, 'public')).status, 403);
+});
+
+test('채무자 여섯 경우(A-104): 매입 금융회사 쪽만 나누고 본다', async () => {
+  const dk = scene.notes[0].debtorKey;
+  assert.equal((await api('POST', `/api/records/debtor-case/${dk}`, 'supplierA', { kase: 2, basis: 'x' })).json.error?.code, 'RoleNotAllowed');
+  assert.equal((await api('POST', `/api/records/debtor-case/${dk}`, 'att1', { kase: 7, basis: 'x' })).json.error?.code, 'BadInput');
+  assert.equal((await api('POST', `/api/records/debtor-case/${dk}`, 'att1', { kase: 2, basis: '' })).json.error?.code, 'BadInput');
+  const r = await api('POST', `/api/records/debtor-case/${dk}`, 'att1', { kase: 2, basis: '발주서의 대리점 명의 약정(합성)' });
+  assert.equal(r.json.ok, true, JSON.stringify(r.json));
+  const all = (await api('GET', '/api/records/debtor-cases', 'admin')).json;
+  assert.deepEqual(all.map((c: any) => [c.debtorKey, c.kase]), [[dk, 2]]);
+  assert.equal((await api('GET', `/api/records/debtor/${dk}`, 'admin')).json.debtorCase.kase, 2);
+  assert.equal((await api('GET', `/api/records/debtor/${dk}`, 'public')).json.debtorCase, null);
+  assert.equal((await api('GET', '/api/records/debtor-cases', 'public')).status, 403);
+});
+
+test('수납 계좌 조회 동의(A-047): 업체는 자기 것, 관리자는 동의서를 보고 적는다', async () => {
+  assert.deepEqual((await api('GET', '/api/records/account-consent', 'admin')).json, []);
+  assert.equal((await api('POST', '/api/records/account-consent', 'supplierA', { scope: '' })).json.error?.code, 'BadInput');
+  const a = await api('POST', '/api/records/account-consent', 'supplierA', { dated: '2026-12-01', scope: '수납 계좌 1개, 관문 2 매입 건의 입금 내역(합성)' });
+  assert.equal(a.json.ok, true, JSON.stringify(a.json));
+  assert.equal((await api('POST', '/api/records/account-consent', 'att1', { scope: 'x', supplier: 'supplierB' })).status, 403);
+  assert.equal((await api('POST', '/api/records/account-consent', 'admin', { scope: '동의서 사본(합성)', supplier: 'supplierB' })).json.ok, true);
+  const all = (await api('GET', '/api/records/account-consent', 'admin')).json;
+  assert.equal(all.length, 2);
+  const mine = (await api('GET', '/api/records/account-consent', 'supplierB')).json;
+  assert.equal(mine.length, 1);
+  assert.equal(mine[0].scope, '동의서 사본(합성)');
+  assert.equal(mine[0].by, 'admin');
+  assert.equal((await api('GET', '/api/records/account-consent', 'public')).status, 403);
+});
+
+test('송장 판본 장부(A-059): 취소 뒤 같은 송장번호로 다시 올리면 두 판본이 엮인다', async () => {
+  const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+  const sha = createHash('sha256').update(Buffer.from(PNG.split(',')[1], 'base64')).digest('hex');
+  const pr = await api('POST', '/api/permits', 'supplierA', {
+    permitNo: 'SYN-REV-0001', bizRegNo: '000-00-00011(합성)', entryNo: '2026-SYN-REV', vesselName: '합성선 S-01', nationality: '라이베리아', totalUsd: 4_000,
+    master: { title: '선장', name: 'MASTER S-01(합성)', receivedAt: Math.floor(Date.now() / 1000), stamp: true },
+    maskedImage: { dataUrl: PNG, sha256: sha, width: 1, height: 1, bytes: 70 }, maskConfirmed: true,
+  });
+  assert.equal(pr.json.ok, true, JSON.stringify(pr.json));
+  const reg = async (line: number) => {
+    const r = await api('POST', '/api/notes', 'supplierA', { permitKey: pr.json.permitKey, line, debtorName: '관리회사 M(합성)', faceUsd: 1_000, dueDays: 60, recipient: 'owner', invoiceNo: 'T-REV-1' });
+    assert.equal(r.json.ok, true, JSON.stringify(r.json));
+    return r.json.note.fp as string;
+  };
+  const v1 = await reg(1);
+  assert.equal((await api('POST', `/api/notes/${v1}/files`, 'supplierA', { kind: 'invoice', name: '송장 1판(합성).pdf', sha256: '11'.repeat(32) })).json.ok, true);
+  const c = await api('POST', `/api/notes/${v1}/cancel`, 'admin');
+  assert.equal(c.json.ok, true, JSON.stringify(c.json));
+  const v2 = await reg(2);
+  assert.equal((await api('POST', `/api/notes/${v2}/files`, 'supplierA', { kind: 'invoice', name: '송장 2판(합성).pdf', sha256: '22'.repeat(32) })).json.ok, true);
+  const out = (await api('GET', `/api/records/invoice-versions/${v2}`, 'att1')).json;
+  assert.equal(out.invoiceNo, 'T-REV-1');
+  assert.deepEqual(out.versions.map((v: any) => [v.fp, v.reason, v.closedWhy, v.current]), [
+    [v1, '첫 등록', '선지급 전 취소', false],
+    [v2, '재등록(앞 판본 선지급 전 취소 뒤)', null, true],
+  ]);
+  assert.equal(out.versions[1].prevSha, '11'.repeat(32));
+  assert.equal(out.versions[1].invoiceSha, '22'.repeat(32));
+  assert.equal((await api('GET', `/api/records/invoice-versions/${v2}`, 'supplierB')).status, 403);
 });
 
 test('합성 자료의 입항 경보(A-108): S-07 재입항이 ArrivalAlert 를 남긴다', async () => {

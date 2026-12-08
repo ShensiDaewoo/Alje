@@ -270,6 +270,8 @@ await step('운영자: 은행 내역 대조 → 상환 → 채권 닫힘', async
   const exact = page.locator('[data-bank-row][data-confidence=exact] input[type=checkbox]:not([disabled])');
   if ((await exact.count()) === 0) throw new Error('금액·참조 일치 줄이 없음');
   for (let i = 0; i < (await exact.count()); i++) await exact.nth(i).check();
+  // 수납 계좌 조회 동의 기록이 없으면 경고만(A-047)
+  await page.waitForSelector('[data-testid=account-consent-warn]');
   await page.click('[data-testid=bank-apply]');
   await page.click('[data-confirm=bank-apply]');
   await page.waitForSelector('text=반영됨', { timeout: 10000 });
@@ -447,6 +449,40 @@ await step('체인 밖 기록: 배 당사자·기항 줄·점수 이력, 고객�
   if (await page.locator('nav.sidenav').isVisible()) throw new Error('인쇄에 메뉴가 남음');
   await shot(page, 'r-print');
   await page.emulateMedia({ media: 'screen' });
+  // 채무자 여섯 경우(A-104): 나누고 목록에서 거른다
+  await go(page, debtorHash);
+  await page.click('[data-testid=debtor-case-edit]');
+  await page.selectOption('select[name=debtor-case]', '4');
+  await page.click('[data-testid=debtor-case-save]');
+  await w('[data-testid=debtor-case-record][data-case="4"]');
+  await go(page, '/p');
+  await page.selectOption('[data-testid=case-filter]', '4');
+  await w('tr[data-debtor] >> text=관리회사 M(합성)');
+  if (await page.locator('td[data-case=none]').count()) throw new Error('거른 목록에 미분류 줄이 남음');
+  // 수납 계좌 조회 동의(A-047): 업체가 자기 화면에서 적는다
+  await role(page, 'supplierA');
+  await go(page, '/s');
+  await w('[data-testid=account-consent-none]');
+  await page.click('[data-testid=account-consent-edit]');
+  await page.click('[data-testid=account-consent-save]');
+  await w('[data-testid=account-consent-record]');
+  // 송장 판본(A-059): 선지급 전 줄을 취소하고 같은 송장번호로 다시 올리면 두 판이 엮인다
+  const fpV2 = await page.evaluate(() => {
+    const c = window.__hangjeokMock.chain;
+    const n = c.notes.find((x) => x.status === 'registered' && x.advance === 0 && x.supplier === 'supplierA');
+    if (!n) return null;
+    const r1 = c.run('cancelUnadvanced', 'admin', n.fp);
+    if (!r1.ok) throw new Error('취소 실패: ' + r1.error.code);
+    const line = Math.max(...c.notes.filter((x) => x.permitKey === n.permitKey).map((x) => x.line)) + 1;
+    const r2 = c.registerNote('supplierA', { permitKey: n.permitKey, line, debtorName: n.debtorName, face: n.face, dueDays: 60, recipient: n.recipient, invoiceNo: n.invoiceNo });
+    if (!r2.ok) throw new Error('재등록 실패: ' + r2.error.code);
+    return r2.fp;
+  });
+  if (!fpV2) throw new Error('선지급 전 업체 A 줄이 없음');
+  await go(page, '/notes/' + fpV2);
+  await w('[data-testid=invoice-versions] li[data-version="2"][data-current="1"]');
+  await w('[data-testid=invoice-versions] >> text=선지급 전 취소');
+  await shot(page, 'r-invoice-versions');
 });
 
 await browser.close();

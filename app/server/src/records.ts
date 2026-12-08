@@ -19,15 +19,19 @@
 //   POST /api/records/group-basis/:key    채무자 그룹 근거(A-010, 매입 금융회사 쪽)
 //   GET  /api/records/views/:fp · POST    심사 화면 첫 열람 기록(B-038)
 //   GET  /api/records/biz-check/:fp       허가서 ⑥ 해시 ↔ 회원 등록 해시(A-023)
+//   GET  /api/records/debtor-cases · POST /api/records/debtor-case/:key  채무자 여섯 경우(A-104, 매입 금융회사 쪽)
+//   GET  /api/records/account-consent · POST  수납 계좌 조회 동의(A-047)
+//   GET  /api/records/invoice-versions/:fp     송장 판본 장부(A-059)
 //   GET  /api/records/measures            측정 세 지표(둘째 달 등록, 보완 요청, 만기까지 대조 끝 비율)
 //   GET  /api/masters/:key · DELETE       배의 선장 이름 보기·지우기(G-047, 체인 키는 남음)
 import { createHash } from 'node:crypto';
 import { ST, groupKey, isZero, tier, type Note } from '@hangjeok/lib';
 import type {
   CallMatchView, CreditRegInput, CreditRegView, CreditRegistration, DebtorKyc, DebtorRecords, KycInput, KycSanctions, ScoreHistory, ScorePoint,
-  BizCheck, DocView, FiveNames, GroupBasis, GroupBasisInput, MasterNames, Measures, NoteParties, ShortConsent, ShortConsentInput, VesselParties, VesselRecords,
+  AccountConsent, AccountConsentInput, BizCheck, CaseNo, DebtorCase, DebtorCaseInput, DocView, InvoiceVersion, InvoiceVersions, FiveNames, GroupBasis, GroupBasisInput, MasterNames, Measures, NoteParties, ShortConsent, ShortConsentInput, VesselParties, VesselRecords,
 } from '../../shared/records.ts';
 import {
+  CASE_NOS, DEBTOR_CASES, INVOICE_VERSIONS_NOTE, STATUS_NAME_KO,
   CONSENT_HINT, CONSENT_MISSING, CONSENT_STALE, CREDIT_REG_DAYS, SUPPLIER_BIZ, bizMaterial, FIVE_KEYS, MASTER_ERASED, MEASURES_METHOD, PAYER_HINT, differentPayer, invoiceToOf, partiesOf,
 } from '../../shared/records.ts';
 import type { ActionState } from '../../shared/types.ts';
@@ -59,8 +63,10 @@ CREATE TABLE IF NOT EXISTS note_parties (
 CREATE TABLE IF NOT EXISTS group_basis (debtor_key TEXT PRIMARY KEY, material TEXT NOT NULL, dated TEXT NOT NULL, by_role TEXT NOT NULL, ts INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS doc_views (fp TEXT NOT NULL, role TEXT NOT NULL, ts INTEGER NOT NULL, PRIMARY KEY (fp, role));
 CREATE TABLE IF NOT EXISTS master_names (vessel_key TEXT PRIMARY KEY, erased_ts INTEGER NOT NULL, by_role TEXT NOT NULL, count INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS debtor_cases (debtor_key TEXT PRIMARY KEY, kase INTEGER NOT NULL, basis TEXT NOT NULL, by_role TEXT NOT NULL, ts INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS account_consents (supplier TEXT PRIMARY KEY, dated TEXT NOT NULL, scope TEXT NOT NULL, by_role TEXT NOT NULL, ts INTEGER NOT NULL);
 `;
-const TABLES = ['score_history', 'debtor_kyc', 'short_consents', 'credit_regs', 'call_meta', 'note_parties', 'group_basis', 'master_names', 'doc_views'];
+const TABLES = ['score_history', 'debtor_kyc', 'short_consents', 'credit_regs', 'call_meta', 'note_parties', 'group_basis', 'master_names', 'doc_views', 'debtor_cases', 'account_consents'];
 
 const ready = new WeakSet<Store>();
 const lastScores = new WeakMap<Store, Map<string, number>>();
@@ -359,7 +365,7 @@ export async function debtorRecords(ctx: Ctx, role: RoleId, key: string): Promis
     const p = partiesOf(row?.label);
     vessels.push({ key: vk, name: row?.name ?? vk.slice(0, 8), agent: p.agent, owner: p.owner });
   }
-  return { kyc: kycOne(ctx, k, role), groupBasis: isStaff(ctx, role) ? basisOne(ctx, k) : null, vessels: vessels.sort((a, b) => a.name.localeCompare(b.name)) };
+  return { kyc: kycOne(ctx, k, role), groupBasis: isStaff(ctx, role) ? basisOne(ctx, k) : null, debtorCase: isStaff(ctx, role) ? caseOne(ctx, k) : null, vessels: vessels.sort((a, b) => a.name.localeCompare(b.name)) };
 }
 
 // ───────────── 다섯 이름(G-044) ─────────────
@@ -495,6 +501,96 @@ export async function bizCheck(ctx: Ctx, role: RoleId, fp: string): Promise<BizC
   };
 }
 
+// ───────────── 채무자 여섯 경우(A-104) ─────────────
+type CaseRow = { debtor_key: string; kase: number; basis: string; by_role: string; ts: number };
+const caseView = (ctx: Ctx, r: CaseRow): DebtorCase => ({ debtorKey: r.debtor_key, kase: r.kase as CaseNo, basis: r.basis, by: r.by_role, byLabel: ctx.role(r.by_role as RoleId)?.label, ts: r.ts });
+function caseOne(ctx: Ctx, key: string): DebtorCase | null {
+  const r = db(ctx).prepare('SELECT * FROM debtor_cases WHERE debtor_key = ?').get(key) as CaseRow | undefined;
+  return r ? caseView(ctx, r) : null;
+}
+export function debtorCases(ctx: Ctx, role: RoleId): DebtorCase[] {
+  if (!isStaff(ctx, role)) fail(403, 'RoleNotAllowed', '채무자 분류는 매입 금융회사 쪽(관리자·운영자·심사 담당)이 봅니다.');
+  return (db(ctx).prepare('SELECT * FROM debtor_cases').all() as CaseRow[]).map((r) => caseView(ctx, r));
+}
+export function saveDebtorCase(ctx: Ctx, role: RoleId, key: string, body: DebtorCaseInput) {
+  if (!isStaff(ctx, role)) fail(403, 'RoleNotAllowed', '채무자 분류는 매입 금융회사 쪽(관리자·운영자·심사 담당)이 적습니다.');
+  const k = (key ?? '').toLowerCase();
+  if (!ctx.store.debtor(k)) fail(404, 'DebtorNotFound', '그런 채무자가 없습니다.');
+  const kase = Number(body?.kase);
+  if (!CASE_NOS.includes(kase as CaseNo)) fail(400, 'BadInput', '경우는 1~6 가운데 하나입니다(기획 4.3절).');
+  const basis = String(body?.basis ?? '').trim().slice(0, 160);
+  if (!basis) fail(400, 'BadInput', '무엇을 보고 나눴는지(서류 이름) 적으세요.');
+  db(ctx).prepare(`INSERT INTO debtor_cases (debtor_key, kase, basis, by_role, ts) VALUES (?, ?, ?, ?, ?)
+    ON CONFLICT(debtor_key) DO UPDATE SET kase = excluded.kase, basis = excluded.basis, by_role = excluded.by_role, ts = excluded.ts`).run(k, kase, basis, role, nowSec());
+  ctx.store.audit({ ts: nowSec(), fp: null, subject: k, role, action: 'debtor_case', label: `채무자 분류: ${DEBTOR_CASES[kase as CaseNo].name}(체인 밖)`, tx: null, ok: 1, error: null });
+  return { ok: true as const, tx: '', debtorCase: caseOne(ctx, k)! };
+}
+
+// ───────────── 수납 계좌 조회 동의(A-047) ─────────────
+type AcctRow = { supplier: string; dated: string; scope: string; by_role: string; ts: number };
+const acctView = (ctx: Ctx, r: AcctRow): AccountConsent => ({
+  supplier: r.supplier, supplierLabel: ctx.label(r.supplier), dated: r.dated, scope: r.scope, by: r.by_role, byLabel: ctx.role(r.by_role as RoleId)?.label, ts: r.ts,
+});
+/** 업체는 자기 것, 매입 금융회사 쪽은 전부 */
+export function accountConsents(ctx: Ctx, role: RoleId): AccountConsent[] {
+  const kind = ctx.role(role).kind;
+  const rows = db(ctx).prepare('SELECT * FROM account_consents ORDER BY ts').all() as AcctRow[];
+  if (isStaff(ctx, role)) return rows.map((r) => acctView(ctx, r));
+  if (kind === 'supplier') { const me = ctx.pubkey(role).toBase58(); return rows.filter((r) => r.supplier === me).map((r) => acctView(ctx, r)); }
+  return fail(403, 'RoleNotAllowed', '수납 계좌 조회 동의는 그 업체와 매입 금융회사 쪽만 봅니다.');
+}
+/** 업체가 자기 계좌에 대해 적거나, 관리자가 받은 동의서를 보고 적는다 */
+export function saveAccountConsent(ctx: Ctx, role: RoleId, body: AccountConsentInput) {
+  const kind = ctx.role(role).kind;
+  let supplier: string;
+  if (kind === 'supplier') supplier = ctx.pubkey(role).toBase58();
+  else if (kind === 'admin') {
+    const t = String(body?.supplier ?? '');
+    const r = ctx.roleDefs().find((x) => x.kind === 'supplier' && (x.id === t || ctx.pubkey(x.id as RoleId).toBase58() === t));
+    if (!r) fail(400, 'BadInput', 'supplier(업체 역할 id 나 공개 키)가 필요합니다.');
+    supplier = ctx.pubkey(r!.id as RoleId).toBase58();
+  } else return fail(403, 'RoleNotAllowed', '수납 계좌 조회 동의는 업체나 매입 금융회사(관리자)가 적습니다.');
+  const scope = String(body?.scope ?? '').trim().slice(0, 160);
+  if (!scope) fail(400, 'BadInput', '조회 범위(계좌·기간·건)를 적으세요.');
+  const dated = /^\d{4}-\d{2}-\d{2}$/.test(body?.dated ?? '') ? body.dated! : dateAgo(0);
+  db(ctx).prepare(`INSERT INTO account_consents (supplier, dated, scope, by_role, ts) VALUES (?, ?, ?, ?, ?)
+    ON CONFLICT(supplier) DO UPDATE SET dated = excluded.dated, scope = excluded.scope, by_role = excluded.by_role, ts = excluded.ts`).run(supplier, dated, scope, role, nowSec());
+  ctx.store.audit({ ts: nowSec(), fp: null, subject: supplier, role, action: 'account_consent', label: `수납 계좌 조회 동의 기록: ${dated}, ${scope}(체인 밖)`, tx: null, ok: 1, error: null });
+  const r = db(ctx).prepare('SELECT * FROM account_consents WHERE supplier = ?').get(supplier) as AcctRow;
+  return { ok: true as const, tx: '', consent: acctView(ctx, r) };
+}
+
+// ───────────── 송장 판본 장부(A-059) ─────────────
+const CLOSE_WHY: Record<string, string> = { cancel_unadvanced: '선지급 전 취소', resolve_dispute: '분쟁 인용(채권 취소)', dismiss_unadvanced_dispute: '분쟁 기각(선지급 전)' };
+export async function invoiceVersions(ctx: Ctx, role: RoleId, fp: string): Promise<InvoiceVersions> {
+  const { s, n, fp: f } = await loadNote(ctx, fp);
+  ownerOrStaff(ctx, role, n, '송장 판본');
+  const row = ctx.store.note(f);
+  const invoiceNo = row?.invoice_no ?? '';
+  const supplier = n.supplier.toBase58();
+  const same = ctx.store.notes().filter((r) => r.supplier === supplier && (r.invoice_no ?? '') === invoiceNo && s.notes.has(r.fp))
+    .sort((a, b) => a.created_ts - b.created_ts || a.fp.localeCompare(b.fp));
+  let prev: InvoiceVersion | null = null;
+  const versions: InvoiceVersion[] = [];
+  for (const [i, r] of same.entries()) {
+    const cn = s.notes.get(r.fp)!;
+    const status = STATUS_NAME_KO(cn.status);
+    const sha = ctx.store.filesOf(r.fp).filter((x) => x.kind === 'invoice').at(-1)?.sha256 ?? null;
+    const closing = ctx.store.auditOf(r.fp).filter((a) => a.ok && CLOSE_WHY[a.action]).at(-1);
+    const cancelled = cn.status === ST.CANCELLED;
+    const reason = i === 0 ? '첫 등록' : prev && prev.closedTs ? `재등록(앞 판본 ${prev.closedWhy ?? '닫힘'} 뒤)` : '재등록(앞 판본이 아직 열려 있음)';
+    const v: InvoiceVersion = {
+      no: i + 1, fp: r.fp, status, registeredTs: r.created_ts, invoiceSha: sha, prevSha: prev?.invoiceSha ?? null, reason,
+      closedTs: cancelled ? (closing?.ts ?? null) : null, closedWhy: cancelled ? (closing ? CLOSE_WHY[closing.action] : '취소') : null, current: false,
+    };
+    versions.push(v); prev = v;
+  }
+  const live = versions.filter((v) => !v.closedWhy);
+  const cur = live.at(-1) ?? versions.at(-1);
+  if (cur) cur.current = true;
+  return { invoiceNo, supplier, versions, note: INVOICE_VERSIONS_NOTE };
+}
+
 // ───────────── 측정 세 지표 ─────────────
 export async function measures(ctx: Ctx, role: RoleId): Promise<Measures> {
   if (!isStaff(ctx, role)) fail(403, 'RoleNotAllowed', '측정 지표는 매입 금융회사 쪽(관리자·운영자·심사 담당)이 봅니다.');
@@ -553,6 +649,11 @@ export function registerRecordRoutes(route: RouteFn, ctx: Ctx) {
   route('POST', '/api/records/views/:fp', async (r) => ({ ok: true, tx: '', views: await docViews(ctx, r.role, r.params.fp, true) }));
   route('GET', '/api/records/biz-check/:fp', async (r) => bizCheck(ctx, r.role, r.params.fp));
   route('GET', '/api/records/measures', async (r) => measures(ctx, r.role));
+  route('GET', '/api/records/debtor-cases', async (r) => debtorCases(ctx, r.role));
+  route('POST', '/api/records/debtor-case/:key', async (r) => saveDebtorCase(ctx, r.role, r.params.key, r.body ?? {}));
+  route('GET', '/api/records/account-consent', async (r) => accountConsents(ctx, r.role));
+  route('POST', '/api/records/account-consent', async (r) => saveAccountConsent(ctx, r.role, r.body ?? {}));
+  route('GET', '/api/records/invoice-versions/:fp', async (r) => invoiceVersions(ctx, r.role, r.params.fp));
   route('GET', '/api/masters/:key', async (r) => masterNames(ctx, r.role, r.params.key));
   route('DELETE', '/api/masters/:key', async (r) => eraseMasterNames(ctx, r.role, r.params.key));
 }

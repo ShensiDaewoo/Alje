@@ -3,6 +3,7 @@ import { Link } from 'wouter';
 import type { ApiError, BankApplyResult, BankStatementResult, MatchProposal, NoteX } from '../../api/types';
 import { ApiFailure } from '../../api/types';
 import { Dialog, MoneyMove } from '../../components/Dialog';
+import { AccountConsentWarning } from '../../components/Records';
 import { RoleHint } from '../../components/Shell';
 import { ErrorBox, Panel, Spinner, Tag } from '../../components/ui';
 import { toCsv } from '../../lib/csv';
@@ -67,6 +68,8 @@ export function Bank() {
   };
 
   const chosen = res?.proposals.filter((p) => sel.has(p.row)) ?? [];
+  // 둘째 길(업체 계좌로 받아 대조): 고른 줄의 업체에 수납 계좌 조회 동의 기록이 없으면 경고(A-047, 막지 않음)
+  const chosenSuppliers = chosen.map((p) => (p.fp ? byFp.get(p.fp)?.supplier : undefined)).filter((x): x is NonNullable<typeof x> => Boolean(x));
   const apply = async () => {
     setConfirm(false); setBusy('apply'); setErr(null);
     try {
@@ -112,6 +115,7 @@ export function Bank() {
       </div>
       <ErrorBox error={err} />
 
+      {res && sel.size > 0 && <AccountConsentWarning suppliers={chosenSuppliers} />}
       {res && (
         <Panel title="대조 결과" meta={`${res.proposals.length}줄 · ${sel.size}줄 고름`} className="flush"
           actions={<button type="button" className="btn route" disabled={!sel.size || busy !== null} onClick={() => setConfirm(true)} data-testid="bank-apply">{busy === 'apply' && <Spinner />}고른 {sel.size}줄 상환 넣기</button>}>
@@ -147,6 +151,7 @@ export function Bank() {
 
       <Dialog open={confirm} title={`상환 ${chosen.length}건을 금고에 넣습니다`} onClose={() => setConfirm(false)}
         footer={<><button type="button" className="btn secondary" onClick={() => setConfirm(false)}>그만두기</button><button type="button" className="btn route" onClick={apply} data-confirm="bank-apply">상환 넣기</button></>}>
+        <AccountConsentWarning suppliers={chosenSuppliers} />
         <p>줄마다 상환 거래 하나를 보냅니다. 액면을 다 받은 채권은 닫히고, 받은 돈은 아래 차례로 나뉩니다.</p>
         <MoneyMove rows={[
           ['합계 입금', <b className="num" key="a">{usd(chosen.reduce((a, p) => a + p.amount.usd, 0))}</b>],

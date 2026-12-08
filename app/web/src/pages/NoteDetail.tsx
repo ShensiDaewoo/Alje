@@ -6,7 +6,7 @@ import { homeOf } from '../components/Shell';
 import { ErrorBox, Fig, GradeBadge, Ledger, Loading, Panel, Spinner, StatusChip, Tag } from '../components/ui';
 import { nextStepText, plannedSteps, Wake } from '../components/Wake';
 import { LinkTable, UnpaidChip } from '../components/DemoParts';
-import { KycFlag, NotePartiesPanel, NoteStates, seesUnpaid, ShortConsentPanel } from '../components/Records';
+import { InvoiceVersionsPanel, KycFlag, NotePartiesPanel, NoteStates, seesUnpaid, ShortConsentPanel } from '../components/Records';
 import { readFileForUpload } from '../lib/files';
 import { chainTime, pct, relDays, short, usd } from '../lib/format';
 import { useChainNow, useData, useSession } from '../lib/session';
@@ -118,6 +118,7 @@ export function NoteDetailPage({ fp }: { fp: string }) {
           <NoteStates n={n} mine={mine} now={now} />
           <ShortConsentPanel n={n} mine={mine} />
           <NotePartiesPanel n={n} mine={mine} />
+          <InvoiceVersionsPanel n={n} mine={mine} />
           <SevenQuestions n={n} />
           <Files n={n} mine={mine} />
           {n.offchain?.permitFields && (
