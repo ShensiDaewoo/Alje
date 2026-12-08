@@ -110,7 +110,7 @@ await step('업체 A: 대시보드', async () => {
 });
 await step('업체 A: 허가서 올리기 1단계(합성 값)', async () => {
   await go(page, '/s/new');
-  await page.click('text=합성 값 채우기');
+  await page.getByRole('button', { name: '합성 값 채우기' }).click();
   permitNo = await page.inputValue('#permitNo');
   vesselId = (await page.inputValue('#vesselName')).replace(/^합성선\s*/, 'SYN-');
   await shot(page, 'd-wizard-1');
@@ -296,7 +296,7 @@ await step('투자자: 예치', async () => {
 await step('공개: 개요와 채무자', async () => {
   await role(page, 'public');
   await go(page, '/p');
-  await page.waitForSelector('text=채무자(발주 회사 그룹)');
+  await page.waitForSelector('table >> text=관리회사 M(합성)');
   await page.click('table >> text=관리회사 M(합성)');
   await page.waitForSelector('.gauge');
   await shot(page, 'd-public-debtor');
@@ -312,7 +312,7 @@ await step('업체 A: 표 한 줄 붙여넣기(B-020)', async () => {
   if ((await page.locator('[data-origin=pasted]').count()) !== 7) throw new Error('가져옴 표시가 일곱 칸이 아님');
   await shot(page, 'd-wizard-paste');
   await go(page, '/s/new');
-  await page.click('text=합성 값 채우기');
+  await page.getByRole('button', { name: '합성 값 채우기' }).click();
   await page.waitForFunction(() => (document.querySelector('#vesselName')?.value ?? '').includes('S-08'));
   await page.click('text=다음: 사진 가리기');
   await page.click('text=합성 견본으로 해 보기');
@@ -359,7 +359,7 @@ await step('휴대폰: 업체 대시보드·허가서·채권', async () => {
   const over = await mp.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
   if (over > 1) throw new Error(`가로로 ${over}px 넘침`);
   await go(mp, '/s/new');
-  await mp.click('text=합성 값 채우기');
+  await mp.getByRole('button', { name: '합성 값 채우기' }).click();
   await shot(mp, 'm-wizard-1');
   await mp.click('text=다음: 사진 가리기');
   await mp.click('text=합성 견본으로 해 보기');
@@ -377,6 +377,7 @@ await step('휴대폰: 업체 대시보드·허가서·채권', async () => {
   await shot(mp, 'm-supplier-notes');
   const nfp = await mp.locator('[data-fp]').first().getAttribute('data-fp');
   await go(mp, '/notes/' + nfp);
+  await mp.click('text=채권 및 증빙 상세'); // 휴대폰 기본 화면(시안 08)은 요약만 보인다
   await mp.waitForSelector('.wake');
   await shot(mp, 'm-note-detail');
   const over3 = await mp.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);

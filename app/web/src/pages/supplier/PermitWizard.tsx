@@ -165,16 +165,16 @@ export function PermitWizard() {
       <div className="wiz-head">
         <Sec title={<><span className="web-only">{STEPS[step - 1]}</span><span className="m-only">{['허가서 칸', '개인정보 가리기', '송장 줄', '보내는 것'][step - 1]}</span></>} meta={<span className="steps-inline" aria-hidden="true">{STEPS.map((x, i) => <span key={x} className={i + 1 === step ? 'on' : ''}>{i > 0 ? '→ ' : ''}{i + 1} {x}</span>)}</span>} />
         {step > 1 && usedSynthetic.current && <span className="wiz-syn m-only">합성 견본</span>}
-        {step === 1 && <button type="button" className="btn small secondary wiz-fill" onClick={fillSynthetic} aria-label="합성 값 채우기"><span className="web-only">합성 값 채우기</span><span className="m-only" aria-hidden="true">합성 견본</span></button>}
+        
       </div>
       <p className="wiz-sub m-only">{['세관 적재허가서의 칸을 옮겨 적습니다.', '원본은 브라우저 밖으로 나가지 않습니다. 주민등록번호·주소 칸을 검은 상자로 덮으세요.', '송장 수신인과 액면을 줄마다 적습니다.', '보내기 전에 내용을 확인합니다.'][step - 1]}</p>
 
 
       {/* 1. 서식 칸 */}
       <section hidden={step !== 1} aria-label="허가서 칸">
-        <PasteRow vessels={vessels} onApply={applyPaste} />
+        <div className="wiz-main">
         <div className="form-sheet">
-          <div className="ttl"><span>외국 선박용품등 적재허가(신청)서</span><span className="small sub" style={{ fontWeight: 400 }}>칸 이름과 번호는 서식 그대로입니다 · 굵은 칸이 채권의 열쇠</span></div>
+          <div className="ttl"><span>외국 선박용품등 적재허가(신청)서</span><button type="button" className="wiz-fill" onClick={fillSynthetic} aria-label="합성 값 채우기">합성 견본</button></div>
           <div className="cell key c-full"><Fld origin={origin.permitNo} id="permitNo" no="①" label="신청번호(허가번호)" value={f.permitNo} onChange={set('permitNo')} err={touched ? errs.permitNo : undefined} mono placeholder="2026-030C0123-01-00042" help="채권 지문의 재료입니다. 같은 허가 줄은 두 번 올라가지 않습니다" /></div>
           <div className="cell"><Fld origin={origin.bizRegNo} id="bizRegNo" no="⑥" label="사업자등록번호" value={f.bizRegNo} onChange={set('bizRegNo')} err={touched ? errs.bizRegNo : undefined} mono placeholder="000-00-00000" help="회원 확인용. 심사 담당이 대조합니다" /></div>
           <div className="cell key"><Fld origin={origin.entryNo} id="entryNo" no="⑨" label="최종입항신고번호" value={f.entryNo} onChange={set('entryNo')} err={touched ? errs.entryNo : undefined} mono help="그 배의 그 기항을 가리킵니다. 공개 입항 기록과 맞춥니다" /></div>
@@ -192,22 +192,6 @@ export function PermitWizard() {
           </div>
           <div className="cell"><Fld origin={origin.nationality} id="nationality" no="⑬" label="국적" value={f.nationality} onChange={set('nationality')} err={touched ? errs.nationality : undefined} help="선적국 등급. 우선특권 인정 선적국이 아니면 5%p 깎습니다" /></div>
           <div className="cell c-full"><Fld origin={origin.totalUsd} id="totalUsd" label="금액합계(US$)" value={f.totalUsd} onChange={set('totalUsd')} err={touched ? errs.totalUsd : undefined} inputMode="decimal" placeholder="9,600" help="허가 건 전체 금액. 송장 줄 액면의 합이 이 값을 넘지 못합니다" /></div>
-          <div className="cell c-web">
-            <div className="field">
-              <label htmlFor="permitDate">허가일자 <span className="sub" style={{ fontWeight: 400 }}>(세관 기재란 · 선택)</span>{origin.permitDate && <OriginTag o={origin.permitDate} />}</label>
-              <input id="permitDate" className="input" type="date" value={f.permitDate} onChange={set('permitDate')} />
-              <span className="help">양식 7의 적재 허가 일자로 씁니다. 비우면 허가서를 올린 날로 적습니다.</span>
-            </div>
-          </div>
-          <div className="cell c-web">
-            <div className="field">
-              <label htmlFor="loadingDone">적재완료여부 <span className="sub" style={{ fontWeight: 400 }}>(세관 기재란 · 선택)</span></label>
-              <select id="loadingDone" className="select" value={f.loadingDone} onChange={(e) => { touch(); setOrigin((o) => ({ ...o, loadingDone: 'typed' })); setF((x) => ({ ...x, loadingDone: e.target.value as Fields['loadingDone'] })); }}>
-                <option value="">적지 않음</option><option value="yes">완료로 적힘</option><option value="no">미완료로 적힘</option>
-              </select>
-              <span className="help">업체가 옮겨 적은 값입니다. 체인에 보내지 않고, 선적 확인(④)은 계속 미확인입니다.</span>
-            </div>
-          </div>
           <div className="cell wide c-master">
             <div className="lab" style={{ fontWeight: 600, fontSize: 13, color: 'var(--ink-2)', marginBottom: 6 }}>선장 물품인수 확인란</div>
             <div className="grid-2e" style={{ gap: 10 }}>
@@ -228,6 +212,29 @@ export function PermitWizard() {
         <div className="wiz-nav">
           <span className="small sub"><span className="web-only">허가서 칸은 체인 밖(앱 서버)에 둡니다. 체인에는 허가 지문과 줄마다의 채권만 올라갑니다. <Tag kind="offchain" /></span><span className="m-only">허가서 칸은 앱 서버에 보관됩니다.</span></span>
           <button type="button" className="btn route" onClick={() => { setTouched(true); if (step1ok) setStep(2); }}>다음: 사진 가리기</button>
+        </div>
+        </div>
+        <div className="wiz-extra">
+          <Sec title="더 적을 칸(선택)" meta="세관 기재란 · 표 붙여넣기" />
+          <div className="form-sheet extra">
+          <div className="cell c-web">
+            <div className="field">
+              <label htmlFor="permitDate">허가일자 <span className="sub" style={{ fontWeight: 400 }}>(세관 기재란 · 선택)</span>{origin.permitDate && <OriginTag o={origin.permitDate} />}</label>
+              <input id="permitDate" className="input" type="date" value={f.permitDate} onChange={set('permitDate')} />
+              <span className="help">양식 7의 적재 허가 일자로 씁니다. 비우면 허가서를 올린 날로 적습니다.</span>
+            </div>
+          </div>
+          <div className="cell c-web">
+            <div className="field">
+              <label htmlFor="loadingDone">적재완료여부 <span className="sub" style={{ fontWeight: 400 }}>(세관 기재란 · 선택)</span></label>
+              <select id="loadingDone" className="select" value={f.loadingDone} onChange={(e) => { touch(); setOrigin((o) => ({ ...o, loadingDone: 'typed' })); setF((x) => ({ ...x, loadingDone: e.target.value as Fields['loadingDone'] })); }}>
+                <option value="">적지 않음</option><option value="yes">완료로 적힘</option><option value="no">미완료로 적힘</option>
+              </select>
+              <span className="help">업체가 옮겨 적은 값입니다. 체인에 보내지 않고, 선적 확인(④)은 계속 미확인입니다.</span>
+            </div>
+          </div>
+          </div>
+        <PasteRow vessels={vessels} onApply={applyPaste} />
         </div>
       </section>
 

@@ -37,7 +37,7 @@ export function SupplierDashboard() {
           {!detail ? (
           <div className="dash-brief">
               <section className="d-todo brief" aria-labelledby="d-todo-b">
-                <Sec title="내가 할 일" id="d-todo-b" meta={<span className="m-only">합성 데이터</span>} />
+                <Sec title="내가 할 일" id="d-todo-b" meta="합성 데이터" />
                 <div className="card d-card">
                   {todo.length === 0 ? (
                     <div className="todo-none"><span className="ico-sq lg"><Icon name="check" stroke={2.4} /></span><div><b>지금 할 일이 없습니다.</b><span className="muted">인수증 첨부 · 수금 신고 대기 없음</span></div></div>

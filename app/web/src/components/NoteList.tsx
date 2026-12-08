@@ -45,7 +45,7 @@ export function NoteList({ notes, showActions = false, showSupplier = false, fil
 }) {
   const [f, setF] = useState('all');
   const [q, setQ] = useState('');
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(!six);
   const now = useChainNow(2000);
   const set = six ? SIX : FILTERS;
   const list = useMemo(() => {
@@ -56,15 +56,16 @@ export function NoteList({ notes, showActions = false, showSupplier = false, fil
   }, [notes, f, q, now, set, limit]);
   const counts = useMemo(() => Object.fromEntries(set.map((x) => [x.id, notes.filter((n) => x.match(n, now)).length])), [notes, now, set]);
   const cur = set.find((x) => x.id === f) ?? set[0];
+  const isOpen = open || f !== 'all';
 
   return (
-    <div className={`notelist${pills ? ' pills' : ''}${open || f !== 'all' ? ' f-open' : ''}`}>
+    <div className={`notelist${pills ? ' pills' : ''}${isOpen ? ' f-open' : ''}`}>
       {filterable && (
         <div className="nl-tools">
           <label className="searchbox"><Icon name="search" size={22} stroke={2.2} /><span className="sr-only">배, 채무자, 허가번호로 찾기</span>
             <input type="search" placeholder="배·채무자·허가번호 검색" aria-label="배, 채무자, 허가번호로 찾기" value={q} onChange={(e) => setQ(e.target.value)} />
           </label>
-          <div className="nl-fbar"><b>{cur.label} {list.length}건</b><button type="button" className="btn secondary" aria-expanded={open} onClick={() => setOpen(true)}>상태 필터 <Chev /></button></div>
+          <div className="nl-fbar"><b>{cur.label} {list.length}건</b><button type="button" className="btn secondary" aria-expanded={open} onClick={() => setOpen(true)}><span className="web-only">상태 필터 / 상세 보기</span><span className="m-only">상태 필터</span> <Chev /></button></div>
           <div className="filters" role="group" aria-label="상태로 거르기">
             {set.map((x) => (
               <button key={x.id} type="button" aria-pressed={f === x.id} onClick={() => setF(x.id)}>{x.label} <span className="num">{counts[x.id]}</span></button>
@@ -79,7 +80,7 @@ export function NoteList({ notes, showActions = false, showSupplier = false, fil
           : (empty ?? <Empty title="해당하는 채권이 없습니다" />)
       ) : (
         <ul className="list listcard">
-          <li aria-hidden="true"><div className="nrow nrow-head"><span>배 · 허가 줄</span><span>허가번호</span><span>돈 낼 회사</span><span className="amt">액면</span><span>상태</span></div></li>
+          <li aria-hidden="true"><div className="nrow nrow-head"><span>{isOpen ? '배 · 허가 줄' : '선박 · 줄 번호'}</span><span>허가번호</span><span className="c-debtor">돈 낼 회사</span><span className="amt">{isOpen ? '액면' : '금액'}</span><span>상태</span></div></li>
           {list.map((n) => (
             <li key={n.fp}>
               <Link href={`/notes/${n.fp}`} className="nrow" data-fp={n.fp}>

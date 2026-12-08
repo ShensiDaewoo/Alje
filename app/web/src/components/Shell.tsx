@@ -190,6 +190,12 @@ export function Shell({ children }: { children: ReactNode }) {
         <div className={`statusbox${statusOpen ? '' : ' closed'}`} aria-hidden={!statusOpen}>
           <RolePicker />
           <div className="row between"><Clock /><Lamp /></div>
+          {kind === 'supplier' && (
+            <nav className="more-nav" aria-label="더 보기">
+              {nav.slice(5).map((n) => <Link key={n.href} href={n.href} className="nav"><Icon name={n.icon} />{n.label}</Link>)}
+              <a className="nav" href="./replay/index.html" target="_blank" rel="noreferrer"><Icon name="replay" />실행 기록 재생</a>
+            </nav>
+          )}
           <div className="note" role="note">
             <b>시연: 서버가 역할별 시험 키로 서명합니다</b>
             자료는 모두 합성입니다. 지갑 서명은 설계 단계입니다.
@@ -202,10 +208,10 @@ export function Shell({ children }: { children: ReactNode }) {
         <nav className="sidenav" aria-label="역할 메뉴">
           <span className="swoosh" aria-hidden="true" />
           <div className="who"><b>{SHORT[roleId] ?? role?.label}</b><span>{role?.label ?? ''}</span></div>
-          {nav.map((n) => n.external
+          {(kind === 'supplier' ? nav.slice(0, 5) : nav).map((n) => n.external
             ? <a key={n.href} className="nav" href={n.href} target="_blank" rel="noreferrer"><Icon name={n.icon} />{n.label}</a>
             : <Link key={n.href} href={n.href} className="nav" aria-current={isOn(n.href) ? 'page' : undefined}><Icon name={n.icon} on={isOn(n.href)} />{n.label}</Link>)}
-          {kind !== 'public' && <><div className="sep" /><a className="nav" href="./replay/index.html" target="_blank" rel="noreferrer"><Icon name="replay" />실행 기록 재생</a></>}
+          {kind !== 'public' && kind !== 'supplier' && <><div className="sep" /><a className="nav" href="./replay/index.html" target="_blank" rel="noreferrer"><Icon name="replay" />실행 기록 재생</a></>}
         </nav>
 
         <main className="content" id="main">

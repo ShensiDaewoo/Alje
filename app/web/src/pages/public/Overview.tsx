@@ -18,10 +18,10 @@ export function PublicOverview() {
   return (
     <div className="page pub">
       <Hero title="공개조회" sub={<><span className="m-only">선박·채무자의 결제 이력을 확인하세요.</span><span className="web-only">선박과 채무자의 결제 이력을 확인하세요.</span></>} />
-      <Sec title={<><span className="m-only">{full ? '공개 조회' : '조회 대상'}</span><span className="web-only">결제 이력 기준</span></>} meta="합성 데이터" />
-      <p className={`sec-lead${full ? '' : ' pub-lead-brief'}`}><span className="m-only">선박과 채무자의 결제 이력을 확인하세요.</span><span className="web-only">배 점수는 기록용 · 채무자 점수로 선지급 비율 산정</span></p>
+      <Sec title={<><span className="m-only">{full ? '공개 조회' : '조회 대상'}</span><span className="web-only">{full ? '결제 이력 기준' : '결제 이력 조회'}</span></>} meta={full ? '합성 데이터' : <><span className="m-only">합성 데이터</span><button type="button" className="btn secondary pub-full web-only" aria-expanded="false" onClick={() => setFull(true)}>금융·조회 상세 ›</button></>} />
+      <p className={`sec-lead${full ? '' : ' pub-lead-brief'}`}><span className="m-only">선박과 채무자의 결제 이력을 확인하세요.</span><span className="web-only">선박 점수는 기록용 · 채무자 점수는 선지급 비율 산정용</span></p>
       <ErrorBox error={error} />
-      <div className="web-only">
+      <div className="web-only pub-stats" hidden={!full}>
         {!pool ? <Loading /> : (
           <div className="stat4">
             <div className="st"><div className="k">풀 현금</div><div className="v num">USD {Math.round(pool.poolCash.usd).toLocaleString('en-US')}</div></div>
@@ -38,7 +38,7 @@ export function PublicOverview() {
       <button type="button" className="pub-count m-only" aria-expanded={full} onClick={() => setFull((v) => !v)} hidden={full}><b>{by === 'vessel' ? `선박 ${(vessels ?? []).length}건` : `채무자 ${(debtors ?? []).length}건`}</b><span>{by === 'vessel' ? '거래 이력 참고용' : '선지급 비율 산정'}</span></button>
       <div className={`pub-grid by-${by}${full ? '' : ' brief'}`}>
         <section className="card pub-card pub-debtor" aria-labelledby="pub-d-h">
-          <Sec id="pub-d-h" title={<><span className="web-only">채무자 (발주 회사 그룹)</span><span className="m-only">채무자 조회</span></>} meta={<span className="m-only">{(debtors ?? []).length}건</span>} />
+          <Sec id="pub-d-h" title={<><span className="web-only">{full ? '채무자 (발주 회사 그룹)' : '채무자'}</span><span className="m-only">채무자 조회</span></>} meta={<span className="m-only">{(debtors ?? []).length}건</span>} />
           <p className="sec-lead web-only">관문 2: 확인된 채무자 앞 송장만 매입</p>
           <div className="tbl-wrap web-only">
             <table className="tbl">
