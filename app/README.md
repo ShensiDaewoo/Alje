@@ -122,10 +122,10 @@ npm run dev        # 검증기 + 프로그램 적재 + 초기화 + 합성 자료
 
 | 역할 | 첫 화면 | 하는 일 |
 |---|---|---|
-| 업체 A·B | `#/s` 대시보드 | 허가서 올리기(표 한 줄 붙여넣기 또는 서식 칸 → 사진 가리기 → 송장 줄과 「지금 사면」 미리보기 → 등록 → 양식 7 한 행 미리보기), 인수증 붙이기, 수금 신고, 보완 요청 회신, 양식 7 초안(`#/s/report`), 내 장부 맞춰 보기·배 제재 명단 확인(`#/s/ledger`), 시연 측정 칸 |
+| 업체 A·B | `#/s` 대시보드 | 허가서 올리기(표 한 줄 붙여넣기 또는 서식 칸 → 사진 가리기 → 송장 줄과 「지금 사면」 미리보기 → 등록 → 양식 7 한 행 미리보기), 인수증 붙이기, 수금 신고, 보완 요청 회신, 양식 7 초안(`#/s/report`), 내 장부 맞춰 보기·배 제재 명단 확인(`#/s/ledger`), 외상 장부와 묶음 내려받기(`#/s/receivables`), 시연 측정 칸 |
 | 심사 담당 1·2 | `#/a` 서명 대기열 | 대조 화면(가린 사본 ↔ 적은 값, 허가 지문 다시 맞추기, 일곱 질문과 ⑦·외부 양도 점검표, 보완 요청), 대조·입금 확인·분쟁 서명 |
 | 운영자(`att0`) | `#/a/vessels` 입항 확인 | 공개 입항 기록과 맞춘 입항 서명(검증 자리 0), 배 심사. 배 화면(`#/p/vessels/:key`)에서 출항 서명과 합성 공개 입항 기록 넣기(체인 밖, 시연) |
-| 매입 금융회사(`admin`) | `#/o` 선지급 | 선지급(매입 보류·보완 대기인 줄은 화면이 막는다), 은행 내역 CSV 후보 찾기 → 줄마다 확인해 반영, 채권 관리, 회원·투자자 승인, 설정·멈춤, 시연 측정 모음(`#/o/measure`) |
+| 매입 금융회사(`admin`) | `#/o` 선지급 | 선지급(매입 보류·보완 대기인 줄은 화면이 막는다), 은행 내역 CSV 후보 찾기 → 줄마다 확인해 반영, 채권 관리, 입금 미배분(`#/o/unallocated`), 양도 통지서(`#/o/notices`), 회원·투자자 승인, 설정·멈춤, 시연 측정 모음(`#/o/measure`) |
 | 투자자 · 투자자 2 · 후순위 | `#/i` 풀 | 풀 현황, 손실이 메워지는 순서, 예치·환매(투자자 2는 승인 전이라 예치가 거절된다), 후순위 준비금이 예치와 상환 때 적립에서 얼마씩 왔는지, 값 0인 지분 정리(누구나, 조건이 안 되면 단추가 막히고 까닭이 보인다), 늦게 반영한 상환 건수, 시범 풀 모의 손실표(`sim/results/pilot_v6.md`, 모의) |
 | 공개 | `#/p` 개요 | 배·채무자 이력과 등급, 채권 항적, 연체가 남은 배의 입항 경보(체인 이벤트 `ArrivalAlert`), 실제 기록 한 줄(시연선 V-01, 체류 21.9시간만). 만기와 유예가 지난 선지급 채권의 연체 표시. 공개 화면은 채권 화면까지 업체 이름을 가린다. 공용 등록부 설계 시연(`#/p/registry`): 합성 금융회사 둘이 같은 지문을 잡으면 먼저 잡은 쪽만 되고, 목록 밖 키는 `NotFinancier`. 항적의 선지급과 이어져 있지 않다 |
 | 모든 역할 | `#/demo` 시연 장면 | 아래 「시연 장면」 |
@@ -195,7 +195,7 @@ node e2e/run.mjs --keep     # 시험 뒤에도 서버를 띄워 둔다(Ctrl-C �
 - `@playwright/test` 없이 `playwright` 라이브러리와 `node:test` 로 돈다. 라이브러리는 `NODE_PATH` 나 `/opt/node-tools/node_modules` 에서 찾는다. 브라우저는 머리 없이 띄운다.
 - 시험은 화면만 쓴다. 서버 API 는 준비를 기다릴 때(`/api/health`)만 부른다. 합성 자료는 `HJ_SEED_HISTORY=0`(첫 거래 하나만)이다.
 - 결과: 단계별 시간 요약을 찍고 `.data/e2e-out/summary.txt` 에도 남긴다. 실패하면 화면 사진이 `.data/e2e-out/fail/`, 서버 기록이 `.data/e2e-out/server.log` 에 있다. 하나라도 실패하면 0이 아닌 값으로 끝난다.
-- 여덟 파일: `01-happy`(허가서 → 닫힘, 양식 7 내려받기, 점수·유보금 변화), `02-rejections`(같은 줄 두 번, 대조 전 선지급, 승인 전 예치, 반영 기간 안 남의 연체 표시 두 번), `03-mobile`(390px 업체 마법사), `11-demo-scene`(시연 장면과 발표 숫자), `21-review`(허가 지문 다시 맞추기, 보완 요청 왕복, 매입 보류), `3a-public-registry`(공개 화면, 공용 등록부 시연, 값 0인 지분 정리, 입항 경보, 출항 서명), `41-supplier-paste`(표 한 줄 붙여넣기, 양식 7 한 행 미리보기, 시연 측정), `42-supplier-ledger`(390px 업체 장부 대조). 자세한 것은 `e2e/README.md`.
+- 열 파일: `01-happy`(허가서 → 닫힘, 양식 7 내려받기, 점수·유보금 변화), `02-rejections`(같은 줄 두 번, 대조 전 선지급, 승인 전 예치, 반영 기간 안 남의 연체 표시 두 번), `03-mobile`(390px 업체 마법사), `11-demo-scene`(시연 장면과 발표 숫자), `21-review`(허가 지문 다시 맞추기, 보완 요청 왕복, 매입 보류), `3a-public-registry`(공개 화면, 공용 등록부 시연, 값 0인 지분 정리, 입항 경보, 출항 서명), `41-supplier-paste`(표 한 줄 붙여넣기, 양식 7 한 행 미리보기, 시연 측정), `42-supplier-ledger`(390px 업체 장부 대조), `81-receivables`(외상 장부 390px·양도 통지서·입금 미배분), `82-bundles-mock`(같은 화면을 모의로). 자세한 것은 `e2e/README.md`.
 - 만기와 유예가 지나기를 기다리는 시간이 대부분이다(시연 하루 = 3초).
 
 ## 알려진 빈 곳
@@ -223,14 +223,23 @@ node e2e/run.mjs --keep     # 시험 뒤에도 서버를 띄워 둔다(Ctrl-C �
   - `POST /api/gate1/ledger` `{ permits, invoices, bank, aliases?, asof?, bankCharge? }`(CSV 글) → `tools/reconcile.py` 결과(`rows[].state`: `paid`·`paidLate`·`partial`·`unpaid`·`overdue`, `counts`, `unmatched`, `bundle`, `hold`, `markdown`, `csv`). 업체 역할만.
   - `POST /api/gate1/ledger/form7` 같은 입력 → `tools/form7.py` 의 양식 7 초안 CSV(BOM). 원화는 장부 `krw` 칸, 없으면 시연 환율(`krwFrom`).
 - **배 제재 명단 확인**(A-171, 심사 담당이 배 심사 서명에 쓸 값): `GET /api/gate1/screen?vessel=<선명·라벨>` 또는 `?imo=<7자리>`(`POST` 도 같은 몸). `tools/screen.py` 를 합성 명단(`tools/sample/maritime_sample.csv` + 제재 표시가 있는 합성선, 합성 IMO)에 돌려 `{ listHash(sha256), listRows, asOf, screenedAt, query, result: { imo, listed, detained, shadow_fleet, risks, sources } | null }` 를 준다. `GET /api/gate1/screen/list` 는 명단 해시·줄 수. 실제 명단의 상업 이용 라이선스는 [미].
+- **체인 밖 묶음과 장부**(`server/src/bundles.ts`·`notices.ts`·`unallocated.ts`, 형과 글 만들기는 `shared/bundles.ts`). 체인에 거래를 보내지 않는다(입금 배분의 반영만 기존 `repay_note`). 날짜는 시연 날짜(하루 = `secondsPerDay` 초를 오늘에서 거꾸로 센 날짜)다. 업체는 자기 것, 매입 금융회사(관리자·심사 담당)는 `?supplier=<역할 id 또는 공개 키>` 로 고른다.
+  - `GET /api/receivables`(G-034 외상 장부): 줄마다 납품일·배·허가 신청번호(가림)·줄·송장번호·발주 회사·액면·만기·①~⑦ 칩(④는 늘 미확인)·입금 상태(전액·부분·없음·만기 지남, `tools/reconcile.py`)·다음 할 일. 문구 「업체 자신의 장부입니다. 점수에 들어가지 않습니다. 줄이는 시간은 재지 않았습니다.」 `POST` 로 업체 은행 내역 CSV(`bank`)를 주면 그것으로 맞춘다.
+  - `GET /api/receivables/zero-rate?format=csv|zip`(G-036): 영세율 첨부 서류 목록 초안(원본 위치 칸)과 묶음(앱 서버가 가진 가린 사본·인수증과 sha256).
+  - `GET /api/receivables/overdue[?format=md]`(G-037): `tools/overdue_bundle.py` 로 만기 뒤 90일 이상·분쟁 아닌 송장만, 증빙 다섯(허가서·입항 기록·인수 확인·송장·입금 내역)과 해시, 사전 통지 초안, 이의 기간. 「등록 신청은 업체가 조회회사에 직접 합니다. 외국 법인 등록 가능 여부는 확인하지 않았습니다.」
+  - `GET /api/notes/:fp/bundle?format=md|zip|json`(G-038): 일곱 질문 묶음(그 업체·매입 금융회사). 질문마다 서류 이름·해시·대조자 자리·시각, 없으면 「미확인」. 머리말 「정족수는 매입 금융회사 안의 두 사람 확인 기록이고 독립 확인이 아닙니다.」
+  - `GET /api/export/party`(G-050): 내 채권·파일 해시·거래 서명 JSON. 서버 없이 `python3 tools/export_party.py --in 파일 [--bank 은행내역.csv]` 가 sha256 과 잔액을 다시 센다. 운영 종료 절차 전체는 시험하지 않았다.
+  - `GET /api/notices`, `GET /api/notices/:YYYY-MM[?format=md]`(G-051): 양도(선지급)한 채권을 달 × 공급업체–채무자 쌍으로 묶어 쌍마다 통지서 한 장. 확정일자 칸은 비우고(공증인이 채움) 종전 계좌가 기본이다. 통지서 sha256 은 체인 밖(`notice_hash` 는 설계).
+  - `GET|POST /api/unallocated`, `POST /api/unallocated/:id/split|apply|cancel`(G-035, 매입 금융회사): 은행 내역 줄을 미배분으로 묶고 송장별로 나눈다. 합이 입금액과 같을 때만 송장마다 같은 입금일·같은 송금 참조로 상환한다. 같은 송금 참조는 한 번만(은행 내역 대조와 같은 표). 나누는 동안의 보류는 앱 화면 표시이고 프로그램 상태가 아니다(`set_hold` 는 설계).
 - **시연 측정**(체인 밖, 같은 sqlite): `POST /api/metrics/registration` `{ ms, permitKey?, lines, fps, pastedFields, typedFields, synthetic }`(업체, 브라우저가 잰 첫 입력~등록 성공 시간. 이 업체의 채권 지문만 첫 완성 출력으로 센다), `POST /api/metrics/output` `{ kind: 'form7'|'ledger-csv'|'ledger-md'|'ledger-form7' }`, `GET /api/metrics/supplier?supplier=`(그 업체, 운영자·심사 담당), `GET /api/metrics/summary`(운영자·심사 담당). 줄인 시간을 뜻하지 않는다.
 - **이벤트**: `GET /api/events`(SSE). 거래가 들어가면 `data: {"type":"note"|"pool"|"vessel"|"tx","fp":...}` 를 보낸다.
 
 ## 시험
 
-`npm test` 는 lib 단위 시험 80개(명령 계정 목록을 `lib.rs` 와, 오류 표를 `errors.rs` 와 맞춰 본다. 공용 등록부 클라이언트 포함)와 API 시험 18개를 돈다. API 시험은 시험 포트(18899)에 검증기를 띄우고 `.data/test-api` 를 쓰며 끝나면 검증기를 끈다.
+`npm test` 는 lib 단위 시험 80개(명령 계정 목록을 `lib.rs` 와, 오류 표를 `errors.rs` 와 맞춰 본다. 공용 등록부 클라이언트 포함)와 API 시험 25개를 돈다. API 시험은 시험 포트(18899)에 검증기를 띄우고 `.data/test-api` 를 쓰며 끝나면 검증기를 끈다.
 - `api.test.ts`(7): 흐름(허가서 → 송장 줄 → 인수증 → 심사 담당 두 사람 대조 → 매입 금융회사 선지급 → 은행 CSV 대조·반영 → 닫힘, 풀 현금 증가, 배·채무자 점수 540), 거절(대조 전 선지급 `NoEvidence`, 같은 줄 두 번 `AlreadyInUse`, 반영 기간 전 남의 연체 표시: 첫 호출은 연체 원금에만 넣고 상태는 `advanced`·`impaired`, 다시 부르면 `PostingLagNotOver`, 승인 전 투자자의 예치 `AccountFrozen`), 관리자 키와 운영자 자리 0 키의 분리, 보완 요청 왕복.
+- `bundles.test.ts`(7): 한 허가 건 두 줄을 선지급한 뒤 외상 장부(④ 미확인, 업체 은행 내역으로 맞추기, 역할), 영세율 목록·묶음, 연체 묶음, 일곱 질문 묶음(머리말, 대조 자리, 역할), 당사자 기록(`tools/export_party.py` 가 다시 셈, 고친 파일은 거절), 양도 통지서(쌍마다 한 장, 확정일자 빈칸), 입금 미배분(합이 다르면 `SumMismatch`, 같으면 두 송장 닫힘, 같은 송금 참조 다시 못 씀).
 - `gate1.test.ts`(6): 업체 장부 대조, 장부에서 양식 7, 제재 명단 확인, 합성 IMO, 시연 측정.
 - `s3-public.test.ts`(4): 공용 등록부 시연, 값 0인 지분 정리의 거절, 입항 경보와 출항 서명, 실제 기록 한 줄(체류 시간만).
 - `scene.test.ts`(1): 시연 장면을 세우고 발표 숫자(3,360 · 70% · 1.2% 등)를 확인한다.
-- 화면 e2e 8개 묶음은 위 「e2e」, 모의 모드 점검 스크립트 2개(`web/scripts/smoke.mjs`, `smoke-public.mjs`)는 위 실행 표.
+- 화면 e2e 10개 묶음은 위 「e2e」, 모의 모드 점검 스크립트 2개(`web/scripts/smoke.mjs`, `smoke-public.mjs`)는 위 실행 표.

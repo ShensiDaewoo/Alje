@@ -7,12 +7,12 @@
 부산항에 들어온 외항선에 선용품을 실어 준 부산 업체는 대금을 나중에 받는다. 그 받을 돈이 외항선 납품 채권이다. 항적은 업체가 이미 세관에 내는 선박용품 적재허가서, 해양수산부가 공개하는 입항 기록, 발주서·송장·입금 내역을 한 거래로 묶어 증빙하고, 결제 결과를 배와 실제 채무자별로 나눠 쌓아 다음 외상 조건과 채권 매입 심사에 쓴다. 수리에는 적재허가서가 없어서 첫 대상은 선용품이다.
 
 > 부산 블록체인 해커톤 2026 · TRACK 01 Busan RWA
-> 상태(2026-12-07): 솔라나 프로그램 명령 35개, 오류 코드 52개. 프로그램 시험 126개(순수 계산 16, 통합 110)와 도구 시험 35개 통과. 통합 시험 110개는 실제 바이트코드로도 통과(.so 804,344바이트). 그중 둘은 해양수산부 PORT-MIS 공개 자료의 실제 입항·출항 시각으로 한 척을 처음부터 끝까지 돌린다(`tests/replay_busan.rs`. 채권과 허가번호는 합성이고 실제 배에는 연체·경보를 만들지 않는다). 하나는 관문 2 설정(채무자 확인 필수, 서류 대조, 첫 거래는 입금 날 대조 → 수금 신고 → 입금 확인 서명, 관리자 상환의 지연은 은행 입금일로)으로 돌고(구현), 다른 하나는 관문 2에서 쓰지 않는 선장 서명 85% 경로로 돈다. 로컬 검증기에서 전체 흐름 거래 143건 실행(의도한 거절 31건), 확인 77개 모두 일치(`runs/local-2026-12-03T18-21-39-606Z.json`). 6회차 모의 AI 코드 검토가 찾은 G1~G9 가운데 여덟 건을 고쳤고, G2(상환 직전 예치)는 알려진 위험으로 남겼다([보안 검토](docs/security-review.md)). 공용 등록부는 별도 프로그램(`programs/registry`)으로 로컬 시험 1개만 돌렸고, 항적의 선지급과 이어져 있지 않다. 앱(`app/`)은 로컬 검증기 위에서 도는 여러 역할 화면과 API 서버다. 서명은 서버가 역할마다 시연 키로 하고(지갑 서명은 설계), 자료는 합성이다. 앱 시험은 lib 단위 80개, API 18개(실제 검증기), 화면 e2e 8개 묶음, 모의 모드 점검 스크립트 2개다. **개발망(devnet)에는 아직 배포하지 못했다**(아래 "막힌 것").
+> 상태(2026-12-07): 솔라나 프로그램 명령 35개, 오류 코드 52개. 프로그램 시험 126개(순수 계산 16, 통합 110)와 도구 시험 50개 통과. 통합 시험 110개는 실제 바이트코드로도 통과(.so 804,344바이트). 그중 둘은 해양수산부 PORT-MIS 공개 자료의 실제 입항·출항 시각으로 한 척을 처음부터 끝까지 돌린다(`tests/replay_busan.rs`. 채권과 허가번호는 합성이고 실제 배에는 연체·경보를 만들지 않는다). 하나는 관문 2 설정(채무자 확인 필수, 서류 대조, 첫 거래는 입금 날 대조 → 수금 신고 → 입금 확인 서명, 관리자 상환의 지연은 은행 입금일로)으로 돌고(구현), 다른 하나는 관문 2에서 쓰지 않는 선장 서명 85% 경로로 돈다. 로컬 검증기에서 전체 흐름 거래 143건 실행(의도한 거절 31건), 확인 77개 모두 일치(`runs/local-2026-12-03T18-21-39-606Z.json`). 6회차 모의 AI 코드 검토가 찾은 G1~G9 가운데 여덟 건을 고쳤고, G2(상환 직전 예치)는 알려진 위험으로 남겼다([보안 검토](docs/security-review.md)). 공용 등록부는 별도 프로그램(`programs/registry`)으로 로컬 시험 1개만 돌렸고, 항적의 선지급과 이어져 있지 않다. 앱(`app/`)은 로컬 검증기 위에서 도는 여러 역할 화면과 API 서버다. 서명은 서버가 역할마다 시연 키로 하고(지갑 서명은 설계), 자료는 합성이다. 앱 시험은 lib 단위 80개, API 25개(실제 검증기), 화면 e2e 10개 묶음, 모의 모드 점검 스크립트 2개다. **개발망(devnet)에는 아직 배포하지 못했다**(아래 "막힌 것").
 > 데모 데이터(선박, 금액, 검증 키)는 모두 합성이다. 이 저장소는 투자 권유가 아니고, 시연 토큰은 어떤 채권·수익권도 표시하지 않는다.
 
 | | |
 |---|---|
-| 시험 | `cargo test -p hangjeok` · `python3 -m unittest tools/test_tools.py` · 공용 등록부: `cargo test -p registry` · 바이트코드로: `HANGJEOK_SBF=1 SBF_OUT_DIR=$PWD/target/deploy cargo test -p hangjeok --tests`(CI 설정 `.github/workflows/test.yml`은 있으나 원격 저장소가 없어 아직 한 번도 돈 적이 없다. 시험은 모두 로컬에서 돌렸다. 바이트코드 시험은 CI 설정에 없다. 바이트코드 실행 기록 [runs/bytecode-tests-2026-12-03.txt](runs/bytecode-tests-2026-12-03.txt)) |
+| 시험 | `cargo test -p hangjeok` · `python3 -m unittest tools/test_tools.py tools/test_bundles.py` · 공용 등록부: `cargo test -p registry` · 바이트코드로: `HANGJEOK_SBF=1 SBF_OUT_DIR=$PWD/target/deploy cargo test -p hangjeok --tests`(CI 설정 `.github/workflows/test.yml`은 있으나 원격 저장소가 없어 아직 한 번도 돈 적이 없다. 시험은 모두 로컬에서 돌렸다. 바이트코드 시험은 CI 설정에 없다. 바이트코드 실행 기록 [runs/bytecode-tests-2026-12-03.txt](runs/bytecode-tests-2026-12-03.txt)) |
 | 실제 검증기에서 전체 흐름 | `scripts/local.sh` (검증기를 띄우고 배포한 뒤 흐름 실행, 약 2분). 기록은 [runs/](runs/) |
 | 수금 대조(관문 1, 체인 없음) | `python3 tools/reconcile.py --permits tools/samples/reconcile_permits.csv --invoices tools/samples/reconcile_invoices.csv --bank tools/samples/reconcile_bank.csv --aliases tools/samples/reconcile_aliases.csv --asof 2099-04-30` (합성 표본) |
 | 데모 화면 | `node scripts/build_web.mjs` → [web/index.html](web/index.html). 업체 화면, 선박 조회, 선지급 계산, 실행 재생, 손실 배분 |
@@ -155,7 +155,7 @@ scripts/local.sh
 cd app && npm install
 npm run dev     # 검증기 + 프로그램 적재 + 합성 자료 + API(8787) + 화면(5173)
 npm test        # lib 단위 시험 80개 + API 시험 18개(시험 포트에 검증기를 띄운다)
-npm run e2e     # 화면 e2e 8개 묶음(e2e 포트에 새 원장으로 검증기와 서버를 띄운다)
+npm run e2e     # 화면 e2e 10개 묶음(e2e 포트에 새 원장으로 검증기와 서버를 띄운다)
 ```
 
 허가서 사진의 주민등록번호·주소 칸은 화면이 브라우저 안에서 가리고, 가린 사본만 서버로 보낸다. 지갑 서명은 설계다. 발표 장면은 시연 장면 화면(`#/demo`)의 「장면 준비」 단추 하나로 세운다([시연 진행표](docs/demo-runbook.md)). 자세한 것은 [app/README.md](app/README.md).

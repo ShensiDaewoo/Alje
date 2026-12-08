@@ -40,7 +40,8 @@ const testFiles = readdirSync(join(ROOT, prog, 'tests')).filter((f) => f.endsWit
 const integration = testFiles.reduce((n, f) => n + (read(`${prog}/tests/${f}`).match(/#\[tokio::test\]/g) ?? []).length, 0);
 const programTests = unitTests + integration;
 const attack = ['hardening.rs', 'structure.rs'].reduce((n, f) => n + (read(`${prog}/tests/${f}`).match(/#\[tokio::test\]/g) ?? []).length, 0);
-const toolTests = (read('tools/test_tools.py').match(/def test_/g) ?? []).length;
+// 도구 시험: tools/test_tools.py(지문·제재·양식 7·대조 등)와 tools/test_bundles.py(체인 밖 묶음 도구)
+const toolTests = ['tools/test_tools.py', 'tools/test_bundles.py'].reduce((n, f) => n + (read(f).match(/def test_/g) ?? []).length, 0);
 const errors = (read(`${prog}/src/errors.rs`).match(/#\[msg\(/g) ?? []).length;
 const runs = readdirSync(join(ROOT, 'runs')).filter((f) => /^local-.*\.json$/.test(f)).sort();
 const latestRun = runs[runs.length - 1];
@@ -137,7 +138,7 @@ const UI_BANNED = [
   ['"연동"(하지 않는 말 36 → 공개된 방향이 맞닿을 뿐이고 어느 기관과도 협의하지 않았다. 앱은 CSV 파일을 받는다)', /연동(?!\s*(?:아님|이\s*아니|하지\s*않|은\s*없|되지\s*않|은\s*하지))/, null],
   ['자동 대조·자동 일치(하지 않는 말 87·119 → 운영자가 맞춰 본 뒤 서명한다, 송장번호로 맞춤. 자동 대조는 설계)', /자동\s*(?:으로\s*)?(?:대조|일치|맞춤)(?![^.\n]{0,12}설계)/, null],
   ['자동 대사(하지 않는 말 119 → 은행 내역 자동 대사는 설계)', /자동\s*대사(?![^.\n]{0,12}설계)/, null],
-  ['"독립 확인"(하지 않는 말 66 → 매입 금융회사 안의 두 사람 확인 기록)', /독립\s*(?:된\s*)?(?:확인|검증)(?!\S*\s*(?:도|이|은|는)?\s*아니)/, null],
+  ['"독립 확인"(하지 않는 말 66 → 매입 금융회사 안의 두 사람 확인 기록)', /독립\s*(?:된\s*)?(?:확인|검증)(?!\S*\s*(?:도|이|은|는)?\s*아[니닙])/, null],
   ['"관리자 키는 운영자가 쥔다"(하지 않는 말 70 → 관리자 키는 매입 금융회사가 쥔다)', /관리자\s*키(?:는|를)\s*운영자/, null],
   ['"운영자가 고른다"(매입 결정은 매입 금융회사가 한다)', /운영자가\s*고른다/, null],
   ['"CI가 돈다"(하지 않는 말 131 → CI 설정은 있으나 원격 저장소가 없어 돈 적이 없다)', /CI(?:가|로)\s*(?:돈다|돌았|확인했)/, null],
