@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { WhyBusanSide } from './WhyBusan';
 import { Link, useLocation } from 'wouter';
 import type { RoleKind, RoleX } from '../api/types';
 import { chainTime, daysLabel, short } from '../lib/format';
@@ -116,8 +117,8 @@ function Start({ onGo }: { onGo: () => void }) {
       <p className="port">부산항 선용품 업체용</p>
       <h1>바다의 거래,<br />신뢰의 기록.</h1>
       <span className="bar" aria-hidden="true" />
-      <p>부산항에 들어온 배에 납품하고 받을 돈을<br />세관 허가서로 증빙하고 수금까지 추적합니다</p>
-      <p className="fact">부산항 외항선 입항 한 해 22,203건<span>해양수산부 공개 기록 · 2025년 12월~2026년 11월</span></p>
+      <p>부산항 외항선은 하루 안팎 머물고 떠납니다.<br />납품 대금은 배가 떠난 뒤에 받습니다.</p>
+      <p className="fact">그 받을 돈을 세관 허가서 한 장으로<br />증빙하고 수금까지 추적합니다.</p>
       <button type="button" className="go" onClick={onGo}>시작하기</button>
     </div>
   );
@@ -215,6 +216,7 @@ export function Shell({ children }: { children: ReactNode }) {
             ? <a key={n.href} className="nav" href={n.href} target="_blank" rel="noreferrer"><Icon name={n.icon} />{n.label}</a>
             : <Link key={n.href} href={n.href} className="nav" aria-current={isOn(n.href) ? 'page' : undefined}><Icon name={n.icon} on={isOn(n.href)} />{n.label}</Link>)}
           {kind !== 'public' && kind !== 'supplier' && <><div className="sep" /><a className="nav" href="./replay/index.html" target="_blank" rel="noreferrer"><Icon name="replay" />실행 기록 재생</a></>}
+          <WhyBusanSide />
         </nav>
 
         <main className="content" id="main">

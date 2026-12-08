@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { BusanFacts } from '../../components/BusanFacts';
+import { WhyBusan } from '../../components/WhyBusan';
 import { Link } from 'wouter';
 import { Hero, Sec } from '../../components/Hero';
 import { Icon } from '../../components/icons';
@@ -99,7 +99,7 @@ export function PublicOverview() {
       {q.trim() && vs.length === 0 && ds.length === 0 && (
         <p className="pub-none" role="status" data-testid="pub-none">“{q.trim()}”로 찾은 선박이나 회사가 없습니다. <button type="button" className="linkbtn" onClick={() => setQ('')}>검색 지우기</button></p>
       )}
-      <BusanFacts />
+      <WhyBusan />
       {full ? (
         <div className="m-only pub-score">
           <Sec title="결제 이력 점수" />
