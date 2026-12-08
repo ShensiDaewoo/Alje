@@ -2,6 +2,7 @@
 // 매출 장부와 은행 입금 내역을 tools/reconcile.py 로 맞춰 보고 입금됨/입금 대기/만기 지남을 보인다.
 // 체인에 보내지 않고 점수에 들어가지 않는다. 여기서 양식 7 초안도 내려받는다(tools/form7.py).
 import { useState } from 'react';
+import { Hero } from '../../components/Hero';
 import { RoleHint } from '../../components/Shell';
 import { ErrorBox, Panel, Spinner, Tag } from '../../components/ui';
 import {
@@ -72,9 +73,9 @@ export function SupplierLedger() {
 
   return (
     <div className="page stack">
+      <Hero title={<>내 장부 맞춰 보기</>} />
       <div className="page-head">
         <div>
-          <h1>내 장부 맞춰 보기</h1>
           <p className="lead">매출 장부와 은행 입금 내역을 나란히 놓고 송장마다 입금됐는지, 기다리는지, 만기가 지났는지 봅니다. <Tag kind="offchain" /></p>
         </div>
         <div className="row">

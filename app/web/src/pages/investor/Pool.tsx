@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { Hero } from '../../components/Hero';
 import type { ApiError, PoolMoveKind } from '../../api/types';
 import { LossLayers } from '../../components/charts';
 import { Dialog, MoneyMove } from '../../components/Dialog';
@@ -27,9 +28,9 @@ export function PoolPage() {
   return (
     <div className="page stack">
       <RoleHint kinds={['investor', 'junior']} label="투자자" />
+      <Hero title={<>풀과 내 지분</>} />
       <div className="page-head">
         <div>
-          <h1>풀과 내 지분</h1>
           <p className="lead">선순위 투자자의 돈으로 송장을 사고, 손실은 그 채권을 올린 업체의 유보금 → 후순위 → 선순위 차례로 메웁니다. 모든 숫자는 체인의 풀 계정에서 읽습니다. <Tag kind="chain" /></p>
         </div>
         {pool.paused && <span className="chip bad">멈춤: 예치 거절, 환매는 됨</span>}

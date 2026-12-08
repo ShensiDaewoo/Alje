@@ -29,9 +29,11 @@ export type HeroProps = {
   amount?: { k: ReactNode; v: ReactNode };
   /** 웹에서 제목을 사진 밖에 두고, 사진 카드 안에는 이 내용을 넣는다(내 채권 화면) */
   webCard?: ReactNode;
+  /** 화면 안에 따로 h1이 있으면 머리 제목은 h1로 두지 않는다 */
+  plain?: boolean;
 };
 
-export function HeroView({ title, sub, variant = 'short', greet, amount, webCard }: HeroProps) {
+export function HeroView({ title, sub, variant = 'short', greet, amount, webCard, plain }: HeroProps) {
   const { toggleStatus, home, dot } = useContext(HeroCtx);
   const mm = variant === 'tall' ? 'hero_tall.jpg' : variant === 'wizard' ? 'hero_wizard.jpg' : 'hero_short.jpg';
   const web = variant === 'tall' ? 'web_hero_tall.jpg' : 'web_hero.jpg';
@@ -43,7 +45,7 @@ export function HeroView({ title, sub, variant = 'short', greet, amount, webCard
       <button type="button" className="bell" onClick={toggleStatus} aria-label="알림과 상태 열기"><Icon name="bell" />{dot && <i className="dot" />}</button>
       <div className="hero-body">
         {greet && <p className="greet">{greet}</p>}
-        <h1>{title}</h1>
+        {plain ? <div className="h1">{title}</div> : <h1 className="h1">{title}</h1>}
         {sub && <p className="hero-sub">{sub}</p>}
         <span className="bar" aria-hidden="true" />
         {amount && <div className="amount"><span className="k">{amount.k}</span><span className="v num">{amount.v}</span></div>}

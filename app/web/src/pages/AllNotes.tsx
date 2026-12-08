@@ -1,4 +1,5 @@
 import { NoteList } from '../components/NoteList';
+import { Hero } from '../components/Hero';
 import { ErrorBox, Loading, Panel } from '../components/ui';
 import { useData, useSession } from '../lib/session';
 
@@ -7,9 +8,9 @@ export function AllNotes({ title, operator = false }: { title: string; operator?
   const { data, error } = useData((api) => api.notes());
   return (
     <div className="page">
+      <Hero title={<>{title}</>} />
       <div className="page-head">
         <div>
-          <h1>{title}</h1>
           <p className="lead">
             {operator
               ? '연체 표시, 분쟁 판정, 선지급 전 취소, 감액 종결, 상각을 여기서 합니다. 단추를 누르면 돈이 어떻게 움직이는지 먼저 보여 줍니다.'

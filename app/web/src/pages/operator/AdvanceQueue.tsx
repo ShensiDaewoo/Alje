@@ -1,4 +1,5 @@
 import { Link } from 'wouter';
+import { Hero } from '../../components/Hero';
 import type { NoteX } from '../../api/types';
 import { ActionBar } from '../../components/ActionBar';
 import { RoleHint } from '../../components/Shell';
@@ -23,9 +24,9 @@ export function AdvanceQueue() {
   return (
     <div className="page stack">
       <RoleHint kinds={['admin']} label="매입 금융회사(관리자)" />
+      <Hero title={<>선지급</>} />
       <div className="page-head">
         <div>
-          <h1>선지급</h1>
           <p className="lead">심사 담당 두 사람이 대조했고 돈 낼 회사가 확인된 줄만 삽니다. 값(선지급 비율)은 프로그램이 채무자 결제 이력으로 정합니다. 매입 금융회사도 값을 고르지 않습니다. ⑦ 양도 제한·외부 양도 확인이 모자란 줄은 매입 보류로 화면이 막습니다(체인 밖 규칙).</p>
         </div>
         <Link href="/o/bank" className="btn secondary">은행 내역 대조</Link>

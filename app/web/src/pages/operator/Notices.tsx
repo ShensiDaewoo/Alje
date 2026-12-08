@@ -1,6 +1,7 @@
 // 양도 통지서(G-051): 선지급(양도)한 채권을 달(시연 날짜) × 공급업체–채무자 쌍으로 묶어 쌍마다 통지서 한 장.
 // 체인 밖 문서다. 확정일자 칸은 비워 두고(공증인이 채움), 지급 계좌는 종전 계좌(공급업체 명의) 그대로가 기본이다.
 import { useEffect, useState } from 'react';
+import { Hero } from '../../components/Hero';
 import { RoleHint } from '../../components/Shell';
 import { Empty, ErrorBox, Loading, Panel, Spinner, Tag } from '../../components/ui';
 import { NOTICE_AFTER_NOTE, NOTICE_SECOND_PATH, saveDl, useBundles, type NoticeBatchView } from '../../api/bundles';
@@ -33,9 +34,9 @@ export function Notices() {
 
   return (
     <div className="page stack" data-testid="notices-page">
+      <Hero title={<>양도 통지서</>} />
       <div className="page-head">
         <div>
-          <h1>양도 통지서</h1>
           <p className="lead">한 달(시연 날짜)의 매입 묶음마다 공급업체–채무자 쌍에 통지서 한 장을 만듭니다. <Tag kind="offchain" /> <Tag kind="synthetic" /></p>
         </div>
       </div>

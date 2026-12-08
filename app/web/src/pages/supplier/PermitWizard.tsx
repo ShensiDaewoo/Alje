@@ -150,15 +150,11 @@ export function PermitWizard() {
   };
 
   const okCount = results.filter((x) => x.r.ok).length;
+  useEffect(() => { document.body.classList.add('wiz-mode'); return () => document.body.classList.remove('wiz-mode'); }, []);
 
   return (
-    <div className="page">
+    <div className="page" data-step={step}>
       <Hero variant="wizard" title="허가서 올리기" sub="적재허가서를 등록하고 납품 정보를 입력하세요." />
-      <div className="wiz-head">
-        <Sec title={STEPS[step - 1]} meta={<span className="steps-inline" aria-hidden="true">{STEPS.map((x, i) => <span key={x} className={i + 1 === step ? 'on' : ''}>{i > 0 ? '→ ' : ''}{i + 1} {x}</span>)}</span>} />
-        {step === 1 && <button type="button" className="btn small secondary" onClick={fillSynthetic}>합성 값 채우기</button>}
-      </div>
-
       <ol className="stepper" aria-label="단계">
         {STEPS.map((s, i) => (
           <li key={s} className={i + 1 === step ? 'on' : i + 1 < step ? 'done' : ''} aria-current={i + 1 === step ? 'step' : undefined}>
@@ -166,13 +162,20 @@ export function PermitWizard() {
           </li>
         ))}
       </ol>
+      <div className="wiz-head">
+        <Sec title={<><span className="web-only">{STEPS[step - 1]}</span><span className="m-only">{['허가서 칸', '개인정보 가리기', '송장 줄', '보내는 것'][step - 1]}</span></>} meta={<span className="steps-inline" aria-hidden="true">{STEPS.map((x, i) => <span key={x} className={i + 1 === step ? 'on' : ''}>{i > 0 ? '→ ' : ''}{i + 1} {x}</span>)}</span>} />
+        {step > 1 && usedSynthetic.current && <span className="wiz-syn m-only">합성 견본</span>}
+        {step === 1 && <button type="button" className="btn small secondary wiz-fill" onClick={fillSynthetic} aria-label="합성 값 채우기"><span className="web-only">합성 값 채우기</span><span className="m-only" aria-hidden="true">합성 견본</span></button>}
+      </div>
+      <p className="wiz-sub m-only">{['세관 적재허가서의 칸을 옮겨 적습니다.', '원본은 브라우저 밖으로 나가지 않습니다. 주민등록번호·주소 칸을 검은 상자로 덮으세요.', '송장 수신인과 액면을 줄마다 적습니다.', '보내기 전에 내용을 확인합니다.'][step - 1]}</p>
+
 
       {/* 1. 서식 칸 */}
       <section hidden={step !== 1} aria-label="허가서 칸">
         <PasteRow vessels={vessels} onApply={applyPaste} />
         <div className="form-sheet">
           <div className="ttl"><span>외국 선박용품등 적재허가(신청)서</span><span className="small sub" style={{ fontWeight: 400 }}>칸 이름과 번호는 서식 그대로입니다 · 굵은 칸이 채권의 열쇠</span></div>
-          <div className="cell key"><Fld origin={origin.permitNo} id="permitNo" no="①" label="신청번호(허가번호)" value={f.permitNo} onChange={set('permitNo')} err={touched ? errs.permitNo : undefined} mono placeholder="2026-030C0123-01-00042" help="채권 지문의 재료입니다. 같은 허가 줄은 두 번 올라가지 않습니다" /></div>
+          <div className="cell key c-full"><Fld origin={origin.permitNo} id="permitNo" no="①" label="신청번호(허가번호)" value={f.permitNo} onChange={set('permitNo')} err={touched ? errs.permitNo : undefined} mono placeholder="2026-030C0123-01-00042" help="채권 지문의 재료입니다. 같은 허가 줄은 두 번 올라가지 않습니다" /></div>
           <div className="cell"><Fld origin={origin.bizRegNo} id="bizRegNo" no="⑥" label="사업자등록번호" value={f.bizRegNo} onChange={set('bizRegNo')} err={touched ? errs.bizRegNo : undefined} mono placeholder="000-00-00000" help="회원 확인용. 심사 담당이 대조합니다" /></div>
           <div className="cell key"><Fld origin={origin.entryNo} id="entryNo" no="⑨" label="최종입항신고번호" value={f.entryNo} onChange={set('entryNo')} err={touched ? errs.entryNo : undefined} mono help="그 배의 그 기항을 가리킵니다. 공개 입항 기록과 맞춥니다" /></div>
           <div className="cell key">
@@ -188,15 +191,15 @@ export function PermitWizard() {
             )}
           </div>
           <div className="cell"><Fld origin={origin.nationality} id="nationality" no="⑬" label="국적" value={f.nationality} onChange={set('nationality')} err={touched ? errs.nationality : undefined} help="선적국 등급. 우선특권 인정 선적국이 아니면 5%p 깎습니다" /></div>
-          <div className="cell"><Fld origin={origin.totalUsd} id="totalUsd" label="금액합계(US$)" value={f.totalUsd} onChange={set('totalUsd')} err={touched ? errs.totalUsd : undefined} inputMode="decimal" placeholder="9,600" help="허가 건 전체 금액. 송장 줄 액면의 합이 이 값을 넘지 못합니다" /></div>
-          <div className="cell">
+          <div className="cell c-full"><Fld origin={origin.totalUsd} id="totalUsd" label="금액합계(US$)" value={f.totalUsd} onChange={set('totalUsd')} err={touched ? errs.totalUsd : undefined} inputMode="decimal" placeholder="9,600" help="허가 건 전체 금액. 송장 줄 액면의 합이 이 값을 넘지 못합니다" /></div>
+          <div className="cell c-web">
             <div className="field">
               <label htmlFor="permitDate">허가일자 <span className="sub" style={{ fontWeight: 400 }}>(세관 기재란 · 선택)</span>{origin.permitDate && <OriginTag o={origin.permitDate} />}</label>
               <input id="permitDate" className="input" type="date" value={f.permitDate} onChange={set('permitDate')} />
               <span className="help">양식 7의 적재 허가 일자로 씁니다. 비우면 허가서를 올린 날로 적습니다.</span>
             </div>
           </div>
-          <div className="cell">
+          <div className="cell c-web">
             <div className="field">
               <label htmlFor="loadingDone">적재완료여부 <span className="sub" style={{ fontWeight: 400 }}>(세관 기재란 · 선택)</span></label>
               <select id="loadingDone" className="select" value={f.loadingDone} onChange={(e) => { touch(); setOrigin((o) => ({ ...o, loadingDone: 'typed' })); setF((x) => ({ ...x, loadingDone: e.target.value as Fields['loadingDone'] })); }}>
@@ -205,13 +208,13 @@ export function PermitWizard() {
               <span className="help">업체가 옮겨 적은 값입니다. 체인에 보내지 않고, 선적 확인(④)은 계속 미확인입니다.</span>
             </div>
           </div>
-          <div className="cell wide">
+          <div className="cell wide c-master">
             <div className="lab" style={{ fontWeight: 600, fontSize: 13, color: 'var(--ink-2)', marginBottom: 6 }}>선장 물품인수 확인란</div>
             <div className="grid-2e" style={{ gap: 10 }}>
               <Fld id="masterTitle" label="직책" value={f.masterTitle} onChange={set('masterTitle')} />
               <Fld origin={origin.masterName} id="masterName" label="성명" value={f.masterName} onChange={set('masterName')} err={touched ? errs.masterName : undefined} />
               <div className="field">
-                <label htmlFor="receivedAt">인수일시</label>
+                <label htmlFor="receivedAt">인수일시<span className="m-only"> (선택)</span></label>
                 <input id="receivedAt" className="input" type="datetime-local" value={f.receivedAt} onChange={set('receivedAt')} />
                 <span className="help">비우면 등록하는 순간의 체인 시각으로 적습니다. 시연은 하루가 {spd}초라 실제 날짜를 적으면 등록 기간(30일)이 지났다고 거절될 수 있습니다.</span>
               </div>
@@ -223,7 +226,7 @@ export function PermitWizard() {
           </div>
         </div>
         <div className="wiz-nav">
-          <span className="small sub">허가서 칸은 체인 밖(앱 서버)에 둡니다. 체인에는 허가 지문과 줄마다의 채권만 올라갑니다. <Tag kind="offchain" /></span>
+          <span className="small sub"><span className="web-only">허가서 칸은 체인 밖(앱 서버)에 둡니다. 체인에는 허가 지문과 줄마다의 채권만 올라갑니다. <Tag kind="offchain" /></span><span className="m-only">허가서 칸은 앱 서버에 보관됩니다.</span></span>
           <button type="button" className="btn route" onClick={() => { setTouched(true); if (step1ok) setStep(2); }}>다음: 사진 가리기</button>
         </div>
       </section>
@@ -249,7 +252,7 @@ export function PermitWizard() {
             <LineCard key={l.id} l={l} vesselKey={vessel?.key} debtors={debtors.map((d) => d.label ?? '').filter(Boolean)} spd={spd} err={touched ? lineErr(l) : null}
               onChange={(nl) => setLines((ls) => ls.map((x) => (x.id === l.id ? nl : x)))} onRemove={lines.length > 1 ? () => setLines((ls) => ls.filter((x) => x.id !== l.id)) : undefined} index={i} />
           ))}
-          <div className="row between">
+          <div className="row between line-foot">
             <span className="row" style={{ gap: 8 }}>
               <button type="button" className="btn secondary" onClick={() => setLines((ls) => [...ls, { id: Date.now(), line: String(Math.max(...ls.map((x) => Number(x.line) || 0)) + 1), debtorName: '', face: '', dueDays: '60', recipient: 'buyer', invoiceNo: '' }])}>줄 추가</button>
               {total > 0 && sum >= total && (
@@ -260,7 +263,7 @@ export function PermitWizard() {
               )}
             </span>
             <span className={`small ${sum > total ? '' : 'sub'}`} style={sum > total ? { color: 'var(--bad)', fontWeight: 600 } : undefined}>
-              줄 액면 합계 <b className="num">{usd(sum)}</b> / 허가 금액합계 <b className="num">{usd(total)}</b>{sum > total ? ' · 넘으면 프로그램이 거절합니다(PermitOverAllocated)' : ''}
+              <span className="web-only">줄 액면 합계 <b className="num">{usd(sum)}</b> / 허가 금액합계 <b className="num">{usd(total)}</b></span><span className="m-only linesum"><b className="num">합계 USD {sum.toLocaleString('en-US')}</b><span className="num">허가 금액합계 USD {total.toLocaleString('en-US')}</span></span>{sum > total ? ' · 넘으면 프로그램이 거절합니다(PermitOverAllocated)' : ''}
             </span>
           </div>
         </div>
@@ -393,7 +396,7 @@ function LineCard({ l, onChange, onRemove, debtors, vesselKey, spd, err, index }
             </div>
             <fieldset className="field" style={{ border: 0, padding: 0, margin: 0 }}>
               <legend className="lab" style={{ fontSize: 13, fontWeight: 600, color: 'var(--ink-2)', marginBottom: 5 }}>송장 수신인</legend>
-              <div className="seg">
+              <div className="seg recip">
                 <label><input type="radio" name={rid + 'r'} checked={l.recipient === 'buyer'} onChange={() => onChange({ ...l, recipient: 'buyer' })} />발주 법인</label>
                 <label><input type="radio" name={rid + 'r'} checked={l.recipient === 'owner'} onChange={() => onChange({ ...l, recipient: 'owner' })} />선장 및 선주</label>
                 <label><input type="radio" name={rid + 'r'} checked={l.recipient === 'charterer'} onChange={() => onChange({ ...l, recipient: 'charterer' })} />용선자·관리회사</label>
@@ -415,17 +418,25 @@ function QuoteBox({ quote, loading, error }: { quote: Quote | null; loading: boo
   const annual = quote?.advanceRateBps && quote.feeBps !== undefined && Number.isFinite(reserveBps)
     ? ((quote.feeBps + reserveBps) / quote.advanceRateBps) * 6 * 100 : null;
   return (
-    <div className="callout" aria-live="polite" style={{ alignSelf: 'start' }} data-testid="quote">
-      <div className="t row" style={{ gap: 8 }}>지금 사면 {loading && <span className="small sub">계산 중…</span>}{quote && <Tag kind={quote.source === 'api' ? 'chain' : quote.source === 'mock' ? 'demo' : 'design'}>{quote.source === 'api' ? '서버 계산' : quote.source === 'mock' ? '모의 계산' : '화면 계산'}</Tag>}</div>
+    <div className="callout quote" aria-live="polite" style={{ alignSelf: 'start' }} data-testid="quote">
+      <div className="q-head"><b>지금 사면</b>{loading && <span className="small sub">계산 중…</span>}{quote && <Tag kind={quote.source === 'api' ? 'chain' : quote.source === 'mock' ? 'demo' : 'design'}>{quote.source === 'api' ? '서버 계산' : quote.source === 'mock' ? '모의 계산' : '화면 계산'}</Tag>}</div>
       {error && <p className="small" style={{ color: 'var(--bad)' }}>{error}</p>}
       {!quote && !error && <p className="small sub">액면을 적으면 보입니다.</p>}
       {quote && (
         <>
-          <p style={{ fontSize: 17, margin: '6px 0 4px' }}>
-            선지급 <b className="num">{pct(quote.advanceRateBps)}</b> · 수수료 <b className="num">{pct(quote.feeBps)}</b> · 받을 돈 <b className="num">{usd(quote.advance)}</b>
-          </p>
-          <p className="small sub">값을 매긴 이력: {quote.priceSource === 'debtor' ? '이 채무자의 결제 이력' : quote.priceSource === 'new-debtor' ? '처음 보는 채무자(500점에서 시작)' : '없음'} {quote.grade && <GradeBadge grade={quote.grade} score={quote.score} />}</p>
-          {quote.steps && quote.steps.length > 0 && <p className="small" style={{ marginTop: 4 }}>{quote.steps.map((s, i) => (i === 0 ? `${s.label} ${pct(s.bps)}` : s.bps ? `${s.label} −${pct(-s.bps)}p` : s.label)).join(' → ')}</p>}
+          <div className="q-k">예상 받을 돈</div>
+          <div className="q-v num">{quote.advance ? `USD ${quote.advance.usd.toLocaleString('en-US', { maximumFractionDigits: 2 })}` : '-'}</div>
+          <dl className="q-kv">
+            <dt>선지급 비율</dt><dd className="num">{pct(quote.advanceRateBps)}</dd>
+            <dt>수수료</dt><dd className="num">{pct(quote.feeBps)}</dd>
+            <dt>채무자 결제 이력</dt><dd>{quote.grade ? <GradeBadge grade={quote.grade} score={quote.score} /> : quote.priceSource === 'new-debtor' ? '처음 보는 채무자(500점에서 시작)' : '없음'}</dd>
+          </dl>
+          {quote.steps && quote.steps.length > 0 && (
+            <>
+              <div className="q-sub">비율 산정</div>
+              <dl className="q-kv plain">{quote.steps.map((st, i) => <div key={i} style={{ display: 'contents' }}><dt>{st.label}</dt><dd className="num">{i === 0 ? pct(st.bps) : st.bps ? `−${pct(-st.bps)}p` : '-'}</dd></div>)}</dl>
+            </>
+          )}
           {quote.blockers && quote.blockers.length > 0 && (
             <ul className="small" style={{ margin: '8px 0 0', paddingLeft: 18, color: 'var(--warn)' }}>
               {quote.blockers.map((b) => <li key={b.code}>{b.message} <code>{b.code}</code></li>)}
@@ -437,7 +448,8 @@ function QuoteBox({ quote, loading, error }: { quote: Quote | null; loading: boo
               <span className="sub"> · (수수료 {pct(quote.feeBps)} + 준비금 적립 {pct(reserveBps)}) ÷ 선지급 {pct(quote.advanceRateBps)} × 6 · 유보금 제외 · 은행 대출보다 비쌀 수 있습니다</span>
             </p>
           )}
-          <p className="tiny sub" style={{ marginTop: 6 }}>심사 담당 두 사람의 대조가 끝나고 운영자가 선지급할 때의 값입니다. 그 사이 채무자 점수가 바뀌면 값도 바뀝니다.</p>
+          <p className="q-note">심사 담당 두 사람의 대조가 끝나고 선지급할 때의 값입니다. 그 사이 채무자 점수가 바뀌면 예상액도 바뀝니다.</p>
+          {quote.source === 'mock' && <p className="q-syn">합성 견본 · 실제 승인 또는 지급이 아닙니다.</p>}
         </>
       )}
     </div>

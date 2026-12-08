@@ -1,4 +1,5 @@
 import { Link } from 'wouter';
+import { Hero } from '../../components/Hero';
 import type { NoteX } from '../../api/types';
 import { RoleHint } from '../../components/Shell';
 import { Empty, ErrorBox, Fig, Ledger, Loading, Panel, StatusChip } from '../../components/ui';
@@ -23,9 +24,9 @@ export function AttestorQueue() {
   return (
     <div className="page stack">
       <RoleHint kinds={['attestor']} label="심사 담당" />
+      <Hero title={<>서명 대기열</>} />
       <div className="page-head">
         <div>
-          <h1>서명 대기열</h1>
           <p className="lead">업체가 낸 가린 허가서와 인수증을 원본 값과 맞춰 보고 서명합니다. 두 사람(자리 1·2)이 서명해야 정족수가 찹니다. 서명은 "사본 대조"이지 세관·선장의 확인이 아닙니다.</p>
         </div>
       </div>

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { Hero } from '../../components/Hero';
 import { Link } from 'wouter';
 import type { ApiError, FileRef, NoteDetail, PermitCheckResult, ReviewChecks, SupplementDoc, VesselX } from '../../api/types';
 import { ActionBar } from '../../components/ActionBar';
@@ -112,10 +113,11 @@ export function Review({ fp }: { fp: string }) {
   return (
     <div className="page stack">
       <RoleHint kinds={['attestor']} label="심사 담당" />
+      <Hero plain title="원본 대조" />
       <div className="page-head">
         <div>
           <div className="crumb"><Link href="/a">서명 대기열</Link><span>/</span><span>대조</span></div>
-          <h1 className="row" style={{ gap: 12 }}>{n.vessel.label} · 줄 {n.line} 대조 <StatusChip status={n.status} />{n.review && <span className="chip plain" data-testid="review-stage">{n.review.stageLabel}</span>}</h1>
+          <h1 className="nd-title">{n.vessel.label} · 줄 {n.line} 대조 <StatusChip status={n.status} />{n.review && <span className="chip plain" data-testid="review-stage">{n.review.stageLabel}</span>}</h1>
           <p className="lead">{n.supplier.label} → {n.debtor.label ?? '발주 회사 칸 비움'} · <span className="num">{usd(n.face)}</span> <Tag kind="synthetic" /></p>
         </div>
         <Link href={`/notes/${n.fp}`} className="btn secondary">채권 항적 보기</Link>

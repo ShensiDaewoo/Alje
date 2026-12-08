@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { Hero } from '../../components/Hero';
 import { Link } from 'wouter';
 import { extraOf } from '../../api/extra';
 import type { ApiError, PortCallX, TxResult, VesselS3 } from '../../api/types';
@@ -24,10 +25,10 @@ export function VesselPage({ vkey }: { vkey: string }) {
   return (
     <div className="page stack">
       <RealRecordCard />
+      <Hero title={<>{v.name ?? v.label} <Tag kind="synthetic" /></>} />
       <div className="page-head">
         <div>
           <div className="crumb"><Link href="/p">공개 조회</Link><span>/</span><span>배</span></div>
-          <h1>{v.name ?? v.label} <Tag kind="synthetic" /></h1>
           <p className="lead">{v.flag ?? '-'} · {FLAG_TIER[v.flagTier] ?? ''} · 지문 <span className="mono">{short(v.key, 8, 6)}</span>{v.groupLabel ? ` · 확정 관리회사 ${v.groupLabel}` : ''}</p>
           <p className="small sub" data-testid="group-since">
             관리회사 그룹 확정 시각: {v.confirmedGroup ? (v.groupSince ? <b>{chainTime(v.groupSince)}</b> : '기록 없음') : '확정된 그룹 없음'}

@@ -1,7 +1,10 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { Hero, Sec } from '../components/Hero';
+import { VName } from '../components/NoteList';
 import { Link } from 'wouter';
 import type { ApiError, FileRef, NoteDetail, ReviewView, SupplementView } from '../api/types';
 import { ActionBar } from '../components/ActionBar';
+import { Chev } from '../components/NoteList';
 import { homeOf } from '../components/Shell';
 import { ErrorBox, Fig, GradeBadge, Ledger, Loading, Panel, Spinner, StatusChip, Tag } from '../components/ui';
 import { nextStepText, plannedSteps, Wake } from '../components/Wake';
@@ -24,6 +27,7 @@ export function useTxHref() {
 }
 
 export function NoteDetailPage({ fp }: { fp: string }) {
+  const [full, setFull] = useState(false);
   const { role, spd } = useSession();
   const now = useChainNow(2000);
   const { data: n, error, reload } = useData((api) => api.note(fp), [fp]);
@@ -45,32 +49,56 @@ export function NoteDetailPage({ fp }: { fp: string }) {
   // 공개·투자자 화면에는 업체 이름을 보이지 않는다(B-052). 가려도 공개 체인에 남은 지문·금액·상태는 누구나 읽는다
   const staff = role?.kind === 'attestor' || role?.kind === 'operator' || role?.kind === 'admin';
   const supplierName = staff || mine ? (n.supplier.label ?? short(n.supplier.pubkey)) : '업체(공개 화면에서 가림)';
+  const stateHead = ({ registered: n.docVotes.length < 2 ? '금융회사 확인 대기' : '선지급 대기', advanced: '선지급됨 · 입금 대기', overdue: '연체 · 입금 미확인', disputed: '분쟁 중', repaid: '닫힘', closed: '닫힘', cancelled: '취소됨', writtenOff: '상각됨' } as Record<string, string>)[n.status] ?? '진행 중';
   const open = n.status === 'registered' || n.status === 'advanced' || n.status === 'overdue' || n.status === 'disputed';
 
   return (
-    <div className="page stack">
-      <div className="page-head">
-        <div>
-          <div className="crumb"><Link href={back}>채권 목록</Link><span>/</span><span className="mono">{short(n.fp, 8, 6)}</span></div>
-          <h1 className="row" style={{ gap: 12 }}>{n.vessel.label ?? '배'} · 줄 {n.line} <StatusChip status={n.status} impaired={n.impaired} />{n.status === 'overdue' && <span className="chip warn" data-testid="unpaid-chip">입금 미확인</span>}{n.review?.hold.held && <span className="chip warn" data-testid="hold-chip">{n.review.hold.code === 'SupplementOpen' ? '보완 대기' : '매입 보류'}</span>}</h1>
-          <p className="lead">
-            {supplierName} → {n.debtor.label ?? '발주 회사 칸 비움'} · 허가 <span className="mono">{n.offchain?.permitNoMasked ?? n.permitNo ?? short(n.permitKey, 8, 4)}</span> <Tag kind="synthetic" />
-          </p>
+    <div className={`page stack nd${full ? ' nd-open' : ''}`}>
+      <Hero plain title="채권 상세" />
+      <div className="nd-head">
+        <div className="crumb"><Link href={back}>채권 목록</Link><span>/</span><span className="mono">{short(n.fp, 8, 6)}</span></div>
+        <h1 className="nd-title"><span className="nd-name"><VName label={n.vessel.label} /> · 줄 {n.line}</span> <StatusChip status={n.status} impaired={n.impaired} />{n.status === 'overdue' && <span className="chip warn" data-testid="unpaid-chip">입금 미확인</span>}{n.review?.hold.held && <span className="chip warn" data-testid="hold-chip">{n.review.hold.code === 'SupplementOpen' ? '보완 대기' : '매입 보류'}</span>}</h1>
+        <div className="nd-amount num">USD {n.face.usd.toLocaleString('en-US', { maximumFractionDigits: 2 })}</div>
+        <p className="nd-meta num">{n.offchain?.permitNoMasked ?? n.permitNo ?? short(n.permitKey, 8, 4)}</p>
+        <p className="nd-meta nd-debtor">{n.debtor.label ?? '발주 회사 칸 비움'} <span className="sub">· {supplierName}</span> <Tag kind="synthetic" /></p>
+        {role?.kind === 'attestor' && n.status === 'registered' && n.docVotes.length < 2 && <p style={{ marginTop: 10 }}><Link href={`/a/review/${n.fp}`} className="btn route">대조 화면 열기</Link></p>}
+      </div>
+
+      <div className="nd-brief">
+        <Sec title="지금 상태" />
+        <div className="card nd-state">
+          <b>{stateHead}</b>
+          <span>원본 대조 서명 {Math.min(n.docVotes.length, 2)}/2</span>
+          <span>{n.debtor.label ? `돈 낼 회사 ${n.debtor.label}` : '돈 낼 회사 확인 대기'}</span>
+          {next && <span className="s">{next}</span>}
         </div>
-        {role?.kind === 'attestor' && n.status === 'registered' && n.docVotes.length < 2 && <Link href={`/a/review/${n.fp}`} className="btn route">대조 화면 열기</Link>}
+        <button type="button" className="card briefrow" aria-expanded={full} onClick={() => setFull(true)}><span className="grow"><b>채권 및 증빙 상세</b><span className="muted">선지급 · 수신인 · 허가서 · 인수증</span></span><Chev /></button>
+      </div>
+
+      <div className="card nd-kv">
+        <dl className="kv">
+          <dt>선지급</dt><dd className="num">USD {n.advance.usd.toLocaleString('en-US', { maximumFractionDigits: 2 })}</dd>
+          <dt>원본 대조 서명</dt><dd className="num">{Math.min(n.docVotes.length, 2)}/2</dd>
+          <dt>송장 수신인</dt><dd>{n.recipient ? RECIPIENT_LABEL[n.recipient] : n.ownerOrdered ? '선장 및 선주' : '발주 법인'}</dd>
+        </dl>
       </div>
 
       {next && (
-        <div className={`callout ${n.status === 'overdue' || n.status === 'disputed' || n.impaired ? 'warn' : ''}`} data-testid="next-step">
-          <div className="t">다음 할 일</div>
-          <p style={{ marginTop: 2 }}>{next}</p>
-        </div>
+        <section>
+          <Sec title="다음 할 일" />
+          <div className={`callout ${n.status === 'overdue' || n.status === 'disputed' || n.impaired ? 'warn' : ''}`} data-testid="next-step">
+            <p className="t">{next}</p>
+            {n.status === 'registered' && <div className="progress" style={{ marginTop: 10 }} role="img" aria-label={`원본 대조 서명 ${Math.min(n.docVotes.length, 2)}/2`}><i style={{ width: `${Math.max(8, Math.min(n.docVotes.length, 2) * 50)}%` }} /></div>}
+          </div>
+        </section>
       )}
 
-      <Panel title="지금 할 수 있는 일" meta={`${role?.label ?? '역할'} 기준 · 막힌 단추는 까닭을 함께 적습니다`}>
-        <ActionBar note={n} />
-      </Panel>
+      <section className="nd-acts-sec">
+        <Sec title="가능한 업무" meta={`${role?.label ?? '역할'} 기준`} />
+        <div className="card nd-acts"><ActionBar note={n} /></div>
+      </section>
 
+      <Sec title="채권 및 증빙 상세" meta="합성 데이터" />
       <Ledger cols={5}>
         <Fig k={<>액면 <Tag kind="chain" /></>} v={usd(n.face)} d={n.invoiceNo ? `송장 ${n.invoiceNo}` : undefined} />
         <Fig k="선지급" v={n.advance.usd > 0 ? usd(n.advance) : '-'} d={n.advanceRateBps ? `${pct(n.advanceRateBps)}${n.advance.usd > 0 ? '' : ' · 지금 사면'}${n.advancedTs ? ` · ${chainTime(n.advancedTs)}` : ''}` : '사기 전'} />

@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { Hero } from '../../components/Hero';
 import { Link } from 'wouter';
 import { extraOf } from '../../api/extra';
 import type { ApiError, RegistryActorId } from '../../api/types';
@@ -31,10 +32,10 @@ export function RegistryPage() {
   const claimOf = reg.claims.find((c) => c.fingerprint === chosen);
   return (
     <div className="page stack">
+      <Hero title={<>공용 등록부 <Tag kind="demo" /> <Tag kind="design" /></>} />
       <div className="page-head">
         <div>
           <div className="crumb"><Link href="/p">공개 조회</Link><span>/</span><span>공용 등록부</span></div>
-          <h1>공용 등록부 <Tag kind="demo" /> <Tag kind="design" /></h1>
           <p className="lead">같은 송장을 두 금융회사에 이중으로 파는 일을 막는 설계입니다. 송장 지문 하나는 한 금융회사만 잡습니다. 먼저 잡은 쪽만 되고, 다음 쪽은 체인이 거절합니다.</p>
         </div>
       </div>

@@ -1,6 +1,7 @@
 // 시연 장면: 발표 대본(3분 판) 순서대로 화면을 넘긴다. 문제 → 장면 → 다음 송장의 값 → 손실 순서 → 필요한 것 → 없는 것.
 // 합성선 S-08 의 거래는 모두 합성이다. 실제 기록(V-01)은 체류 시간만 보인다.
 import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { Hero } from '../../components/Hero';
 import { Link, useLocation } from 'wouter';
 import type { ApiError, BankApplyResult, NoteDetail, TxResult } from '../../api/types';
 import { ApiFailure } from '../../api/types';
@@ -130,9 +131,9 @@ export function DemoScenePage() {
 
   return (
     <div className="page stack" data-scene-phase={scene?.phase ?? 'loading'}>
+      <Hero title={<>시연 장면 <Tag kind="demo" /> <Tag kind="synthetic" /></>} />
       <div className="page-head">
         <div>
-          <h1>시연 장면 <Tag kind="demo" /> <Tag kind="synthetic" /></h1>
           <p className="lead">발표 대본(3분 판)의 순서대로 넘깁니다. 실제 기록은 체류 시간 한 줄뿐이고, 합성선 S-08의 거래는 모두 합성입니다.</p>
         </div>
       </div>

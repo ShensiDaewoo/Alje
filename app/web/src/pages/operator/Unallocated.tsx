@@ -2,6 +2,7 @@
 // 합이 입금액과 같을 때만 송장마다 기존 상환(repay_note)을 같은 입금일·같은 송금 참조로 넣는다. 같은 송금 참조는 한 번만.
 // 나누는 동안의 보류는 이 앱 화면의 표시다(프로그램 상태가 아님. set_hold 명령은 설계).
 import { useState } from 'react';
+import { Hero } from '../../components/Hero';
 import { RoleHint } from '../../components/Shell';
 import { Empty, ErrorBox, Loading, Panel, Spinner, Tag } from '../../components/ui';
 import { useBundles, type UnallocCandidate, type UnallocItem } from '../../api/bundles';
@@ -42,9 +43,9 @@ export function Unallocated() {
 
   return (
     <div className="page stack" data-testid="unalloc-page">
+      <Hero title={<>입금 미배분</>} />
       <div className="page-head">
         <div>
-          <h1>입금 미배분</h1>
           <p className="lead">한 번에 들어온 입금을 여러 송장에 나눕니다. <Tag kind="offchain" /> <Tag kind="synthetic" /></p>
         </div>
       </div>

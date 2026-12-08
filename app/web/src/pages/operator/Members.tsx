@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { Hero } from '../../components/Hero';
 import type { ApiError, MemberOp, RoleX, TxResult } from '../../api/types';
 import { Dialog, MoneyMove } from '../../components/Dialog';
 import { RoleHint, SHORT } from '../../components/Shell';
@@ -31,9 +32,9 @@ export function Members() {
   return (
     <div className="page stack">
       <RoleHint kinds={['admin']} label="매입 금융회사(관리자)" />
+      <Hero title={<>회원·투자자</>} />
       <div className="page-head">
         <div>
-          <h1>회원·투자자</h1>
           <p className="lead">업체 회원을 켜고 끄고, 투자자의 예치를 승인합니다. 업체의 열린 채권이 모두 닫히면 쌓아 둔 유보금을 돌려줍니다.</p>
         </div>
       </div>

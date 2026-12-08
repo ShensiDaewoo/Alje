@@ -1,6 +1,8 @@
 import { useState } from 'react';
+import { Hero, Sec } from '../../components/Hero';
 import { RoleHint } from '../../components/Shell';
-import { Empty, ErrorBox, Panel, Spinner, Tag } from '../../components/ui';
+import { ErrorBox, Spinner, Tag } from '../../components/ui';
+import { Icon } from '../../components/icons';
 import type { ApiError } from '../../api/types';
 import { ApiFailure } from '../../api/types';
 import { downloadText, parseCsvRows } from '../../lib/csv';
@@ -27,36 +29,47 @@ export function Report() {
   const width = all[0]?.length ?? 0;
   const rows = all.filter((r) => r.length === width);
   const notes = all.filter((r) => r.length !== width).map((r) => r.filter(Boolean).join(' '));
+  const dl = () => { if (!out) return; downloadText(out.filename, out.csv); void g1.recordOutput('form7').catch(() => undefined); };
+  const has = !!out && rows.length > 1;
   return (
-    <div className="page stack">
-      <div className="page-head">
-        <div>
-          <h1>양식 7 초안</h1>
-          <p className="lead">{FORM7_TITLE}. 내가 올린 허가서 기록으로 칸을 채웁니다. 내려받아 원본과 맞춰 본 뒤 고쳐 씁니다.</p>
-        </div>
-        <div className="row">
-          <button type="button" className="btn route" onClick={make} disabled={busy} data-testid="form7-make">{busy && <Spinner />}{out ? '다시 만들기' : '초안 만들기'}</button>
-          {out && <button type="button" className="btn secondary" onClick={() => { downloadText(out.filename, out.csv); void g1.recordOutput('form7').catch(() => undefined); }} data-testid="form7-download">CSV 내려받기</button>}
-        </div>
-      </div>
+    <div className="page f7">
+      <Hero title="양식 7 실적표" sub={<span className="web-only">선박용품 적재 실적표</span>} />
+      <Sec title="선박용품 적재 실적표" meta="합성 데이터" />
       <ErrorBox error={error} />
-      <div className="callout land">
-        <div className="t">업체가 만든 초안입니다 <Tag kind="offchain" /></div>
-        <p className="small" style={{ marginTop: 4 }} data-testid="form7-disclaimer">부산항만공사의 확인·인증이 아닙니다. 원본 적재허가서를 함께 붙여 내야 합니다. 내용 책임은 업체에 있습니다.</p>
-        <p className="small" style={{ marginTop: 4 }}>원화 금액은 허가서 금액합계(US$)를 시연용 환율로 바꾼 값입니다. <Tag kind="demo" /> 원본 위치 칸은 앱 서버 저장소의 파일 지문과 쪽수입니다. 허가일자를 넣지 않은 허가서는 올린 날을 적습니다.</p>
+      {!has && (
+        <div className="card f7-make">
+          <span className="empty-ico"><Icon name="sheet" size={30} /></span>
+          <h3>허가서 기록으로 실적표 만들기</h3>
+          <p className="muted">생성한 뒤 CSV를 내려받을 수 있습니다.</p>
+          <button type="button" className="btn route" onClick={make} disabled={busy} data-testid="form7-make">{busy && <Spinner />}실적표 만들기</button>
+          {out && rows.length <= 1 && <p className="muted" style={{ marginTop: 10 }}>채울 허가서가 없습니다. 허가서를 올리면 여기에 줄이 생깁니다.</p>}
+        </div>
+      )}
+      <div className="card f7-note">
+        <h3>{has ? '이 표는 보조 자료입니다.' : '제출 전 확인하세요.'}</h3>
+        <p className="muted" data-testid="form7-disclaimer">부산항만공사의 확인·인증이 아닙니다. 원본 적재허가서를 함께 붙여 내야 합니다. 내용 책임은 업체에 있습니다.</p>
+        <p className="muted">원화 금액은 시연용 환율로 계산합니다. {FORM7_TITLE}. <Tag kind="offchain" /></p>
       </div>
-      {!out && !busy && !error && <Empty title="아직 만든 표가 없습니다">「초안 만들기」를 누르면 내가 올린 허가서마다 한 줄씩 채웁니다.</Empty>}
-      {out && rows.length <= 1 && <Empty title="채울 허가서가 없습니다">허가서를 올리면 여기에 줄이 생깁니다.</Empty>}
-      {out && rows.length > 1 && (
-        <Panel title={out.filename} meta={`${Math.max(0, rows.length - 1)}줄`} className="flush">
-          <div className="tbl-wrap">
-            <table className="tbl">
-              <thead><tr>{rows[0]?.map((h, i) => <th key={i}>{h}</th>)}</tr></thead>
-              <tbody>{rows.slice(1).map((r, i) => <tr key={i}>{r.map((c, j) => <td key={j} className={/^[\d,.]+$/.test(c) ? 'r num' : j === 2 ? 'mono' : undefined}>{c}</td>)}</tr>)}</tbody>
-            </table>
+      {has && out && (
+        <>
+          <div className="f7-btns">
+            <button type="button" className="btn secondary" onClick={make} disabled={busy} data-testid="form7-make">{busy && <Spinner />}실적표 만들기</button>
+            <button type="button" className="btn route" onClick={dl} data-testid="form7-download">CSV 내려받기</button>
           </div>
-          {notes.map((n, i) => <p key={i} className="small sub" style={{ padding: '8px 12px' }}>{n}</p>)}
-        </Panel>
+          <div className="m-only"><Sec title="생성된 실적표" meta={`${Math.max(0, rows.length - 1)}줄`} /></div>
+          <div className="card f7-table">
+            <div className="f7-file"><b>{out.filename}</b><span className="muted web-only">{Math.max(0, rows.length - 1)}줄</span></div>
+            <p className="muted m-only" style={{ fontSize: 11.5 }}>가로로 이동하면 나머지 열을 확인할 수 있습니다.</p>
+            <div className="tbl-wrap">
+              <table className="tbl">
+                <thead><tr>{rows[0]?.map((h, i) => <th key={i}>{h}</th>)}</tr></thead>
+                <tbody>{rows.slice(1).map((r, i) => <tr key={i}>{r.map((c, j) => <td key={j} className={/^[\d,.]+$/.test(c) ? 'r num' : j === 2 ? 'num' : undefined}>{j >= 3 && /^\d+(\.\d+)?$/.test(c) ? Number(c).toLocaleString('en-US', c.includes('.') ? { minimumFractionDigits: 2 } : undefined) : c}</td>)}</tr>)}</tbody>
+              </table>
+            </div>
+            <p className="small sub m-only" style={{ padding: '8px 4px 0' }}>신청번호 · 원본 위치는 CSV에 포함됩니다.</p>
+            {notes.map((n, i) => <p key={i} className="small sub" style={{ padding: '8px 4px 0' }}>{n}</p>)}
+          </div>
+        </>
       )}
     </div>
   );

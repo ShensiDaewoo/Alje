@@ -2,6 +2,7 @@
 // 같은 화면에서 영세율 첨부 서류 목록·묶음(G-036), 연체 등록 신청 묶음(G-037), 일곱 질문 묶음(G-038),
 // 당사자 기록 내보내기(G-050)를 내려받는다. 체인에 보내지 않고 점수에 들어가지 않는다.
 import { useState } from 'react';
+import { Hero } from '../../components/Hero';
 import { Link } from 'wouter';
 import { RoleHint } from '../../components/Shell';
 import { Empty, ErrorBox, Loading, Panel, Spinner, Tag } from '../../components/ui';
@@ -41,9 +42,9 @@ export function Receivables() {
 
   return (
     <div className="page stack" data-testid="receivables-page">
+      <Hero title={<>외상 장부</>} />
       <div className="page-head">
         <div>
-          <h1>외상 장부</h1>
           <p className="lead">납품한 송장마다 입금 상태와 다음 할 일을 봅니다. 날짜는 시연 날짜입니다. <Tag kind="offchain" /> <Tag kind="synthetic" /></p>
         </div>
         {finance && (

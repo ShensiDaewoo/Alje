@@ -45,6 +45,7 @@ export function NoteList({ notes, showActions = false, showSupplier = false, fil
 }) {
   const [f, setF] = useState('all');
   const [q, setQ] = useState('');
+  const [open, setOpen] = useState(false);
   const now = useChainNow(2000);
   const set = six ? SIX : FILTERS;
   const list = useMemo(() => {
@@ -57,12 +58,13 @@ export function NoteList({ notes, showActions = false, showSupplier = false, fil
   const cur = set.find((x) => x.id === f) ?? set[0];
 
   return (
-    <div className={`notelist${pills ? ' pills' : ''}`}>
+    <div className={`notelist${pills ? ' pills' : ''}${open || f !== 'all' ? ' f-open' : ''}`}>
       {filterable && (
         <div className="nl-tools">
           <label className="searchbox"><Icon name="search" size={22} stroke={2.2} /><span className="sr-only">배, 채무자, 허가번호로 찾기</span>
             <input type="search" placeholder="배·채무자·허가번호 검색" aria-label="배, 채무자, 허가번호로 찾기" value={q} onChange={(e) => setQ(e.target.value)} />
           </label>
+          <div className="nl-fbar"><b>{cur.label} {list.length}건</b><button type="button" className="btn secondary" aria-expanded={open} onClick={() => setOpen(true)}>상태 필터 <Chev /></button></div>
           <div className="filters" role="group" aria-label="상태로 거르기">
             {set.map((x) => (
               <button key={x.id} type="button" aria-pressed={f === x.id} onClick={() => setF(x.id)}>{x.label} <span className="num">{counts[x.id]}</span></button>

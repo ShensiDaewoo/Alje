@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { Hero } from '../../components/Hero';
 import { Link } from 'wouter';
 import type { ApiError, BankApplyResult, BankStatementResult, MatchProposal, NoteX } from '../../api/types';
 import { ApiFailure } from '../../api/types';
@@ -85,9 +86,9 @@ export function Bank() {
   return (
     <div className="page stack">
       <RoleHint kinds={['admin']} label="매입 금융회사(관리자)" />
+      <Hero title={<>은행 내역 대조</>} />
       <div className="page-head">
         <div>
-          <h1>은행 내역 대조</h1>
           <p className="lead">채무자는 체인이 아니라 은행으로 송금합니다. 입금 내역을 올리면 송장번호와 금액이 맞는 채권 후보를 보여 줍니다. 맞다고 보이는 줄도 사람이 줄마다 확인하고 골라야 금고 상환으로 넣습니다. 입금일로 제때·지연을 셉니다.</p>
         </div>
         <button type="button" className="btn secondary" onClick={sample} data-testid="bank-sample">예시 내역 만들기 <Tag kind="synthetic" /></button>

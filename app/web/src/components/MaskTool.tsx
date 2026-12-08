@@ -141,7 +141,7 @@ export function MaskTool({ sample, onChange }: { sample: SampleFields; onChange:
   const uncovered = suggest.filter((r) => !boxes.some((b) => covers(b, r))).length;
 
   return (
-    <div className="stack">
+    <div className="stack masktool">
       {!source && (
         <div
           className={`dropzone${over ? ' over' : ''}`} role="button" tabIndex={0}
@@ -163,7 +163,7 @@ export function MaskTool({ sample, onChange }: { sample: SampleFields; onChange:
 
       {source && (
         <>
-          <div className="callout">
+          <div className="callout mask-how">
             <div className="t">주민등록번호 칸과 주소 칸을 끌어서 검은 상자로 덮으세요</div>
             <div className="small sub">적재승선자의 두 칸입니다. 매입 금융회사는 그 칸을 받지 않습니다. 키보드: 사진에 초점을 두고 <span className="kbd">N</span> 상자 추가, 화살표로 옮기고 <span className="kbd">Shift</span>+화살표로 크기를 바꿉니다.</div>
           </div>
@@ -176,12 +176,13 @@ export function MaskTool({ sample, onChange }: { sample: SampleFields; onChange:
           <div className="mask-stage">
             <canvas ref={cvRef} tabIndex={0} aria-label="허가서 사진. 끌어서 가릴 상자를 그립니다" onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={() => { drag.current = null; setDraft(null); }} onKeyDown={onKey} />
           </div>
-          <label className="check" style={{ padding: '10px 12px', border: '1px solid var(--line-strong)', borderRadius: 'var(--r-s)', background: confirmed ? 'var(--ok-bg)' : 'var(--surface)' }}>
+          <div className="mask-note m-only"><b>가린 사본만 전송됩니다.</b><span>가리기 전 사진은 전송하지 않습니다.</span></div>
+          <label className="check maskcheck" style={{ padding: '10px 12px', border: '1px solid var(--line-strong)', borderRadius: 'var(--r-s)', background: confirmed ? 'var(--ok-bg)' : 'var(--surface)' }}>
             <input type="checkbox" checked={confirmed} disabled={!boxes.length} onChange={(e) => void confirm(e.target.checked)} data-testid="mask-confirm" />
             <span><b>주민등록번호·주소 칸을 가렸습니다.</b> 가린 이 사진만 보냅니다.{!boxes.length && <span className="sub"> (상자를 하나 이상 그리면 고를 수 있습니다)</span>}{suggest.length > 0 && uncovered > 0 && <span style={{ color: 'var(--warn)' }}> 추천 칸 {uncovered}개가 아직 드러나 있습니다.</span>}</span>
           </label>
           {out && (
-            <div className="row small sub" aria-live="polite">
+            <div className="row small sub mask-out" aria-live="polite">
               <img src={out.dataUrl} alt="보낼 사진(가린 것)" style={{ width: 64, height: 'auto', border: '1px solid var(--line)', borderRadius: 4 }} />
               <span>보낼 사진: {out.width}×{out.height}px · {(out.bytes / 1024).toFixed(0)}KB · 해시 <code>{short(out.sha256, 10, 6)}</code>. 가리기 전 사진은 보내지 않습니다.</span>
             </div>

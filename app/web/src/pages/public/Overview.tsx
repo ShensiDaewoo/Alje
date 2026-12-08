@@ -1,6 +1,9 @@
+import { useState } from 'react';
 import { Link } from 'wouter';
-import { ErrorBox, Fig, GradeBadge, Ledger, Loading, Panel, Tag } from '../../components/ui';
-import { usd } from '../../lib/format';
+import { Hero, Sec } from '../../components/Hero';
+import { Icon } from '../../components/icons';
+import { Chev } from '../../components/NoteList';
+import { ErrorBox, Loading, Tag } from '../../components/ui';
 import { useData } from '../../lib/session';
 import { RealRecordCard } from './VesselPage';
 
@@ -9,41 +12,42 @@ export function PublicOverview() {
   const { data: pool, error } = useData((a) => a.pool());
   const { data: vessels } = useData((a) => a.vessels());
   const { data: debtors } = useData((a) => a.debtors());
+  const [by, setBy] = useState<'vessel' | 'debtor'>('vessel');
+  const [full, setFull] = useState(false);
+  const pill = (g?: string, sc?: number) => (g ? <span className={`pill-grade ${g}`}>{g} · {sc}<span className="m-only">점</span></span> : <span className="sub">-</span>);
   return (
-    <div className="page stack">
-      <div className="page-head">
-        <div>
-          <h1>공개 조회</h1>
-          <p className="lead">체인에 있는 값만 보입니다. 배와 채무자(발주 회사 그룹)의 제때·지연·감액·상각 횟수로 점수가 정해지고, 그 점수가 다음 송장의 선지급 비율이 됩니다. 이름은 모두 합성입니다. <Tag kind="synthetic" /></p>
-        </div>
-        <div className="row" style={{ gap: 8 }}>
-          <a className="btn secondary" href="./replay/index.html">실행 기록 재생 보기</a>
-          <Link className="btn secondary" href="/p/registry">공용 등록부(설계 시연)</Link>
-        </div>
-      </div>
-      <div className="callout warn" data-testid="public-note">
-        <div className="t">이 화면은 공유 기능이 아닙니다</div>
-        <p className="small" style={{ marginTop: 4 }}>지금 체인 구조에서는 여기 보이는 값을 회원 누구나 읽습니다. 경쟁 업체에 결제 이력을 다시 제공하는 일(③)은 허가 뒤의 일이고, 실데이터로는 열지 않습니다. 시연 값은 모두 합성입니다.</p>
-      </div>
+    <div className="page pub">
+      <Hero title="공개조회" sub={<><span className="m-only">선박·채무자의 결제 이력을 확인하세요.</span><span className="web-only">선박과 채무자의 결제 이력을 확인하세요.</span></>} />
+      <Sec title={<><span className="m-only">{full ? '공개 조회' : '조회 대상'}</span><span className="web-only">결제 이력 기준</span></>} meta="합성 데이터" />
+      <p className={`sec-lead${full ? '' : ' pub-lead-brief'}`}><span className="m-only">선박과 채무자의 결제 이력을 확인하세요.</span><span className="web-only">배 점수는 기록용 · 채무자 점수로 선지급 비율 산정</span></p>
       <ErrorBox error={error} />
-      {!pool ? <Loading /> : (
-        <Ledger>
-          <Fig k="풀 현금" v={usd(pool.poolCash)} />
-          <Fig k="나가 있는 원금" v={usd(pool.outstandingPrincipal)} d={`손상 ${usd(pool.impairedPrincipal)}`} />
-          <Fig k="후순위 준비금" v={usd(pool.juniorCash)} d={`업체 유보금 ${usd(pool.supplierReserveTotal)}`} />
-          <Fig k="선순위 지분 가격" v={`$${pool.seniorSharePrice.toFixed(4)}`} d={pool.paused ? '멈춤 중' : `채권 ${pool.noteCount}건`} />
-        </Ledger>
-      )}
-      <div className="grid-2e">
-        <Panel title="채무자(발주 회사 그룹)" meta="관문 2: 확인된 채무자 앞 송장만 삽니다" className="flush">
-          <div className="tbl-wrap">
+      <div className="web-only">
+        {!pool ? <Loading /> : (
+          <div className="stat4">
+            <div className="st"><div className="k">풀 현금</div><div className="v num">USD {Math.round(pool.poolCash.usd).toLocaleString('en-US')}</div></div>
+            <div className="st"><div className="k">나가 있는 원금</div><div className="v num">USD {Math.round(pool.outstandingPrincipal.usd).toLocaleString('en-US')}</div></div>
+            <div className="st"><div className="k">후순위 준비금</div><div className="v num">USD {pool.juniorCash.usd.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</div></div>
+            <div className="st"><div className="k">선순위 지분 가격</div><div className="v num">${pool.seniorSharePrice.toFixed(4)}</div></div>
+          </div>
+        )}
+      </div>
+      <div className={`segctl m-only${full ? '' : ' big'}`} role="group" aria-label="조회 기준">
+        <button type="button" aria-pressed={by === 'vessel'} onClick={() => setBy('vessel')}>선박 기준</button>
+        <button type="button" aria-pressed={by === 'debtor'} onClick={() => setBy('debtor')}>채무자 기준</button>
+      </div>
+      <button type="button" className="pub-count m-only" aria-expanded={full} onClick={() => setFull((v) => !v)} hidden={full}><b>{by === 'vessel' ? `선박 ${(vessels ?? []).length}건` : `채무자 ${(debtors ?? []).length}건`}</b><span>{by === 'vessel' ? '거래 이력 참고용' : '선지급 비율 산정'}</span></button>
+      <div className={`pub-grid by-${by}${full ? '' : ' brief'}`}>
+        <section className="card pub-card pub-debtor" aria-labelledby="pub-d-h">
+          <Sec id="pub-d-h" title={<><span className="web-only">채무자 (발주 회사 그룹)</span><span className="m-only">채무자 조회</span></>} meta={<span className="m-only">{(debtors ?? []).length}건</span>} />
+          <p className="sec-lead web-only">관문 2: 확인된 채무자 앞 송장만 매입</p>
+          <div className="tbl-wrap web-only">
             <table className="tbl">
-              <thead><tr><th>채무자</th><th>등급</th><th className="r">제때</th><th className="r">지연·감액</th><th className="r">상각</th></tr></thead>
+              <thead><tr><th>채무자</th><th>등급·점수</th><th className="r">제때</th><th className="r">지연·감액</th><th className="r">상각</th></tr></thead>
               <tbody>
                 {(debtors ?? []).map((d) => (
                   <tr key={d.key}>
                     <td><Link href={`/p/debtors/${d.key}`}>{d.label ?? d.key.slice(0, 8)}</Link></td>
-                    <td><GradeBadge grade={d.grade} score={d.score} /></td>
+                    <td>{pill(d.grade, d.score)}</td>
                     <td className="r num">{d.onTime}</td>
                     <td className="r num">{d.late} · {d.shortPaid}</td>
                     <td className="r num">{d.defaults}</td>
@@ -52,30 +56,58 @@ export function PublicOverview() {
               </tbody>
             </table>
           </div>
-        </Panel>
-        <Panel title="배" meta="배 점수는 기록용입니다. 값은 채무자 점수로 매깁니다" className="flush">
-          <div className="tbl-wrap">
+          <ul className="rows listcard m-only">
+            {(debtors ?? []).map((d) => (
+              <li key={d.key}><Link href={`/p/debtors/${d.key}`} className="rowlink"><span className="ship-ico"><Icon name="sheet" size={16} /></span><span className="grow"><b>{d.label ?? d.key.slice(0, 8)}</b><span className="muted s">제때 {d.onTime} · 지연 {d.late} · 상각 {d.defaults}</span></span>{pill(d.grade, d.score)}<Chev /></Link></li>
+            ))}
+          </ul>
+        </section>
+        <section className="card pub-card pub-vessel" aria-labelledby="pub-v-h">
+          <Sec id="pub-v-h" title={<><span className="web-only">선박</span><span className="m-only">선박 조회</span></>} meta={<span className="m-only">{(vessels ?? []).length}건</span>} />
+          <p className="sec-lead web-only">결제 이력 참고용 점수</p>
+          <div className="tbl-wrap web-only">
             <table className="tbl">
-              <thead><tr><th>배</th><th>등급</th><th className="r">기항</th><th className="r">연체</th><th>제재</th></tr></thead>
+              <thead><tr><th>선박</th><th>등급·점수</th><th className="r">기항</th><th className="r">연체</th><th>제재</th></tr></thead>
               <tbody>
                 {(vessels ?? []).map((v) => (
                   <tr key={v.key}>
-                    <td><Link href={`/p/vessels/${v.key}`}>{v.name ?? v.label}</Link><div className="small sub">{v.flag}</div></td>
-                    <td><GradeBadge grade={v.grade} score={v.score} /></td>
+                    <td><Link href={`/p/vessels/${v.key}`}>{v.name ?? v.label}</Link></td>
+                    <td>{pill(v.grade, v.score)}</td>
                     <td className="r num">{v.callsConfirmed}</td>
                     <td className="r num">{v.overdueOpen}</td>
-                    <td>{v.sanctionListed ? <span className="chip bad">명단</span> : <span className="chip ok">없음</span>}</td>
+                    <td>{v.sanctionListed ? <span className="txt-warn">등재</span> : '미등재'}</td>
                   </tr>
                 ))}
               </tbody>
             </table>
           </div>
-        </Panel>
+          <ul className="rows listcard m-only">
+            {(vessels ?? []).map((v) => (
+              <li key={v.key}><Link href={`/p/vessels/${v.key}`} className="rowlink"><span className="ship-ico"><Icon name="ship" size={16} /></span><span className="grow"><b>{v.name ?? v.label}</b><span className={`s ${v.sanctionListed ? 'txt-warn' : 'muted'}`}>{full ? `기항 ${v.callsConfirmed}회 · ${v.sanctionListed ? '제재 명단' : '제재 미등재'}` : v.sanctionListed ? '제재 명단' : `기항 ${v.callsConfirmed}회`}</span></span>{pill(v.grade, v.score)}<Chev /></Link></li>
+            ))}
+          </ul>
+        </section>
       </div>
-      <RealRecordCard />
-      <div className="callout land">
-        <div className="t">체인 밖에 있는 것</div>
-        <p className="small" style={{ marginTop: 4 }}>허가서 사진, 사업자등록번호, 송장 원본은 체인에 올리지 않습니다. 공개 조회에는 지문(해시)과 결제 이력만 보입니다. <Tag kind="offchain" /></p>
+      {full ? (
+        <div className="m-only pub-score">
+          <Sec title="결제 이력 점수" />
+          <div className="card"><b>채무자 점수로 선지급 비율을 산정합니다.</b><p className="muted">선박 점수는 거래 이력 참고용입니다.</p></div>
+        </div>
+      ) : <p className="brief-note m-only">채무자 점수는 선지급 비율 산정에 사용합니다.</p>}
+      <div className="pub-more stack">
+        <div className="callout warn" data-testid="public-note">
+          <div className="t">이 화면은 공유 기능이 아닙니다</div>
+          <p className="small" style={{ marginTop: 4 }}>지금 체인 구조에서는 여기 보이는 값을 회원 누구나 읽습니다. 경쟁 업체에 결제 이력을 다시 제공하는 일(③)은 허가 뒤의 일이고, 실데이터로는 열지 않습니다. 시연 값은 모두 합성입니다. <Tag kind="synthetic" /></p>
+        </div>
+        <RealRecordCard />
+        <div className="callout land">
+          <div className="t">체인 밖에 있는 것</div>
+          <p className="small" style={{ marginTop: 4 }}>허가서 사진, 사업자등록번호, 송장 원본은 체인에 올리지 않습니다. 공개 조회에는 지문(해시)과 결제 이력만 보입니다. <Tag kind="offchain" /></p>
+        </div>
+        <div className="row" style={{ gap: 8 }}>
+          <a className="btn small secondary" href="./replay/index.html">실행 기록 재생 보기</a>
+          <Link className="btn small secondary" href="/p/registry">공용 등록부(설계 시연)</Link>
+        </div>
       </div>
     </div>
   );

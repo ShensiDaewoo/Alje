@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { Hero } from '../../components/Hero';
 import type { ApiError, ParamItem } from '../../api/types';
 import { Dialog, MoneyMove } from '../../components/Dialog';
 import { RoleHint } from '../../components/Shell';
@@ -37,9 +38,9 @@ export function Settings() {
   return (
     <div className="page stack">
       <RoleHint kinds={['admin']} label="매입 금융회사(관리자)" />
+      <Hero title={<>설정·멈춤</>} />
       <div className="page-head">
         <div>
-          <h1>설정·멈춤</h1>
           <p className="lead">설정값은 체인의 설정 계정에 있고, 관리자 키(매입 금융회사)도 화면에서 바꾸지 않습니다. 멈춤은 사고가 났을 때 새 돈이 나가는 길만 막습니다.</p>
         </div>
       </div>

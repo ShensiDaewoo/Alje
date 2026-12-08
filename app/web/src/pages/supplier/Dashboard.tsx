@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { Link } from 'wouter';
 import { RoleHint } from '../../components/Shell';
 import { Chev, NoteList, VName } from '../../components/NoteList';
@@ -10,6 +11,7 @@ import { useData, useSession } from '../../lib/session';
 import { SupplierMetricsPanel } from './Metrics';
 
 export function SupplierDashboard() {
+  const [detail, setDetail] = useState(false);
   const { role } = useSession();
   const pubkey = role?.kind === 'supplier' ? role.pubkey ?? undefined : undefined;
   const { data: notes, error } = useData((api) => (pubkey ? api.notes({ supplier: pubkey }) : new Promise<never>(() => {})), [pubkey]);
@@ -32,6 +34,29 @@ export function SupplierDashboard() {
       <ErrorBox error={error} />
       {!notes && !error ? <Loading /> : (
         <>
+          {!detail ? (
+          <div className="dash-brief">
+              <section className="d-todo brief" aria-labelledby="d-todo-b">
+                <Sec title="내가 할 일" id="d-todo-b" meta={<span className="m-only">합성 데이터</span>} />
+                <div className="card d-card">
+                  {todo.length === 0 ? (
+                    <div className="todo-none"><span className="ico-sq lg"><Icon name="check" stroke={2.4} /></span><div><b>지금 할 일이 없습니다.</b><span className="muted">인수증 첨부 · 수금 신고 대기 없음</span></div></div>
+                  ) : (
+                    <ul className="rows">
+                      {todo.slice(0, 5).map((n) => (
+                        <li key={n.fp}><Link href={`/notes/${n.fp}`} className="rowlink"><span className="grow"><b><VName label={n.vessel.label} /> · 줄 {n.line}</b><span className="muted small" style={{ display: 'block' }}>{nextStepText(n)}</span></span><b className="num">{usd(n.face)}</b><Chev /></Link></li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+              </section>
+            <div className="brief-rows">
+              <button type="button" className="card briefrow" aria-expanded="false" onClick={() => setDetail(true)}><span className="grow"><b>내 채권 현황</b><span className="muted">선지급 · 유보금 · 만기 확인</span></span><Chev /></button>
+              <button type="button" className="card briefrow" aria-expanded="false" onClick={() => setDetail(true)}><span className="grow"><b>금융회사 확인 대기</b><span className="muted">업체가 지금 처리할 업무는 아닙니다.</span></span><span className="cnt num">{waiting.length}건</span><Chev /></button>
+            </div>
+            <p className="brief-note m-only">최근 채권은 하단 내 채권에서 확인하세요.</p>
+          </div>
+          ) : (
           <div className="dash-grid">
             <section className="d-stats" aria-labelledby="d-stats-h">
               <Sec title="내 채권 현황" id="d-stats-h" meta={<span className="web-only">합성 데이터</span>} />
@@ -78,6 +103,7 @@ export function SupplierDashboard() {
               </div>
             </section>
           </div>
+          )}
 
           <SupplierMetricsPanel />
           <Panel title="내 장부 맞춰 보기" meta="체인 밖 · 점수에 들어가지 않음" actions={<Link href="/s/ledger" className="btn small secondary" data-testid="to-ledger">장부 열기</Link>}>

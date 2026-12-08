@@ -1,5 +1,6 @@
 // 시연 측정(B-043 · A-163 · A-164): 등록에 걸린 시간, 첫 완성 출력 줄 수, 둘째 달 사용. 체인 밖 앱 저장소에만 있다.
 import { useEffect, useState } from 'react';
+import { Hero } from '../../components/Hero';
 import { RoleHint } from '../../components/Shell';
 import { Empty, ErrorBox, Fig, Ledger, Loading, Panel, Tag } from '../../components/ui';
 import { METRICS_NOTE, useGate1, type MetricsSummary, type SupplierMetrics } from '../../api/gate1';
@@ -64,9 +65,9 @@ export function MeasurePage() {
   if (role && !allowed) return <div className="page"><RoleHint kinds={['admin', 'attestor']} label="운영자" /></div>;
   return (
     <div className="page stack">
+      <Hero title={<>시연 측정</>} />
       <div className="page-head">
         <div>
-          <h1>시연 측정</h1>
           <p className="lead">업체가 허가서를 등록하는 데 걸린 시간과 첫 완성 출력, 둘째 달 사용을 모읍니다. <Tag kind="demo">시연 측정</Tag> <Tag kind="offchain" /></p>
         </div>
       </div>

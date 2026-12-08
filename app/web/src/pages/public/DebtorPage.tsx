@@ -1,4 +1,5 @@
 import { Link } from 'wouter';
+import { Hero } from '../../components/Hero';
 import type { DebtorS3 } from '../../api/types';
 import { CapBar, ScoreGauge } from '../../components/charts';
 import { NoteList } from '../../components/NoteList';
@@ -22,10 +23,10 @@ export function DebtorPage({ dkey }: { dkey: string }) {
   const capBps = Number(params?.find((p) => p.key === 'groupCapBps')?.value ?? NaN);
   return (
     <div className="page stack">
+      <Hero title={<>{d.label ?? short(d.key, 8, 6)} <Tag kind="synthetic" /> {d.noHistory && <span className="chip warn" data-testid="no-history">신규·자료 부족</span>}</>} />
       <div className="page-head">
         <div>
           <div className="crumb"><Link href="/p">공개 조회</Link><span>/</span><span>채무자</span></div>
-          <h1>{d.label ?? short(d.key, 8, 6)} <Tag kind="synthetic" /> {d.noHistory && <span className="chip warn" data-testid="no-history">신규·자료 부족</span>}</h1>
           <p className="lead">돈 낼 회사(발주 회사 그룹)의 결제 이력입니다. 지문 <span className="mono">{short(d.key, 8, 6)}</span>{d.aliases?.length ? ` · 같은 그룹 이름: ${d.aliases.join(', ')}` : ''}</p>
         </div>
       </div>
