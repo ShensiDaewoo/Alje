@@ -12,7 +12,7 @@
 
 | | |
 |---|---|
-| 시험 | `cargo test -p hangjeok` · `python3 -m unittest tools/test_tools.py tools/test_bundles.py` · 공용 등록부: `cargo test -p registry` · 바이트코드로: `HANGJEOK_SBF=1 SBF_OUT_DIR=$PWD/target/deploy cargo test -p hangjeok --tests`(CI 설정 `.github/workflows/test.yml`은 있으나 원격 저장소가 없어 아직 한 번도 돈 적이 없다. 시험은 모두 로컬에서 돌렸다. 바이트코드 시험은 CI 설정에 없다. 바이트코드 실행 기록 [runs/bytecode-tests-2026-12-03.txt](runs/bytecode-tests-2026-12-03.txt)) |
+| 시험 | `cargo test -p hangjeok` · `python3 -m unittest tools/test_tools.py tools/test_bundles.py tools/test_sources.py` · 공용 등록부: `cargo test -p registry` · 바이트코드로: `HANGJEOK_SBF=1 SBF_OUT_DIR=$PWD/target/deploy cargo test -p hangjeok --tests`(CI 설정 `.github/workflows/test.yml`은 있으나 원격 저장소가 없어 아직 한 번도 돈 적이 없다. 시험은 모두 로컬에서 돌렸다. 바이트코드 시험은 CI 설정에 없다. 바이트코드 실행 기록 [runs/bytecode-tests-2026-12-03.txt](runs/bytecode-tests-2026-12-03.txt)). 로컬 대역: `scripts/ci_local.sh [program|bytecode|checks|app|app-chain]`가 CI의 묶음과 바이트코드 시험을 차례로 돌리고 단계별 통과·실패를 `runs/ci-local-<날짜>.txt`에 남긴다(CI가 돌았다는 뜻은 아니다) |
 | 실제 검증기에서 전체 흐름 | `scripts/local.sh` (검증기를 띄우고 배포한 뒤 흐름 실행, 약 2분). 기록은 [runs/](runs/) |
 | 수금 대조(관문 1, 체인 없음) | `python3 tools/reconcile.py --permits tools/samples/reconcile_permits.csv --invoices tools/samples/reconcile_invoices.csv --bank tools/samples/reconcile_bank.csv --aliases tools/samples/reconcile_aliases.csv --asof 2099-04-30` (합성 표본) |
 | 데모 화면 | `node scripts/build_web.mjs` → [web/index.html](web/index.html). 업체 화면, 선박 조회, 선지급 계산, 실행 재생, 손실 배분 |

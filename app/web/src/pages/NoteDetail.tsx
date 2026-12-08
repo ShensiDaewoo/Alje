@@ -38,8 +38,9 @@ export function NoteDetailPage({ fp }: { fp: string }) {
     return () => clearInterval(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [timeGated, spd, fp]);
-  if (error && !n) return <div className="page"><ErrorBox error={error} title="채권을 읽지 못했습니다" /></div>;
-  if (!n) return <div className="page"><Loading what="채권" /></div>;
+  if (error && (!n || n.fp !== fp.toLowerCase())) return <div className="page"><ErrorBox error={error} title="채권을 읽지 못했습니다" /></div>;
+  // 다른 채권으로 옮겨 가는 동안 앞 채권의 값(단추 포함)을 보이지 않는다. 앞 채권에 파일을 붙이는 일을 막는다
+  if (!n || n.fp !== fp.toLowerCase()) return <div className="page"><Loading what="채권" /></div>;
   const plan = plannedSteps(n);
   const next = nextStepText(n);
   const mine = role?.kind === 'supplier' && role.pubkey === n.supplier.pubkey;
