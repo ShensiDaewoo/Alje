@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { BpaBriefRow } from '../../components/BpaProgress';
+import { ReturnedShips } from '../../components/ReturnedShips';
 import { Link } from 'wouter';
 import { RoleHint } from '../../components/Shell';
 import { Chev, NoteList, VName } from '../../components/NoteList';
@@ -52,6 +53,7 @@ export function SupplierDashboard() {
                   {todo.length === 0 && <Link href="/s/new" className="btn route wide todo-go" data-testid="todo-new-permit">새 허가서 올리기</Link>}
                 </div>
               </section>
+            <ReturnedShips open={open} />
             <div className="brief-rows">
               <button type="button" className="card briefrow" aria-expanded="false" onClick={() => setDetail(true)}><span className="grow"><b>내 채권 현황</b><span className="muted">선지급 · 유보금 · 만기 확인</span></span><Chev /></button>
               <button type="button" className="card briefrow" aria-expanded="false" onClick={() => setDetail(true)}><span className="grow"><b>금융회사 확인 대기</b><span className="muted">업체가 지금 처리할 업무는 아닙니다.</span></span><span className="cnt num">{waiting.length}건</span><Chev /></button>

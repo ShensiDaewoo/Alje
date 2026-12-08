@@ -1143,7 +1143,6 @@ p, .muted, .help, .sub { text-wrap: pretty; }
 @media (min-width: 861px) { .foot-note { font-size: 17px; } }
 
 /* ───────── 부산항: 부산항만공사 입찰 실적 기준 카드와 표지 ───────── */
-.bridge-port { display: inline-block; margin-right: 12px; padding: 3px 12px; border-radius: 999px; background: var(--pink-bar, #FFE1EC); color: var(--navy); font-size: 16px; font-weight: 800; letter-spacing: 0; vertical-align: 1px; }
 .start .port { order: 0; align-self: flex-start; margin: 0 0 14px; padding: 5px 14px; border-radius: 999px; background: rgba(255, 225, 236, .95); color: #082C53; font-size: 14px; font-weight: 800; line-height: 1.3; }
 .bpa { padding: 22px 26px 20px; margin-bottom: 24px; }
 .bpa-head b { display: block; font-size: 26px; font-weight: 800; color: var(--ink); }
@@ -1170,3 +1169,15 @@ p, .muted, .help, .sub { text-wrap: pretty; }
   .brief-rows .bpa-brief .muted { margin-top: 5px; }
 }
 .start .port { margin: 22px 0 -6px; }
+.d-back { margin-top: 28px; }
+.d-back .card { padding: 6px 24px; }
+.d-back .rowlink { padding: 20px 0; }
+.d-back .rowlink b { font-size: 24px; }
+.d-back .rowlink .muted { font-size: 19px; margin-top: 6px; }
+@media (max-width: 860px) {
+  .d-back { margin-top: 18px; }
+  .d-back .card { padding: 2px 12px; }
+  .d-back .rowlink { padding: 12px 0; }
+  .d-back .rowlink b { font-size: 14.5px; }
+  .d-back .rowlink .muted { font-size: 12.5px; margin-top: 3px; }
+}

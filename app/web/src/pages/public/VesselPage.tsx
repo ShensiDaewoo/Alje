@@ -138,7 +138,7 @@ function Calls({ v, calls }: { v: VesselS3; calls: PortCallX[] }) {
             return (
               <li key={c.arrival} style={{ padding: '6px 0' }} data-testid="call-row" data-arrival={c.arrival}>
                 <div>
-                  {chainTime(c.arrival)} 입항 · {c.confirmed ? `서명 자리 ${c.votes.join('·')}` : <span className="chip warn">입항 서명 대기</span>}
+                  {chainTime(c.arrival)} 입항{c.publicRecord?.berth ? ` · ${c.publicRecord.berth}` : ''} · {c.confirmed ? `서명 자리 ${c.votes.join('·')}` : <span className="chip warn">입항 서명 대기</span>}
                   {c.publicRecord ? ` · ${c.publicRecord.source}` : ''}
                 </div>
                 {(c.overdueAtArrival ?? 0) > 0 && (

@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { berthShort } from '../../components/ReturnedShips';
 import { Link } from 'wouter';
 import { Hero, Sec } from '../../components/Hero';
 import { Icon } from '../../components/icons';
@@ -8,6 +9,11 @@ import { useData } from '../../lib/session';
 import { RealRecordCard } from './VesselPage';
 
 /** 누구나 보는 화면: 풀 상태, 배와 채무자의 결제 이력 */
+const lastBerth = (v: { calls?: { arrival: number; publicRecord?: { berth?: string } }[] }) => {
+  const b = [...(v.calls ?? [])].sort((x, y) => y.arrival - x.arrival).find((c) => c.publicRecord?.berth)?.publicRecord?.berth;
+  return b ? `최근 ${berthShort(b)} · ` : '부산항 ';
+};
+
 export function PublicOverview() {
   const { data: pool, error } = useData((a) => a.pool());
   const { data: vessels } = useData((a) => a.vessels());
@@ -90,7 +96,7 @@ export function PublicOverview() {
           </div>
           <ul className="rows listcard m-only">
             {vs.map((v) => (
-              <li key={v.key}><Link href={`/p/vessels/${v.key}`} className="rowlink"><span className="ship-ico"><Icon name="ship" size={16} /></span><span className="grow"><b>{v.name ?? v.label}</b><span className={`s ${v.sanctionListed ? 'txt-warn' : 'muted'}`}>{full ? `부산항 기항 ${v.callsConfirmed}회 · ${v.sanctionListed ? '제재 명단' : '제재 미등재'}` : v.sanctionListed ? '제재 명단' : `부산항 기항 ${v.callsConfirmed}회`}</span></span>{pill(v.grade, v.score)}<Chev /></Link></li>
+              <li key={v.key}><Link href={`/p/vessels/${v.key}`} className="rowlink"><span className="ship-ico"><Icon name="ship" size={16} /></span><span className="grow"><b>{v.name ?? v.label}</b><span className={`s ${v.sanctionListed ? 'txt-warn' : 'muted'}`}>{full ? `${lastBerth(v)}기항 ${v.callsConfirmed}회 · ${v.sanctionListed ? '제재 명단' : '제재 미등재'}` : v.sanctionListed ? '제재 명단' : `${lastBerth(v)}기항 ${v.callsConfirmed}회`}</span></span>{pill(v.grade, v.score)}<Chev /></Link></li>
             ))}
           </ul>
         </section>
