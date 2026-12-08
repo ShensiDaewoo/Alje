@@ -52,7 +52,7 @@ export function VesselPage({ vkey }: { vkey: string }) {
       )}
       <div className="grid-2">
         <Panel title="결제 이력 점수" meta="500점에서 시작. 제때 +40(최대 400), 지연 −60, 감액 −40, 열린 연체 −150, 상각 −300">
-          <div className="row" style={{ alignItems: 'center', gap: 24 }}>
+          <div className="row score-row" style={{ alignItems: 'center', gap: 24 }}>
             <ScoreGauge score={v.score} grade={v.grade} label={`${v.name} 점수 ${v.score}점, ${v.grade}등급`} />
             <dl className="kv" style={{ minWidth: 200 }}>
               <dt>제때</dt><dd className="num">{v.onTime}</dd>

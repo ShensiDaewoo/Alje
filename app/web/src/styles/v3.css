@@ -1051,3 +1051,23 @@ dialog.dlg { border-radius: 18px; }
   .f7-make .f7-card .empty-ico { margin-bottom: 14px; }
   .f7-make .btn { width: 100%; min-height: 49px; margin-top: 0; font-size: 13.5px; }
 }
+
+/* 웹 펼친 상태(시안 28·29·30)의 줄 높이와 글자 크기 */
+@media (min-width: 861px) {
+  .pub-card table.tbl { font-size: 20px; }
+  .pub-card .tbl td { padding: 9px 14px; vertical-align: middle; }
+  .pub-card .tbl td:first-child { max-width: 0; width: 40%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .notelist:not(.pills) .nrow:not(.nrow-head) { padding-top: 2px; padding-bottom: 2px; line-height: 29px; }
+  .d-recent .nrow { padding: 5px 0; }
+  .d-recent .nrow .c-name { line-height: 28px; }
+  .d-recent .nrow .c-pmn { line-height: 20px; }
+}
+
+/* 휴대폰: 시안에 없는 화면(선박 상세 · 지갑)의 최소 정리 */
+@media (max-width: 860px) {
+  .score-row { flex-direction: column; align-items: stretch !important; gap: 8px !important; }
+  .score-row > svg, .score-row > .gauge, .score-row > :first-child { align-self: center; }
+  .score-row .kv { min-width: 0 !important; width: 100%; }
+  .page > h1:first-child { font-size: 17px; margin-top: 14px; }
+  .page > h1:first-child + .sub { font-size: 13px; margin-top: 6px; }
+}
