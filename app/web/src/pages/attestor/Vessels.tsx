@@ -6,6 +6,8 @@ import { RoleHint } from '../../components/Shell';
 import { ErrorBox, GradeBadge, Loading, Panel, Spinner, Tag } from '../../components/ui';
 import { chainTime, realAgo, short } from '../../lib/format';
 import { useChainNow, useData, useSession } from '../../lib/session';
+import type { MatchResult } from '../../api/sources';
+import { ImportPanel, ImportedPanel, MatchBox, useMatch } from './SourcesPanels';
 
 const FLAG_TIER = ['확인 안 됨(5%p 삭감)', '우선특권 인정 선적국', '그 밖 선적국(5%p 삭감)'];
 
@@ -17,6 +19,8 @@ export function VesselDesk() {
   const slot = role?.attestorIndex;
   const vessels = data ?? [];
   const pending = vessels.flatMap((v) => (v.calls ?? []).filter((c) => !c.confirmed).map((c) => ({ v, c })));
+  const match = useMatch();
+  const matchOf = (key: string, arrival: number) => match.data?.results.find((r) => r.vessel === key && r.arrival === arrival);
   return (
     <div className="page stack">
       <RoleHint kinds={['operator', 'attestor']} label="운영자(자리 0)·심사 담당" />
@@ -32,9 +36,11 @@ export function VesselDesk() {
         <>
           <Panel title="입항 확인 대기" meta={`${pending.length}건 · 공개 입항 기록은 합성 행입니다`} className="flush">
             {pending.length === 0 ? <p className="small sub" style={{ padding: '0 18px 16px' }}>확인할 입항이 없습니다.</p> : (
-              <ul className="list">{pending.map(({ v, c }) => <CallRow key={v.key + c.arrival} v={v} c={c} slot={slot} now={now} />)}</ul>
+              <ul className="list">{pending.map(({ v, c }) => <CallRow key={v.key + c.arrival} v={v} c={c} slot={slot} now={now} m={matchOf(v.key, c.arrival)} />)}</ul>
             )}
           </Panel>
+          {role?.kind === 'operator' && <ImportPanel pending={pending} vessels={vessels} now={now} />}
+          <ImportedPanel />
           <Panel title="배 목록" meta="제재 심사는 30일(실제 시간)마다 다시 합니다. 입항·심사 시각은 시연 배속으로 줄이지 않습니다." className="flush">
             <div className="tbl-wrap">
               <table className="tbl">
@@ -63,7 +69,7 @@ function useSend() {
   return { busy, err, run };
 }
 
-function CallRow({ v, c, slot, now }: { v: VesselX; c: PortCallView; slot?: number; now: number }) {
+function CallRow({ v, c, slot, now, m }: { v: VesselX; c: PortCallView; slot?: number; now: number; m?: MatchResult }) {
   const { api } = useSession();
   const { busy, err, run } = useSend();
   const pr = c.publicRecord;
@@ -85,6 +91,7 @@ function CallRow({ v, c, slot, now }: { v: VesselX; c: PortCallView; slot?: numb
           </table>
         </div>
       ) : <p className="small sub" style={{ marginTop: 6 }}>공개 입항 기록 행이 없습니다. 서명하지 않습니다.</p>}
+      <MatchBox m={m} />
       <div className="row" style={{ marginTop: 10 }}>
         {signed ? <span className="small"><span className="chip ok">서명함</span> 자리 {slot}</span> : (
           <button type="button" className="btn small route" disabled={busy || slot === undefined} data-testid="attest-call"

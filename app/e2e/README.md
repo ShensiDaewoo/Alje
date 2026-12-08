@@ -38,6 +38,7 @@ E2E_README_SHOTS=web/screens npm run e2e   # README 화면 사진(http-*.png)도
 | `3a-public-registry.test.mjs` | 공개 화면의 단서와 실제 기록 한 줄(체류 시간만), 업체 이름 가림 → 공용 등록부(설계 시연)의 둘째 잡기 `AlreadyClaimed`, 목록 밖 키 `NotFinancier` → 값 0인 지분 정리의 막힘(`BadStatus`) → 연체가 남은 합성선 S-03의 재입항 확정과 입항 경보(ArrivalAlert) → 출항 서명 |
 | `41-supplier-paste.test.mjs` | 업체 A가 엑셀에서 복사한 한 줄을 붙여 넣어 허가서 칸을 채움 → 칸 출처와 걸린 시간(시연 측정) → 등록 결과 아래 양식 7 한 행 미리보기 → 대시보드 측정 칸, 양식 7 초안 화면의 표기 |
 | `42-supplier-ledger.test.mjs` | 390px에서 업체 장부 대조(`tools/reconcile.py`, 체인 밖, 점수에 안 들어감) → 장부에서 양식 7 초안 내려받기 → 앱에 올린 채권으로 채우기 → 배 제재 명단 확인(명단 해시) |
+| `91-sources.test.mjs` | 운영자가 PORT-MIS 내려받기를 가져옴(합성 예시) → 대조 스크립트(`tools/portcall_match.py`)의 후보와 이유, 서명 단추는 그대로 → 실제 V-01 줄은 체류 21.9시간만 보임 → 합성선과 같은 실제 줄은 `RealVesselSynthetic` 로 거절 → 매입 금융회사 경보 화면(채무자 단위, 합성 선석 표) → 390px 업체 장부의 자기 채권 입항 경보 |
 
 거절은 모두 화면의 거절 상자에 한국어 문장과 오류 이름이 함께 나오는지 본다. 막힌 단추는 눌러서 「그래도 보내서 거절 보기」로 보낸다.
 

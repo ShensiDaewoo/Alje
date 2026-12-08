@@ -345,6 +345,35 @@ await step('운영자: 시연 측정 모음', async () => {
   await go(page, '/o/measure');
   await page.waitForSelector('[data-testid=measure-table]');
 });
+// 공개 원천과 경보(체인 밖, S3): 운영자 가져오기·대조 후보 → 실제 줄은 체류 시간만 → 금융회사 경보 → 업체 자기 채권 경보
+await step('공개 원천(모의): 가져오기·대조 후보·경보', async () => {
+  await role(page, 'att0');
+  await go(page, '/a/vessels');
+  await page.waitForSelector('[data-testid=import-csv]');
+  await page.click('[data-testid=import-example]');
+  await page.click('[data-testid=import-run]');
+  await page.waitForSelector('[data-testid=import-result] >> text=/합성 [12]/');
+  await page.waitForSelector('[data-testid=match-box][data-result=many] >> text=사람이 고릅니다');
+  if (!(await page.locator('[data-testid=attest-call]').count())) throw new Error('서명 단추가 없어짐');
+  await page.fill('[data-testid=import-csv]', 'vessel,callsign,name,flag,arr,dep,berth,agent\nREAL-SAMPLE,ZZZZ9,모의 실제 줄,PA,2026-11-01 08:00,2026-11-02 05:54,b,a\n');
+  await page.selectOption('[data-testid=import-origin]', '실제');
+  await page.click('[data-testid=import-run]');
+  await page.waitForSelector('[data-testid=imported-real] >> text=체류 21.9시간');
+  if (/모의 실제 줄|ZZZZ9|2026-11-01/.test(await page.locator('[data-testid=imported-list]').innerText())) throw new Error('실제 줄의 이름·시각이 보임');
+  await shot(page, 'd-sources-vessels');
+  await role(page, 'admin');
+  await go(page, '/o/alerts');
+  await page.waitForSelector('[data-testid=berth-caveat] >> text=합성 선석 표(포트아이 접근은 확인하지 못했습니다)');
+  await page.waitForSelector('[data-testid=debtor-index]', { state: 'attached' });
+  await shot(page, 'd-alerts');
+  await role(page, 'supplierA');
+  await go(page, '/s/ledger');
+  await page.click('[data-testid=ledger-sample]');
+  await page.click('[data-testid=ledger-run]');
+  await page.waitForSelector('[data-testid=ledger-counts]');
+  await page.click('[data-testid=own-alerts-run]');
+  await page.waitForSelector('[data-testid=own-alerts] >> text=점수에 들어가지 않습니다');
+});
 
 // 휴대폰 너비(390): 업체 화면
 const m = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1, locale: 'ko-KR', isMobile: true, hasTouch: true });

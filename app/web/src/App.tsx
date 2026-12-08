@@ -24,6 +24,7 @@ import { DebtorPage } from './pages/public/DebtorPage';
 import { RegistryPage } from './pages/public/Registry';
 import { Empty } from './components/ui';
 import { DemoScenePage } from './pages/demo/DemoScene';
+import { FinancierAlerts } from './pages/financier/Alerts';
 
 function Home() {
   const { role, roleId } = useSession();
@@ -54,6 +55,7 @@ export function App() {
             <Route path="/o/members" component={Members} />
             <Route path="/o/settings" component={Settings} />
             <Route path="/o/measure" component={MeasurePage} />
+            <Route path="/o/alerts" component={FinancierAlerts} />
             <Route path="/i" component={PoolPage} />
             <Route path="/p" component={PublicOverview} />
             <Route path="/p/vessels/:key">{(p) => <VesselPage vkey={p.key} />}</Route>
