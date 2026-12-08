@@ -48,7 +48,7 @@ export function NoteDetailPage({ fp }: { fp: string }) {
   const open = n.status === 'registered' || n.status === 'advanced' || n.status === 'overdue' || n.status === 'disputed';
 
   return (
-    <div className="page stack">
+    <div className="page stack" data-fp={n.fp}>
       <div className="print-only" data-testid="print-head">
         <b>심사 한 장</b> · 채권 <span className="mono">{short(n.fp, 8, 6)}</span> · 합성 자료 · 인쇄 시각 {new Date().toLocaleString('ko-KR')} · 사본 대조 기록이며 세관·선장·발주자의 확인이 아닙니다
       </div>
