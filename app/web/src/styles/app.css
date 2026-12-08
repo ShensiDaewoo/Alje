@@ -455,3 +455,15 @@ dialog.dlg .money-move div:first-child { border-top: 0; }
 /* 심사 화면: 허가 지문 맞추기 결과(S2) */
 .callout.ok { border-left-color: var(--ok); background: var(--ok-bg); }
 .callout.bad { border-left-color: var(--bad); background: var(--bad-bg); }
+
+/* 심사 한 장 인쇄(B-029): 머리 띠·메뉴·단추·알림을 빼고 채권 화면 본문만 */
+.print-only { display: none; }
+@media print {
+  header.bridge, nav.sidenav, nav.tabbar, .toasts, .no-print, [data-action], .act, form, button { display: none !important; }
+  .print-only { display: block; }
+  .app { display: block !important; }
+  main, .page { padding: 0 !important; margin: 0 !important; max-width: none !important; }
+  .grid-2 { display: block !important; }
+  .panel { break-inside: avoid; box-shadow: none !important; }
+  body { background: #fff !important; color: #000 !important; font-size: 11px; }
+}

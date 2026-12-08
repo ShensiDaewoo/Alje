@@ -440,6 +440,13 @@ await step('체인 밖 기록: 배 당사자·기항 줄·점수 이력, 고객�
   await w('[data-testid=master-names] >> text=남은 이름이 없습니다');
   await go(page, '/notes/' + fpA);
   await w('dl.kv dd >> text=(지움)');
+  // 심사 한 장 인쇄(B-029): 인쇄 매체에서는 메뉴·단추가 빠지고 머리말이 붙는다
+  await w('[data-testid=print-review]');
+  await page.emulateMedia({ media: 'print' });
+  if (!(await page.locator('[data-testid=print-head]').isVisible())) throw new Error('인쇄 머리말이 보이지 않음');
+  if (await page.locator('nav.sidenav').isVisible()) throw new Error('인쇄에 메뉴가 남음');
+  await shot(page, 'r-print');
+  await page.emulateMedia({ media: 'screen' });
 });
 
 await browser.close();

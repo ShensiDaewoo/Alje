@@ -49,6 +49,9 @@ export function NoteDetailPage({ fp }: { fp: string }) {
 
   return (
     <div className="page stack">
+      <div className="print-only" data-testid="print-head">
+        <b>심사 한 장</b> · 채권 <span className="mono">{short(n.fp, 8, 6)}</span> · 합성 자료 · 인쇄 시각 {new Date().toLocaleString('ko-KR')} · 사본 대조 기록이며 세관·선장·발주자의 확인이 아닙니다
+      </div>
       <div className="page-head">
         <div>
           <div className="crumb"><Link href={back}>채권 목록</Link><span>/</span><span className="mono">{short(n.fp, 8, 6)}</span></div>
@@ -58,6 +61,7 @@ export function NoteDetailPage({ fp }: { fp: string }) {
           </p>
         </div>
         {role?.kind === 'attestor' && n.status === 'registered' && n.docVotes.length < 2 && <Link href={`/a/review/${n.fp}`} className="btn route">대조 화면 열기</Link>}
+        {(staff || mine) && <button type="button" className="btn secondary no-print" data-testid="print-review" onClick={() => window.print()}>심사 한 장 인쇄</button>}
       </div>
 
       {next && (
