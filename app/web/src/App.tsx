@@ -24,6 +24,9 @@ import { DebtorPage } from './pages/public/DebtorPage';
 import { RegistryPage } from './pages/public/Registry';
 import { Empty } from './components/ui';
 import { DemoScenePage } from './pages/demo/DemoScene';
+import { Receivables } from './pages/supplier/Receivables';
+import { Notices } from './pages/operator/Notices';
+import { Unallocated } from './pages/operator/Unallocated';
 
 function Home() {
   const { role, roleId } = useSession();
@@ -43,6 +46,7 @@ export function App() {
             <Route path="/s/notes" component={SupplierNotes} />
             <Route path="/s/report" component={Report} />
             <Route path="/s/ledger" component={SupplierLedger} />
+            <Route path="/s/receivables" component={Receivables} />
             <Route path="/notes/:fp">{(p) => <NoteDetailPage fp={p.fp} />}</Route>
             <Route path="/a" component={AttestorQueue} />
             <Route path="/a/review/:fp">{(p) => <Review fp={p.fp} />}</Route>
@@ -54,6 +58,8 @@ export function App() {
             <Route path="/o/members" component={Members} />
             <Route path="/o/settings" component={Settings} />
             <Route path="/o/measure" component={MeasurePage} />
+            <Route path="/o/notices" component={Notices} />
+            <Route path="/o/unallocated" component={Unallocated} />
             <Route path="/i" component={PoolPage} />
             <Route path="/p" component={PublicOverview} />
             <Route path="/p/vessels/:key">{(p) => <VesselPage vkey={p.key} />}</Route>

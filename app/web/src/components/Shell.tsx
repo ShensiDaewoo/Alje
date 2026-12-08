@@ -42,6 +42,7 @@ export function navFor(kind: RoleKind | undefined): NavItem[] {
     case 'supplier':
       return [
         { href: '/s', label: '대시보드', icon: 'home' }, { href: '/s/new', label: '허가서 올리기', icon: 'upload' },
+        { href: '/s/receivables', label: '외상 장부', icon: 'list' },
         { href: '/s/notes', label: '내 채권', icon: 'list' }, { href: '/s/report', label: '양식 7 초안', icon: 'file' }, { href: '/s/ledger', label: '장부 대조', icon: 'bank' }, pub,
       ];
     case 'attestor':
@@ -50,6 +51,7 @@ export function navFor(kind: RoleKind | undefined): NavItem[] {
       return [
         { href: '/o', label: '선지급', icon: 'advance' }, { href: '/o/bank', label: '은행 내역 대조', icon: 'bank' },
         { href: '/o/notes', label: '채권 관리', icon: 'list' },
+        { href: '/o/unallocated', label: '입금 미배분', icon: 'bank' }, { href: '/o/notices', label: '양도 통지서', icon: 'file' },
         { href: '/o/members', label: '회원·투자자', icon: 'users' }, { href: '/o/settings', label: '설정·멈춤', icon: 'gear' }, { href: '/o/measure', label: '시연 측정', icon: 'pool' }, pub,
       ];
     case 'operator':

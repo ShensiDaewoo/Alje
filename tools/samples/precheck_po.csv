@@ -1,0 +1,4 @@
+po_no,buyer_entity,bill_to,currency,item,qty,deliver_to
+PO-7001,발주 회사 A(합성 외국 선박관리회사),,USD,생수 500ml,1200,합성선 S-08 본선
+PO-7001,발주 회사 A(합성 외국 선박관리회사),,USD,쌀 20kg,40,합성선 S-08 본선
+PO-7002,외국 법인 B(합성),외국 법인 B(합성) 회계부,USD,엔진 필터,6,합성선 S-08 본선

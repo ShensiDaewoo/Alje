@@ -1,0 +1,7 @@
+invoice_no,kind,file,sha256
+OD-1,허가서,evidence/OD-1_permit.txt,
+OD-1,입항 기록,PORT-MIS 공개 자료 캡처(합성) OD-1.png,93c84c4ff0eeace67dfa776989974bdb64a001eae4f14c5309df71f5e8ce4049
+OD-1,인수 확인,evidence/OD-1_receipt.txt,
+OD-1,송장,송장 OD-1(합성).pdf,3b073e4dc0e7261a0223ab16bb24f48590df212b530780acffeeceaad3a548b6
+OD-1,입금 내역,은행 입금 내역 2099-07(합성).csv,408406c6be76ea103b594d10a25361ea5441a6fbd82c79bcf8944eccf1ff7c78
+OD-6,송장,evidence/OD-6_invoice.txt,

@@ -38,7 +38,7 @@ jobs:
         with:
           node-version: ${{ env.NODE_VERSION }}
       - name: 도구 시험
-        run: python3 -m unittest tools/test_tools.py
+        run: python3 -m unittest tools/test_tools.py tools/test_bundles.py
       - name: 모의실험 재현(결과 파일이 저장소와 같아야 한다)
         run: |
           pip install numpy

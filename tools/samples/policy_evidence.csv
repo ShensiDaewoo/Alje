@@ -1,0 +1,3 @@
+invoice_no,kind,file,sha256
+PF-1,허가서,evidence/OD-1_permit.txt,
+PF-1,송장,송장 PF-1(합성).pdf,3b073e4dc0e7261a0223ab16bb24f48590df212b530780acffeeceaad3a548b6

@@ -6,6 +6,7 @@ import { homeOf } from '../components/Shell';
 import { ErrorBox, Fig, GradeBadge, Ledger, Loading, Panel, Spinner, StatusChip, Tag } from '../components/ui';
 import { nextStepText, plannedSteps, Wake } from '../components/Wake';
 import { LinkTable } from '../components/DemoParts';
+import { SevenBundleBox } from '../components/BundleLinks';
 import { readFileForUpload } from '../lib/files';
 import { chainTime, pct, relDays, short, usd } from '../lib/format';
 import { useChainNow, useData, useSession } from '../lib/session';
@@ -111,6 +112,7 @@ export function NoteDetailPage({ fp }: { fp: string }) {
             </Panel>
           )}
           <SevenQuestions n={n} />
+          <SevenBundleBox n={n} />
           <Files n={n} mine={mine} />
           {n.offchain?.permitFields && (
             <Panel title={<>허가서 칸 <Tag kind="offchain" /></>} meta="업체가 옮겨 적은 값">
