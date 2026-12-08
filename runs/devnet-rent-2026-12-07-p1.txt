@@ -1,0 +1,15 @@
+개발망 배포 비용(유추. 개발망 RPC에 새로 묻지 않았고 배포하지 않았다). 7회차 P1(추가 설정) 판
+날짜: 2026-12-07
+소스: 이 기록을 넣은 커밋의 programs/hangjeok
+
+굽기(개발망용 기본 설정): cargo build-sbf --manifest-path programs/hangjeok/Cargo.toml --sbf-out-dir target/deploy
+결과: hangjeok.so 832656바이트(runs/bytecode-tests-2026-12-07-p1.txt 의 .so와 같다). 앱의 로컬 검증기용 --arch v3 빌드는 781336바이트다.
+
+계산 방법: 12/7에 개발망 RPC에 물은 두 값(runs/devnet-rent-2026-12-07.txt)
+  solana rent 804389 → 2.071631275 SOL, solana rent 753965 → 1.941892475 SOL
+  은 둘 다 (데이터 바이트 + 계정 머리 128) × 2575 램포트와 맞는다. 같은 비율이 그대로라고 보고 계산했다.
+  프로그램 데이터 계정 = .so 크기 + 머리 45바이트 = 832701바이트
+  (832701 + 128) × 2575 = 2,144,534,675 램포트 ≈ 2.14 SOL
+배포 버퍼: solana program deploy는 같은 크기의 버퍼를 먼저 만들고 다 쓰면 닫아 돌려받는다. 배포하는 동안 약 2.14 × 2 ≈ 4.29 SOL + 거래 수수료.
+흐름 한 번(scripts/flow.mjs)은 약 0.70 SOL(최신 실행 기록의 solSpent). 합하면 약 4.99 SOL로 웹 수도꼭지 한 번(최대 5 SOL)에 거의 꽉 찬다.
+개발망의 임대료 값이 그 사이 바뀌었으면 이 숫자는 틀린다. 올리기 전에 solana rent 832701 -u devnet 으로 다시 물어야 한다.

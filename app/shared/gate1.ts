@@ -14,7 +14,7 @@ export type LedgerInput = {
 /** 화면에 보이는 입금 상태. reconcile.py 의 전액·부분·없음·만기 지남에 "늦게 입금"(전액이지만 마지막 입금이 만기 뒤)을 더했다 */
 export type LedgerState = 'paid' | 'paidLate' | 'partial' | 'unpaid' | 'overdue';
 export const LEDGER_STATE_LABEL: Record<LedgerState, string> = {
-  paid: '입금됨', paidLate: '늦게 입금', partial: '일부 입금', unpaid: '입금 대기(만기 전)', overdue: '만기 지남 · 입금 미확인',
+  paid: '입금됨', paidLate: '늦게 입금', partial: '일부 입금', unpaid: '입금 대기(만기 전)', overdue: '만기 지남, 입금 미확인',
 };
 
 export type LedgerPayment = { date: string; remitter: string; amount: string; memo: string; byAmount: boolean; byAlias: boolean; charge: string };
@@ -94,7 +94,7 @@ export type MetricsSummary = {
 
 /** 시연 환율(합성 값). 서버 form7.ts 의 DEMO_KRW_PER_USD 와 같다 */
 export const DEMO_KRW_PER_USD = 1400;
-export const LEDGER_NOTE = '업체 자신의 장부를 맞춰 본 정리본입니다. 체인에 보내지 않고 점수에 들어가지 않습니다. 은행·세관·매입 금융회사의 확인이 아닙니다.';
+export const LEDGER_NOTE = '업체 자신의 장부를 맞춰 본 정리본입니다. 체인에 보내지 않고 점수에 들어가지 않습니다. 은행, 세관, 매입 금융회사의 확인이 아닙니다.';
 export const SCREEN_NOTE = '합성 제재 명단(시연)으로 tools/screen.py 를 돌린 결과입니다. 실제 명단(OpenSanctions)은 비상업 이용만 무료이고 상업 이용 라이선스는 [미]입니다.';
 export const METRICS_NOTE = '시연 측정: 이 앱에서 브라우저가 잰 시간과 건수입니다. 도구 없이 맞추는 시간과 비교한 값이 아니고, 줄인 시간을 뜻하지 않습니다.';
 

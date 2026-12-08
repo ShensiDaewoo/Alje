@@ -1,6 +1,8 @@
 // #/wallet: 서명 방식 고르기, Wallet Standard 지갑 연결, 대역 키(이 브라우저의 Ed25519 키) 만들기·내보내기,
 // 관리자의 지갑 공개 키 회원 등록(register_member 그대로, 관리자 시연 키로 서명).
 import { useEffect, useState } from 'react';
+import { Link } from 'wouter';
+import { Hero } from '../../components/Hero';
 import { ErrorBox, Panel, Spinner, Tag } from '../../components/ui';
 import { short } from '../../lib/format';
 import { useSession } from '../../lib/session';
@@ -74,7 +76,17 @@ export function WalletPage() {
   };
 
   if (mode === 'mock') {
-    return <div className="page"><h1>지갑 서명</h1><p className="sub">오프라인 모의에서는 지갑 서명 모드를 쓰지 않습니다. 서버로 돌아가세요.</p></div>;
+    return (
+      <div className="page">
+        <Hero title="지갑" />
+        <div className="wallet-off">
+          <Panel title="지갑 서명은 서버 연결이 필요합니다">
+            <p className="sub">지금은 오프라인 모의 모드입니다.</p>
+            <Link href="/" className="btn">업무 화면으로 돌아가기</Link>
+          </Panel>
+        </div>
+      </div>
+    );
   }
 
   return (
@@ -99,7 +111,7 @@ export function WalletPage() {
         </p>
       </Panel>
 
-      <Panel title="지갑" meta="Wallet Standard 로 이 브라우저에 보이는 솔라나 지갑">
+      <Panel title="지갑" meta="Wallet Standard로 이 브라우저에 보이는 솔라나 지갑">
         {w.wallets.length === 0 ? <p className="sub">보이는 지갑이 없습니다.</p> : (
           <ul className="wallet-list">
             {w.wallets.map((x) => {
@@ -123,8 +135,8 @@ export function WalletPage() {
         )}
         {w.account && (
           <p className="small" style={{ marginTop: 10 }} data-testid="wallet-member">
-            회원: {me ? (me.onChain && me.active ? <span className="chip ok">등록됨 · {me.label}</span> : <span className="chip warn">체인에 없음</span>) : <span className="chip plain">이 앱으로 등록한 기록 없음</span>}
-            {!me && ' 관리자(매입 금융회사)가 아래에서 이 공개 키를 회원으로 등록해야 업체·투자자로 거래할 수 있습니다. 등록 전 거래는 프로그램이 거절합니다.'}
+            회원: {me ? (me.onChain && me.active ? <span className="chip ok">등록됨, {me.label}</span> : <span className="chip warn">체인에 없음</span>) : <span className="chip plain">이 앱으로 등록한 기록 없음</span>}
+            {!me && ' 관리자(매입 금융회사)가 아래에서 이 공개 키를 회원으로 등록해야 업체, 투자자로 거래할 수 있습니다. 등록 전 거래는 프로그램이 거절합니다.'}
           </p>
         )}
         {w.last && <p className={`small ${w.last.ok ? '' : 'sub'}`} style={{ marginTop: 6 }} data-testid="wallet-last">마지막 지갑 서명: {w.last.text}</p>}
@@ -142,7 +154,7 @@ export function WalletPage() {
         </div>
       </Panel>
 
-      <Panel title="회원 등록(관리자)" meta="register_member 를 관리자 시연 키로 보냅니다">
+      <Panel title="회원 등록(관리자)" meta="register_member를 관리자 시연 키로 보냅니다">
         {!isAdmin && <p className="small sub">역할을 「매입 금융회사」로 바꾸면 등록할 수 있습니다. 지금 역할로 보내면 거절됩니다.</p>}
         <div className="grid-2" style={{ gap: 10 }}>
           <label className="field"><span>지갑 공개 키</span><input id="reg-wallet" value={regKey} onChange={(e) => setRegKey(e.target.value)} placeholder="base58 공개 키" className="mono" /></label>
@@ -171,8 +183,8 @@ export function WalletPage() {
       {info && (
         <Panel title="연결" meta="서버 설정(HJ_RPC)">
           <dl className="kv">
-            <dt>클러스터</dt><dd>{info.cluster === 'solana:localnet' ? '로컬 검증기' : info.cluster} <span className="small sub">· {info.rpc}</span></dd>
-            <dt>수수료 내는 서버 키</dt><dd className="mono">{short(info.feePayer, 6, 6)} <span className="small sub">{info.airdrop ? '(로컬 검증기 airdrop 으로 채움)' : '(서버가 채우지 않음. 운영자가 직접 채워야 함)'}</span></dd>
+            <dt>클러스터</dt><dd>{info.cluster === 'solana:localnet' ? '로컬 검증기' : info.cluster} <span className="small sub">{info.rpc}</span></dd>
+            <dt>수수료 내는 서버 키</dt><dd className="mono">{short(info.feePayer, 6, 6)} <span className="small sub">{info.airdrop ? '(로컬 검증기 airdrop으로 채움)' : '(서버가 채우지 않음. 운영자가 직접 채워야 함)'}</span></dd>
             <dt>프로그램</dt><dd className="mono">{short(info.programId, 6, 6)}</dd>
           </dl>
           <p className="small sub" style={{ marginTop: 6 }}>서버를 <code>HJ_RPC</code>로 다른 검증기(예: 개발망)에 붙이면 이 화면도 그 클러스터를 씁니다. 이 앱은 개발망으로 거래를 보내 본 적이 없습니다.</p>

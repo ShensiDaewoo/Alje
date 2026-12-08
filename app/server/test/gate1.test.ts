@@ -62,7 +62,7 @@ test('장부 → 양식 7: 허가 번호마다 한 행, 장부의 원화 칸과 
   assert.equal(p1.krw, 11_200_000);
   assert.match(p1.src, /SYN-7001\.pdf/);
   assert.match(f.csv, /^﻿순번,적재 허가 일자/);
-  assert.match(f.csv, /부산항만공사의 확인·인증이 아니다/);
+  assert.match(f.csv, /부산항만공사의 확인, 인증이 아니다/);
   assert.doesNotMatch(f.csv, /세관에 내는|세관 제출/);
 });
 

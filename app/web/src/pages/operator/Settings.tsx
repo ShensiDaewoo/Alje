@@ -38,13 +38,13 @@ export function Settings() {
   return (
     <div className="page stack">
       <RoleHint kinds={['admin']} label="매입 금융회사(관리자)" />
-      <Hero title={<>설정·멈춤</>} />
+      <Hero title={<>설정, 멈춤</>} />
       <div className="page-head">
         <div>
           <p className="lead">설정값은 체인의 설정 계정에 있고, 관리자 키(매입 금융회사)도 화면에서 바꾸지 않습니다. 멈춤은 사고가 났을 때 새 돈이 나가는 길만 막습니다.</p>
         </div>
       </div>
-      <Panel title="멈춤" meta="새 선지급·예치·채권 등록을 막습니다. 상환·연체 표시·상각·환매는 막지 않습니다.">
+      <Panel title="멈춤" meta="새 선지급, 예치, 채권 등록을 막습니다. 상환, 연체 표시, 상각, 환매는 막지 않습니다.">
         <div className="row between">
           <div className="row">
             <span className={`chip ${paused ? 'bad' : 'ok'}`} data-testid="pause-state">{paused ? '멈춤' : '돌아가는 중'}</span>
@@ -89,9 +89,9 @@ export function Settings() {
       <Dialog open={ask === 'pause'} title={paused ? '멈춤을 풉니다' : '풀을 멈춥니다'} onClose={() => setAsk(null)}
         footer={<><button type="button" className="btn secondary" onClick={() => setAsk(null)}>그만두기</button><button type="button" className={`btn ${paused ? 'route' : 'danger'}`} onClick={doPause} data-confirm="pause">{paused ? '멈춤 풀기' : '멈추기'}</button></>}>
         <MoneyMove rows={paused ? [
-          ['새 선지급·예치·등록', '다시 됩니다'], ['이미 있는 돈', '움직이지 않습니다'],
+          ['새 선지급, 예치, 등록', '다시 됩니다'], ['이미 있는 돈', '움직이지 않습니다'],
         ] : [
-          ['새 선지급', '거절(Paused)'], ['새 예치·채권 등록', '거절(Paused)'], ['상환·연체 표시·상각·환매', '그대로 됩니다'], ['이미 있는 돈', '움직이지 않습니다'],
+          ['새 선지급', '거절(Paused)'], ['새 예치, 채권 등록', '거절(Paused)'], ['상환, 연체 표시, 상각, 환매', '그대로 됩니다'], ['이미 있는 돈', '움직이지 않습니다'],
         ]} />
       </Dialog>
       <Dialog open={ask === 'reset'} title="시연 자료를 처음으로 되돌립니다" onClose={() => setAsk(null)}

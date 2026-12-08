@@ -1,11 +1,11 @@
-// 명령 35개의 인코더와 계정 목록. 순서와 쓰기·서명 표시는 programs/hangjeok/src/lib.rs 의 #[derive(Accounts)] 와
+// 명령 50개의 인코더와 계정 목록. 순서와 쓰기·서명 표시는 programs/hangjeok/src/lib.rs 의 #[derive(Accounts)] 와
 // scripts/flow.mjs 의 I.* 를 따른다. 비어 있는 선택 계정(Option<Account>) 자리는 프로그램 주소로 채운다(Anchor 규칙).
 import { PublicKey, SystemProgram, TransactionInstruction, type AccountMeta } from '@solana/web3.js';
 import { NO_GROUP, PROGRAM_ID, TOKEN } from './constants.ts';
 import { bool, bytes32, disc, i64, pk, u16, u32, u64, u8 } from './encode.ts';
-import { CONFIG, FEE, RESERVE, SHARE, VAULT, callPda, groupPda, juniorPda, memberPda, notePda, pairPda, permitPda, sresPda, vesselPda } from './pda.ts';
+import { CONFIG, FEE, PROGRAM_DATA, RESERVE, SHARE, VAULT, callPda, groupPda, juniorPda, memberPda, notePda, pairPda, permitPda, sresPda, vesselPda } from './pda.ts';
 import { noteFingerprint } from './fingerprint.ts';
-import type { Params } from './accounts.ts';
+import type { ConfigExt, Params } from './accounts.ts';
 
 const SYS = SystemProgram.programId;
 const acc = (pubkey: PublicKey, w = false, s = false): AccountMeta => ({ pubkey, isWritable: w, isSigner: s });
@@ -15,14 +15,28 @@ const ix = (name: string, keys: AccountMeta[], ...data: Buffer[]) =>
 type B32 = Uint8Array | Buffer;
 type Int = number | bigint;
 
-/** 명령 이름(프로그램의 함수 이름) 35개 */
+/** 명령 이름(프로그램의 함수 이름) 50개. 끝의 열다섯은 7회차 추가 설정 명령이다(P1 넷, P2 일곱, P3 넷) */
 export const INSTRUCTION_NAMES = [
   'initialize', 'init_pool', 'register_member', 'set_member_active', 'set_investor_approved', 'set_paused', 'set_attestor',
   'propose_admin', 'accept_admin', 'open_vessel', 'attest_screening', 'attest_port_call', 'attest_departure', 'enroll_master_key',
   'register_note', 'countersign_note', 'attach_receipt', 'verify_document', 'record_payment', 'attest_paid', 'mark_overdue',
   'open_dispute', 'resolve_dispute', 'cancel_unadvanced', 'dismiss_unadvanced_dispute', 'deposit', 'withdraw', 'advance',
   'repay_note', 'settle_short', 'write_off', 'junior_deposit', 'junior_withdraw', 'write_down_worthless', 'release_supplier_reserve',
+  'init_config_ext', 'attest_paid_on', 'set_debtor_key', 'consent_settle_short',
+  'attach_question_doc', 'attest_question', 'approve_purchase', 'revoke_purchase_approval', 'mark_no_finance', 'set_hold', 'clear_hold',
+  'receive_buyback', 'book_supplier_debt', 'withdraw_fees', 'recover_written_off',
 ] as const;
+
+/** 7회차 추가 설정(ConfigExt) 인코딩. `extSet`·`retiredAttestors` 는 프로그램이 적는 칸이라 0으로 보낸다(246바이트) */
+export function encodeConfigExt(x: Partial<ConfigExt>): Buffer {
+  return Buffer.concat([
+    bool(false), u8(x.docAttestorMask ?? 0), bool(Boolean(x.overdueAdminOnly)), bool(Boolean(x.debtorKeyByFinancier)),
+    bool(Boolean(x.requireSupplierConsent)), bool(Boolean(x.depositAtExitNav)), bool(Boolean(x.noOwnerHaircutIfConfirmed)), Buffer.alloc(32 * 6),
+    bool(Boolean(x.perQuestion)), bool(Boolean(x.requireQ4)), bool(Boolean(x.requireQ7)), bool(Boolean(x.requireApproval)),
+    u32(x.approvalMaxSecs ?? 0), u32(x.holdMaxSecs ?? 0),
+    u16(x.supplierHoldCapBps ?? 0), bool(Boolean(x.debtOffset)), x.feeRecipient ? pk(x.feeRecipient) : Buffer.alloc(32),
+  ]);
+}
 
 export function encodeParams(p: Params): Buffer {
   return Buffer.concat([
@@ -37,7 +51,8 @@ export function encodeParams(p: Params): Buffer {
 
 // ───────────── 설정 ─────────────
 export const initialize = (a: { admin: PublicKey; mint: PublicKey; attestors: PublicKey[]; threshold: number; portCode?: string; params: Params }) =>
-  ix('initialize', [acc(a.admin, true, true), acc(CONFIG, true), acc(a.mint), acc(SYS)],
+  // admin 은 이 프로그램의 업그레이드 권한자여야 한다(G-015, NotUpgradeAuthority). 프로그램 데이터 계정을 끝에 넘긴다
+  ix('initialize', [acc(a.admin, true, true), acc(CONFIG, true), acc(a.mint), acc(SYS), acc(PROGRAM_DATA)],
     ...a.attestors.map(pk), u8(a.threshold), Buffer.from((a.portCode ?? 'KRPUS').padEnd(5).slice(0, 5)), encodeParams(a.params));
 
 export const initPool = (a: { admin: PublicKey; mint: PublicKey }) =>
@@ -59,6 +74,9 @@ export const setInvestorApproved = (a: { admin: PublicKey; owner: PublicKey; inv
 export const setPaused = (a: { admin: PublicKey; paused: boolean }) => ix('set_paused', [acc(a.admin, false, true), acc(CONFIG, true)], bool(a.paused));
 export const setAttestor = (a: { admin: PublicKey; index: number; attestor: PublicKey }) =>
   ix('set_attestor', [acc(a.admin, false, true), acc(CONFIG, true)], u8(a.index), pk(a.attestor));
+/** 7회차 추가 설정. 관리자, 풀을 만들기(init_pool) 전에 한 번만. 부르지 않으면 모든 칸이 0(지금 동작) */
+export const initConfigExt = (a: { admin: PublicKey; ext: Partial<ConfigExt> }) =>
+  ix('init_config_ext', [acc(a.admin, false, true), acc(CONFIG, true)], encodeConfigExt(a.ext));
 export const proposeAdmin = (a: { admin: PublicKey; newAdmin: PublicKey }) => ix('propose_admin', [acc(a.admin, false, true), acc(CONFIG, true)], pk(a.newAdmin));
 export const acceptAdmin = (a: { newAdmin: PublicKey }) => ix('accept_admin', [acc(a.newAdmin, false, true), acc(CONFIG, true)]);
 
@@ -117,6 +135,57 @@ export const attestPaid = (a: { attestor: PublicKey; supplier: PublicKey; fp: B3
   ix('attest_paid', [acc(a.attestor, false, true), acc(CONFIG), acc(notePda(a.fp), true), acc(pairPda(a.supplier, a.group), true),
     ...(a.vesselKey ? [acc(vesselPda(a.vesselKey), true)] : [])]);
 
+/** 은행 입금일을 적는 입금 확인(G-008). paidOn: 은행 내역의 입금일, remitRef: 송금 참조 해시. 계정은 attest_paid 와 같다 */
+export const attestPaidOn = (a: { attestor: PublicKey; supplier: PublicKey; fp: B32; group: B32; paidOn: Int; remitRef: B32; vesselKey?: B32 }) =>
+  ix('attest_paid_on', [acc(a.attestor, false, true), acc(CONFIG), acc(notePda(a.fp), true), acc(pairPda(a.supplier, a.group), true),
+    ...(a.vesselKey ? [acc(vesselPda(a.vesselKey), true)] : [])], i64(a.paidOn), bytes32(a.remitRef));
+
+/** 발주 회사 지문을 심사 담당이 넣는다(G-013, 추가 설정 debtorKeyByFinancier 에서만). 대조 서명 전에만 */
+export const setDebtorKey = (a: { attestor: PublicKey; fp: B32; debtorKey: B32 }) =>
+  ix('set_debtor_key', [acc(a.attestor, false, true), acc(CONFIG), acc(notePda(a.fp), true)], bytes32(a.debtorKey));
+
+// ───────────── 7회차 P2 심사 칸(추가 설정이 꺼져 있으면 FeatureOff) ─────────────
+/** 질문별 서류 해시(G-003). 업체 서명. q: 4 선적완료증명서, 5 발주서, 7 구매 약관, 0 양도 통지서 */
+export const attachQuestionDoc = (a: { supplier: PublicKey; fp: B32; q: number; hash: B32 }) =>
+  ix('attach_question_doc', [acc(a.supplier, false, true), acc(CONFIG), acc(notePda(a.fp), true)], u8(a.q), bytes32(a.hash));
+/** 질문별 대조 서명(G-003). q: 2·3(인수증 해시), 4, 5, 7 */
+export const attestQuestion = (a: { attestor: PublicKey; fp: B32; q: number }) =>
+  ix('attest_question', [acc(a.attestor, false, true), acc(CONFIG), acc(notePda(a.fp), true)], u8(a.q));
+/** 매입 승인(G-004). validSecs: 유효 기간(초), 설정 approvalMaxSecs 이하 */
+export const approvePurchase = (a: { attestor: PublicKey; fp: B32; validSecs: number }) =>
+  ix('approve_purchase', [acc(a.attestor, false, true), acc(CONFIG), acc(notePda(a.fp), true)], u32(a.validSecs));
+const noteByKey = (name: string, authority: PublicKey, fp: B32, ...data: Buffer[]) =>
+  ix(name, [acc(authority, false, true), acc(CONFIG), acc(notePda(fp), true)], ...data);
+/** 매입 승인 거두기(G-005). 관리자 또는 서류 대조 자리의 검증 키 */
+export const revokePurchaseApproval = (a: { authority: PublicKey; fp: B32 }) => noteByKey('revoke_purchase_approval', a.authority, a.fp);
+/** 금융 미사용 표시(G-009). 업체(채권 주인) 또는 관리자. 되돌리지 않는다 */
+export const markNoFinance = (a: { authority: PublicKey; fp: B32 }) => noteByKey('mark_no_finance', a.authority, a.fp);
+/** 보류(G-007). 관리자. kind 1 입금 미배분, 2 보완 대기 */
+export const setHold = (a: { admin: PublicKey; fp: B32; kind: number }) => noteByKey('set_hold', a.admin, a.fp, u8(a.kind));
+/** 보류 풀기(G-007). 관리자. newDueTs: 보완 대기를 푸는 선지급 전 채권의 새 만기(없으면 그대로) */
+export const clearHold = (a: { admin: PublicKey; fp: B32; newDueTs?: Int | null }) =>
+  noteByKey('clear_hold', a.admin, a.fp, a.newDueTs == null ? u8(0) : Buffer.concat([u8(1), i64(a.newDueTs)]));
+
+// ───────────── 7회차 P3 돈의 길 ─────────────
+/** 되사기 대금(G-010). 업체와 관리자가 함께 서명한다. 손실이 난 채 닫힌 채권에, 선순위 → 후순위 몫의 손실까지 */
+export const receiveBuyback = (a: { supplier: PublicKey; admin: PublicKey; fp: B32; mint: PublicKey; supplierToken: PublicKey; amount: Int; refHash: B32 }) =>
+  ix('receive_buyback', [acc(a.supplier, false, true), acc(a.admin, false, true), acc(CONFIG, true), acc(notePda(a.fp), true), acc(sresPda(a.supplier), true),
+    acc(a.mint), acc(a.supplierToken, true), acc(VAULT, true), acc(RESERVE, true), acc(TOKEN)], u64(a.amount), bytes32(a.refHash));
+/** 업체 부채로 옮기기(G-017, 추가 설정 debtOffset 에서만). 관리자. 감액 종결·분쟁 인정 취소로 손실이 난 채권에 한 번 */
+export const bookSupplierDebt = (a: { admin: PublicKey; supplier: PublicKey; fp: B32 }) =>
+  ix('book_supplier_debt', [acc(a.admin, false, true), acc(CONFIG), acc(notePda(a.fp), true), acc(sresPda(a.supplier), true)]);
+/** 수수료 금고 인출(G-040). 관리자. 받는 계좌의 주인이 설정의 feeRecipient 여야 한다 */
+export const withdrawFees = (a: { admin: PublicKey; mint: PublicKey; recipientToken: PublicKey; amount: Int }) =>
+  ix('withdraw_fees', [acc(a.admin, false, true), acc(CONFIG), acc(a.mint), acc(FEE, true), acc(a.recipientToken, true), acc(TOKEN)], u64(a.amount));
+/** 상각 뒤 회수(G-042). 관리자. 상각한 채권에, 액면 − 받은 돈까지. paidOn: 은행 입금일, remitRef: 송금 참조 해시 */
+export const recoverWrittenOff = (a: {
+  payer: PublicKey; supplier: PublicKey; fp: B32; group: B32; mint: PublicKey; payerToken: PublicKey; supplierToken: PublicKey;
+  amount: Int; paidOn: Int; remitRef: B32;
+}) => ix('recover_written_off',
+  [acc(a.payer, false, true), acc(CONFIG, true), acc(notePda(a.fp), true), acc(sresPda(a.supplier), true), acc(groupPda(a.group), true), acc(a.mint),
+    acc(a.payerToken, true), acc(VAULT, true), acc(RESERVE, true), acc(a.supplierToken, true), acc(TOKEN)],
+  u64(a.amount), i64(a.paidOn), bytes32(a.remitRef));
+
 /** group: 선지급한 채권이면 그 채권의 채무자 그룹(필수), 아니면 null */
 export const markOverdue = (a: { caller: PublicKey; vesselKey: B32; fp: B32; group?: B32 | null }) =>
   ix('mark_overdue', [acc(a.caller, false, true), acc(CONFIG, true), acc(vesselPda(a.vesselKey), true), acc(notePda(a.fp), true),
@@ -142,6 +211,9 @@ const closeKeys = (a: CloseArgs) => [acc(a.authority, false, true), acc(CONFIG, 
 export const resolveDispute = (a: CloseArgs & { upheld: boolean }) => ix('resolve_dispute', closeKeys(a), bool(a.upheld));
 export const settleShort = (a: CloseArgs) => ix('settle_short', closeKeys({ ...a, permitKey: null }));
 export const writeOff = (a: CloseArgs) => ix('write_off', closeKeys({ ...a, permitKey: null }));
+/** 업체(채권 주인)의 감액 종결 동의(G-018, 추가 설정 requireSupplierConsent 에서만). minRepaid: 동의한 최소 회수액 */
+export const consentSettleShort = (a: { supplier: PublicKey; fp: B32; minRepaid: Int }) =>
+  ix('consent_settle_short', [acc(a.supplier, false, true), acc(CONFIG), acc(notePda(a.fp), true)], u64(a.minRepaid));
 
 type CancelArgs = { authority: PublicKey; supplier: PublicKey; vesselKey: B32; fp: B32; permitKey: B32 };
 const cancelKeys = (a: CancelArgs) => [acc(a.authority, false, true), acc(CONFIG), acc(vesselPda(a.vesselKey), true), acc(notePda(a.fp), true),
@@ -159,8 +231,9 @@ export const withdraw = (a: PoolArgs & { shares: Int }) => ix('withdraw', poolKe
 /** group: 확인된 발주 회사가 있으면 그 회사, 없으면 배의 확정 그룹(프로그램의 debtor_group) */
 export const advance = (a: { supplier: PublicKey; vesselKey: B32; fp: B32; group: B32; mint: PublicKey; supplierToken: PublicKey }) =>
   ix('advance', [acc(a.supplier, true, true), acc(memberPda(a.supplier)), acc(CONFIG, true), acc(vesselPda(a.vesselKey), true), acc(notePda(a.fp), true),
-    acc(sresPda(a.supplier), true), acc(groupPda(a.group), true), acc(pairPda(a.supplier, a.group), true), acc(a.mint), acc(VAULT, true), acc(RESERVE),
-    acc(a.supplierToken, true), acc(TOKEN), acc(SYS)]);
+    acc(sresPda(a.supplier), true), acc(groupPda(a.group), true), acc(pairPda(a.supplier, a.group), true), acc(a.mint), acc(VAULT, true),
+    // 준비금 금고는 쓰기 가능으로 넘긴다: 업체 부채 상계(G-017)의 후순위 몫이 그리로 간다(프로그램은 쓰기를 요구하지 않는다)
+    acc(RESERVE, true), acc(a.supplierToken, true), acc(TOKEN), acc(SYS)]);
 
 /** 상환(관리자만). paidOn: 은행 입금일, remitRef: 송금 참조 해시, bankCharge: 허용폭 안의 은행 수수료 부족분 */
 export const repayNote = (a: {

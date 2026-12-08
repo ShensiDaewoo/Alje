@@ -1,5 +1,6 @@
 // 심사(체인 밖): 심사 담당 점검표(②③⑤⑦·외부 양도), 허가 지문 다시 맞추기, 매입 보류, 보완 요청, 운영 지표.
-// 모두 앱 서버 저장소(node:sqlite)의 운영 기록이다. 프로그램에는 ⑦·외부 양도 칸도 보류 상태도 없다(설계).
+// 모두 앱 서버 저장소(node:sqlite)의 운영 기록이다. 프로그램의 ⑦ 칸·보류는 7회차 추가 설정(기본 꺼짐)으로 생겼지만 시연 원장은 켜지 않는다.
+// 켠 원장에서는 행동 'attest-question'(q 7)·'hold' 가 체인에 남긴다(ops.ts). 이 점검표를 그 서명으로 바꾸는 연결은 아직 없다.
 // 그래서 "매입 보류"는 화면이 선지급 단추를 막는 체인 밖 규칙이고, 프로그램이 거절하는 것이 아니다.
 import { ST, bits, permitKey as permitKeyOf, type Note } from '@hangjeok/lib';
 import type { TransactionInstruction, Keypair } from '@solana/web3.js';
@@ -46,7 +47,7 @@ const REQUIRED: (keyof ReviewChecks)[] = ['q2', 'q3', 'q5', 'q7', 'ext'];
 function reviewerSeat(ctx: Ctx, role: RoleId): number {
   const d = ctx.role(role);
   if (d.kind !== 'attestor' || (d.attestorIndex !== 1 && d.attestorIndex !== 2)) {
-    fail(403, 'RoleNotAllowed', '점검표와 보완 요청은 심사 담당(자리 1·2)이 합니다.', '화면 위에서 심사 담당 역할로 바꾸세요.');
+    fail(403, 'RoleNotAllowed', '점검표와 보완 요청은 심사 담당(자리 1, 2)이 합니다.', '화면 위에서 심사 담당 역할로 바꾸세요.');
   }
   return d.attestorIndex!;
 }
@@ -96,7 +97,7 @@ function parseChecks(b: Partial<ReviewInput> | undefined): ReviewChecks {
 function checksText(c: ReviewChecks, match: boolean | null): string {
   const done = REQUIRED.filter((k) => c[k]).map((k) => ({ q2: '②', q3: '③', q5: '⑤', q7: '⑦', ext: '외부 양도' }[k as string]));
   const miss = REQUIRED.filter((k) => !c[k]).map((k) => ({ q2: '②', q3: '③', q5: '⑤', q7: '⑦', ext: '외부 양도' }[k as string]));
-  return `${done.length ? `확인 ${done.join('·')}` : '확인 없음'}${miss.length ? ` · 미확인 ${miss.join('·')}` : ''}${match === null ? '' : match ? ' · 허가 지문 같음' : ' · 허가 지문 다름'}`;
+  return `${done.length ? `확인 ${done.join(', ')}` : '확인 없음'}${miss.length ? `, 미확인 ${miss.join(', ')}` : ''}${match === null ? '' : match ? ', 허가 지문 같음' : ', 허가 지문 다름'}`;
 }
 
 function saveChecks(ctx: Ctx, role: RoleId, seat: number, fp: string, c: ReviewChecks, match: boolean | null, memo: string | undefined, ts: number) {
@@ -157,7 +158,7 @@ export async function verifyWithReview(
     }
   }
   const empty = !n.debtorKey.some((b) => b !== 0);
-  const label = `서류 대조 서명(인수증·적재허가서·발주서)${rv?.demoReject || (rv && empty) ? ' · 발주 회사 칸 비움: 거절을 보이려는 서명(실무에서는 서명하지 않음)' : ''}`;
+  const label = `서류 대조 서명(인수증, 적재허가서, 발주서)${rv?.demoReject || (rv && empty) ? ', 발주 회사 칸 비움: 거절을 보이려는 서명(실무에서는 서명하지 않음)' : ''}`;
   const r = await go('verify_document', label, ixs, signers);
   if (r.ok && c && seat !== undefined && (seat === 1 || seat === 2)) {
     const ts = await ctx.chain.now().catch(() => Math.floor(Date.now() / 1000));

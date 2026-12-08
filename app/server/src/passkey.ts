@@ -182,7 +182,7 @@ async function enroll(ctx: Ctx, raw: IncomingMessage, fp: string, body: { respon
   d.prepare('INSERT OR REPLACE INTO passkeys (credential_id, port_call, cose, p256, pubkey_hash, counter, rp_id, label, created_ts, active) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1)')
     .run(cred.id, ch.port_call, Buffer.from(cred.publicKey).toString('base64'), p256.toString('hex'), sha256(p256).toString('hex'), cred.counter, rpID, label, now);
   const ts = await ctx.chain.now().catch(() => now);
-  ctx.store.audit({ ts, fp: fp.toLowerCase(), subject: ch.port_call, role: 'public', action: 'passkey_enroll', label: `선장 패스키 등록(체인 밖, 시연: 합성 선장 · 공개 키 해시 ${sha256(p256).toString('hex').slice(0, 12)}…)`, tx: null, ok: 1, error: null });
+  ctx.store.audit({ ts, fp: fp.toLowerCase(), subject: ch.port_call, role: 'public', action: 'passkey_enroll', label: `선장 패스키 등록(체인 밖, 시연: 합성 선장, 공개 키 해시 ${sha256(p256).toString('hex').slice(0, 12)}…)`, tx: null, ok: 1, error: null });
   ctx.emit({ type: 'note', fp: fp.toLowerCase() });
   return { ok: true, ...(await status(ctx, fp)) };
 }
@@ -217,7 +217,7 @@ async function confirmReceipt(ctx: Ctx, raw: IncomingMessage, fp: string, body: 
   // 저장한 영수 내용에서 도전값을 다시 만들어 맞춘다(저장소의 값만 믿지 않는다)
   const expected = receiptChallenge(Buffer.from(ch.receipt_hash!, 'hex'), n.portCall, n.fingerprint);
   if (sha256(Buffer.from(ch.receipt_json!, 'utf8')).toString('hex') !== ch.receipt_hash || base64url(expected) !== ch.challenge) {
-    fail(400, 'PasskeyChallengeMismatch', '도전값이 영수 내용·기항·채권 지문과 맞지 않습니다.');
+    fail(400, 'PasskeyChallengeMismatch', '도전값이 영수 내용, 기항, 채권 지문과 맞지 않습니다.');
   }
   const pk = db(ctx).prepare('SELECT * FROM passkeys WHERE credential_id = ? AND port_call = ? AND active = 1').get(resp!.id, portCall) as PasskeyRow | undefined;
   if (!pk) fail(400, 'PasskeyNotEnrolled', '이 기항에 등록된 선장 패스키가 아닙니다.', '등록한 패스키로 서명하세요.');
@@ -261,7 +261,7 @@ async function confirmReceipt(ctx: Ctx, raw: IncomingMessage, fp: string, body: 
   const ts = await ctx.chain.now().catch(() => now);
   ctx.store.audit({
     ts, fp: fp.toLowerCase(), subject: portCall, role: 'public', action: 'passkey_receipt',
-    label: `선장 패스키 물품 인수 확인(체인 밖 검증: 서버가 검증, 시연: 합성 선장 · 영수 내용 해시 ${ch.receipt_hash!.slice(0, 12)}…)`, tx: null, ok: 1, error: null,
+    label: `선장 패스키 물품 인수 확인(체인 밖 검증: 서버가 검증, 시연: 합성 선장, 영수 내용 해시 ${ch.receipt_hash!.slice(0, 12)}…)`, tx: null, ok: 1, error: null,
   });
   ctx.emit({ type: 'note', fp: fp.toLowerCase() });
   const row = d.prepare('SELECT * FROM passkey_receipts WHERE assertion_hash = ?').get(assertionHash) as ReceiptRow;

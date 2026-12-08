@@ -44,7 +44,7 @@ export function useBpa(): BpaCount | null {
   return st;
 }
 
-const man = (krw: number) => `${Math.floor(krw / 10_000).toLocaleString('ko-KR')}만원`;
+const man = (krw: number) => `${Math.floor(krw / 10_000).toLocaleString('ko-KR')}만 원`;
 
 function Row({ k, v, p }: { k: string; v: string; p: number }) {
   const done = p >= 1;
@@ -65,7 +65,7 @@ export function BpaCard() {
     <section className="card bpa" aria-labelledby="bpa-h" data-testid="bpa-card">
       <div className="bpa-head">
         <b id="bpa-h">영도 국제선용품유통센터 입찰 실적 기준</b>
-        <span className="muted">{BPA_NOTICE} · 최근 1년 · 세관 적재허가서 실적만 인정</span>
+        <span className="muted">{BPA_NOTICE}, 최근 1년, 세관 적재허가서 실적만 인정</span>
       </div>
       <Row k="공급 건수" v={`${b.count} / ${BPA_MIN_COUNT}건`} p={b.count / BPA_MIN_COUNT} />
       <Row k="공급 총액" v={`${man(b.krw)} / ${man(BPA_MIN_KRW)}`} p={b.krw / BPA_MIN_KRW} />
@@ -80,7 +80,7 @@ export function BpaBriefRow() {
   if (!b) return null;
   return (
     <Link href="/s/report" className="card briefrow bpa-brief" data-testid="bpa-brief">
-      <span className="grow"><b>부산항만공사 입찰 실적</b><span className="muted">영도 국제선용품유통센터 · 최근 1년 적재허가 기준</span></span>
+      <span className="grow"><b>부산항만공사 입찰 실적</b><span className="muted">영도 국제선용품유통센터, 최근 1년 적재허가 기준</span></span>
       <span className="cnt num">{b.count} / {BPA_MIN_COUNT}건</span><Chev />
     </Link>
   );

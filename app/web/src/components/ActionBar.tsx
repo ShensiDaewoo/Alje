@@ -17,7 +17,7 @@ const DANGER: ActionId[] = ['writeOff', 'cancelUnadvanced', 'settleShort', 'mark
 
 type Pending = { a: ActionState; force: boolean } | null;
 /** 체인 밖 규칙으로 화면이 막는 까닭(프로그램에 보내지 않는다). 매입 보류·보완 대기 */
-const OFFCHAIN_HOLD = ['PurchaseHold', 'SupplementOpen'];
+const OFFCHAIN_HOLD = ['PurchaseHold', 'SupplementOpen', 'ShortConsentMissing'];
 
 /** 채권 하나의 행동 단추. 모두 note.actions에서 나온다(서버가 역할·상태·시각으로 계산). 막힌 단추는 이유를 보이고, 시연으로 보내서 거절을 볼 수 있다 */
 export function ActionBar({ note, exclude = [], compact = false, onDone }: { note: NoteX; exclude?: ActionId[]; compact?: boolean; onDone?: (r: TxResult) => void }) {
@@ -89,7 +89,7 @@ export function ActionBar({ note, exclude = [], compact = false, onDone }: { not
             <MoneyMove rows={[
               ['풀 현금 → ' + (note.supplier.label ?? '업체'), usd(advAmt)],
               ['선지급 비율', pct(note.advanceRateBps)],
-              ['수수료(액면 기준, 상환 때 뗌)', `${pct(note.feeBps)} · ${usd(Math.floor(note.face.usd * note.feeBps) / 10000)}`],
+              ['수수료(액면 기준, 상환 때 뗌)', `${pct(note.feeBps)}, ${usd(Math.floor(note.face.usd * note.feeBps) / 10000)}`],
               ['미상환 원금', '+' + usd(advAmt)],
             ]} />
           </>,
@@ -113,7 +113,7 @@ export function ActionBar({ note, exclude = [], compact = false, onDone }: { not
                 <div className="t">표시하기 전에 확인합니다(체인 밖)</div>
                 <label className="check" style={{ marginTop: 6 }}><input type="checkbox" checked={od.po} onChange={(e) => setOd((x) => ({ ...x, po: e.target.checked }))} /><span>발주서(PO)가 이 채무자 이름으로 있습니다</span></label>
                 <label className="check" style={{ marginTop: 4 }}><input type="checkbox" checked={od.received} onChange={(e) => setOd((x) => ({ ...x, received: e.target.checked }))} /><span>송장 접수일과 만기를 채무자에게 확인했습니다</span></label>
-                <label className="check" style={{ marginTop: 4 }}><input type="checkbox" checked={od.noDispute} onChange={(e) => setOd((x) => ({ ...x, noDispute: e.target.checked }))} /><span>품질·수량 다툼(분쟁)이 없습니다</span></label>
+                <label className="check" style={{ marginTop: 4 }}><input type="checkbox" checked={od.noDispute} onChange={(e) => setOd((x) => ({ ...x, noDispute: e.target.checked }))} /><span>품질, 수량 다툼(분쟁)이 없습니다</span></label>
                 <p className="tiny sub" style={{ marginTop: 6 }}>연체 기록은 이 앱의 공개 조회에만 보이고, 다른 곳에 내보내지 않습니다.</p>
               </div>
             )}
@@ -130,7 +130,7 @@ export function ActionBar({ note, exclude = [], compact = false, onDone }: { not
         return {
           title: '감액 종결할까요?', confirm: '감액 종결', tone: 'danger',
           body: <>
-            <p>들어온 돈으로 이 채권을 닫습니다. 업체의 서면 동의가 있어야 합니다(운영 규칙).</p>
+            <p>들어온 돈으로 이 채권을 닫습니다. 업체의 서면 동의가 있어야 합니다(운영 규칙). 동의 기록과 동의서 해시는 채권 화면의 「감액 종결 동의」 칸에 있습니다.</p>
             <MoneyMove rows={[
               ['액면', usd(note.face)], ['받은 돈', usd(note.repaid)], ['못 받은 원금(손실)', usd(loss)],
               ['손실을 메우는 순서', '업체 유보금 → 후순위 → 선순위'], ['결제 이력', '감액 1건'],
@@ -145,7 +145,7 @@ export function ActionBar({ note, exclude = [], compact = false, onDone }: { not
             <p>돌아오지 않은 원금을 손실로 잡습니다. 되돌릴 수 없습니다.</p>
             <MoneyMove rows={[
               ['손실(선지급 원금 − 받은 원금)', usd(unrecovered)], ['메우는 순서', '업체 유보금 → 후순위 → 선순위'],
-              ['채무자·배 기록', '부도 1건(점수 −300)'],
+              ['채무자, 배 기록', '부도 1건(점수 −300)'],
             ]} />
           </>,
         };
@@ -222,7 +222,7 @@ export function ActionBar({ note, exclude = [], compact = false, onDone }: { not
                     <>
                       {a.hint && <p className="small" style={{ marginTop: 6 }}>{a.hint}</p>}
                       <div className="row" style={{ marginTop: 8 }}><button type="button" className="btn small ghost" onClick={() => setWhyOpen(null)}>닫기</button></div>
-                      <p className="tiny sub" style={{ marginTop: 6 }} data-testid="offchain-hold-note">매입 금융회사의 체인 밖 심사 규칙입니다. 프로그램은 이 줄을 거절하지 않으므로 화면이 보내지 않습니다.</p>
+                      <p className="tiny sub" style={{ marginTop: 6 }} data-testid="offchain-hold-note">{a.code === 'ShortConsentMissing' ? '체인 밖 운영 규칙(업체 동의)입니다. 프로그램은 감액 종결을 거절하지 않으므로 화면이 보내지 않습니다.' : '매입 금융회사의 체인 밖 심사 규칙입니다. 프로그램은 이 줄을 거절하지 않으므로 화면이 보내지 않습니다.'}</p>
                     </>
                   ) : (
                     <>

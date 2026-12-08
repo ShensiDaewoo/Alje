@@ -150,7 +150,7 @@ export function DemoScenePage() {
           )}
           <span className="small sub" data-testid="scene-status">
             {scene ? { none: '아직 장면이 없습니다', building: '준비하는 중', partial: '장면이 일부만 서 있습니다. 준비를 다시 누르세요', ready: '준비됨', failed: '준비 실패' }[scene.phase] : '읽는 중'}
-            {elapsed ? ` · ${elapsed}` : ''}
+            {elapsed ? `, ${elapsed}` : ''}
           </span>
         </div>
         <ErrorBox error={prepErr ?? (scene?.error ? { code: 'SceneFailed', message: scene.error, hint: '원장을 새로 시작하고 준비해 보세요.' } : null) ?? (error && !scene ? error : null)} />
@@ -184,7 +184,7 @@ export function DemoScenePage() {
           <>
             <div className="tbl-wrap">
               <table className="tbl" data-testid="scene-lines" style={{ minWidth: 600 }}>
-                <thead><tr><th>줄</th><th>발주 회사(돈 낼 회사)</th><th className="r">액면</th><th className="r">선지급</th><th className="r">비율 · 수수료</th><th>지금</th></tr></thead>
+                <thead><tr><th>줄</th><th>발주 회사(돈 낼 회사)</th><th className="r">액면</th><th className="r">선지급</th><th className="r">비율, 수수료</th><th>지금</th></tr></thead>
                 <tbody>
                   {scene!.notes.map((x, i) => {
                     const n = notes?.[i];
@@ -194,7 +194,7 @@ export function DemoScenePage() {
                         <td>{x.debtorName}</td>
                         <td className="r num">{usd(x.faceUsd)}</td>
                         <td className="r num" data-advance>{n ? usd(n.advance) : '…'}</td>
-                        <td className="r num">{n ? `${pct(n.advanceRateBps)} · ${pct(n.feeBps)}` : '…'}</td>
+                        <td className="r num">{n ? `${pct(n.advanceRateBps)}, ${pct(n.feeBps)}` : '…'}</td>
                         <td>{n ? <><StatusChip status={n.status} impaired={n.impaired} /> <UnpaidChip n={n} now={now} /></> : '…'}</td>
                       </tr>
                     );
@@ -232,13 +232,13 @@ export function DemoScenePage() {
           <>
             <div className="tbl-wrap">
               <table className="tbl" data-testid="scene-records">
-                <thead><tr><th>기록</th><th>점수 · 등급</th><th>제때 · 지연 · 열린 연체</th></tr></thead>
+                <thead><tr><th>기록</th><th>점수, 등급</th><th>제때, 지연, 열린 연체</th></tr></thead>
                 <tbody>
                   {[['채무자 A', dA], ['채무자 B', dB]].map(([k, d]) => {
                     const x = d as typeof dA;
-                    return <tr key={k as string}><td>{k as string}</td><td>{x ? <GradeBadge grade={x.grade} score={x.score} /> : '…'}</td><td className="num">{x ? `${x.onTime} · ${x.late} · ${x.overdueOpen}` : '…'}</td></tr>;
+                    return <tr key={k as string}><td>{k as string}</td><td>{x ? <GradeBadge grade={x.grade} score={x.score} /> : '…'}</td><td className="num">{x ? `${x.onTime}, ${x.late}, ${x.overdueOpen}` : '…'}</td></tr>;
                   })}
-                  <tr><td>합성선 S-08</td><td>{vessel ? <GradeBadge grade={vessel.grade} score={vessel.score} /> : '…'}</td><td className="num">{vessel ? `${vessel.onTime} · ${vessel.late} · ${vessel.overdueOpen}` : '…'}</td></tr>
+                  <tr><td>합성선 S-08</td><td>{vessel ? <GradeBadge grade={vessel.grade} score={vessel.score} /> : '…'}</td><td className="num">{vessel ? `${vessel.onTime}, ${vessel.late}, ${vessel.overdueOpen}` : '…'}</td></tr>
                 </tbody>
               </table>
             </div>
@@ -248,7 +248,7 @@ export function DemoScenePage() {
               <button type="button" className="btn route" data-testid="scene-late" disabled={busy !== null || !nA || nA.status !== 'overdue'} onClick={applyLate}>
                 {busy === 'late' ? <Spinner /> : null}A의 늦은 입금 반영(운영자, 은행 내역 대조)
               </button>
-              <span className="small sub">{nA?.status === 'repaid' ? 'A는 늦게 들어와 닫혔습니다. 지연 1건이 A와 배에 남습니다.' : 'B는 만기 전에 들어왔습니다. A는 아직 입금 미확인입니다.'}</span>
+              <span className="small sub">{nA?.status === 'repaid' ? 'A는 입금이 늦게 들어와 닫혔습니다. 지연 1건이 A와 배에 남습니다.' : 'B는 만기 전에 입금이 들어왔습니다. A는 아직 입금 미확인입니다.'}</span>
             </div>
             {late && !late.ok && <ErrorBox error={late.error} title="A 입금 반영" />}
           </>
@@ -267,7 +267,7 @@ export function DemoScenePage() {
         </ul>
       </Beat>
 
-      <Beat n={6} title="없는 것" say="매입자, 지불 의사, 개발망 배포는 아직 없습니다. 지금 토큰은 권리를 표시하지 않습니다." />
+      <Beat n={6} title="없는 것" say="매입자, 지불 의사는 아직 없습니다. 개발망에는 프로그램의 앞선 빌드만 올렸고 거래는 아직 보내지 않았습니다. 지금 토큰은 권리를 표시하지 않습니다." />
     </div>
   );
 }

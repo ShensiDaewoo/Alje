@@ -11,6 +11,7 @@ import { nextStepText } from '../../components/Wake';
 import { usd } from '../../lib/format';
 import { useData, useSession } from '../../lib/session';
 import { SupplierMetricsPanel } from './Metrics';
+import { AccountConsentPanel } from '../../components/Records';
 
 export function SupplierDashboard() {
   const [detail, setDetail] = useState(false);
@@ -42,11 +43,11 @@ export function SupplierDashboard() {
                 <Sec title="내가 할 일" id="d-todo-b" meta="합성 데이터" />
                 <div className="card d-card">
                   {todo.length === 0 ? (
-                    <div className="todo-none"><span className="ico-sq lg"><Icon name="check" stroke={2.4} /></span><div><b>지금 할 일이 없습니다.</b><span className="muted">인수증 첨부 · 수금 신고 대기 없음</span></div></div>
+                    <div className="todo-none"><span className="ico-sq lg"><Icon name="check" stroke={2.4} /></span><div><b>지금 할 일이 없습니다.</b><span className="muted">인수증 첨부, 수금 신고 대기 없음</span></div></div>
                   ) : (
                     <ul className="rows">
                       {todo.slice(0, 5).map((n) => (
-                        <li key={n.fp}><Link href={`/notes/${n.fp}`} className="rowlink"><span className="grow"><b><VName label={n.vessel.label} /> · 줄 {n.line}</b><span className="muted small" style={{ display: 'block' }}>{nextStepText(n)}</span></span><b className="num">{usd(n.face)}</b><Chev /></Link></li>
+                        <li key={n.fp}><Link href={`/notes/${n.fp}`} className="rowlink"><span className="grow"><b><VName label={n.vessel.label} /> 줄 {n.line}</b><span className="muted small" style={{ display: 'block' }}>{nextStepText(n)}</span></span><b className="num">{usd(n.face)}</b><Chev /></Link></li>
                       ))}
                     </ul>
                   )}
@@ -55,11 +56,11 @@ export function SupplierDashboard() {
               </section>
             <ReturnedShips open={open} />
             <div className="brief-rows">
-              <button type="button" className="card briefrow" aria-expanded="false" onClick={() => setDetail(true)}><span className="grow"><b>내 채권 현황</b><span className="muted">선지급 · 유보금 · 만기 확인</span></span><Chev /></button>
+              <button type="button" className="card briefrow" aria-expanded="false" onClick={() => setDetail(true)}><span className="grow"><b>내 채권 현황</b><span className="muted">선지급, 유보금, 만기 확인</span></span><Chev /></button>
               <button type="button" className="card briefrow" aria-expanded="false" onClick={() => setDetail(true)}><span className="grow"><b>금융회사 확인 대기</b><span className="muted">업체가 지금 처리할 업무는 아닙니다.</span></span><span className="cnt num">{waiting.length}건</span><Chev /></button>
               <BpaBriefRow />
             </div>
-            <p className="brief-note m-only">최근 채권은 하단 내 채권에서 확인하세요.</p>
+            <p className="brief-note m-only">최근 채권은 하단의 내 채권에서 확인하세요.</p>
           </div>
           ) : (
           <div className="dash-grid">
@@ -77,11 +78,11 @@ export function SupplierDashboard() {
                 <Sec title="내가 할 일" id="d-todo-h" meta={<span className="m-only">합성 데이터</span>} />
                 <div className="card d-card">
                   {todo.length === 0 ? (
-                    <div className="todo-none"><span className="ico-sq lg"><Icon name="check" stroke={2.4} /></span><div><b>지금 할 일이 없습니다.</b><span className="muted">인수증 첨부 · 수금 신고 대기 없음</span></div></div>
+                    <div className="todo-none"><span className="ico-sq lg"><Icon name="check" stroke={2.4} /></span><div><b>지금 할 일이 없습니다.</b><span className="muted">인수증 첨부, 수금 신고 대기 없음</span></div></div>
                   ) : (
                     <ul className="rows">
                       {todo.slice(0, 5).map((n) => (
-                        <li key={n.fp}><Link href={`/notes/${n.fp}`} className="rowlink"><span className="grow"><b><VName label={n.vessel.label} /> · 줄 {n.line}</b><span className="muted small" style={{ display: 'block' }}>{nextStepText(n)}</span></span><b className="num">{usd(n.face)}</b><Chev /></Link></li>
+                        <li key={n.fp}><Link href={`/notes/${n.fp}`} className="rowlink"><span className="grow"><b><VName label={n.vessel.label} /> 줄 {n.line}</b><span className="muted small" style={{ display: 'block' }}>{nextStepText(n)}</span></span><b className="num">{usd(n.face)}</b><Chev /></Link></li>
                       ))}
                     </ul>
                   )}
@@ -93,7 +94,7 @@ export function SupplierDashboard() {
                   {waiting.length === 0 ? <p className="muted">기다리는 채권이 없습니다.</p> : (
                     <ul className="rows wait">
                       {waiting.slice(0, 5).map((n) => (
-                        <li key={n.fp}><Link href={`/notes/${n.fp}`} className="rowlink"><b className="w-name"><VName label={n.vessel.label} /> · 줄 {n.line}</b><span className="w-st muted">{waitText(n)}</span><b className="num w-amt">{usd(n.face)}</b><Chev /></Link></li>
+                        <li key={n.fp}><Link href={`/notes/${n.fp}`} className="rowlink"><b className="w-name"><VName label={n.vessel.label} /> 줄 {n.line}</b><span className="w-st muted">{waitText(n)}</span><b className="num w-amt">{usd(n.face)}</b><Chev /></Link></li>
                       ))}
                     </ul>
                   )}
@@ -112,9 +113,10 @@ export function SupplierDashboard() {
 
           {detail && <button type="button" className="btn secondary wide dash-less" onClick={() => { setDetail(false); window.scrollTo(0, 0); }}>간단히 보기</button>}
           {detail && <SupplierMetricsPanel />}
-          {detail && <Panel title="내 장부 맞춰 보기" meta="체인 밖 · 점수에 들어가지 않음" actions={<Link href="/s/ledger" className="btn small secondary" data-testid="to-ledger">장부 열기</Link>}>
-            <p className="small">매출 장부와 은행 입금 내역을 놓고 송장마다 입금됨·입금 대기·만기 지남을 봅니다. 업체 자신의 기록이며 매입 금융회사의 확인이 아닙니다. 여기서 양식 7 초안도 내려받습니다.</p>
+          {detail && <Panel title="내 장부 맞춰 보기" meta="체인 밖, 점수에 들어가지 않음" actions={<Link href="/s/ledger" className="btn small secondary" data-testid="to-ledger">장부 열기</Link>}>
+            <p className="small">매출 장부와 은행 입금 내역을 놓고 송장마다 입금됨, 입금 대기, 만기 지남을 봅니다. 업체 자신의 기록이며 매입 금융회사의 확인이 아닙니다. 여기서 양식 7 초안도 내려받습니다.</p>
           </Panel>}
+          {detail && <AccountConsentPanel />}
           <p className="foot-note">부산항 외항선에 납품하고 세관에 낸 적재허가서 한 장에서 시작합니다. 자료는 모두 합성입니다. <Tag kind="synthetic" /></p>
         </>
       )}

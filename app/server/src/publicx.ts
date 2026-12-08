@@ -12,6 +12,7 @@ import { fail, type Ctx } from './ctx.ts';
 import type { RoleId } from './keys.ts';
 import { HEX64, run } from './ops.ts';
 import { money, navFull } from './views.ts';
+import { assertNotRealVessel } from './sources.ts';
 
 const kindOf = (ctx: Ctx, role: RoleId) => ctx.role(role).kind;
 /** 운영자는 입항 기록 대조 자리(0)의 키로 서명한다(ops.ts 와 같은 규칙) */
@@ -52,6 +53,7 @@ export async function addPublicCall(ctx: Ctx, role: RoleId, key: string, body: P
   const vkey = vkeyOf(ctx, key);
   const row = ctx.store.vessel(vkey);
   if (!row) fail(404, 'VesselNotFound', '그런 배가 없습니다.');
+  assertNotRealVessel(ctx, vkey); // 실제 공개 기록으로 들어온 배에는 합성 줄을 넣지 않는다(RealVesselSynthetic)
   const s = await ctx.chain.snapshot(0);
   const now = s.now;
   const pub = ctx.store.publicCalls(vkey);
@@ -187,7 +189,7 @@ export async function poolExtra(ctx: Ctx): Promise<PoolExtra> {
     junior: {
       juniorCash: money(c.juniorCash), deposited: money(flows.dep), withdrawn: money(flows.wd),
       accrualNet: money(net < 0n ? -net : net), accrualNetNegative: net < 0n, txs: flows.txs,
-      method: '예치·인출은 준비금 금고를 건드린 체인 거래(junior_deposit 금액, junior_withdraw 의 금고 감소분)에서 셉니다. 적립은 프로그램이 따로 세지 않아 장부(junior_cash)에서 예치를 빼고 인출을 더한 나머지로 계산합니다. 손실을 메운 몫이 있으면 그만큼 작게 나옵니다.',
+      method: '예치, 인출은 준비금 금고를 건드린 체인 거래(junior_deposit 금액, junior_withdraw 의 금고 감소분)에서 셉니다. 적립은 프로그램이 따로 세지 않아 장부(junior_cash)에서 예치를 빼고 인출을 더한 나머지로 계산합니다. 손실을 메운 몫이 있으면 그만큼 작게 나옵니다.',
     },
     writeDown: { juniorCashZero: c.juniorCash === 0n, navFull: money(nav), seniorNavZero: nav === 0n, rows },
     caps: { groupCapBps: c.groupCapBps, vesselCapBps: c.vesselCapBps, supplierCapBps: c.supplierCapBps, juniorMinBps: c.juniorMinBps, navFull: money(nav) },
@@ -228,7 +230,7 @@ export function realRecord(): RealRecord | null {
   if (!Number.isFinite(h)) return null;
   realCache = {
     label: '시연선 V-01', dwellHours: Math.round(h * 10) / 10, source: '실제 기록(PORT-MIS 공개 자료 한 줄, data/portmis/calls.csv)',
-    hidden: '날짜·시각·선석·선명·신고 대리점은 보이지 않습니다',
+    hidden: '날짜, 시각, 선석, 선명, 신고 대리점은 보이지 않습니다',
   };
   return realCache;
 }

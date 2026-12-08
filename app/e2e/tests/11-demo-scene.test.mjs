@@ -37,7 +37,7 @@ test('d. 시연 장면: 화면에서 준비하고 발표 숫자를 본다', asyn
       await page.locator('[data-line="A"] [data-advance]', { hasText: '$3,360' }).waitFor();
       await page.locator('[data-line="B"] [data-advance]', { hasText: '$2,240' }).waitFor();
       const lines = await text(page, '[data-testid="scene-lines"]');
-      assert.equal((lines.match(/70% · 1\.2%/g) ?? []).length, 2, lines);
+      assert.equal((lines.match(/70%, 1\.2%/g) ?? []).length, 2, lines);
       await page.locator('[data-line="A"] [data-unpaid]', { hasText: '입금 미확인' }).waitFor();
       assert.equal(await page.locator('[data-line="B"] [data-unpaid]').count(), 0, 'B는 입금 미확인이 아니다');
     });
@@ -73,7 +73,7 @@ test('d. 시연 장면: 화면에서 준비하고 발표 숫자를 본다', asyn
     });
     await T.step('A의 늦은 입금 반영 → A 440점, 배 480점', async () => {
       await page.locator('[data-testid="scene-late"]').click();
-      await page.locator('text=A는 늦게 들어와 닫혔습니다').waitFor({ timeout: 30_000 });
+      await page.locator('text=A는 입금이 늦게 들어와 닫혔습니다').waitFor({ timeout: 30_000 });
       await page.locator('[data-testid="scene-records"]', { hasText: '440점' }).waitFor();
       await page.locator('[data-testid="scene-records"]', { hasText: '480점' }).waitFor();
       await page.locator('[data-compare] tr[data-row="A 앞"] [data-rate]', { hasText: '65%' }).waitFor();

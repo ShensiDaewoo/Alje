@@ -4,6 +4,7 @@ import { Link } from 'wouter';
 import type { ApiError, BankApplyResult, BankStatementResult, MatchProposal, NoteX } from '../../api/types';
 import { ApiFailure } from '../../api/types';
 import { Dialog, MoneyMove } from '../../components/Dialog';
+import { AccountConsentWarning } from '../../components/Records';
 import { RoleHint } from '../../components/Shell';
 import { ErrorBox, Panel, Spinner, Tag } from '../../components/ui';
 import { toCsv } from '../../lib/csv';
@@ -12,7 +13,7 @@ import { useData, useSession } from '../../lib/session';
 import { takeBankPrefill } from '../demo/DemoScene';
 
 const CONF: Record<MatchProposal['confidence'], { chip: string; text: string }> = {
-  exact: { chip: 'info', text: '금액·참조 일치(확인 필요)' },
+  exact: { chip: 'info', text: '금액, 참조 일치(확인 필요)' },
   charge: { chip: 'info', text: '수수료 허용폭 안(확인 필요)' },
   manual: { chip: 'warn', text: '사람 확인' },
   none: { chip: 'bad', text: '못 찾음' },
@@ -68,6 +69,8 @@ export function Bank() {
   };
 
   const chosen = res?.proposals.filter((p) => sel.has(p.row)) ?? [];
+  // 둘째 길(업체 계좌로 받아 대조): 고른 줄의 업체에 수납 계좌 조회 동의 기록이 없으면 경고(A-047, 막지 않음)
+  const chosenSuppliers = chosen.map((p) => (p.fp ? byFp.get(p.fp)?.supplier : undefined)).filter((x): x is NonNullable<typeof x> => Boolean(x));
   const apply = async () => {
     setConfirm(false); setBusy('apply'); setErr(null);
     try {
@@ -89,7 +92,7 @@ export function Bank() {
       <Hero title={<>은행 내역 대조</>} />
       <div className="page-head">
         <div>
-          <p className="lead">채무자는 체인이 아니라 은행으로 송금합니다. 입금 내역을 올리면 송장번호와 금액이 맞는 채권 후보를 보여 줍니다. 맞다고 보이는 줄도 사람이 줄마다 확인하고 골라야 금고 상환으로 넣습니다. 입금일로 제때·지연을 셉니다.</p>
+          <p className="lead">채무자는 체인이 아니라 은행으로 송금합니다. 입금 내역을 올리면 송장번호와 금액이 맞는 채권 후보를 보여 줍니다. 맞다고 보이는 줄도 사람이 줄마다 확인하고 골라야 금고 상환으로 넣습니다. 입금일로 제때, 지연을 셉니다.</p>
         </div>
         <button type="button" className="btn secondary" onClick={sample} data-testid="bank-sample">예시 내역 만들기 <Tag kind="synthetic" /></button>
       </div>
@@ -98,12 +101,12 @@ export function Bank() {
         onDrop={(e) => { e.preventDefault(); setOver(false); onFile(e.dataTransfer.files?.[0]); }}>
         <input ref={fileRef} type="file" accept=".csv,text/csv" hidden onChange={(e) => onFile(e.target.files?.[0] ?? undefined)} />
         <p><b>은행 내역 CSV를 여기에 끌어 놓거나</b> <button type="button" className="btn small secondary" onClick={() => fileRef.current?.click()}>파일 고르기</button></p>
-        <p className="small sub">칸: paid_on(입금일), remitter(송금인), amount(금액, US$), memo(적요). 한글 머리글 입금일·송금인·금액·적요도 받습니다.</p>
-        {fileName && <p className="small" style={{ marginTop: 6 }}>올린 파일: <span style={{ color: 'var(--ink)', fontWeight: 600 }}>{fileName}</span> · {Math.max(0, csv.trim().split('\n').length - 1)}줄</p>}
+        <p className="small sub">칸: paid_on(입금일), remitter(송금인), amount(금액, US$), memo(적요). 한글 머리글 입금일, 송금인, 금액, 적요도 받습니다.</p>
+        {fileName && <p className="small" style={{ marginTop: 6 }}>올린 파일: <span style={{ color: 'var(--ink)', fontWeight: 600 }}>{fileName}</span>, {Math.max(0, csv.trim().split('\n').length - 1)}줄</p>}
       </div>
       {csv && (
         <details>
-          <summary className="small">CSV 내용 보기·고치기</summary>
+          <summary className="small">CSV 내용 보기, 고치기</summary>
           <textarea className="input mono" style={{ width: '100%', minHeight: 120, marginTop: 8, fontSize: 13 }} value={csv} onChange={(e) => { setCsv(e.target.value); setRes(null); }} aria-label="은행 내역 CSV" />
         </details>
       )}
@@ -113,12 +116,13 @@ export function Bank() {
       </div>
       <ErrorBox error={err} />
 
+      {res && sel.size > 0 && <AccountConsentWarning suppliers={chosenSuppliers} />}
       {res && (
-        <Panel title="대조 결과" meta={`${res.proposals.length}줄 · ${sel.size}줄 고름`} className="flush"
+        <Panel title="대조 결과" meta={`${res.proposals.length}줄, ${sel.size}줄 고름`} className="flush"
           actions={<button type="button" className="btn route" disabled={!sel.size || busy !== null} onClick={() => setConfirm(true)} data-testid="bank-apply">{busy === 'apply' && <Spinner />}고른 {sel.size}줄 상환 넣기</button>}>
           <div className="tbl-wrap">
             <table className="tbl">
-              <thead><tr><th><span className="sr-only">고르기</span></th><th>행</th><th>입금일 · 송금인</th><th className="r">금액</th><th>적요</th><th>판정</th><th>맞춘 채권</th><th>결과</th></tr></thead>
+              <thead><tr><th><span className="sr-only">고르기</span></th><th>행</th><th>입금일, 송금인</th><th className="r">금액</th><th>적요</th><th>판정</th><th>맞춘 채권</th><th>결과</th></tr></thead>
               <tbody>
                 {res.proposals.map((p) => {
                   const line = res.lines.find((l) => l.row === p.row);
@@ -134,8 +138,8 @@ export function Bank() {
                       <td className="r num">{usd(p.amount)}{p.bankCharge.usd > 0 && <div className="small sub">+ 수수료 {usd(p.bankCharge)}</div>}</td>
                       <td className="small mono">{p.memo ?? line?.ref}</td>
                       <td><span className={`chip ${c.chip}`}>{p.label || c.text}</span>{p.why && <div className="small sub" style={{ marginTop: 3, maxWidth: 260 }}>{p.why}</div>}{p.alreadyApplied && <div className="small sub">이미 반영한 송금입니다</div>}</td>
-                      <td>{p.fp ? <Link href={`/notes/${p.fp}`}>{p.noteLabel ?? (n ? `${n.vessel.label} · 줄 ${n.line}` : '채권')}</Link> : <span className="sub">-</span>}
-                        {(p.remaining || n) && <div className="small sub">남은 액면 {usd(p.remaining ?? (n ? n.face.usd - n.repaid.usd : 0))}{p.invoiceNo ? ` · ${p.invoiceNo}` : ''}</div>}</td>
+                      <td>{p.fp ? <Link href={`/notes/${p.fp}`}>{p.noteLabel ?? (n ? `${n.vessel.label} 줄 ${n.line}` : '채권')}</Link> : <span className="sub">-</span>}
+                        {(p.remaining || n) && <div className="small sub">남은 액면 {usd(p.remaining ?? (n ? n.face.usd - n.repaid.usd : 0))}{p.invoiceNo ? `, ${p.invoiceNo}` : ''}</div>}</td>
                       <td>{r ? (r.ok ? <span className="chip ok">반영됨</span> : <ErrorBox error={r.error} />) : <span className="small sub">{p.paidOnAdjusted ? '입금일 맞춤' : ''}</span>}</td>
                     </tr>
                   );
@@ -148,6 +152,7 @@ export function Bank() {
 
       <Dialog open={confirm} title={`상환 ${chosen.length}건을 금고에 넣습니다`} onClose={() => setConfirm(false)}
         footer={<><button type="button" className="btn secondary" onClick={() => setConfirm(false)}>그만두기</button><button type="button" className="btn route" onClick={apply} data-confirm="bank-apply">상환 넣기</button></>}>
+        <AccountConsentWarning suppliers={chosenSuppliers} />
         <p>줄마다 상환 거래 하나를 보냅니다. 액면을 다 받은 채권은 닫히고, 받은 돈은 아래 차례로 나뉩니다.</p>
         <MoneyMove rows={[
           ['합계 입금', <b className="num" key="a">{usd(chosen.reduce((a, p) => a + p.amount.usd, 0))}</b>],

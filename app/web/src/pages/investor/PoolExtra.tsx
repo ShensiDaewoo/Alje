@@ -12,7 +12,7 @@ const PILOT_ROWS: [string, string, string, string, string][] = [
   ['대형 채무자 1곳(10%)', '2.40억', '2.40억', '0', '3.60억'],
   ['허위 공급업체 1곳 + 대형 채무자 1곳', '3.60억', '3.60억', '0', '2.40억'],
   ['대형 채무자 2곳(20%)', '4.80억', '4.80억', '0', '1.20억'],
-  ['대형 채무자 3곳(30%)', '7.20억', '6.00억', '1.20억 (선순위 24억의 5.0%)', '0'],
+  ['대형 채무자 3곳(30%)', '7.20억', '6.00억', '1.20억(선순위 24억의 5.0%)', '0'],
 ];
 
 /** 풀 화면 아래쪽: 후순위 예치와 준비금 적립, 값 0인 지분 정리, 집중도, 시범 풀 모의 손실표, 알려진 위험 */
@@ -38,7 +38,7 @@ export function PoolExtraSections() {
         <p className="small sub">집중도: 상위 5곳 {usd(x.concentration.top5)}(순자산의 {pct(x.concentration.top5Bps)}). 설계 한도 {pct(x.concentration.designBps)}는 프로그램에 없고 화면이 세어 보입니다. <Tag kind="design" /></p>
       )}
       <div className="stack">
-        <Panel title="시범 풀 모의 손실표" meta={<>모의 · 약정 자금 0원 · 원화 <Tag kind="design">모의</Tag></>} className="flush">
+        <Panel title="시범 풀 모의 손실표" meta={<>모의, 약정 자금 0원, 원화 <Tag kind="design">모의</Tag></>} className="flush">
           <div className="tbl-wrap">
             <table className="tbl" data-testid="pilot-loss">
               <thead><tr><th>일어난 일(전액 미지급, 회수 0)</th><th className="r">잃은 선지급 원금</th><th className="r">후순위</th><th className="r">선순위</th><th className="r">남는 후순위</th></tr></thead>
@@ -87,7 +87,7 @@ function WriteDown({ x }: { x: PoolExtra }) {
     if (!r.ok) setErr(r.error); else bump();
   };
   return (
-    <Panel title="값 0인 지분 정리" meta="누구나 부릅니다 · 돈은 움직이지 않습니다">
+    <Panel title="값 0인 지분 정리" meta="누구나 부릅니다, 돈은 움직이지 않습니다">
       <p className="small">
         손실로 값이 0이 된 지분을 주인이 태우지 않고 두면(키 분실, 해산, 버티기) 새 예치가 막힙니다. 그때 누구나 그 지분을 0으로 정리합니다.
         후순위는 공동 준비금(장부)이 0일 때만, 선순위는 순자산(풀 현금 + 나가 있는 원금)이 0일 때만 됩니다. 값이 남아 있으면 프로그램이 거절합니다(BadStatus).
@@ -96,7 +96,7 @@ function WriteDown({ x }: { x: PoolExtra }) {
         {x.writeDown.rows.map((r) => (
           <li key={r.kind + r.owner} style={{ padding: '6px 0' }} data-testid={`write-down-${r.kind}`}>
             <div className="row" style={{ justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
-              <span>{r.kind === 'junior' ? '후순위' : '선순위'} · {r.label ?? short(r.owner, 6, 4)} · 지분 {(Number(r.shares) / 1e6).toLocaleString('en-US', { maximumFractionDigits: 2 })}좌</span>
+              <span>{r.kind === 'junior' ? '후순위' : '선순위'}, {r.label ?? short(r.owner, 6, 4)}, 지분 {(Number(r.shares) / 1e6).toLocaleString('en-US', { maximumFractionDigits: 2 })}좌</span>
               <span className="row" style={{ gap: 6 }}>
                 <button type="button" className="btn secondary small" disabled={!r.enabled || !!busy} title={r.reason} data-testid="write-down-btn"
                   onClick={() => send(r.kind, r.owner)}>{busy === r.kind + r.owner && <Spinner />}정리하기</button>

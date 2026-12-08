@@ -131,7 +131,7 @@ export function installWalletBridge() {
       try {
         const signed = await sign(p);
         res = await orig('/api/tx/submit', { method: 'POST', headers: h, body: JSON.stringify({ id: p.id, tx: b64.encode(signed) }) });
-        set({ pending: null, signedCount: state.signedCount + 1, last: { ok: res.ok, text: `${p.instructions.map((x) => x.name).join(' + ')} · ${res.ok ? '지갑 서명으로 보냄' : '보냈지만 거절'}`, at: Date.now() } });
+        set({ pending: null, signedCount: state.signedCount + 1, last: { ok: res.ok, text: `${p.instructions.map((x) => x.name).join(' + ')}, ${res.ok ? '지갑 서명으로 보냄' : '보냈지만 거절'}`, at: Date.now() } });
       } catch (e) {
         res = await orig('/api/tx/cancel', { method: 'POST', headers: h, body: JSON.stringify({ id: p.id, reason: e instanceof Error ? e.message : String(e) }) });
         set({ pending: null, last: { ok: false, text: `지갑이 서명하지 않음: ${e instanceof Error ? e.message : e}`, at: Date.now() } });

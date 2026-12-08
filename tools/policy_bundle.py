@@ -69,7 +69,7 @@ def build(invoices, debtors, evidence_rows=(), asof=None, base_dir=""):
 
 
 def render(b):
-    L = [f"# 정책 팩토링 신청 서류 묶음(초안){' · 기준일 ' + b['asof'] if b['asof'] else ''}", "", NOTE, "",
+    L = [f"# 정책 팩토링 신청 서류 묶음(초안){', 기준일 ' + b['asof'] if b['asof'] else ''}", "", NOTE, "",
          "채무자가 국내 법인으로 확인된 송장은 매입 대상에 넣지 않는다. 국내 정책 팩토링이 더 싸므로 이 묶음으로 신청한다(기획 7.1절).", "",
          "## 요약표", "", "| 송장 | 채무자 | 사업자번호 | 금액 | 발행 | 만기 | 허가 줄 | 배 |", "|---|---|---|---|---|---|---|---|"]
     L += [f"| {r['invoice_no']} | {R.cell(r['debtor'])} | {r['biz_reg_no'] or '-'} | {r['amount']} | {r['issued_on'] or '-'} | {r['due_on'] or '-'} | "
@@ -81,8 +81,8 @@ def render(b):
         if r["missing"]:
             L.append(f"\n빠진 서류: {', '.join(r['missing'])}.")
         L.append("")
-    L += ["## 매입 심사 대상(외국 법인)", ""] + ([f"- {r['invoice_no']} · {r['debtor']} · {r['amount']}" for r in b["purchase"]] or ["없음"])
-    L += ["", "## 국적 미확인(사람이 확인)", ""] + ([f"- {r['invoice_no']} · {r['debtor']} · {r['amount']}" for r in b["unknown"]] or ["없음"])
+    L += ["## 매입 심사 대상(외국 법인)", ""] + ([f"- {r['invoice_no']}, {r['debtor']}, {r['amount']}" for r in b["purchase"]] or ["없음"])
+    L += ["", "## 국적 미확인(사람이 확인)", ""] + ([f"- {r['invoice_no']}, {r['debtor']}, {r['amount']}" for r in b["unknown"]] or ["없음"])
     return "\n".join(L) + "\n"
 
 

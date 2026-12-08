@@ -54,7 +54,7 @@ export function RegistryPage() {
             <div className="field">
               <label htmlFor="regfp">송장 지문(합성 채권)</label>
               <select id="regfp" className="input" value={chosen} onChange={(e) => setFp(e.target.value)} data-testid="registry-fp">
-                {reg.candidates.map((c) => <option key={c.fingerprint} value={c.fingerprint}>{short(c.fingerprint, 8, 4)} · {c.label}</option>)}
+                {reg.candidates.map((c) => <option key={c.fingerprint} value={c.fingerprint}>{short(c.fingerprint, 8, 4)}, {c.label}</option>)}
               </select>
               <span className="help">지금 이 지문: {claimOf ? <b>{claimOf.financierLabel ?? short(claimOf.financier, 6, 4)}가 잡음</b> : '아무도 잡지 않음'}</span>
             </div>

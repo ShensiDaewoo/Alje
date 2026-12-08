@@ -165,7 +165,7 @@ export class WalletTx {
     const id = String(body?.id ?? '');
     const p = this.pending.get(id);
     if (!p) {
-      if (this.done.has(id)) fail(409, 'TxAlreadySubmitted', '이 서명 요청은 이미 끝났습니다(보냈거나 취소·시간 초과).', '단추를 다시 누르세요.');
+      if (this.done.has(id)) fail(409, 'TxAlreadySubmitted', '이 서명 요청은 이미 끝났습니다(보냈거나 취소, 시간 초과).', '단추를 다시 누르세요.');
       fail(404, 'TxNotPending', '서버가 만든 서명 요청이 아닙니다.', '서버가 돌려준 거래(needsSignature.id)만 받습니다.');
     }
     let got: Transaction;
@@ -218,10 +218,10 @@ export class WalletTx {
     let wallet: PublicKey;
     try { wallet = new PublicKey(String(body?.wallet ?? '')); } catch { return fail(400, 'BadInput', '지갑 공개 키가 이상합니다.'); }
     const t = this.ctx.role(String(body?.roleId ?? ''));
-    if (!t.memberRole) fail(400, 'BadInput', '업체·투자자·후순위 역할로만 등록합니다.');
+    if (!t.memberRole) fail(400, 'BadInput', '업체, 투자자, 후순위 역할로만 등록합니다.');
     const kind: WalletKind = body?.kind === 'mock' || body?.kind === 'standin' ? body.kind : 'wallet';
     const tag = { mock: '모의 지갑', standin: '대역 키', wallet: '지갑' }[kind];
-    const label = `${t.label.replace(/\(합성[^)]*\)/, '')} · ${tag} ${wallet.toBase58().slice(0, 4)}…`;
+    const label = `${t.label.replace(/\(합성[^)]*\)/, '')}, ${tag} ${wallet.toBase58().slice(0, 4)}…`;
     const me = this.ctx.signer(role);
     const r = await run(this.ctx, {
       role, action: 'register_member', label: `회원 등록(지갑 공개 키): ${label}`, subject: wallet.toBase58(),
@@ -264,7 +264,7 @@ function messageDiff(p: Pending, got: Transaction): string | null {
     if (x.accounts.length !== y.accounts.length || x.accounts.some((k, j) => keyA(k) !== keyB(y.accounts[j]))) return `명령 ${i + 1}의 계정 목록이 다릅니다`;
   }
   if (a.header.numRequiredSignatures !== b.header.numRequiredSignatures || a.header.numReadonlySignedAccounts !== b.header.numReadonlySignedAccounts
-    || a.header.numReadonlyUnsignedAccounts !== b.header.numReadonlyUnsignedAccounts) return '서명·쓰기 표시가 다릅니다';
+    || a.header.numReadonlyUnsignedAccounts !== b.header.numReadonlyUnsignedAccounts) return '서명, 쓰기 표시가 다릅니다';
   return '메시지 바이트가 다릅니다';
 }
 

@@ -56,7 +56,7 @@ def recompute(doc, bank=None):
             want = Decimal(row["repaid"]) / MICRO
             if got != want:
                 bank_check.append(dict(invoice_no=row["invoice_no"], file_repaid=R.fmt(want), bank_sum=R.fmt(got),
-                                       why="은행 내역의 합이 파일의 받은 돈과 다르다(다른 계좌 수금·은행 수수료·나눠 넣은 입금일 수 있다. 사람이 본다)"))
+                                       why="은행 내역의 합이 파일의 받은 돈과 다르다(다른 계좌 수금, 은행 수수료, 나눠 넣은 입금일 수 있다. 사람이 본다)"))
     return dict(sha256_ok=digest == doc.get("notesSha256"), sha256=digest, rows=rows, totals=totals, totals_ok=not mismatch_totals,
                 totals_mismatch=mismatch_totals, by_debtor=by_debtor, bank_check=bank_check, bank_given=bank is not None,
                 party=doc.get("party") or {}, exported_at=doc.get("exportedAt"))
@@ -64,9 +64,9 @@ def recompute(doc, bank=None):
 
 def render(res):
     p = res["party"]
-    L = [f"# 잔액 다시 세기(서버 없이) · {p.get('label') or p.get('role') or '-'}", "",
+    L = [f"# 잔액 다시 세기(서버 없이), {p.get('label') or p.get('role') or '-'}", "",
          f"- 내보낸 때: {res['exported_at']}",
-         f"- 파일 무결성(sha256): {'맞음' if res['sha256_ok'] else '다름(파일이 고쳐졌거나 다른 도구가 썼다)'} · {res['sha256']}",
+         f"- 파일 무결성(sha256): {'맞음' if res['sha256_ok'] else '다름(파일이 고쳐졌거나 다른 도구가 썼다)'}, {res['sha256']}",
          f"- 합계: {'파일과 같음' if res['totals_ok'] else '파일과 다름: ' + ', '.join(res['totals_mismatch'])}", "",
          "| 송장 | 채무자 | 상태 | 액면 | 받은 돈 | 남은 금액 | 거래 서명 | 파일 해시 |", "|---|---|---|---|---|---|---|---|"]
     L += [f"| {r['invoice_no']} | {R.cell(r['debtor']) or '-'} | {r['status']} | {usd(r['face'])} | {usd(r['repaid'])} | {usd(r['remaining'])} | {r['txs']} | {r['files']} |"
@@ -77,7 +77,7 @@ def render(res):
     if res["bank_given"]:
         L += ["", "## 내 은행 내역과 맞추기", ""]
         L += [f"- {x['invoice_no']}: 파일 {x['file_repaid']}, 은행 {x['bank_sum']} — {x['why']}" for x in res["bank_check"]] or ["모두 같음"]
-    L += ["", "서버·체인에 닿지 않고 내보낸 파일로만 셌다. 운영 종료 절차 전체는 시험하지 않았다."]
+    L += ["", "서버, 체인에 닿지 않고 내보낸 파일로만 셌다. 운영 종료 절차 전체는 시험하지 않았다."]
     return "\n".join(L) + "\n"
 
 

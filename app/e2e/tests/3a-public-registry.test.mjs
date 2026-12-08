@@ -63,7 +63,7 @@ test('3a. 공개 화면 단서·업체 이름 가림, 공용 등록부 이중 �
       await E.go(pub, '/p');
       assert.match(await pub.locator('[data-testid="public-note"]').innerText(), /공유 기능이 아닙니다[\s\S]*회원 누구나 읽습니다[\s\S]*③/);
       const rr = await pub.locator('[data-testid="real-record"]').innerText();
-      assert.match(rr, /실제 기록\(PORT-MIS\) · 시연선 V-01 · 체류 [\d.]+시간/);
+      assert.match(rr, /실제 기록\(PORT-MIS\), 시연선 V-01, 체류 [\d.]+시간/);
       assert.doesNotMatch(rr, /20\d\d[-.]\d|HOJY|선석 \S+\d/, '날짜·선명·선석이 보이면 안 된다');
       await pub.locator('a', { hasText: '합성선 S-03' }).first().click();
       await pub.waitForURL(/#\/p\/vessels\/[0-9a-f]{64}/);
@@ -174,7 +174,7 @@ test('3a. 공개 화면 단서·업체 이름 가림, 공용 등록부 이중 �
       await a2.locator('[data-testid="attest-departure"]').last().click();
       await E.expectToastOk(a2, '출항 서명(자리 2)');
       await E.go(pub, `/p/vessels/${vkey}`);
-      await pub.locator('[data-testid="call-row"]', { hasText: '확정(서명 자리 0·2)' }).waitFor();
+      await pub.locator('[data-testid="call-row"]', { hasText: '확정(서명 자리 0, 2)' }).waitFor();
     });
     for (const [role, p] of pages) assert.deepEqual(p.errors.filter((x) => !/status of 4\d\d/.test(x)), [], `${role} 화면 오류`);
   } catch (e) {

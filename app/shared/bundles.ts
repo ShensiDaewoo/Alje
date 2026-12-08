@@ -15,7 +15,7 @@ export const NOTICE_AFTER_NOTE = '통지는 양도 뒤에 합니다(대법원 20
 /** 기획서 5.3절 "구매자가 할 일"의 둘째 길 문장 그대로 */
 export const NOTICE_SECOND_PATH = '이 송장의 대금을 종전 계좌(공급업체 명의)로 지급하면 양수인에 대한 변제가 된다. 공급업체는 양수인의 수금 대리인으로 그 계좌에서 받는다';
 export const NOTICE_LAW_NOTE = '외국법 준거 채권에서 이 문장의 효력은 그 준거법을 따릅니다 [미].';
-export const UNALLOC_NOTE = '은행 내역 한 줄을 "미배분"으로 묶어 두고, 매입 금융회사가 송장별 금액을 나눠 적습니다. 합이 입금액과 같을 때만 송장마다 상환(repay_note)을 같은 입금일·송금 참조로 넣습니다. 같은 송금 참조는 한 번만 반영합니다.';
+export const UNALLOC_NOTE = '은행 내역 한 줄을 "미배분"으로 묶어 두고, 매입 금융회사가 송장별 금액을 나눠 적습니다. 합이 입금액과 같을 때만 송장마다 상환(repay_note)을 같은 입금일, 송금 참조로 넣습니다. 같은 송금 참조는 한 번만 반영합니다.';
 export const UNALLOC_HOLD_NOTE = '나누는 동안 그 송장들은 이 앱 화면에서만 "입금 배분 중"으로 보류합니다. 앱 서버의 표시이고 프로그램 상태가 아닙니다. 프로그램의 보류 명령(set_hold)은 설계입니다.';
 export const PARTY_EXPORT_NOTE = '내 채권, 올린 파일의 sha256, 체인 거래 서명입니다. 서버가 꺼져도 이 파일과 내 원문으로 tools/export_party.py 가 잔액을 다시 셉니다. 운영 종료 절차 전체는 시험하지 않았습니다.';
 export const ZERO_RATE_NOTE = '업체가 만든 첨부 목록 초안입니다. 근거 조문(부가가치세법 시행령 제101조) 원문 대조 [미]. 세무 판단이 아닙니다. 체인에 보내지 않습니다.';
@@ -133,7 +133,7 @@ export function receivableRow(n: NoteX, o: {
 /** 원본 위치: 업체가 보관한 원본 적재허가서, 앱 서버에 있는 가린 사본의 해시 */
 export function originOf(n: NoteX): string {
   const img = n.offchain?.files?.find((f) => f.kind === 'permit');
-  return `업체 보관 원본 적재허가서(${n.permitNo ?? n.offchain?.permitNoMasked ?? '-'})${img ? ` · 가린 사본 sha256 ${img.sha256.slice(0, 16)}…` : ''}`;
+  return `업체 보관 원본 적재허가서(${n.permitNo ?? n.offchain?.permitNoMasked ?? '-'})${img ? `, 가린 사본 sha256 ${img.sha256.slice(0, 16)}…` : ''}`;
 }
 export function payCounts(rows: ReceivableRow[]): Record<PayState, number> {
   const c: Record<PayState, number> = { full: 0, partial: 0, none: 0, overdue: 0 };
@@ -167,18 +167,18 @@ export function zeroRateRows(rows: ReceivableRow[], asof: string): (string | num
     ['송장번호', '적재허가서 신청번호(가림)', '줄', '배', '채무자', '금액(USD)', '송장 사본', '적재허가서', '선적완료증명서', '외화 입금 증빙', '원본 위치', '장부 입금 상태'],
     ...rows.filter((r) => r.status !== 'cancelled').map((r) => [
       r.invoiceNo, r.permitNoMasked, r.line, r.vessel, r.debtor, r.face.usd, '업체 장부의 송장', `원본 적재허가서(${r.permitNoMasked})`,
-      '업체가 받는 서류 · 서식 [미]', r.pay === 'full' ? '은행 입금 내역(앱 기록 상환 또는 업체 은행 내역)' : '입금 미확인 · 입금 뒤 은행 증명',
+      '업체가 받는 서류, 서식 [미]', r.pay === 'full' ? '은행 입금 내역(앱 기록 상환 또는 업체 은행 내역)' : '입금 미확인, 입금 뒤 은행 증명',
       r.originLocation, r.payLabel,
     ]),
     [],
-    [`기준일 ${asof}(시연 날짜) · ${ZERO_RATE_NOTE}`],
+    [`기준일 ${asof}(시연 날짜), ${ZERO_RATE_NOTE}`],
   ];
 }
 export function zeroRateMd(rows: ReceivableRow[], asof: string, files: { name: string; sha256: string }[]): string {
   const L = [`# 영세율 첨부 서류 목록 초안(기준일 ${asof}, 시연 날짜)`, '', ZERO_RATE_NOTE, '', `송장 ${rows.filter((r) => r.status !== 'cancelled').length}건. 목록은 \`영세율첨부목록.csv\`에 있습니다.`, ''];
   L.push('## 묶음에 든 파일(앱 서버가 가진 사본)', '');
   if (!files.length) L.push('- 없음(원본은 업체가 보관합니다)');
-  files.forEach((f) => L.push(`- ${f.name} · sha256 ${f.sha256}`));
+  files.forEach((f) => L.push(`- ${f.name}, sha256 ${f.sha256}`));
   return L.join('\n') + '\n';
 }
 
@@ -225,7 +225,7 @@ export function sevenBundleOf(n: NoteDetail, call: PortCallView | null, others: 
   const repayTs = n.paidOn ?? n.settledTs;
   const items: SevenItem[] = [
     call ? {
-      no: '①', q: '그 배가 왔는가', answer: `입항 확정(${kstStamp(call.arrival)})${call.publicRecord ? ` · 공개 입항 기록 ${call.publicRecord.source}` : ''}`, unconfirmed: false,
+      no: '①', q: '그 배가 왔는가', answer: `입항 확정(${kstStamp(call.arrival)})${call.publicRecord ? `, 공개 입항 기록 ${call.publicRecord.source}` : ''}`, unconfirmed: false,
       docs: [{ name: '기항 계정(체인, 운영자 자리 0이 공개 입항 기록과 맞춘 서명)', sha256: null }], seats: call.votes, ts: call.arrival, source: '체인',
     } : { no: '①', q: '그 배가 왔는가', answer: '미확인', unconfirmed: true, docs: [], seats: [], ts: null, source: '확정 기항을 찾지 못함' },
     docOk && f('permit').length
@@ -236,14 +236,14 @@ export function sevenBundleOf(n: NoteDetail, call: PortCallView | null, others: 
       : { no: '③', q: '무엇을 받았는가', answer: '미확인', unconfirmed: true, docs: f('receipt'), seats: n.docVotes, ts: null, source: n.receiptAttached ? `대조 서명 ${n.docVotes.length}/2` : '인수증 없음' },
     { no: '④', q: '실제로 실렸는가', answer: '미확인', unconfirmed: true, docs: [], seats: [], ts: null, source: '적재 완료를 적는 칸이 프로그램에 없습니다(설계)' },
     n.debtor.confirmed
-      ? { no: '⑤', q: '누가 내기로 했는가', answer: `채무자 확정 · ${n.debtor.label ?? ''}${n.debtor.key ? ` · 지문 ${n.debtor.key.slice(0, 16)}` : ''}`, unconfirmed: false, docs: f('po'), seats: n.docVotes, ts: lastVerifyTs, source: '체인 대조 서명(발주서 해시를 따로 남기는 칸은 없음)' }
+      ? { no: '⑤', q: '누가 내기로 했는가', answer: `채무자 확정, ${n.debtor.label ?? ''}${n.debtor.key ? `, 지문 ${n.debtor.key.slice(0, 16)}` : ''}`, unconfirmed: false, docs: f('po'), seats: n.docVotes, ts: lastVerifyTs, source: '체인 대조 서명(발주서 해시를 따로 남기는 칸은 없음)' }
       : { no: '⑤', q: '누가 내기로 했는가', answer: '미확인', unconfirmed: true, docs: f('po'), seats: [], ts: null, source: n.debtor.label ? '채무자 미확정' : '발주 회사 칸 비움' },
     {
-      no: '⑥', q: '지금 얼마가 남았는가', answer: `액면 ${usd(n.face)} · 받은 돈 ${usd(n.repaid)} · 남음 ${usd(microToUsd(rem < 0n ? 0n : rem))}${repayTs && n.repaid.usd > 0 ? ` · 은행 입금일 ${kstStamp(repayTs)}` : ''}`,
+      no: '⑥', q: '지금 얼마가 남았는가', answer: `액면 ${usd(n.face)}, 받은 돈 ${usd(n.repaid)}, 남음 ${usd(microToUsd(rem < 0n ? 0n : rem))}${repayTs && n.repaid.usd > 0 ? `, 은행 입금일 ${kstStamp(repayTs)}` : ''}`,
       unconfirmed: false, docs: f('invoice'), seats: n.paidVotes, ts: repayTs && n.repaid.usd > 0 ? repayTs : null, source: '체인 채권 계정',
     },
     q7.length >= need
-      ? { no: '⑦', q: '넘길 수 있는 채권인가', answer: `양도 제한·외부 양도 없음 확인 ${q7.length}/${need}`, unconfirmed: false, docs: [{ name: '심사 점검표(⑦·외부 양도)', sha256: null }], seats: q7.map((r) => r.seat), ts: Math.max(...q7.map((r) => r.ts)), source: '체인 밖 점검표(프로그램에 칸이 없음)' }
+      ? { no: '⑦', q: '넘길 수 있는 채권인가', answer: `양도 제한, 외부 양도 없음 확인 ${q7.length}/${need}`, unconfirmed: false, docs: [{ name: '심사 점검표(⑦, 외부 양도)', sha256: null }], seats: q7.map((r) => r.seat), ts: Math.max(...q7.map((r) => r.ts)), source: '체인 밖 점검표(프로그램에 칸이 없음)' }
       : { no: '⑦', q: '넘길 수 있는 채권인가', answer: '미확인', unconfirmed: true, docs: [], seats: q7.map((r) => r.seat), ts: null, source: `점검표 ${q7.length}/${need}(프로그램에 칸이 없음)` },
   ];
   return {
@@ -269,10 +269,10 @@ const STATUS_KO: Record<NoteStatus, string> = { registered: '등록됨', advance
 export function renderSevenMd(b: SevenBundle): string {
   const n = b.note;
   const L: string[] = [
-    `# 일곱 질문 묶음(금융회사 제출용) · ${n.invoiceNo}`, '',
+    `# 일곱 질문 묶음(금융회사 제출용), ${n.invoiceNo}`, '',
     `> ${b.header}`, '',
     `- 업체: ${n.supplier}`, `- 채무자(발주 회사): ${n.debtor}`, `- 배: ${n.vessel}`,
-    `- 허가 신청번호(가림): ${n.permitNoMasked} · 줄 ${n.line}`, `- 상태: ${STATUS_KO[n.status]} · 액면 ${usd(n.face)} · 남음 ${usd(n.remaining)} · 만기 ${kstStamp(n.dueTs)}`,
+    `- 허가 신청번호(가림): ${n.permitNoMasked} 줄 ${n.line}`, `- 상태: ${STATUS_KO[n.status]}, 액면 ${usd(n.face)}, 남음 ${usd(n.remaining)}, 만기 ${kstStamp(n.dueTs)}`,
     `- 채권 지문: ${b.fp}`, `- 만든 때: ${b.generatedAt}`, '',
     '| 질문 | 답 | 서류 이름 | sha256 | 대조자 자리 | 시각 |', '|---|---|---|---|---|---|',
   ];
@@ -280,10 +280,10 @@ export function renderSevenMd(b: SevenBundle): string {
     const docs = it.docs.length ? it.docs : [{ name: '미확인', sha256: null }];
     L.push(`| ${it.no} ${it.q} | ${it.answer} | ${docs.map((d) => d.name).join('<br>')} | ${docs.map((d) => d.sha256 ?? '미확인').join('<br>')} | ${it.seats.length ? it.seats.map((s) => `자리 ${s}`).join(', ') : '미확인'} | ${it.ts ? kstStamp(it.ts) : '미확인'} |`);
   }
-  L.push('', '출처: ' + b.items.map((it) => `${it.no} ${it.source}`).join(' · '), '');
+  L.push('', '출처: ' + b.items.map((it) => `${it.no} ${it.source}`).join(', '), '');
   L.push('## 같은 업체–채무자의 다른 거래(앱 기록)', '');
   if (!b.history.length) L.push('- 없음');
-  for (const h of b.history) L.push(`- ${h.invoiceNo} · ${STATUS_KO[h.status]} · 액면 ${usd(h.face)} · 만기 ${kstStamp(h.dueTs)}${h.paidOn ? ` · 은행 입금일 ${kstStamp(h.paidOn)}` : ''}`);
+  for (const h of b.history) L.push(`- ${h.invoiceNo}, ${STATUS_KO[h.status]}, 액면 ${usd(h.face)}, 만기 ${kstStamp(h.dueTs)}${h.paidOn ? `, 은행 입금일 ${kstStamp(h.paidOn)}` : ''}`);
   L.push('', '## 적어 둘 것', '', ...b.remarks.map((r) => `- ${r}`));
   return L.join('\n') + '\n';
 }
@@ -347,7 +347,7 @@ export function pairYear(notices: Omit<Notice, 'markdown' | 'sha256'>[]): Notice
 }
 export function renderNoticeMd(x: Omit<Notice, 'markdown' | 'sha256'>): string {
   const L = [
-    `# 채권 양도 통지서(초안) · 매입 묶음 ${x.batch}`, '',
+    `# 채권 양도 통지서(초안), 매입 묶음 ${x.batch}`, '',
     `수신: ${x.debtor.label}(채무자)`, '',
     `- 양도인(공급업체): ${x.assignor.label}`,
     `- 양수인(매입 금융회사): ${x.assignee.label}`,

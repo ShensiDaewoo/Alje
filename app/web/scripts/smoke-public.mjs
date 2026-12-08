@@ -49,7 +49,7 @@ await step('공개 개요: 단서와 실제 기록 한 줄', async () => {
   expect(/체류 21\.9시간/.test(rr), rr);
 });
 await step('배 화면(합성선 S-07): 입항 경보, 업체 이름 없음', async () => {
-  await page.locator('a', { hasText: '합성선 S-07' }).first().click();
+  await page.locator('a:visible', { hasText: '합성선 S-07' }).first().click();
   await page.waitForSelector('[data-testid=arrival-alert]');
   await page.waitForSelector('[data-testid=call-alert]');
   const t = await page.locator('main').innerText();
@@ -88,7 +88,7 @@ await step('풀: 값 0인 지분 정리 막힘과 까닭, 그래도 보내면 Ba
 await step('휴대폰 폭(390px): 공개 배 화면 가로 넘침 없음', async () => {
   await page.setViewportSize({ width: 390, height: 844 });
   await go('/p');
-  await page.locator('a', { hasText: '합성선 S-07' }).first().click();
+  await page.locator('a:visible', { hasText: '합성선 S-07' }).first().click();
   await page.waitForSelector('[data-testid=arrival-alert]');
   const over = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
   expect(over <= 1, `가로로 ${over}px 넘침`);

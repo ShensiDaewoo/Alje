@@ -23,7 +23,7 @@ const err = (code: string, message: string, hint?: string): { ok: false; error: 
 // 공용 등록부 오류(programs/registry/src/lib.rs 의 RegistryError 와 같은 문장)
 const REG = {
   NotClaimant: { number: 6000, message: '이 송장을 잡은 금융회사만 놓을 수 있습니다', hint: '잡은 금융회사의 키로 놓으세요.' },
-  NotFinancier: { number: 6001, message: '등록부의 회원 금융회사 목록에 없는 키는 송장을 잡을 수 없습니다', hint: '등록부 관리자가 회원 금융회사 목록에 이 키를 넣어야 합니다(이 시연에서는 합성 금융회사 1·2만 있습니다).' },
+  NotFinancier: { number: 6001, message: '등록부의 회원 금융회사 목록에 없는 키는 송장을 잡을 수 없습니다', hint: '등록부 관리자가 회원 금융회사 목록에 이 키를 넣어야 합니다(이 시연에서는 합성 금융회사 1, 2만 있습니다).' },
   AlreadyClaimed: { number: undefined, message: '다른 금융회사가 이 송장 지문을 먼저 잡았습니다(지문의 계정이 이미 있습니다)', hint: '먼저 잡은 금융회사가 놓아야 다른 금융회사가 잡을 수 있습니다.' },
 } as const;
 const regFail = (code: keyof typeof REG): { ok: false; error: ApiError } => ({ ok: false, error: { code, number: REG[code].number, message: REG[code].message, hint: REG[code].hint, logs: [`Program log: Error Code: ${code}. (오프라인 모의)`] } });
@@ -178,7 +178,7 @@ export class MockExtra {
         return {
           junior: {
             juniorCash: money(p.juniorCash), deposited: money(this.juniorDep), withdrawn: money(this.juniorWd), accrualNet: money(Math.abs(net)), accrualNetNegative: net < 0, txs: 0,
-            method: '예치·인출은 모의 장부에서 셉니다(서버에서는 준비금 금고를 건드린 체인 거래에서 셉니다). 적립은 장부(공동 준비금)에서 예치를 빼고 인출을 더한 나머지입니다. 손실을 메운 몫이 있으면 그만큼 작게 나옵니다.',
+            method: '예치, 인출은 모의 장부에서 셉니다(서버에서는 준비금 금고를 건드린 체인 거래에서 셉니다). 적립은 장부(공동 준비금)에서 예치를 빼고 인출을 더한 나머지입니다. 손실을 메운 몫이 있으면 그만큼 작게 나옵니다.',
           },
           writeDown: { juniorCashZero: p.juniorCash === 0, navFull: money(nav), seniorNavZero: nav === 0, rows },
           caps: { groupCapBps: P.groupCapBps, vesselCapBps: P.vesselCapBps, supplierCapBps: P.supplierCapBps, juniorMinBps: P.juniorMinBps, navFull: money(nav) },
@@ -201,18 +201,18 @@ export class MockExtra {
       }),
       realRecord: () => read((): RealRecord => ({
         label: '시연선 V-01', dwellHours: 21.9, source: '실제 기록(PORT-MIS 공개 자료 한 줄). 오프라인 모의에는 서버가 data/portmis/calls.csv 에서 읽은 값을 적어 두었습니다',
-        hidden: '날짜·시각·선석·선명·신고 대리점은 보이지 않습니다',
+        hidden: '날짜, 시각, 선석, 선명, 신고 대리점은 보이지 않습니다',
       })),
       registry: () => read((): RegistryView => {
         const label = (fp: string) => {
           const n = c.note(fp);
-          return n ? `${c.vessel(n.vesselKey)?.name ?? '배'} · 줄 ${n.line} · 액면 $${(n.face / 1e6).toLocaleString('en-US')}(합성)` : undefined;
+          return n ? `${c.vessel(n.vesselKey)?.name ?? '배'} 줄 ${n.line}, 액면 $${(n.face / 1e6).toLocaleString('en-US')}(합성)` : undefined;
         };
         return {
           loaded: true, programId: '4rufgeKnwvwi1xD8djoC6FsA71h4GPpszoWLaXnqHmDJ', admin: base58('reg-admin', 44), actors: this.actors,
           claims: [...this.reg.entries()].map(([fp, x]) => ({ fingerprint: fp, financier: this.actors.find((a) => a.id === x.financier)!.pubkey, financierLabel: this.actors.find((a) => a.id === x.financier)!.label, claimedTs: x.ts, noteLabel: label(fp) }))
             .sort((a, b) => b.claimedTs - a.claimedTs),
-          candidates: [...c.notes].sort((a, b) => b.deliveryTs - a.deliveryTs).map((n) => ({ fingerprint: n.fp, label: `${label(n.fp)}${this.reg.has(n.fp) ? ' · 잡힘' : ''}` })),
+          candidates: [...c.notes].sort((a, b) => b.deliveryTs - a.deliveryTs).map((n) => ({ fingerprint: n.fp, label: `${label(n.fp)}${this.reg.has(n.fp) ? ', 잡힘' : ''}` })),
         };
       }),
       registryClaim: (body) => write(() => {

@@ -420,7 +420,7 @@ document.getElementById('onlyNo').onclick=function(){ only=!only; this.textConte
 // 현재 상태(개수는 빌드 때 코드에서 센 값)
 const M=DATA.meta||{};
 document.getElementById('statusRows').innerHTML=[
-  ['프로그램 명령 '+M.instructions+'개, 시험 '+(M.unitTests+M.integrationTests)+'개(그중 공격·구조 시험 '+M.attackTests+'개)와 도구 시험 '+M.toolTests+'개 통과','개발망 배포(웹 수도꼭지에서 시험용 SOL을 받아야 한다. 흐름 한 번에 약 0.70 SOL)'],
+  ['프로그램 명령 '+M.instructions+'개, 시험 '+(M.unitTests+M.integrationTests)+'개(그중 공격·구조 시험 '+M.attackTests+'개)와 도구 시험 '+M.toolTests+'개 통과','개발망에서 돌린 거래(7회차 전의 프로그램만 v3 빌드로 올렸고 거래는 보내지 않았다. 지금 코드는 올리지 않았다. 흐름 한 번에 약 0.70 SOL)'],
   ['로컬 검증기에서 위 기록 '+DATA.steps.length+'건 실행(거절 '+rej+'건, 확인 '+DATA.checks.length+'개 일치)','실제 입출항 기록·세관 시스템 연결'],
   ['선박 지문, 재입항 조건, 선적국·수신인 삭감, 돈 낼 회사를 확인한 송장만 매입, 첫 거래의 은행 입금 확인 서명, 공급업체 유보금, 후순위 장부, 채무자 그룹 한도','체인에 올리면 금액·만기·기항 시각이 누구에게나 보인다(그래서 실제 거래는 올리지 않는다), 관리자 키가 하나, 업그레이드 권한은 배포한 키'],
   ['금고 상환은 매입 금융회사(관리자)만 넣고 은행 입금일로 제때·지연을 센다(감액 종결도), 선지급 전 취소와 분쟁 기각','업체가 메운 돈을 받는 되사기 명령, 첫 거래 입금 확인 서명의 입금일'],

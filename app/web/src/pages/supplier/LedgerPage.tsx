@@ -3,6 +3,7 @@
 // 체인에 보내지 않고 점수에 들어가지 않는다. 여기서 양식 7 초안도 내려받는다(tools/form7.py).
 import { useState } from 'react';
 import { Hero } from '../../components/Hero';
+import { OwnAlerts } from './OwnAlerts';
 import { RoleHint } from '../../components/Shell';
 import { ErrorBox, Panel, Spinner, Tag } from '../../components/ui';
 import {
@@ -120,10 +121,11 @@ export function SupplierLedger() {
           <button type="button" className="btn route" onClick={reconcile} disabled={!!busy || !ready} data-testid="ledger-run">{busy === 'rec' && <Spinner />}맞춰 보기</button>
           <button type="button" className="btn secondary" onClick={form7} disabled={!!busy || !inp.permits.trim()} data-testid="ledger-form7">{busy === 'f7' && <Spinner />}양식 7 초안 내려받기</button>
         </div>
-        {f7msg && <p className="small" style={{ marginTop: 8 }} data-testid="ledger-form7-msg">{f7msg} {FORM7_TITLE}. 부산항만공사의 확인·인증이 아니고, 원본 적재허가서를 붙여 냅니다.</p>}
+        {f7msg && <p className="small" style={{ marginTop: 8 }} data-testid="ledger-form7-msg">{f7msg} {FORM7_TITLE}. 부산항만공사의 확인, 인증이 아니고, 원본 적재허가서를 붙여 냅니다.</p>}
       </Panel>
 
       {res && <LedgerResultView res={res} onDl={dl} />}
+      {res && <OwnAlerts inp={inp} />}
       <ScreenPanel />
       <MyRecords pubkey={role?.pubkey ?? undefined} label={role?.label} load={async (pk) => {
         const notes = await api.notes({ supplier: pk });
@@ -142,7 +144,7 @@ export function SupplierLedger() {
 function LedgerResultView({ res, onDl }: { res: LedgerResult; onDl: (k: 'ledger-csv' | 'ledger-md') => void }) {
   return (
     <>
-      <Panel title={`맞춰 본 결과 · 기준일 ${res.asof}`} meta={`송장 ${res.summary.invoices}건 · ${res.source}`}
+      <Panel title={`맞춰 본 결과, 기준일 ${res.asof}`} meta={`송장 ${res.summary.invoices}건, ${res.source}`}
         actions={<span className="row" style={{ gap: 6 }}>
           <button type="button" className="btn small secondary" onClick={() => onDl('ledger-csv')} data-testid="ledger-dl-csv">CSV</button>
           <button type="button" className="btn small secondary" onClick={() => onDl('ledger-md')}>정리 글(.md)</button>
@@ -157,17 +159,17 @@ function LedgerResultView({ res, onDl }: { res: LedgerResult; onDl: (k: 'ledger-
         </div>
         <div className="tbl-wrap ledger-table">
           <table className="tbl" data-testid="ledger-table">
-            <thead><tr><th>송장</th><th>허가 · 줄</th><th>채무자</th><th className="r">금액</th><th>만기</th><th>상태</th><th>입금</th><th>볼 것</th></tr></thead>
+            <thead><tr><th>송장</th><th>허가, 줄</th><th>채무자</th><th className="r">금액</th><th>만기</th><th>상태</th><th>입금</th><th>볼 것</th></tr></thead>
             <tbody>{res.rows.map((r) => (
               <tr key={r.invoiceNo} data-invoice={r.invoiceNo} data-state={r.state}>
                 <td className="mono">{r.invoiceNo}</td>
-                <td className="mono small">{r.permitNo} · {r.lineNo}</td>
+                <td className="mono small">{r.permitNo}, {r.lineNo}</td>
                 <td>{r.debtor}</td>
                 <td className="r num">{r.amount}</td>
                 <td>{r.dueOn}</td>
                 <td><span className={`chip ${STATE_CHIP[r.state]}`}>{LEDGER_STATE_LABEL[r.state]}</span><div className="tiny sub">{KIND_LABEL[r.kind] ?? r.kind}</div></td>
-                <td className="small">{r.paid.length ? r.paid.map((p, i) => <div key={i}>{p.date} {p.amount}{p.byAlias ? ' (별칭)' : ''}{p.charge !== '0' && p.charge !== '0.00' ? ` · 수수료 ${p.charge}` : ''}</div>) : '—'}</td>
-                <td className="small">{[r.permitCheck !== '맞음' ? `허가 줄: ${r.permitCheck}` : '', r.buyerCheck !== '일치' ? r.buyerCheck : '', ...r.reasons].filter(Boolean).join(' · ') || '—'}</td>
+                <td className="small">{r.paid.length ? r.paid.map((p, i) => <div key={i}>{p.date} {p.amount}{p.byAlias ? ' (별칭)' : ''}{p.charge !== '0' && p.charge !== '0.00' ? `, 수수료 ${p.charge}` : ''}</div>) : '—'}</td>
+                <td className="small">{[r.permitCheck !== '맞음' ? `허가 줄: ${r.permitCheck}` : '', r.buyerCheck !== '일치' ? r.buyerCheck : '', ...r.reasons].filter(Boolean).join(', ') || '—'}</td>
               </tr>
             ))}</tbody>
           </table>
@@ -178,8 +180,8 @@ function LedgerResultView({ res, onDl }: { res: LedgerResult; onDl: (k: 'ledger-
               <div className="row" style={{ justifyContent: 'space-between', gap: 8 }}>
                 <b className="mono">{r.invoiceNo}</b><span className={`chip ${STATE_CHIP[r.state]}`}>{LEDGER_STATE_LABEL[r.state]}</span>
               </div>
-              <div className="small">{r.debtor} · <span className="num">{r.amount}</span> · 만기 {r.dueOn}</div>
-              <div className="tiny sub">{r.permitNo} · 줄 {r.lineNo}{r.reasons.length ? ` · ${r.reasons.join(' · ')}` : ''}</div>
+              <div className="small">{r.debtor}, <span className="num">{r.amount}</span>, 만기 {r.dueOn}</div>
+              <div className="tiny sub">{r.permitNo} 줄 {r.lineNo}{r.reasons.length ? `, ${r.reasons.join(', ')}` : ''}</div>
             </li>
           ))}
         </ul>
@@ -187,10 +189,10 @@ function LedgerResultView({ res, onDl }: { res: LedgerResult; onDl: (k: 'ledger-
       <div className="grid-2e">
         <Panel title="장부에 없는 입금" meta={`${res.unmatched.length}건`}>
           {res.unmatched.length === 0 ? <p className="small sub">모든 입금이 송장에 붙었습니다.</p> : (
-            <ul className="list">{res.unmatched.map((u, i) => <li key={i} className="small" style={{ padding: '6px 0' }}>{u.date} · {u.remitter} · <span className="num">{u.amount}</span> · {u.why}</li>)}</ul>
+            <ul className="list">{res.unmatched.map((u, i) => <li key={i} className="small" style={{ padding: '6px 0' }}>{u.date}, {u.remitter}, <span className="num">{u.amount}</span>, {u.why}</li>)}</ul>
           )}
         </Panel>
-        <Panel title="청구 증빙 묶음" meta={`묶음 ${res.bundle.length} · 먼저 볼 것 ${res.hold.length}`}>
+        <Panel title="청구 증빙 묶음" meta={`묶음 ${res.bundle.length}, 먼저 볼 것 ${res.hold.length}`}>
           <p className="small">만기가 지났고 입금을 찾지 못한 송장입니다. 원본 허가서와 송장을 함께 묶습니다.</p>
           <p className="small mono" data-testid="ledger-bundle">{res.bundle.join(', ') || '없음'}</p>
           {res.hold.length > 0 && <p className="small">묶기 전에 볼 것: <span className="mono">{res.hold.join(', ')}</span></p>}
@@ -217,7 +219,7 @@ function ScreenPanel() {
   };
   const r = res?.result;
   return (
-    <Panel title={<>배 제재 명단 확인 <Tag kind="demo" /></>} meta="tools/screen.py · 합성 명단">
+    <Panel title={<>배 제재 명단 확인 <Tag kind="demo" /></>} meta="tools/screen.py, 합성 명단">
       <form className="row" style={{ gap: 8, flexWrap: 'wrap', alignItems: 'flex-end' }} onSubmit={go}>
         <div className="field" style={{ flex: '1 1 14em' }}>
           <label htmlFor="screen-q">선명 또는 IMO 7자리</label>
@@ -232,11 +234,11 @@ function ScreenPanel() {
             {!r ? <span className="chip ok">명단에 없음</span>
               : r.listed ? <span className="chip bad">제재 명단에 있음</span>
                 : r.detained || r.shadow_fleet ? <span className="chip warn">주의 표시 있음</span> : <span className="chip ok">명단에 없음</span>}
-            {' '}<span className="small">IMO {res.query.imo ?? '—'}{res.query.syntheticImo ? '(합성 번호)' : ''}{res.query.vessel ? ` · ${res.query.vessel}` : ''}</span>
+            {' '}<span className="small">IMO {res.query.imo ?? '—'}{res.query.syntheticImo ? '(합성 번호)' : ''}{res.query.vessel ? `, ${res.query.vessel}` : ''}</span>
           </p>
-          {r && r.risks.length > 0 && <p className="small">{r.risks.join(' · ')}{r.sources.length ? ` (출처 ${r.sources.join(', ')})` : ''}</p>}
+          {r && r.risks.length > 0 && <p className="small">{r.risks.join(', ')}{r.sources.length ? ` (출처 ${r.sources.join(', ')})` : ''}</p>}
           <dl className="kv small">
-            <dt>명단</dt><dd>{res.listName} · {res.listRows}줄</dd>
+            <dt>명단</dt><dd>{res.listName}, {res.listRows}줄</dd>
             <dt>명단 해시</dt><dd className="mono" style={{ wordBreak: 'break-all' }} data-testid="screen-hash">{res.listHash}</dd>
             <dt>확인 시각</dt><dd>{new Date(res.screenedAt * (res.screenedAt < 1e12 ? 1000 : 1)).toLocaleString('ko-KR')}</dd>
           </dl>
@@ -253,12 +255,12 @@ export function zeroRateRows(res: LedgerResult): (string | number)[][] {
     ['송장번호', '적재허가서 신청번호', '줄', '채무자', '금액', '송장 사본', '적재허가서', '선적완료증명서', '외화 입금 증빙', '장부 대조 상태'],
     ...res.rows.map((r) => [
       r.invoiceNo, r.permitNo, r.lineNo, r.debtor, r.amount, '업체 장부의 송장', `원본 적재허가서(${r.permitNo})`,
-      '업체가 받는 서류 · 서식 [미]',
-      r.paid.length ? r.paid.map((p) => `${p.date} ${p.amount} 은행 입금 내역`).join(' / ') : '입금 미확인 · 입금 뒤 은행 증명',
+      '업체가 받는 서류, 서식 [미]',
+      r.paid.length ? r.paid.map((p) => `${p.date} ${p.amount} 은행 입금 내역`).join(' / ') : '입금 미확인, 입금 뒤 은행 증명',
       LEDGER_STATE_LABEL[r.state],
     ]),
     [],
-    [`기준일 ${res.asof} · 업체가 만든 첨부 목록 초안 · 근거 조문(부가가치세법 시행령 제101조) 원문 대조 [미] · 세무 판단이 아님 · 체인에 보내지 않음`],
+    [`기준일 ${res.asof}, 업체가 만든 첨부 목록 초안, 근거 조문(부가가치세법 시행령 제101조) 원문 대조 [미], 세무 판단이 아님, 체인에 보내지 않음`],
   ];
 }
 function zeroRateList(res: LedgerResult) {
@@ -284,7 +286,7 @@ function MyRecords({ pubkey, label, load }: { pubkey?: string; label?: string; l
     setBusy(false);
   };
   return (
-    <Panel title="내 기록 한 번에 내려받기" meta="체인 밖 파일 · JSON">
+    <Panel title="내 기록 한 번에 내려받기" meta="체인 밖 파일, JSON">
       <p className="small">내 채권, 올린 파일의 지문(sha256), 체인 거래 서명을 한 파일로 받습니다. 운영자가 멈춰도 내 원문과 이 기록으로 잔액을 맞춰 볼 수 있게 하려는 것입니다. 운영 종료 절차는 시험하지 않았습니다.</p>
       <ErrorBox error={error} />
       <div className="row" style={{ gap: 8, marginTop: 8 }}>

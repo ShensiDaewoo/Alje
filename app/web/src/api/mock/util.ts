@@ -31,7 +31,7 @@ export function fakeSig(): string {
   return base58('tx|' + txCounter + '|' + Date.now() + '|' + Math.random(), 88);
 }
 
-export const normName = (s: string) => s.replace(/[\s.,()·]/g, '').toLowerCase();
+export const normName = (s: string) => s.replace(/[\s.,(), ]/g, '').toLowerCase();
 
 export function sleep(ms: number) {
   return new Promise((r) => setTimeout(r, ms));

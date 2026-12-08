@@ -190,6 +190,9 @@ await step('업체 A: 보완 요청에 회신', async () => {
   await page.fill(`[data-testid=supp-answer-text-${id}]`, '다시 냈습니다(합성)');
   await page.click(`[data-testid=supp-answer-${id}]`);
   await page.waitForSelector(`[data-supp-id="${id}"][data-supp-status=answered]`);
+  // 반려·재접수 날짜(B-037)
+  const dates = await page.locator(`[data-supp-id="${id}"] [data-testid=supp-dates]`).innerText();
+  if (!/반려\(보완 요청\) .+, 재접수 /.test(dates) || /재접수 아직/.test(dates)) throw new Error(`반려·재접수 날짜: ${dates}`);
 });
 await step('att1: 발주 회사 칸이 빈 줄은 서명하지 않는다', async () => {
   await role(page, 'att1');
@@ -222,6 +225,10 @@ for (const att of ['att1', 'att2']) {
 }
 await step('att2: ⑦을 거두면 매입 보류, 매입 금융회사는 선지급할 수 없다', async () => {
   await page.waitForFunction(() => document.querySelector('[data-q=q7]')?.checked === true);
+  // 서류별 발행·제시·열람(B-038)
+  await page.waitForFunction(() => { const c = document.querySelector('[data-testid=doc-times] [data-viewed]'); return c && !/아직/.test(c.textContent); });
+  await page.waitForSelector('[data-testid=callsign-row] [data-callsign]');
+  await page.waitForSelector('[data-testid=biz-row] [data-biz=same]');
   await page.uncheck('[data-q=q7]');
   await page.click('[data-testid=save-checks]');
   await page.waitForSelector('.toast >> text=점검표');
@@ -263,6 +270,8 @@ await step('운영자: 은행 내역 대조 → 상환 → 채권 닫힘', async
   const exact = page.locator('[data-bank-row][data-confidence=exact] input[type=checkbox]:not([disabled])');
   if ((await exact.count()) === 0) throw new Error('금액·참조 일치 줄이 없음');
   for (let i = 0; i < (await exact.count()); i++) await exact.nth(i).check();
+  // 수납 계좌 조회 동의 기록이 없으면 경고만(A-047)
+  await page.waitForSelector('[data-testid=account-consent-warn]');
   await page.click('[data-testid=bank-apply]');
   await page.click('[data-confirm=bank-apply]');
   await page.waitForSelector('text=반영됨', { timeout: 10000 });
@@ -345,6 +354,38 @@ await step('운영자: 시연 측정 모음', async () => {
   await role(page, 'admin');
   await go(page, '/o/measure');
   await page.waitForSelector('[data-testid=measure-table]');
+  await page.waitForSelector('[data-testid=measures] [data-m=supplements]');
+  await page.waitForSelector('[data-testid=measures] [data-m=verified]');
+});
+// 공개 원천과 경보(체인 밖, S3): 운영자 가져오기·대조 후보 → 실제 줄은 체류 시간만 → 금융회사 경보 → 업체 자기 채권 경보
+await step('공개 원천(모의): 가져오기·대조 후보·경보', async () => {
+  await role(page, 'att0');
+  await go(page, '/a/vessels');
+  await page.waitForSelector('[data-testid=import-csv]');
+  await page.click('[data-testid=import-example]');
+  await page.click('[data-testid=import-run]');
+  await page.waitForSelector('[data-testid=import-result] >> text=/합성 [12]/');
+  await page.waitForSelector('[data-testid=match-box][data-result=many] >> text=스크립트는 하나로 정하지 않습니다');
+  if (!(await page.locator('[data-testid=attest-call]').count())) throw new Error('서명 단추가 없어짐');
+  await page.fill('[data-testid=import-csv]', 'vessel,callsign,name,flag,arr,dep,berth,agent\nREAL-SAMPLE,ZZZZ9,모의 실제 줄,PA,2026-11-01 08:00,2026-11-02 05:54,b,a\n');
+  await page.selectOption('[data-testid=import-origin]', '실제');
+  await page.click('[data-testid=import-run]');
+  await page.waitForSelector('[data-testid=imported-real] >> text=체류 21.9시간');
+  await page.waitForSelector('[data-testid=live-source][data-mode="파일 갱신"] >> text=(한국 시각, 파일 갱신)');
+  if (/모의 실제 줄|ZZZZ9|2026-11-01/.test(await page.locator('[data-testid=imported-list]').innerText())) throw new Error('실제 줄의 이름·시각이 보임');
+  await shot(page, 'd-sources-vessels');
+  await role(page, 'admin');
+  await go(page, '/o/alerts');
+  await page.waitForSelector('[data-testid=berth-caveat] >> text=합성 선석 표(포트아이 접근은 확인하지 못했습니다)');
+  await page.waitForSelector('[data-testid=debtor-index]', { state: 'attached' });
+  await shot(page, 'd-alerts');
+  await role(page, 'supplierA');
+  await go(page, '/s/ledger');
+  await page.click('[data-testid=ledger-sample]');
+  await page.click('[data-testid=ledger-run]');
+  await page.waitForSelector('[data-testid=ledger-counts]');
+  await page.click('[data-testid=own-alerts-run]');
+  await page.waitForSelector('[data-testid=own-alerts] >> text=점수에 들어가지 않습니다');
 });
 
 // 휴대폰 너비(390): 업체 화면
@@ -383,6 +424,98 @@ await step('휴대폰: 업체 대시보드·허가서·채권', async () => {
   await shot(mp, 'm-note-detail');
   const over3 = await mp.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
   if (over3 > 1) throw new Error(`채권 화면이 가로로 ${over3}px 넘침`);
+});
+
+// 체인 밖 기록(모의): 배의 당사자·기항 줄 까닭·점수 이력, 채무자 고객확인, 감액 종결 업체 동의(맨 끝에 두어 앞 단계 숫자를 건드리지 않는다)
+await step('체인 밖 기록: 배 당사자·기항 줄·점수 이력, 고객확인, 감액 종결 동의', async () => {
+  const w = (sel) => page.waitForSelector(sel, { timeout: 10000 }).catch((e) => { throw new Error(`${sel}: ${e.message.split('\n')[0]}`); });
+  await role(page, 'public');
+  await go(page, '/p/vessels/S-07');
+  await w('[data-testid=vessel-parties] >> text=채무자 아님');
+  await w('[data-testid=call-line] >> text=출처:');
+  await w('[data-testid=score-point]');
+  await go(page, '/p');
+  await page.click('table >> text=관리회사 M(합성)');
+  await w('[data-testid=kyc-limited]');
+  const debtorHash = await page.evaluate(() => location.hash.slice(1));
+  await role(page, 'admin');
+  await go(page, debtorHash);
+  await w('[data-testid=kyc-record] >> text=신용조사 보고서');
+  // 시연 장면의 A 줄(연체)에 일부 입금을 넣고 감액 종결 단추를 본다
+  const fpA = await page.evaluate(() => {
+    const c = window.__hangjeokMock.chain;
+    const n = c.notes.find((x) => x.status === 'overdue' && x.advance > 0 && x.repaid === 0);
+    c.repay('admin', n.fp, 500_000_000, c.now(), 0);
+    return n.fp;
+  });
+  await go(page, '/notes/' + fpA);
+  await w('[data-action=settleShort][aria-disabled=true]');
+  await w('[data-testid=consent-none]');
+  await role(page, 'supplierA');
+  await go(page, '/notes/' + fpA);
+  await page.click('[data-testid=give-consent]');
+  await w('[data-testid=consent-record] >> text=업체 동의 있음');
+  await role(page, 'admin');
+  await go(page, '/notes/' + fpA);
+  await w('[data-action=settleShort]:not([aria-disabled]) >> text=업체 동의 있음');
+  await shot(page, 'r-consent');
+  // 다섯 이름(G-044): 돈 보낸 회사를 적으면 지급 대리인 확인
+  await w('[data-testid=note-parties] [data-party=contractDebtor]');
+  await page.click('[data-testid=parties-edit]');
+  await page.fill('[data-testid=parties-form] input[name=party-remitter]', '송금 대행 X(합성)');
+  await page.click('[data-testid=parties-save]');
+  await w('[data-testid=paying-agent]');
+  // 그룹 근거(A-010)와 선장 이름 지우기(G-047)
+  await go(page, debtorHash);
+  await w('[data-testid=group-basis-record]');
+  await go(page, '/p/vessels/S-08');
+  await w('[data-testid=master-names] >> text=MASTER');
+  await page.click('[data-testid=master-erase]');
+  await w('[data-testid=master-names] >> text=남은 이름이 없습니다');
+  await go(page, '/notes/' + fpA);
+  await w('dl.kv dd >> text=(지움)');
+  // 심사 한 장 인쇄(B-029): 인쇄 매체에서는 메뉴·단추가 빠지고 머리말이 붙는다
+  await w('[data-testid=print-review]');
+  await page.emulateMedia({ media: 'print' });
+  if (!(await page.locator('[data-testid=print-head]').isVisible())) throw new Error('인쇄 머리말이 보이지 않음');
+  if (await page.locator('nav.sidenav').isVisible()) throw new Error('인쇄에 메뉴가 남음');
+  await shot(page, 'r-print');
+  await page.emulateMedia({ media: 'screen' });
+  // 채무자 여섯 경우(A-104): 나누고 목록에서 거른다
+  await go(page, debtorHash);
+  await page.click('[data-testid=debtor-case-edit]');
+  await page.selectOption('select[name=debtor-case]', '4');
+  await page.click('[data-testid=debtor-case-save]');
+  await w('[data-testid=debtor-case-record][data-case="4"]');
+  await go(page, '/p');
+  await page.selectOption('[data-testid=case-filter]', '4');
+  await w('tr[data-debtor] >> text=관리회사 M(합성)');
+  if (await page.locator('td[data-case=none]').count()) throw new Error('거른 목록에 미분류 줄이 남음');
+  // 수납 계좌 조회 동의(A-047): 업체가 자기 화면에서 적는다
+  await role(page, 'supplierA');
+  await go(page, '/s');
+  await page.click('.dash-brief .briefrow'); // 동의 칸은 "자세히" 안에 있다
+  await w('[data-testid=account-consent-none]');
+  await page.click('[data-testid=account-consent-edit]');
+  await page.click('[data-testid=account-consent-save]');
+  await w('[data-testid=account-consent-record]');
+  // 송장 판본(A-059): 선지급 전 줄을 취소하고 같은 송장번호로 다시 올리면 두 판이 엮인다
+  const fpV2 = await page.evaluate(() => {
+    const c = window.__hangjeokMock.chain;
+    const n = c.notes.find((x) => x.status === 'registered' && x.advance === 0 && x.supplier === 'supplierA');
+    if (!n) return null;
+    const r1 = c.run('cancelUnadvanced', 'admin', n.fp);
+    if (!r1.ok) throw new Error('취소 실패: ' + r1.error.code);
+    const line = Math.max(...c.notes.filter((x) => x.permitKey === n.permitKey).map((x) => x.line)) + 1;
+    const r2 = c.registerNote('supplierA', { permitKey: n.permitKey, line, debtorName: n.debtorName, face: n.face, dueDays: 60, recipient: n.recipient, invoiceNo: n.invoiceNo });
+    if (!r2.ok) throw new Error('재등록 실패: ' + r2.error.code);
+    return r2.fp;
+  });
+  if (!fpV2) throw new Error('선지급 전 업체 A 줄이 없음');
+  await go(page, '/notes/' + fpV2);
+  await w('[data-testid=invoice-versions] li[data-version="2"][data-current="1"]');
+  await w('[data-testid=invoice-versions] >> text=선지급 전 취소');
+  await shot(page, 'r-invoice-versions');
 });
 
 await browser.close();

@@ -17,7 +17,7 @@ export const PASTE_FIELDS: { key: PasteKey; no: string; label: string; heads: st
   { key: 'masterName', no: '', label: '선장 성명', heads: ['선장성명', '선장', '성명', 'master', 'mastername'] },
 ];
 const DEFAULT_ORDER: PasteKey[] = PASTE_FIELDS.map((f) => f.key);
-const headKey = (s: string) => s.replace(/[\s_()①⑥⑨⑩⑬.·-]/g, '').toLowerCase();
+const headKey = (s: string) => s.replace(/[\s_()①⑥⑨⑩⑬., -]/g, '').toLowerCase();
 const num = (s: string) => Number(String(s).replace(/[,$\s]|US\$|USD/gi, ''));
 
 /** 붙여 넣은 글 → 머리글(있으면)과 값 한 줄. 탭이 있으면 탭으로, 없으면 쉼표(CSV 따옴표 처리)로 나눈다 */
@@ -44,13 +44,13 @@ export function checkField(key: PasteKey, v: string, vessels: VesselX[]): Check 
   const s = v.trim();
   if (!s) return { level: 'bad', text: '비었습니다' };
   switch (key) {
-    case 'permitNo': return /^\d{4}-\d{3}[A-Z]\d{4}-\d{2}-\d{5}$/.test(s) ? { level: 'ok', text: '서식 모양' } : { level: 'warn', text: '서식 모양(2026-030C0123-01-00042)과 다름 · 막지 않음' };
-    case 'bizRegNo': return /^\d{3}-\d{2}-\d{5}/.test(s) ? { level: 'ok', text: '000-00-00000 모양' } : { level: 'warn', text: '000-00-00000 모양이 아님 · 막지 않음' };
-    case 'entryNo': return s.replace(/\D/g, '').length === 11 ? { level: 'ok', text: '숫자 11자리' } : { level: 'warn', text: '숫자 11자리가 아님(제출번호 형식은 [미]) · 막지 않음' };
+    case 'permitNo': return /^\d{4}-\d{3}[A-Z]\d{4}-\d{2}-\d{5}$/.test(s) ? { level: 'ok', text: '서식 모양' } : { level: 'warn', text: '서식 모양(2026-030C0123-01-00042)과 다름, 막지 않음' };
+    case 'bizRegNo': return /^\d{3}-\d{2}-\d{5}/.test(s) ? { level: 'ok', text: '000-00-00000 모양' } : { level: 'warn', text: '000-00-00000 모양이 아님, 막지 않음' };
+    case 'entryNo': return s.replace(/\D/g, '').length === 11 ? { level: 'ok', text: '숫자 11자리' } : { level: 'warn', text: '숫자 11자리가 아님(제출번호 형식은 [미]), 막지 않음' };
     case 'vesselName': {
       const m = matchVessel(s, vessels);
       if (!vessels.length) return { level: 'warn', text: '배 목록을 읽는 중' };
-      return m ? { level: m.sanctionListed ? 'warn' : 'ok', text: m.sanctionListed ? `${m.name} · 제재 명단(등록 거절)` : `${m.name ?? m.label} · 배 목록에 있음` } : { level: 'bad', text: '배 목록에 없는 이름' };
+      return m ? { level: m.sanctionListed ? 'warn' : 'ok', text: m.sanctionListed ? `${m.name}, 제재 명단(등록 거절)` : `${m.name ?? m.label}, 배 목록에 있음` } : { level: 'bad', text: '배 목록에 없는 이름' };
     }
     case 'totalUsd': return num(s) > 0 ? { level: 'ok', text: `$${num(s).toLocaleString('en-US')}` } : { level: 'bad', text: '금액으로 읽을 수 없음' };
     default: return { level: 'ok', text: '적힌 값' };
@@ -81,7 +81,7 @@ export function PasteRow({ vessels, onApply }: { vessels: VesselX[]; onApply: (v
   return (
     <div className="paste-row" data-testid="paste-row">
       <div className="field">
-        <label htmlFor="paste">표 한 줄 붙여넣기 <span className="sub small" style={{ fontWeight: 400 }}>엑셀에서 복사한 한 줄(탭) 또는 CSV 한 줄(쉼표). 머리글 줄을 함께 붙이면 칸 이름으로 맞춥니다</span></label>
+        <label htmlFor="paste">표 한 줄 붙여 넣기<span className="sub small" style={{ fontWeight: 400 }}>엑셀에서 복사한 한 줄(탭) 또는 CSV 한 줄(쉼표). 머리글 줄을 함께 붙이면 칸 이름으로 맞춥니다</span></label>
         <textarea id="paste" className="input mono" rows={2} value={text} placeholder={'2026-030C0123-01-00042\t000-00-00011\t26111234567\t합성선 S-08\t라이베리아\t8000\tMASTER S-08(합성)'}
           onChange={(e) => { setText(e.target.value); setOrder(null); }} data-testid="paste-input" />
         <span className="help">기본 칸 순서: {PASTE_FIELDS.map((f) => `${f.no}${f.label}`).join(' → ')}. 다르면 아래에서 열마다 고르세요.</span>
@@ -89,7 +89,7 @@ export function PasteRow({ vessels, onApply }: { vessels: VesselX[]; onApply: (v
       {parsed.cells.length > 0 && (
         <div className="paste-map" data-testid="paste-map">
           <div className="paste-meta small sub">
-            {parsed.sep === 'tab' ? '탭으로 나눔' : '쉼표로 나눔'} · {parsed.cells.length}열{parsed.head ? ' · 머리글로 칸을 맞춤' : ' · 기본 순서로 맞춤'}
+            {parsed.sep === 'tab' ? '탭으로 나눔' : '쉼표로 나눔'}, {parsed.cells.length}열{parsed.head ? ', 머리글로 칸을 맞춤' : ', 기본 순서로 맞춤'}
             {order && <button type="button" className="btn small ghost" onClick={() => setOrder(null)}>처음 순서로</button>}
           </div>
           <ol className="paste-cols">
@@ -98,7 +98,7 @@ export function PasteRow({ vessels, onApply }: { vessels: VesselX[]; onApply: (v
               const k = map[i];
               return (
                 <li key={i} data-paste-col={i} data-paste-field={k || 'none'}>
-                  <span className="col-n">열 {i + 1}{parsed.head?.[i] ? ` · ${parsed.head[i]}` : ''}</span>
+                  <span className="col-n">열 {i + 1}{parsed.head?.[i] ? `, ${parsed.head[i]}` : ''}</span>
                   <code className="col-v" title={c}>{c || '(빈 칸)'}</code>
                   <select className="select" aria-label={`열 ${i + 1}이 들어갈 칸`} value={k} onChange={(e) => setCol(i, e.target.value as PasteKey | '')}>
                     <option value="">넣지 않음</option>
@@ -111,7 +111,7 @@ export function PasteRow({ vessels, onApply }: { vessels: VesselX[]; onApply: (v
           </ol>
           {missing.length > 0 && <p className="small" style={{ color: 'var(--warn)', margin: '6px 0 0' }}>붙여 넣은 줄에 없는 칸: {missing.map((f) => f.label).join(', ')}. 아래 서식에서 손으로 적습니다.</p>}
           <div className="row between" style={{ marginTop: 10 }}>
-            <span className="small sub">{bad ? `확인할 칸 ${bad}개 · 채운 뒤 서식에서 고칩니다` : '모든 칸을 읽었습니다'} · 붙여 넣은 칸은 「가져옴」으로 표시합니다</span>
+            <span className="small sub">{bad ? `확인할 칸 ${bad}개, 채운 뒤 서식에서 고칩니다` : '모든 칸을 읽었습니다'}, 붙여 넣은 칸은 「가져옴」으로 표시합니다</span>
             <button type="button" className="btn secondary" onClick={apply} disabled={dup.size > 0} data-testid="paste-apply">이 줄로 칸 채우기</button>
           </div>
         </div>

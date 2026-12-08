@@ -1,4 +1,4 @@
-# 사용: python3 tools/reconcile.py --permits 허가.csv --invoices 송장.csv --bank 입금.csv [--aliases 별칭.csv] [--bank-charge 금액] --asof YYYY-MM-DD [--csv 결과.csv]
+# 사용: python3 tools/reconcile.py --permits 허가.csv --invoices 송장.csv --bank 입금.csv [--aliases 별칭.csv] [--bank-charge 금액] --asof YYYY-MM-DD [--csv 결과.csv] [--json 결과.json]
 """공급업체의 수금 대조(관문 1, 금융 없음). 적재허가서의 줄, 송장, 은행 입금 내역을 서로 맞춰 본다.
 
   python3 tools/reconcile.py --permits tools/samples/reconcile_permits.csv --invoices tools/samples/reconcile_invoices.csv \\
@@ -31,7 +31,7 @@
 import argparse, csv, datetime as dt, re, sys
 from decimal import Decimal, InvalidOperation
 
-NOTE = "입금 미확인(다른 계좌 수금·상계는 조사하지 않음)"
+NOTE = "입금 미확인(다른 계좌 수금, 상계는 조사하지 않음)"
 ZERO = Decimal(0)
 
 
@@ -127,7 +127,7 @@ def reconcile(permits, invoices, bank, aliases, asof, bank_charge=0):
         if t is not None and used_permit[x["permit"]] > t:
             flags.append("금액합계 초과")
             why.append(f"금액합계 초과(허가서 금액합계 {fmt(t)}, 이 허가의 송장 합계 {fmt(used_permit[x['permit']])})")
-        x["permit_state"], x["permit_why"] = " · ".join(flags) or "맞음", why
+        x["permit_state"], x["permit_why"] = ", ".join(flags) or "맞음", why
 
     def take(x, pay, by_amount, charge):
         x["rem"] -= pay["amount"] + charge
@@ -157,7 +157,7 @@ def reconcile(permits, invoices, bank, aliases, asof, bank_charge=0):
             unmatched.append((pay, why))
             x["hints"].append(f"송장번호가 적힌 {pay['date']} 입금 {fmt(pay['amount'])}을 맞추지 않았다: {why}")
         elif d is None:
-            unmatched.append((pay, "송장번호 없음 · 이름 불일치(채무자 목록과 별칭에 없는 송금인)"))
+            unmatched.append((pay, "송장번호 없음, 이름 불일치(채무자 목록과 별칭에 없는 송금인)"))
         else:
             same = [x for x in inv if x["d"] == d and x["rem"] > 0 and short_ok(x["rem"], pay["amount"])]
             if len(same) == 1:
@@ -169,7 +169,7 @@ def reconcile(permits, invoices, bank, aliases, asof, bank_charge=0):
             else:
                 why = ("같은 금액이거나 은행 수수료만큼 모자란 열린 송장이 여럿" if same
                        else f"금액 불일치({debtors[d]}의 열린 송장 중 남은 금액이 같거나 수수료 허용폭 안인 것이 없다)")
-            unmatched.append((pay, "송장번호 없음 · " + why))
+            unmatched.append((pay, "송장번호 없음, " + why))
 
     def link(x, pay):
         """맞추지 못한 입금이 이 송장의 것일 수 있는 까닭. 없으면 None"""
@@ -218,7 +218,7 @@ def reconcile(permits, invoices, bank, aliases, asof, bank_charge=0):
 
 
 def paid_text(r):
-    return "; ".join(f"{p['date']} · {p['remitter']} · {fmt(p['amount'])}" + (" (송장번호 없이 금액으로 맞춤)" if p["by_amount"] else "")
+    return "; ".join(f"{p['date']}, {p['remitter']}, {fmt(p['amount'])}" + (" (송장번호 없이 금액으로 맞춤)" if p["by_amount"] else "")
                      + (f" (은행 수수료 차감 추정 {fmt(p['charge'])})" if p.get("charge") else "")
                      + (f" (별칭: {r['debtor']}의 송금)" if p["by_alias"] else "") for p in r["paid"]) or "-"
 
@@ -228,9 +228,9 @@ def cell(s):
 
 
 def render(res):
-    L = [f"# 수금 대조 · 기준일 {res['asof']}", "",
-         "업체가 자기 장부를 맞춰 본 정리본이다. 은행·세관·매입 금융회사의 확인이 아니다.", "", "## 송장별", "",
-         "| 송장 | 허가 줄 | 허가 줄 대조 | 발주 회사와 채무자 | 채무자 | 액면 | 입금 상태 | 맞춘 입금(날짜 · 송금인 · 금액) | 남은 금액 | 맞지 않은 이유 |",
+    L = [f"# 수금 대조, 기준일 {res['asof']}", "",
+         "업체가 자기 장부를 맞춰 본 정리본이다. 은행, 세관, 매입 금융회사의 확인이 아니다.", "", "## 송장별", "",
+         "| 송장 | 허가 줄 | 허가 줄 대조 | 발주 회사와 채무자 | 채무자 | 액면 | 입금 상태 | 맞춘 입금(날짜, 송금인, 금액) | 남은 금액 | 맞지 않은 이유 |",
          "|---|---|---|---|---|---|---|---|---|---|"]
     for r in res["rows"]:
         L.append("| " + " | ".join(cell(v) for v in [r["no"], f"{r['permit']} 줄 {r['line']}", r["permit_state"], r["buyer_state"], r["debtor"],
@@ -243,8 +243,8 @@ def render(res):
         L.append("없음")
     L += ["", "## 묶기 전에 볼 송장(만기 지났지만 맞추지 못한 입금이 이 송장의 것일 수 있다)", ""]
     for r in res["hold"]:
-        L.append(f"- 송장 {r['no']} · 채무자 {r['debtor']} · 액면 {fmt(r['amount'])} · 만기 {r['due']} · 남은 금액 {fmt(r['rem'])}")
-        L += [f"  - 입금 {p['date']} · {p['remitter']} · {fmt(p['amount'])} · 적요 {p['memo'] or '-'}: {w}. 맞추지 않은 이유: {why}"
+        L.append(f"- 송장 {r['no']}, 채무자 {r['debtor']}, 액면 {fmt(r['amount'])}, 만기 {r['due']}, 남은 금액 {fmt(r['rem'])}")
+        L += [f"  - 입금 {p['date']}, {p['remitter']}, {fmt(p['amount'])}, 적요 {p['memo'] or '-'}: {w}. 맞추지 않은 이유: {why}"
               for p, why, w in r["links"]]
         L.append("  - 이 입금을 확인하기 전에는 청구 증빙 묶음에 넣지 않았다.")
     if not res["hold"]:
@@ -252,10 +252,10 @@ def render(res):
     L += ["", "## 청구 증빙 묶음(만기 지난 송장)", ""]
     for r in res["bundle"]:
         p = r["p"]
-        line = (f"허가 {r['permit']} 줄 {r['line']} · {p['vessel'].strip()} · 적재 {p['loaded_on'].strip()} · 금액 {fmt(money(p['amount']))}"
-                f" · 발주 회사(발주서) {p['buyer'].strip()}" if p else f"허가 {r['permit']} 줄 {r['line']} · 허가 줄 파일에 없음")
-        L += [f"- 송장 {r['no']} · 채무자 {r['debtor']} · 액면 {fmt(r['amount'])} · 발행 {r['issued']} · 만기 {r['due']}",
-              f"  - 허가 줄: {line}", f"  - 맞춘 입금: {paid_text(r)} · 남은 금액 {fmt(r['rem'])}", f"  - {NOTE}"]
+        line = (f"허가 {r['permit']} 줄 {r['line']}, {p['vessel'].strip()}, 적재 {p['loaded_on'].strip()}, 금액 {fmt(money(p['amount']))}"
+                f", 발주 회사(발주서) {p['buyer'].strip()}" if p else f"허가 {r['permit']} 줄 {r['line']}, 허가 줄 파일에 없음")
+        L += [f"- 송장 {r['no']}, 채무자 {r['debtor']}, 액면 {fmt(r['amount'])}, 발행 {r['issued']}, 만기 {r['due']}",
+              f"  - 허가 줄: {line}", f"  - 맞춘 입금: {paid_text(r)}, 남은 금액 {fmt(r['rem'])}", f"  - {NOTE}"]
     if not res["bundle"]:
         L.append("없음")
     s = res["summary"]
@@ -276,10 +276,20 @@ def write_csv(res, path):
                         paid_text(r), fmt(r["rem"]), " / ".join(r["reasons"])])
 
 
+def write_json(res, path):
+    """송장별 결과를 JSON으로 쓴다(tools/own_alerts.py 가 읽는다). 배 칸은 허가 줄 파일의 vessel 이다."""
+    import json
+    rows = [dict(invoice_no=r["no"], permit_no=r["permit"], line_no=r["line"], debtor=r["debtor"], vessel=((r.get("p") or {}).get("vessel") or "").strip(),
+                 amount=fmt(r["amount"]), due_on=str(r["due"]), status=r["status"], remaining=fmt(r["rem"])) for r in res["rows"]]
+    with open(path, "w", encoding="utf-8") as f:
+        json.dump(dict(asof=str(res["asof"]), rows=rows), f, ensure_ascii=False, indent=1)
+
+
 if __name__ == "__main__":
-    ap = argparse.ArgumentParser(description="허가 줄·송장·은행 입금 대조(관문 1)")
+    ap = argparse.ArgumentParser(description="허가 줄, 송장, 은행 입금 대조(관문 1)")
     ap.add_argument("--permits", required=True); ap.add_argument("--invoices", required=True); ap.add_argument("--bank", required=True)
     ap.add_argument("--aliases"); ap.add_argument("--asof", required=True, help="기준일(YYYY-MM-DD)"); ap.add_argument("--csv", help="송장별 결과를 CSV로도 쓴다")
+    ap.add_argument("--json", help="송장별 결과를 JSON으로도 쓴다(배 칸 포함, tools/own_alerts.py 입력)")
     ap.add_argument("--bank-charge", default="0",
                     help="은행 수수료로 볼 부족분 상한(통화 단위, 기본 0). 실제 허용폭은 이것과 남은 금액의 0.5%% 중 작은 쪽이고, 맞춘 송장은 사람이 확인한다")
     a = ap.parse_args()
@@ -290,4 +300,6 @@ if __name__ == "__main__":
     print(render(res))
     if a.csv:
         write_csv(res, a.csv)
+    if a.json:
+        write_json(res, a.json)
     sys.exit(0)

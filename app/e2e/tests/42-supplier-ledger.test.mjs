@@ -51,7 +51,7 @@ test('42. 업체 장부 대조: 합성 예시 → 입금됨·만기 지남 → �
       assert.deepEqual([...buf.subarray(0, 3)], [0xef, 0xbb, 0xbf], 'UTF-8 BOM');
       const text = buf.toString('utf8');
       assert.match(text, /SYN-2026-030C7001-01/);
-      assert.match(text, /부산항만공사의 확인·인증이 아니다/);
+      assert.match(text, /부산항만공사의 확인, 인증이 아니다/);
       assert.match(await page.locator('[data-testid="ledger-form7-msg"]').innerText(), /장부의 krw 칸/);
     });
     await T.step('앱에 올린 채권으로 채우기', async () => {

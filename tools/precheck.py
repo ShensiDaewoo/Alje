@@ -63,7 +63,7 @@ def check(po_rows, inv_rows):
         k = (po_no, item)
         used[k] = used.get(k, Decimal(0)) + qty(r.get("qty"))
         if used[k] > p["items"][item]:
-            bad(inv, po_no, "qty", str(p["items"][item]), str(used[k]), f"같은 PO·품목의 송장 수량 합이 발주 수량을 넘는다({(r.get('item') or '').strip()})")
+            bad(inv, po_no, "qty", str(p["items"][item]), str(used[k]), f"같은 PO, 품목의 송장 수량 합이 발주 수량을 넘는다({(r.get('item') or '').strip()})")
     invoices = sorted({r["invoice_no"].strip() for r in inv_rows})
     bad_inv = sorted({x["invoice_no"] for x in out})
     return dict(rows=out, invoices=len(invoices), clean=[i for i in invoices if i not in bad_inv], flagged=bad_inv, note=NOTE)
@@ -89,7 +89,7 @@ def write_csv(res, path):
 
 
 if __name__ == "__main__":
-    ap = argparse.ArgumentParser(description="구매자용 사전 대조표(PO 번호·청구 법인·통화·수량·납품처)")
+    ap = argparse.ArgumentParser(description="구매자용 사전 대조표(PO 번호, 청구 법인, 통화, 수량, 납품처)")
     ap.add_argument("--po", required=True); ap.add_argument("--invoices", required=True); ap.add_argument("--csv")
     a = ap.parse_args()
     try:

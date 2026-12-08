@@ -8,6 +8,7 @@ import { SERVER_DIR } from './config.ts';
 import { fail, type Ctx } from './ctx.ts';
 import type { RoleId } from './keys.ts';
 import { HEX64, loadNote, repay } from './ops.ts';
+import { payerHint } from './records.ts';
 import { money } from './views.ts';
 
 /** 따옴표를 아는 작은 CSV 읽기(BOM·CRLF·"" 처리) */
@@ -52,7 +53,7 @@ export function readStatement(csv: string): RawLine[] {
   const col = (k: keyof typeof HEADERS) => head.findIndex((h) => HEADERS[k].map((x) => x.replace(/[\s_]/g, '')).includes(h));
   const idx = { paid_on: col('paid_on'), remitter: col('remitter'), amount: col('amount'), memo: col('memo'), ref: col('ref') };
   if (idx.paid_on < 0 || idx.remitter < 0 || idx.amount < 0) {
-    fail(400, 'BadCsv', '은행 내역에 입금일·송금인·금액 칸이 없습니다.', '칸 이름: paid_on, remitter, amount, memo, ref (입금일·송금인·금액·적요·참조도 됩니다).');
+    fail(400, 'BadCsv', '은행 내역에 입금일, 송금인, 금액 칸이 없습니다.', '칸 이름: paid_on, remitter, amount, memo, ref (입금일, 송금인, 금액, 적요, 참조도 됩니다).');
   }
   return rows.slice(1).map((r, i) => {
     const amt = (r[idx.amount] ?? '').replace(/[,$\s]|USD/gi, '');
@@ -115,7 +116,7 @@ export async function statements(ctx: Ctx, role: RoleId, csv: string): Promise<B
     const rem = microText(n.face - n.repaid);
     permits.push({ permit_no: permitNo, line_no: String(n.line), vessel: n.vesselKey.toString('hex').slice(0, 8), loaded_on: kstDate(Number(n.deliveryTs)), amount: rem, buyer: debtor });
     invoices.push({ invoice_no: no, permit_no: permitNo, line_no: String(n.line), debtor, amount: rem, issued_on: kstDate(Number(n.deliveryTs)), due_on: kstDate(Number(n.dueTs)) });
-    byInvoice.set(no, { fp, n, name: debtor, label: `${no} · ${debtor}` });
+    byInvoice.set(no, { fp, n, name: debtor, label: `${no}, ${debtor}` });
   }
   const aliases = ctx.store.aliases().map((a) => ({ debtor: ctx.store.debtor(a.debtor_key)?.name ?? '', remitter_alias: a.alias })).filter((a) => a.debtor);
   const bank = lines.map((l) => ({ paid_on: /^\d{4}-\d{2}-\d{2}/.test(l.paid_on) ? l.paid_on.slice(0, 10) : kstDate(paidOnOf(l.paid_on, 0, Number.MAX_SAFE_INTEGER).ts), remitter: l.remitter, amount: l.amount, memo: l.memo }));
@@ -140,7 +141,7 @@ export async function statements(ctx: Ctx, role: RoleId, csv: string): Promise<B
       const charge = toMicro(p.charge);
       const po = paidOnOf(l.paid_on, Number(inv.n.advancedTs), s.now);
       const remitRef = refOf(l);
-      const label = (charge > 0n ? '은행 수수료 허용폭 안(사람 확인)' : p.by_amount ? '금액만 일치(송장번호 없음, 확인 필요)' : '금액·송장번호 일치(확인 필요)') + (p.by_alias ? ' · 별칭 송금' : '');
+      const label = (charge > 0n ? '은행 수수료 허용폭 안(사람 확인)' : p.by_amount ? '금액만 일치(송장번호 없음, 확인 필요)' : '금액, 송장번호 일치(확인 필요)') + (p.by_alias ? ', 별칭 송금' : '') + payerHint(ctx, inv.fp, l.remitter);
       proposals.push({
         row: l.row, fp: inv.fp, label, amount: money(l.micro), paidOn: po.ts, remitRef, bankCharge: money(charge),
         confidence: charge > 0n ? 'charge' : p.by_amount ? 'manual' : 'exact',

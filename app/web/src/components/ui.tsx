@@ -12,7 +12,7 @@ export function StatusChip({ status, impaired }: { status: NoteStatus; impaired?
 export function Tag({ kind, children }: { kind: 'synthetic' | 'demo' | 'design' | 'chain' | 'offchain'; children?: ReactNode }) {
   const text = { synthetic: '합성', demo: '시연', design: '설계', chain: '체인', offchain: '체인 밖' }[kind];
   const title = {
-    synthetic: '합성 자료: 실제 배·회사·거래가 아닙니다',
+    synthetic: '합성 자료: 실제 배, 회사, 거래가 아닙니다',
     demo: '시연: 실서비스가 아닙니다',
     design: '설계: 아직 만들지 않았습니다',
     chain: '체인 위 계정에 있는 값',
@@ -37,7 +37,7 @@ export function ErrorBox({ error, title }: { error: ApiError | null | undefined;
     <div className="errbox" role="alert">
       <div className="t">
         <span>{title ? `${title}: ` : ''}{error.message}</span>
-        {error.code && <code>{error.code}{error.number ? ` · ${error.number}` : ''}</code>}
+        {error.code && <code>{error.code}{error.number ? `, ${error.number}` : ''}</code>}
       </div>
       {error.hint && <div className="h">다음: {error.hint}</div>}
       {error.logs && error.logs.length > 0 && (
@@ -93,7 +93,7 @@ export function MiniTrack({ n }: { n: NoteX }) {
   if (n.advance.usd > 0) reached = 3;
   if (n.status === 'repaid') reached = 4;
   const bad = n.status === 'overdue' || n.status === 'defaulted' || n.status === 'disputed';
-  const label = `${stops.slice(0, reached).join(' → ')}${bad ? ` · ${n.status === 'overdue' ? '연체' : n.status === 'defaulted' ? '상각' : '분쟁'}` : ''}`;
+  const label = `${stops.slice(0, reached).join(' → ')}${bad ? `, ${n.status === 'overdue' ? '연체' : n.status === 'defaulted' ? '상각' : '분쟁'}` : ''}`;
   if (n.status === 'cancelled') return <span className="small sub">취소됨</span>;
   return (
     <span className="track" role="img" aria-label={`진행: ${label}`} title={label}>

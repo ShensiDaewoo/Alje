@@ -20,7 +20,7 @@ export function ScoreGauge({ score, grade, label }: { score: number; grade: Grad
   const [mx2, my2] = pt(score, R + sw / 2 + 6);
   return (
     <figure style={{ margin: 0, flex: '0 1 260px', minWidth: 200 }}>
-      <svg className="gauge" viewBox="0 0 240 160" role="img" aria-label={`${label}: ${score}점, ${grade}등급 (0~1000점, 300·500·700점에서 등급이 바뀝니다)`}>
+      <svg className="gauge" viewBox="0 0 240 160" role="img" aria-label={`${label}: ${score}점, ${grade}등급 (0~1000점, 300, 500, 700점에서 등급이 바뀝니다)`}>
         {bands.map((b) => (
           <path key={b.g} d={arc(b.from + (b.from ? gap / 2 : 0), b.to - (b.to < 1000 ? gap / 2 : 0))} fill="none"
             stroke={`var(--g-${b.g.toLowerCase()})`} strokeWidth={sw} opacity={b.g === grade ? 1 : 0.28} />
@@ -31,7 +31,7 @@ export function ScoreGauge({ score, grade, label }: { score: number; grade: Grad
         })}
         <line x1={mx1} y1={my1} x2={mx2} y2={my2} stroke="var(--ink)" strokeWidth="3" strokeLinecap="round" />
         <text x={cx} y={cy - 22} fontSize="34" fontWeight="600" textAnchor="middle">{score}</text>
-        <text x={cx} y={cy + 2} fontSize="13" textAnchor="middle" style={{ fill: 'var(--sub)' }}>{grade}등급 · 1000점 만점</text>
+        <text x={cx} y={cy + 2} fontSize="13" textAnchor="middle" style={{ fill: 'var(--sub)' }}>{grade}등급, 1000점 만점</text>
       </svg>
       <figcaption className="sr-only">{label}</figcaption>
     </figure>

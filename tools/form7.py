@@ -39,7 +39,7 @@ def build(rows, asof):
 
 
 def render(kept, dropped, asof):
-    L = [f"선용품 선적 실적 확인서(양식 7) 초안 · 기준일 {asof} · 업체가 스스로 만든 정리본이며 원본 적재허가서를 붙여야 한다", "",
+    L = [f"선용품 선적 실적 확인서(양식 7) 초안, 기준일 {asof}, 업체가 스스로 만든 정리본이며 원본 적재허가서를 붙여야 한다", "",
          "| 순번 | 적재 허가 일자 | 적재허가서 신청번호 | KRW(원) | USD($) | 원본 위치 |", "|---|---|---|---|---|---|"]
     for n, k in enumerate(kept, 1):
         L.append(f"| {n} | {k['date']} | {k['no']} | {k['krw']:,} | {k['usd']:,.2f} | {k['src']}{' ' + k['page'] + '쪽' if k['page'] else ''} |")

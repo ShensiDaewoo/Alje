@@ -64,7 +64,7 @@ export function Receivables() {
       {loading && !data && <Loading what="외상 장부" />}
 
       {data && (
-        <Panel title={`송장 ${data.rows.length}건 · 기준일 ${data.asof}`} meta={`입금 상태: ${data.bankSource} · ${data.source === 'mock' ? '모의' : 'tools/reconcile.py'}`} className="flush">
+        <Panel title={`송장 ${data.rows.length}건, 기준일 ${data.asof}`} meta={`입금 상태: ${data.bankSource}, ${data.source === 'mock' ? '모의' : 'tools/reconcile.py'}`} className="flush">
           <div className="pb">
             <div className="row" style={{ gap: 6, flexWrap: 'wrap' }} data-testid="receivables-counts">
               {PAYS.map((p) => <span key={p} className={`chip pay-${p}`} data-pay={p} data-count={data.counts[p]}>{PAY_LABEL[p]} {data.counts[p]}</span>)}
@@ -77,7 +77,7 @@ export function Receivables() {
             </ul>
           )}
           <details className="pb" style={{ borderTop: '1px solid var(--line)' }}>
-            <summary className="small">내 은행 내역 CSV 로 입금 상태 맞추기(선택)</summary>
+            <summary className="small">내 은행 내역 CSV로 입금 상태 맞추기(선택)</summary>
             <div className="field" style={{ marginTop: 8 }}>
               <label htmlFor="rcv-bank">paid_on, remitter, amount, memo</label>
               <textarea id="rcv-bank" className="input mono" rows={4} spellCheck={false} value={bank} onChange={(e) => setBank(e.target.value)} />
@@ -91,7 +91,7 @@ export function Receivables() {
       )}
 
       {data && (
-        <Panel title="영세율 첨부 서류 목록" meta="초안 · 원본 위치 칸">
+        <Panel title="영세율 첨부 서류 목록" meta="초안, 원본 위치 칸">
           <p className="small">{ZERO_RATE_NOTE}</p>
           <div className="rcv-dl" style={{ marginTop: 8 }}>
             <button type="button" className="btn small secondary" disabled={!!busy} data-testid="zero-rate-csv" onClick={() => run('zcsv', async () => saveDl(await b.zeroRate('csv', sup)))}>{busy === 'zcsv' && <Spinner />}목록 CSV</button>
@@ -101,7 +101,7 @@ export function Receivables() {
       )}
 
       {data && (
-        <Panel title="연체 등록 신청 묶음" meta="만기 뒤 90일 이상 · 분쟁 제외">
+        <Panel title="연체 등록 신청 묶음" meta="만기 뒤 90일 이상, 분쟁 제외">
           <p className="small" data-testid="overdue-note">{OVERDUE_NOTE}</p>
           <div className="rcv-dl" style={{ marginTop: 8 }}>
             <button type="button" className="btn small secondary" disabled={!!busy} data-testid="overdue-load" onClick={() => run('od', async () => setOd(await b.overdue(sup)))}>{busy === 'od' && <Spinner />}후보 보기</button>
@@ -109,14 +109,14 @@ export function Receivables() {
           </div>
           {od && (
             <div style={{ marginTop: 10 }} data-testid="overdue-result" data-items={od.items.length}>
-              <p className="small">기준일 {od.asof} · 담은 송장 {od.items.length}건 · 뺀 송장 {od.excluded.length}건 · 이의 기간 {od.objectionDays}일(조회회사마다 다름)</p>
+              <p className="small">기준일 {od.asof}, 담은 송장 {od.items.length}건, 뺀 송장 {od.excluded.length}건, 이의 기간 {od.objectionDays}일(조회회사마다 다름)</p>
               {od.items.map((it) => (
                 <div key={it.invoiceNo} className="small" style={{ marginTop: 6 }}>
-                  <b className="mono">{it.invoiceNo}</b> · {it.debtor} · 남은 {it.remaining} · 만기 뒤 {it.daysPastDue}일 · 이의 기간 {it.objectionStart} ~ {it.objectionEnd}
-                  <div className="tiny sub">증빙: {it.evidence.map((e) => `${e.kind} ${e.sha256 ? e.sha256.slice(0, 10) + '…' : '없음'}`).join(' · ')}</div>
+                  <b className="mono">{it.invoiceNo}</b>, {it.debtor}, 남은 {it.remaining}, 만기 뒤 {it.daysPastDue}일, 이의 기간 {it.objectionStart} ~ {it.objectionEnd}
+                  <div className="tiny sub">증빙: {it.evidence.map((e) => `${e.kind} ${e.sha256 ? e.sha256.slice(0, 10) + '…' : '없음'}`).join(', ')}</div>
                 </div>
               ))}
-              {od.excluded.length > 0 && <p className="tiny sub" style={{ marginTop: 6 }}>뺀 송장: {od.excluded.map((x) => `${x.invoiceNo}(${x.why})`).join(' · ')}</p>}
+              {od.excluded.length > 0 && <p className="tiny sub" style={{ marginTop: 6 }}>뺀 송장: {od.excluded.map((x) => `${x.invoiceNo}(${x.why})`).join(', ')}</p>}
             </div>
           )}
         </Panel>
@@ -145,8 +145,8 @@ function Row({ r }: { r: ReceivableRow }) {
           <span className={`chip pay-${r.pay}`} title={r.payWhy || undefined} data-testid="receivable-pay">{r.payLabel}</span>
         </span>
       </div>
-      <div className="rcv-meta">납품 {r.deliveryDate} · {r.vessel} · 허가 {r.permitNoMasked} · 줄 {r.line}</div>
-      <div className="rcv-meta">{r.debtor} · <span className="num">{usd(r.face)}</span>{r.remaining.usd !== r.face.usd ? <> · 남음 <span className="num">{usd(r.remaining)}</span></> : null} · 만기 {r.dueDate}{r.daysPastDue > 0 ? ` (${r.daysPastDue}일 지남)` : ''}</div>
+      <div className="rcv-meta">납품 {r.deliveryDate}, {r.vessel}, 허가 {r.permitNoMasked} 줄 {r.line}</div>
+      <div className="rcv-meta">{r.debtor}, <span className="num">{usd(r.face)}</span>{r.remaining.usd !== r.face.usd ? <>, 남음 <span className="num">{usd(r.remaining)}</span></> : null}, 만기 {r.dueDate}{r.daysPastDue > 0 ? ` (${r.daysPastDue}일 지남)` : ''}</div>
       <div className="rcv-q" data-testid="receivable-q">
         {r.questions.map((q) => <span key={q.no} className={`q ${q.state}`} data-q={q.no} data-state={q.state} title={q.q}>{q.no} {q.label}</span>)}
       </div>

@@ -52,14 +52,14 @@ export function Notices() {
           <div className="row" style={{ gap: 6, flexWrap: 'wrap' }} data-testid="notice-batches">
             {list.data.batches.map((x) => (
               <button key={x.batch} type="button" className={`btn small ${x.batch === cur ? '' : 'secondary'}`} data-batch={x.batch} onClick={() => setBatch(x.batch)}>
-                {x.batch} · 통지서 {x.notices} · 송장 {x.invoices} · {usd(x.total)}
+                {x.batch}, 통지서 {x.notices}, 송장 {x.invoices}, {usd(x.total)}
               </button>
             ))}
           </div>
         </Panel>
       )}
       {view && (
-        <Panel title={`${view.batch} 묶음 · 통지서 ${view.notices.length}장`} actions={
+        <Panel title={`${view.batch} 묶음, 통지서 ${view.notices.length}장`} actions={
           <button type="button" className="btn small secondary" disabled={!!busy} data-testid="notice-md" onClick={async () => {
             setBusy('md'); setErr(null);
             try { saveDl(await b.noticeMd(view.batch)); } catch (e) { setErr(toErr(e)); }
@@ -71,14 +71,14 @@ export function Notices() {
               <li key={n.id} data-notice={n.id} data-count={n.invoices.length}>
                 <div className="rcv-head"><b>{n.debtor.label}</b><span className="tiny sub">통지일 {n.issueDate} 이후</span></div>
                 <div className="rcv-meta">양도인 {n.assignor.label} → 양수인 {n.assignee.label}</div>
-                <div className="rcv-meta">송장 {n.invoices.length}건 · 합계 <span className="num">{usd(n.total)}</span>: {n.invoices.map((i) => `${i.invoiceNo}(${i.vessel} 줄 ${i.line})`).join(', ')}</div>
+                <div className="rcv-meta">송장 {n.invoices.length}건, 합계 <span className="num">{usd(n.total)}</span>: {n.invoices.map((i) => `${i.invoiceNo}(${i.vessel} 줄 ${i.line})`).join(', ')}</div>
                 <div className="rcv-meta">확정일자: <span className="sub">빈칸(공증인이 채움)</span></div>
                 <div className="tiny sub mono" style={{ overflowWrap: 'anywhere' }}>sha256 {n.sha256}</div>
                 <details><summary className="small">통지서 글 보기</summary><pre className="rcv-pre" data-testid="notice-text">{n.markdown}</pre></details>
               </li>
             ))}
           </ul>
-          <p className="tiny sub" style={{ marginTop: 8 }}>쌍마다 묶음 수(월 1회면 연 12회까지): {view.pairYear.map((p) => `${p.assignor}–${p.debtor} ${p.batches}회`).join(' · ')}</p>
+          <p className="tiny sub" style={{ marginTop: 8 }}>쌍마다 묶음 수(월 1회면 연 12회까지): {view.pairYear.map((p) => `${p.assignor}–${p.debtor} ${p.batches}회`).join(', ')}</p>
         </Panel>
       )}
     </div>

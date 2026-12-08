@@ -18,7 +18,7 @@ const unitTests = (readFileSync(join(prog, 'src', 'logic.rs'), 'utf8').match(/#\
 const testFiles = readdirSync(join(prog, 'tests')).filter((f) => f.endsWith('.rs'));
 const integrationTests = testFiles.reduce((n, f) => n + (readFileSync(join(prog, 'tests', f), 'utf8').match(/#\[tokio::test\]/g) ?? []).length, 0);
 const attackTests = ['hardening.rs', 'structure.rs'].reduce((n, f) => n + (readFileSync(join(prog, 'tests', f), 'utf8').match(/#\[tokio::test\]/g) ?? []).length, 0);
-const toolTests = ['test_tools.py', 'test_bundles.py'].reduce((n, f) => n + (readFileSync(join(root, 'tools', f), 'utf8').match(/def test_/g) ?? []).length, 0);
+const toolTests = ['test_tools.py', 'test_bundles.py', 'test_sources.py'].reduce((n, f) => n + (readFileSync(join(root, 'tools', f), 'utf8').match(/def test_/g) ?? []).length, 0);
 const meta = { instructions, unitTests, integrationTests, attackTests, toolTests, run: file.split('/').pop() };
 // 실제 기록 한 줄(시연선 V-01): 공개 입항 기록에서 재현 시험의 그 배(PORT-MIS 선박 번호로만 찾는다)의 첫 기항 체류 시간만 넣는다.
 // 선명·날짜·시각·선석·대리점은 화면에 넣지 않는다(부록_하지않는말 84·101번). tests/replay_busan.rs와 같은 줄이다

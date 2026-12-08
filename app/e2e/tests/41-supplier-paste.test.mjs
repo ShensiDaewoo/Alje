@@ -72,7 +72,7 @@ test('41. 엑셀 한 줄 붙여넣기 → 등록 → 양식 7 한 행 → 대시
       assert.ok(t.includes((total * 1400).toLocaleString('en-US')), 'KRW(시연 환율)');
       assert.ok(t.includes(total.toFixed(2)), 'USD');
       assert.match(t, /1쪽/, '원본 위치');
-      assert.match(await page.locator('[data-testid="form7-preview"]').innerText(), /부산항만공사의 확인·인증이 아니/);
+      assert.match(await page.locator('[data-testid="form7-preview"]').innerText(), /부산항만공사의 확인, 인증이 아니/);
       await E.shot(page, '41b-form7-row');
     });
     await T.step('대시보드의 측정 칸', async () => {

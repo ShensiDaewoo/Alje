@@ -7,11 +7,13 @@ import { Chev } from '../../components/NoteList';
 import { ErrorBox, Loading, Tag } from '../../components/ui';
 import { useData } from '../../lib/session';
 import { RealRecordCard } from './VesselPage';
+import { CaseFilter, useDebtorCases } from '../../components/Records';
+import { DEBTOR_CASES } from '@shared/records';
 
 /** 누구나 보는 화면: 풀 상태, 배와 채무자의 결제 이력 */
 const lastBerth = (v: { calls?: { arrival: number; publicRecord?: { berth?: string } }[] }) => {
   const b = [...(v.calls ?? [])].sort((x, y) => y.arrival - x.arrival).find((c) => c.publicRecord?.berth)?.publicRecord?.berth;
-  return b ? `최근 ${berthShort(b)} · ` : '부산항 ';
+  return b ? `최근 ${berthShort(b)}, ` : '부산항 ';
 };
 
 export function PublicOverview() {
@@ -23,16 +25,19 @@ export function PublicOverview() {
   const [q, setQ] = useState('');
   const hit = (name?: string | null) => !q.trim() || (name ?? '').toLowerCase().includes(q.trim().toLowerCase());
   const vs = (vessels ?? []).filter((v) => hit(v.name ?? v.label));
-  const ds = (debtors ?? []).filter((d) => hit(d.label ?? d.key));
-  const pill = (g?: string, sc?: number) => (g ? <span className={`pill-grade ${g}`}>{g} · {sc}<span className="m-only">점</span></span> : <span className="sub">-</span>);
+  // 매입 금융회사 쪽에만: 돈을 내는 쪽 여섯 경우(A-104, 체인 밖) 칸과 거르기
+  const cases = useDebtorCases();
+  const [caseF, setCaseF] = useState('');
+  const ds = (debtors ?? []).filter((d) => hit(d.label ?? d.key)).filter((d) => !caseF || (caseF === 'none' ? !cases.byKey.has(d.key) : cases.byKey.get(d.key) === Number(caseF)));
+  const pill = (g?: string, sc?: number) => (g ? <span className={`pill-grade ${g}`}>{g} {sc}<span className="m-only">점</span></span> : <span className="sub">-</span>);
   return (
     <div className="page pub">
-      <Hero title="공개조회" sub={<><span className="m-only">부산항 선박·채무자의 결제 이력</span><span className="web-only">부산항에 들어온 선박과 돈 낼 회사의 결제 이력을 확인하세요.</span></>} />
-      <Sec title={<><span className="m-only">{full ? '공개 조회' : '조회 대상'}</span><span className="web-only">{full ? '결제 이력 기준' : '결제 이력 조회'}</span></>} meta={full ? '합성 데이터' : <><span className="m-only">합성 데이터</span><button type="button" className="btn secondary pub-full web-only" aria-expanded="false" onClick={() => setFull(true)}>금융·조회 상세 ›</button></>} />
-      <p className={`sec-lead${full ? '' : ' pub-lead-brief'}`}><span className="m-only">선박과 채무자의 결제 이력을 확인하세요.</span><span className="web-only">선박 점수는 기록용 · 채무자 점수는 선지급 비율 산정용</span></p>
+      <Hero title="공개 조회" sub={<><span className="m-only">부산항 선박, 채무자의 결제 이력</span><span className="web-only">부산항에 들어온 선박과 돈 낼 회사의 결제 이력을 확인하세요.</span></>} />
+      <Sec title={<><span className="m-only">{full ? '공개 조회' : '조회 대상'}</span><span className="web-only">{full ? '결제 이력 기준' : '결제 이력 조회'}</span></>} meta={full ? '합성 데이터' : <><span className="m-only">합성 데이터</span><button type="button" className="btn secondary pub-full web-only" aria-expanded="false" onClick={() => setFull(true)}>금융, 조회 상세 ›</button></>} />
+      <p className={`sec-lead${full ? '' : ' pub-lead-brief'}`}><span className="m-only">선박과 채무자의 결제 이력을 확인하세요.</span><span className="web-only">선박 점수는 기록용, 채무자 점수는 선지급 비율 산정용</span></p>
       <ErrorBox error={error} />
       <label className="searchbox pub-search"><Icon name="search" size={22} stroke={2.2} /><span className="sr-only">선박이나 회사 이름으로 찾기</span>
-        <input type="search" placeholder="선박 이름 · 회사 이름 검색" aria-label="선박이나 회사 이름으로 찾기" value={q} onChange={(e) => setQ(e.target.value)} data-testid="pub-search" />
+        <input type="search" placeholder="선박 이름, 회사 이름 검색" aria-label="선박이나 회사 이름으로 찾기" value={q} onChange={(e) => setQ(e.target.value)} data-testid="pub-search" />
       </label>
       <div className="web-only pub-stats" hidden={!full}>
         {!pool ? <Loading /> : (
@@ -51,18 +56,20 @@ export function PublicOverview() {
       <button type="button" className="pub-count m-only" aria-expanded={full} onClick={() => setFull((v) => !v)} hidden={full}><b>{by === 'vessel' ? `선박 ${vs.length}건` : `채무자 ${ds.length}건`}</b><span>{by === 'vessel' ? '거래 이력 참고용' : '선지급 비율 산정'}</span></button>
       <div className={`pub-grid by-${by}${full ? '' : ' brief'}`}>
         <section className="card pub-card pub-debtor" aria-labelledby="pub-d-h">
-          <Sec id="pub-d-h" title={<><span className="web-only">{full ? '채무자 (발주 회사 그룹)' : '채무자'}</span><span className="m-only">채무자 조회</span></>} meta={<span className="m-only">{ds.length}건</span>} />
+          <Sec id="pub-d-h" title={<><span className="web-only">{full ? '채무자(발주 회사 그룹)' : '채무자'}</span><span className="m-only">채무자 조회</span></>} meta={<span className="m-only">{ds.length}건</span>} />
           <p className="sec-lead web-only">관문 2: 확인된 채무자 앞 송장만 매입</p>
+          {cases.staff && <div className="web-only" style={{ margin: '8px 0' }}><CaseFilter value={caseF} onChange={setCaseF} /></div>}
           <div className="tbl-wrap web-only">
             <table className="tbl">
-              <thead><tr><th>채무자</th><th>등급·점수</th><th className="r">제때</th><th className="r">지연·감액</th><th className="r">상각</th></tr></thead>
+              <thead><tr><th>채무자</th>{cases.staff && <th>경우 <Tag kind="offchain" /></th>}<th>등급, 점수</th><th className="r">제때</th><th className="r">지연, 감액</th><th className="r">상각</th></tr></thead>
               <tbody>
                 {ds.map((d) => (
-                  <tr key={d.key}>
+                  <tr key={d.key} data-debtor={d.key}>
                     <td><Link href={`/p/debtors/${d.key}`}>{d.label ?? d.key.slice(0, 8)}</Link></td>
+                    {cases.staff && <td className="small" data-case={cases.byKey.get(d.key) ?? 'none'} title={cases.byKey.has(d.key) ? DEBTOR_CASES[cases.byKey.get(d.key)!].name : undefined}>{cases.byKey.has(d.key) ? DEBTOR_CASES[cases.byKey.get(d.key)!].name.slice(0, 1) : '미분류'}</td>}
                     <td>{pill(d.grade, d.score)}</td>
                     <td className="r num">{d.onTime}</td>
-                    <td className="r num">{d.late} · {d.shortPaid}</td>
+                    <td className="r num">{d.late}, {d.shortPaid}</td>
                     <td className="r num">{d.defaults}</td>
                   </tr>
                 ))}
@@ -71,7 +78,7 @@ export function PublicOverview() {
           </div>
           <ul className="rows listcard m-only">
             {ds.map((d) => (
-              <li key={d.key}><Link href={`/p/debtors/${d.key}`} className="rowlink"><span className="ship-ico"><Icon name="sheet" size={16} /></span><span className="grow"><b>{d.label ?? d.key.slice(0, 8)}</b><span className="muted s">제때 {d.onTime} · 지연 {d.late} · 상각 {d.defaults}</span></span>{pill(d.grade, d.score)}<Chev /></Link></li>
+              <li key={d.key}><Link href={`/p/debtors/${d.key}`} className="rowlink"><span className="ship-ico"><Icon name="sheet" size={16} /></span><span className="grow"><b>{d.label ?? d.key.slice(0, 8)}</b><span className="muted s">제때 {d.onTime}, 지연 {d.late}, 상각 {d.defaults}</span></span>{pill(d.grade, d.score)}<Chev /></Link></li>
             ))}
           </ul>
         </section>
@@ -80,7 +87,7 @@ export function PublicOverview() {
           <p className="sec-lead web-only">결제 이력 참고용 점수</p>
           <div className="tbl-wrap web-only">
             <table className="tbl">
-              <thead><tr><th>선박</th><th>등급·점수</th><th className="r">기항</th><th className="r">연체</th><th>제재</th></tr></thead>
+              <thead><tr><th>선박</th><th>등급, 점수</th><th className="r">기항</th><th className="r">연체</th><th>제재</th></tr></thead>
               <tbody>
                 {vs.map((v) => (
                   <tr key={v.key}>
@@ -96,7 +103,7 @@ export function PublicOverview() {
           </div>
           <ul className="rows listcard m-only">
             {vs.map((v) => (
-              <li key={v.key}><Link href={`/p/vessels/${v.key}`} className="rowlink"><span className="ship-ico"><Icon name="ship" size={16} /></span><span className="grow"><b>{v.name ?? v.label}</b><span className={`s ${v.sanctionListed ? 'txt-warn' : 'muted'}`}>{full ? `${lastBerth(v)}기항 ${v.callsConfirmed}회 · ${v.sanctionListed ? '제재 명단' : '제재 미등재'}` : v.sanctionListed ? '제재 명단' : `${lastBerth(v)}기항 ${v.callsConfirmed}회`}</span></span>{pill(v.grade, v.score)}<Chev /></Link></li>
+              <li key={v.key}><Link href={`/p/vessels/${v.key}`} className="rowlink"><span className="ship-ico"><Icon name="ship" size={16} /></span><span className="grow"><b>{v.name ?? v.label}</b><span className={`s ${v.sanctionListed ? 'txt-warn' : 'muted'}`}>{full ? `${lastBerth(v)}기항 ${v.callsConfirmed}회, ${v.sanctionListed ? '제재 명단' : '제재 미등재'}` : v.sanctionListed ? '제재 명단' : `${lastBerth(v)}기항 ${v.callsConfirmed}회`}</span></span>{pill(v.grade, v.score)}<Chev /></Link></li>
             ))}
           </ul>
         </section>

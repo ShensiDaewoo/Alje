@@ -32,7 +32,7 @@ export function Members() {
   return (
     <div className="page stack">
       <RoleHint kinds={['admin']} label="매입 금융회사(관리자)" />
-      <Hero title={<>회원·투자자</>} />
+      <Hero title={<>회원, 투자자</>} />
       <div className="page-head">
         <div>
           <p className="lead">업체 회원을 켜고 끄고, 투자자의 예치를 승인합니다. 업체의 열린 채권이 모두 닫히면 쌓아 둔 유보금을 돌려줍니다.</p>
@@ -59,7 +59,7 @@ export function Members() {
                         {m && <button type="button" className={`btn small ${m.active ? 'ghost' : 'secondary'}`} disabled={busy}
                           onClick={() => setAsk({
                             title: `${r.label} 회원 ${m.active ? '끄기' : '켜기'}`, label: `회원 ${m.active ? '끔' : '켬'}`, cta: m.active ? '회원 끄기' : '회원 켜기', danger: m.active,
-                            body: m.active ? '이 업체의 새 채권 등록과 선지급을 프로그램이 거절합니다. 열린 채권의 상환·연체·상각은 그대로 갑니다. 돈은 움직이지 않습니다.' : '이 업체가 다시 채권을 등록할 수 있습니다. 돈은 움직이지 않습니다.',
+                            body: m.active ? '이 업체의 새 채권 등록과 선지급을 프로그램이 거절합니다. 열린 채권의 상환, 연체, 상각은 그대로 갑니다. 돈은 움직이지 않습니다.' : '이 업체가 다시 채권을 등록할 수 있습니다. 돈은 움직이지 않습니다.',
                             go: op({ op: 'setActive', roleId: r.id, active: !m.active }),
                           })}>{m.active ? '회원 끄기' : '회원 켜기'}</button>}
                         {!m && <button type="button" className="btn small secondary" disabled={busy} onClick={() => run({ title: '', body: '', label: '회원 등록', go: op({ op: 'register', roleId: r.id }) })}>회원 등록</button>}
@@ -107,7 +107,7 @@ export function Members() {
       </Panel>
       <Panel title="검증 키 자리" meta="서명 정족수 2. 입항 확정에는 자리 0이 꼭 들어갑니다.">
         <ul className="list small">
-          {staff.map((r) => <li key={r.id} className="row between" style={{ padding: '8px 0' }}><span><b>{SHORT[r.id] ?? r.label}</b> · {r.label}</span><span className="chip plain">{r.attestorIndex !== undefined ? `자리 ${r.attestorIndex}` : r.kind === 'admin' ? '관리자 키(검증 자리 아님)' : '-'}</span></li>)}
+          {staff.map((r) => <li key={r.id} className="row between" style={{ padding: '8px 0' }}><span><b>{SHORT[r.id] ?? r.label}</b>, {r.label}</span><span className="chip plain">{r.attestorIndex !== undefined ? `자리 ${r.attestorIndex}` : r.kind === 'admin' ? '관리자 키(검증 자리 아님)' : '-'}</span></li>)}
         </ul>
         <p className="small sub" style={{ marginTop: 8 }}>시연에서는 서버가 역할별 시험 키로 서명합니다. 실서비스는 사람마다 자기 지갑으로 서명합니다. <Tag kind="design" /></p>
       </Panel>

@@ -39,7 +39,7 @@ export function homeOf(kind: RoleKind | undefined): string {
 export const DEMO_NAV: NavItem = { href: '/demo', label: '시연 장면', icon: 'replay' };
 
 export function navFor(kind: RoleKind | undefined): NavItem[] {
-  const pub: NavItem = { href: '/p', label: '공개조회', icon: 'search' };
+  const pub: NavItem = { href: '/p', label: '공개 조회', icon: 'search' };
   switch (kind) {
     case 'supplier':
       return [
@@ -48,13 +48,14 @@ export function navFor(kind: RoleKind | undefined): NavItem[] {
         { href: '/s/receivables', label: '외상 장부', icon: 'list' }, { href: '/s/ledger', label: '장부 대조', icon: 'bank' },
       ];
     case 'attestor':
-      return [{ href: '/a', label: '서명 대기열', icon: 'check' }, { href: '/a/vessels', label: '배 심사·입항', icon: 'ship' }, { href: '/a/notes', label: '모든 채권', icon: 'layers' }, pub];
+      return [{ href: '/a', label: '서명 대기열', icon: 'check' }, { href: '/a/vessels', label: '배 심사, 입항', icon: 'ship' }, { href: '/a/notes', label: '모든 채권', icon: 'layers' }, pub];
     case 'admin':
       return [
         { href: '/o', label: '선지급', icon: 'advance' }, { href: '/o/bank', label: '은행 내역 대조', icon: 'bank' },
         { href: '/o/notes', label: '채권 관리', icon: 'layers' },
         { href: '/o/unallocated', label: '입금 미배분', icon: 'bank' }, { href: '/o/notices', label: '양도 통지서', icon: 'file' },
-        { href: '/o/members', label: '회원·투자자', icon: 'users' }, { href: '/o/settings', label: '설정·멈춤', icon: 'gear' }, { href: '/o/measure', label: '시연 측정', icon: 'pool' }, pub,
+        { href: '/o/alerts', label: '경보(체인 밖)', icon: 'eye' },
+        { href: '/o/members', label: '회원, 투자자', icon: 'users' }, { href: '/o/settings', label: '설정, 멈춤', icon: 'gear' }, { href: '/o/measure', label: '시연 측정', icon: 'pool' }, pub,
       ];
     case 'operator':
       return [{ href: '/a/vessels', label: '입항 확인', icon: 'ship' }, { href: '/a/notes', label: '모든 채권', icon: 'layers' }, pub];
@@ -77,7 +78,7 @@ function RolePicker() {
         {groups.map(([g, kinds]) => (
           <optgroup key={g} label={g}>
             {list.filter((r) => kinds.includes(r.kind)).map((r) => (
-              <option key={r.id} value={r.id}>{SHORT[r.id] ?? r.label}{SHORT[r.id] && r.label && !r.label.startsWith(SHORT[r.id]) ? ` · ${r.label}` : ''}</option>
+              <option key={r.id} value={r.id}>{SHORT[r.id] ?? r.label}{SHORT[r.id] && r.label && !r.label.startsWith(SHORT[r.id]) ? `, ${r.label}` : ''}</option>
             ))}
           </optgroup>
         ))}
@@ -92,7 +93,7 @@ function Clock() {
   return (
     <div className="chainclock" title={`체인 시각(검증기의 시계). 시연 배포는 하루를 ${spd}초로 줄여 돕니다.`}>
       <b aria-label={`체인 시각 ${chainTime(now)}`}>{health ? chainTime(now, false) : '--:--:--'}</b>
-      <span>체인 시각 · 하루 = {spd}초 · {daysLabel(60, spd)}</span>
+      <span>체인 시각, 하루 = {spd}초, {daysLabel(60, spd)}</span>
     </div>
   );
 }
@@ -100,11 +101,11 @@ function Clock() {
 function Lamp() {
   const { mode, health, healthError } = useSession();
   if (mode === 'mock') return <span className="lamp mock" title="이 브라우저 안의 가짜 서버로 돕니다"><i /><span className="lamp-text">오프라인 모의</span></span>;
-  if (healthError || !health) return <span className="lamp off" title={healthError?.message}><i /><span className="lamp-text">서버 닿지 않음</span></span>;
+  if (healthError || !health) return <span className="lamp off" title={healthError?.message}><i /><span className="lamp-text">서버에 닿지 않음</span></span>;
   const ok = health.validatorUp && health.programDeployed && health.configReady;
   return (
-    <span className={`lamp${ok ? '' : ' off'}`} title={`${health.rpc} · 프로그램 ${short(health.programId, 6, 4)}`}>
-      <i /><span className="lamp-text">{health.validatorUp ? `검증기 켜짐 · ${health.cluster === 'local' ? '로컬' : health.cluster === 'devnet' ? '개발망' : '그 밖'}` : '검증기 꺼짐'}{health.validatorUp && !health.configReady ? ' · 설정 전' : ''}</span>
+    <span className={`lamp${ok ? '' : ' off'}`} title={`${health.rpc}, 프로그램 ${short(health.programId, 6, 4)}`}>
+      <i /><span className="lamp-text">{health.validatorUp ? `검증기 켜짐, ${health.cluster === 'local' ? '로컬' : health.cluster === 'devnet' ? '개발망' : '그 밖'}` : '검증기 꺼짐'}{health.validatorUp && !health.configReady ? ', 설정 전' : ''}</span>
     </span>
   );
 }
@@ -189,7 +190,7 @@ export function Shell({ children }: { children: ReactNode }) {
           )}
         </header>
 
-        {/* 종·사람 단추로 여는 창. 닫혀 있어도 역할 고르기(#role)는 문서에 남는다 */}
+        {/* 종, 사람 단추로 여는 창. 닫혀 있어도 역할 고르기(#role)는 문서에 남는다 */}
         <div className={`statusbox${statusOpen ? '' : ' closed'}`} aria-hidden={!statusOpen}>
           <RolePicker />
           <div className="row between"><Clock /><Lamp /></div>

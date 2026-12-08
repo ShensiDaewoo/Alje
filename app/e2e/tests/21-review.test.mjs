@@ -48,6 +48,8 @@ test('21. 허가 지문 불일치·보완 요청·매입 보류·빈 발주 회�
     for (const [fp, seed] of [[fp1, 21], [fp2, 22]]) {
       await T.step(`업체: 인수증(${fp.slice(0, 6)})`, async () => {
         await E.go(sup, `/notes/${fp}`);
+        // 해시만 바뀌면 앞 채권 화면이 잠깐 남는다. 이 채권 화면이 그려진 뒤에 누른다
+        await sup.locator(`main .page[data-fp="${fp}"]`).waitFor();
         await E.clearToasts(sup);
         const [fc] = await Promise.all([sup.waitForEvent('filechooser'), sup.locator('[data-action="attachReceipt"]').click()]);
         await fc.setFiles({ name: `인수증-R${seed}(합성).png`, mimeType: 'image/png', buffer: E.receiptPng(seed) });

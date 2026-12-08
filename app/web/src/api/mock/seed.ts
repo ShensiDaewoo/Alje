@@ -189,4 +189,4 @@ export function seed(c: MockChain) {
   void P;
 }
 
-function normalize(s: string) { return s.replace(/[\s.,()·]/g, '').toLowerCase(); }
+function normalize(s: string) { return s.replace(/[\s.,(), ]/g, '').toLowerCase(); }

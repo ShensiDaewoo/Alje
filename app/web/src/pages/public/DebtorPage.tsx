@@ -3,6 +3,7 @@ import { Hero, Sec } from '../../components/Hero';
 import type { DebtorS3 } from '../../api/types';
 import { CapBar, ScoreGauge } from '../../components/charts';
 import { NoteList } from '../../components/NoteList';
+import { DebtorRecordsPanel, ScoreHistoryPanel } from '../../components/Records';
 import { ErrorBox, Loading, Panel, Tag } from '../../components/ui';
 import { chainTime, pct, short } from '../../lib/format';
 import * as R from '../../api/rules';
@@ -23,10 +24,10 @@ export function DebtorPage({ dkey }: { dkey: string }) {
   const capBps = Number(params?.find((p) => p.key === 'groupCapBps')?.value ?? NaN);
   return (
     <div className="page stack">
-      <Hero title={<><span className="m-only">공개조회</span><span className="web-only">{d.label ?? short(d.key, 8, 6)} <Tag kind="synthetic" /> {d.noHistory && <span className="chip warn" data-testid="no-history">신규·자료 부족</span>}</span></>} sub={<span className="m-only">선박·채무자의 결제 이력을 확인하세요.</span>} />
+      <Hero title={<><span className="m-only">공개 조회</span><span className="web-only">{d.label ?? short(d.key, 8, 6)} <Tag kind="synthetic" /> {d.noHistory && <span className="chip warn" data-testid="no-history">신규, 자료 부족</span>}</span></>} sub={<span className="m-only">선박, 채무자의 결제 이력을 확인하세요.</span>} />
       <div className="debtor-m">
         <Sec title="채무자 결제 이력" meta="합성 데이터" />
-        <p className="dm-name">{d.label ?? short(d.key, 8, 6)}{d.noHistory ? ' · 신규·자료 부족' : ''}</p>
+        <p className="dm-name">{d.label ?? short(d.key, 8, 6)}{d.noHistory ? ', 신규, 자료 부족' : ''}</p>
         <div className="card dm-score">
           <span className="k">결제 이력 점수</span>
           <div className="row between"><b className="v num">{d.score}점</b><span className={`pill pill-grade g-${d.grade}`}>{d.grade}등급</span></div>
@@ -53,7 +54,7 @@ export function DebtorPage({ dkey }: { dkey: string }) {
       <div className="page-head">
         <div>
           <div className="crumb"><Link href="/p">공개 조회</Link><span>/</span><span>채무자</span></div>
-          <p className="lead">돈 낼 회사(발주 회사 그룹)의 결제 이력입니다. 지문 <span className="mono">{short(d.key, 8, 6)}</span>{d.aliases?.length ? ` · 같은 그룹 이름: ${d.aliases.join(', ')}` : ''}</p>
+          <p className="lead">돈 낼 회사(발주 회사 그룹)의 결제 이력입니다. 지문 <span className="mono">{short(d.key, 8, 6)}</span>{d.aliases?.length ? `, 같은 그룹 이름: ${d.aliases.join(', ')}` : ''}</p>
         </div>
       </div>
       <div className="callout" data-testid="debtor-use-rule">
@@ -64,7 +65,7 @@ export function DebtorPage({ dkey }: { dkey: string }) {
           지금 구조로는 체인에 쓴 값은 회원 누구나 읽습니다.
         </p>
       </div>
-      {d.noHistory && <p className="small sub">닫힌 거래·연체·상각이 아직 하나도 없습니다. 500점(B등급)에서 시작한 값이고, 이력으로 정해진 값이 아닙니다.</p>}
+      {d.noHistory && <p className="small sub">닫힌 거래, 연체, 상각이 아직 하나도 없습니다. 500점(B등급)에서 시작한 값이고, 이력으로 정해진 값이 아닙니다.</p>}
       <div className="grid-2">
         <Panel title="결제 이력 점수" meta="이 점수가 다음 송장의 선지급 비율을 정합니다">
           <div className="row" style={{ alignItems: 'center', gap: 24 }}>
@@ -92,10 +93,12 @@ export function DebtorPage({ dkey }: { dkey: string }) {
       {(d.vessels ?? []).length > 0 && (
         <Panel title="이 그룹이 확정 관리회사인 배" meta="그룹이 정해지거나 바뀐 시각(group_since)">
           <ul className="list small">
-            {d.vessels!.map((v) => <li key={v.key} style={{ padding: '4px 0' }}><Link href={`/p/vessels/${v.key}`}>{v.name ?? short(v.key, 8, 4)}</Link> · {v.groupSince ? `${chainTime(v.groupSince)}부터` : '시각 기록 없음'}</li>)}
+            {d.vessels!.map((v) => <li key={v.key} style={{ padding: '4px 0' }}><Link href={`/p/vessels/${v.key}`}>{v.name ?? short(v.key, 8, 4)}</Link>, {v.groupSince ? `${chainTime(v.groupSince)}부터` : '시각 기록 없음'}</li>)}
           </ul>
         </Panel>
       )}
+      <DebtorRecordsPanel dkey={d.key} />
+      <ScoreHistoryPanel kind="debtor" k={d.key} />
       <Panel title="이 채무자의 채권" meta="공개 화면에는 업체 이름을 보이지 않습니다" className="flush">
         <NoteList notes={notes ?? []} filterable={false} />
         <p className="small sub" style={{ padding: '8px 18px 14px' }}>화면에서 가려도 공개 체인에 남은 것(지문, 금액, 상태)은 누구나 읽습니다. 가리는 것은 보호가 아닙니다.</p>

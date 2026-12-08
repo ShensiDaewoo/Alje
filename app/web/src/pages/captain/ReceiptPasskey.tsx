@@ -29,19 +29,21 @@ async function call<T>(method: 'GET' | 'POST', path: string, body?: unknown): Pr
 const apiErr = (e: unknown): ApiError => (e as { api?: ApiError }).api ?? { code: (e as Error)?.name === 'NotAllowedError' ? 'PasskeyCancelled' : 'Passkey', message: `패스키: ${e instanceof Error ? e.message : String(e)}` };
 const isIp = () => /^\d+\.\d+\.\d+\.\d+$|^\[/.test(location.hostname);
 
+/** 모의 모드에는 서버가 없다. 패스키 검증은 서버의 일이라 모의로 흉내 내지 않고, 서버를 부르지도 않는다 */
+const MOCK_ERR: ApiError = { code: 'MockMode', message: '모의 모드에는 서버가 없어 선장 패스키 인수 확인을 쓸 수 없습니다. 서버에 이어서 여세요.' };
+
 function usePasskeyStatus(fp: string) {
   const { version, mode } = useSession();
   const [st, setSt] = useState<Status | null>(null);
   const [err, setErr] = useState<ApiError | null>(null);
   const [n, setN] = useState(0);
   useEffect(() => {
-    // 모의 모드에는 패스키를 검증할 서버가 없다. 네트워크를 부르지 않는다.
-    if (mode === 'mock') { setSt(null); setErr({ code: 'MockMode', message: '모의 모드에는 패스키를 검증할 서버가 없습니다. 서버에 연결하면 쓸 수 있습니다.' }); return; }
+    if (mode === 'mock') { setSt(null); setErr(MOCK_ERR); return; }
     let alive = true;
     call<Status>('GET', fp).then((s) => { if (alive) { setSt(s); setErr(null); } }, (e) => { if (alive) setErr(apiErr(e)); });
     return () => { alive = false; };
   }, [fp, version, n, mode]);
-  return { st, err, reload: useCallback(() => setN((x) => x + 1), []) };
+  return { st, err, mock: mode === 'mock', reload: useCallback(() => setN((x) => x + 1), []) };
 }
 
 const ServerCheck = () => (
@@ -86,15 +88,15 @@ export function ReceiptPasskeyPage({ fp }: { fp: string }) {
     <div className="page" data-testid="receipt-passkey">
       <div className="page-head">
         <h1>물품 인수 확인(선장 패스키) <Tag kind="demo" /> <Tag kind="synthetic" /></h1>
-        <p className="sub">채권 <Link href={`/notes/${fp}`} className="mono">{short(fp, 8, 6)}</Link>{st?.vessel.label ? ` · ${st.vessel.label}` : ''}{st?.arrival ? ` · 입항 ${chainTime(st.arrival)}` : ''}</p>
+        <p className="sub">채권 <Link href={`/notes/${fp}`} className="mono">{short(fp, 8, 6)}</Link>{st?.vessel.label ? `, ${st.vessel.label}` : ''}{st?.arrival ? `, 입항 ${chainTime(st.arrival)}` : ''}</p>
       </div>
 
       <div className="callout warn" style={{ marginBottom: 16 }} data-testid="offchain-note">
         <div className="t">체인 밖 검증</div>
         <p style={{ marginTop: 2 }}>
-          이 확인은 서버가 WebAuthn 서명을 검증하고 해시를 앱 서버 저장소에 남깁니다. 프로그램은 아직 이 서명을 검증하지 않습니다
+          이 확인에서는 서버가 WebAuthn 서명을 검증하고 해시를 앱 서버 저장소에 남깁니다. 프로그램은 아직 이 서명을 검증하지 않습니다
           (프로그램 쪽은 설계: secp256r1 사전 컴파일 명령 대조). 선장은 합성이고, 이 화면은 브라우저 가상 인증기로만 시험했습니다.
-          실제 선장·실제 휴대전화로 시험하지 않았습니다.
+          실제 선장, 실제 휴대전화로 시험하지 않았습니다.
         </p>
       </div>
 
@@ -111,7 +113,7 @@ export function ReceiptPasskeyPage({ fp }: { fp: string }) {
           <Panel title="1. 선장 패스키 등록" meta="이 기항(port call)에 묶입니다. 체인 밖 등록이고 검증 자리의 정족수 승인은 아직 없습니다(설계)">
             {st.passkey ? (
               <div data-testid="passkey-enrolled">
-                <span className="chip ok">등록됨</span> {st.passkey.label} · {st.passkey.rpId}
+                <span className="chip ok">등록됨</span> {st.passkey.label}, {st.passkey.rpId}
                 <div className="hashes" style={{ marginTop: 8 }}>
                   <span>공개 키(P-256, 압축)</span><code>{st.passkey.p256}</code>
                   <span>공개 키 해시</span><code data-testid="pubkey-hash">{st.passkey.pubkeyHash}</code>
@@ -138,19 +140,19 @@ export function ReceiptPasskeyPage({ fp }: { fp: string }) {
           </Panel>
 
           {shown && (
-            <Panel title={<>인수 확인 기록 <Tag kind="offchain" /></>} meta={`${st.confirmations.length}건 · 새것부터`}>
+            <Panel title={<>인수 확인 기록 <Tag kind="offchain" /></>} meta={`${st.confirmations.length}건, 새것부터`}>
               <div data-testid="passkey-result">
-                <ServerCheck /> <span className="small sub">프로그램 검증 아님 · 체인에 올리지 않음</span>
+                <ServerCheck /> <span className="small sub">프로그램 검증 아님, 체인에 올리지 않음</span>
                 <div className="hashes" style={{ marginTop: 8 }}>
                   <span>패스키 공개 키 해시</span><code>{shown.passkeyPubkeyHash}</code>
                   <span>확인 응답 해시</span><code data-testid="assertion-hash">{shown.assertionHash}</code>
                   <span>영수 내용 해시</span><code data-testid="receipt-hash">{shown.receiptHash}</code>
                   <span>도전값(base64url)</span><code>{shown.challenge}</code>
-                  <span>사용자 확인(UV)</span><span>{shown.userVerified ? '있음' : '없음'} · 카운터 {shown.counter}</span>
+                  <span>사용자 확인(UV)</span><span>{shown.userVerified ? '있음' : '없음'}, 카운터 {shown.counter}</span>
                 </div>
                 <details style={{ marginTop: 8 }}>
                   <summary className="small">secp256r1 사전 컴파일 명령(프로그램이 생기면 같은 거래에 넣을 것)</summary>
-                  <p className="small sub">프로그램 {short(shown.precompile.programId, 10, 4)} · 데이터 {shown.precompile.dataHex.length / 2}바이트</p>
+                  <p className="small sub">프로그램 {short(shown.precompile.programId, 10, 4)}, 데이터 {shown.precompile.dataHex.length / 2}바이트</p>
                   <code className="small" style={{ overflowWrap: 'anywhere' }}>{shown.precompile.dataHex}</code>
                 </details>
                 {shown.receipt && (
@@ -171,17 +173,16 @@ export function ReceiptPasskeyPage({ fp }: { fp: string }) {
 
 /** 채권 화면에 붙는 작은 칸: 인수 확인 화면으로 가는 길과 남은 기록 수 */
 export function PasskeyReceiptPanel({ fp }: { fp: string }) {
-  const { st } = usePasskeyStatus(fp);
-  const { mode } = useSession();
-  if (mode === 'mock') return (
+  const { st, mock } = usePasskeyStatus(fp);
+  if (mock) return (
     <Panel title={<>선장 인수 확인(패스키) <Tag kind="demo" /></>} meta="체인 밖 검증(서버). 프로그램 검증은 설계">
-      <p className="small" data-testid="passkey-mock-note">모의 모드에서는 쓸 수 없습니다. 패스키 서명은 서버가 검증해야 합니다.</p>
+      <p className="small sub" data-testid="passkey-mock-note">{MOCK_ERR.message}</p>
     </Panel>
   );
   return (
     <Panel title={<>선장 인수 확인(패스키) <Tag kind="demo" /></>} meta="체인 밖 검증(서버). 프로그램 검증은 설계">
       <p className="small">
-        {st?.confirmations.length ? <><ServerCheck /> {st.confirmations.length}건 · 마지막 {chainTime(st.confirmations[0].ts)}</> : '패스키 인수 확인 기록이 없습니다.'}
+        {st?.confirmations.length ? <><ServerCheck /> {st.confirmations.length}건, 마지막 {chainTime(st.confirmations[0].ts)}</> : '패스키 인수 확인 기록이 없습니다.'}
       </p>
       <Link href={`/receipt/${fp}`} className="btn small secondary" data-testid="open-receipt-passkey" style={{ marginTop: 8, display: 'inline-flex' }}>인수 확인 화면 열기</Link>
     </Panel>

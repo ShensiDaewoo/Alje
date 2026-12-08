@@ -18,6 +18,10 @@
 사용:  python3 tools/fingerprint.py <비밀키 hex> <적재허가번호> <IMO> <사업자번호> [줄 번호 ...]
          (허가 지문을 찍고, 줄 번호를 주면 줄마다 채권 지문을 찍는다)
        python3 tools/fingerprint.py --vessel <회원 공유 키 hex> <IMO>
+       python3 tools/fingerprint.py --debtor --role financier <매입 금융회사 키 hex> <발주 회사 사업자번호>
+         (발주 회사 지문. 7회차 추가 설정 debtor_key_by_financier 에서는 매입 금융회사만 만들어 set_debtor_key 로 넣는다.
+          업체는 이 키를 갖지 않는다. --role financier 없이 부르면 거절한다. 앱 서버는 같은 계산을
+          .data/keys/financier-hmac.key 로 매입 금융회사 역할 경로에서만 한다)
 """
 import hashlib
 import hmac
@@ -71,10 +75,23 @@ def vessel_key(key: bytes, imo: str) -> bytes:
     return hmac.new(key, f"VESSEL|{d}".encode(), hashlib.sha256).digest()
 
 
+def debtor_key(key: bytes, company_no: str) -> bytes:
+    """발주 회사 지문(채무자 그룹 시드). app/lib 의 groupKey 와 같은 계산: HMAC(키, "GROUP|사업자번호").
+    사업자번호는 10자리라 일반 해시는 대입해 풀린다. 키는 매입 금융회사가 쥔다(G-013)."""
+    c = company_no.strip()
+    if not c:
+        raise ValueError("발주 회사 사업자번호가 비어 있습니다")
+    return hmac.new(key, f"GROUP|{c}".encode(), hashlib.sha256).digest()
+
+
 if __name__ == "__main__":
-    if len(sys.argv) == 4 and sys.argv[1] == "--vessel":
+    if len(sys.argv) >= 2 and sys.argv[1] == "--debtor":
+        if sys.argv[2:4] != ["--role", "financier"] or len(sys.argv) != 6:
+            sys.exit("발주 회사 지문은 매입 금융회사만 만듭니다: --debtor --role financier <키 hex> <사업자번호>")
+        print(debtor_key(bytes.fromhex(sys.argv[4]), sys.argv[5]).hex())
+    elif len(sys.argv) == 4 and sys.argv[1] == "--vessel":
         print(vessel_key(bytes.fromhex(sys.argv[2]), sys.argv[3]).hex())
-    elif len(sys.argv) >= 5 and sys.argv[1] != "--vessel":
+    elif len(sys.argv) >= 5 and not sys.argv[1].startswith("--"):
         pk = permit_key(bytes.fromhex(sys.argv[1]), *sys.argv[2:5])
         print(pk.hex())
         for line in sys.argv[5:]:

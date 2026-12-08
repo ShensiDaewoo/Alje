@@ -37,7 +37,7 @@ function py(script: string, input: unknown, what: string): any {
   const r = spawnSync('python3', ['-I', '-B', join(SERVER_DIR, 'py', script)], { input: JSON.stringify(input), encoding: 'utf8', timeout: 60_000 });
   let out: any = null;
   try { out = JSON.parse(r.stdout || 'null'); } catch { out = null; }
-  if (out?.error) fail(400, 'BadInput', `${what}가 입력을 받지 않았습니다: ${out.error}`, 'CSV 의 칸 이름과 날짜(YYYY-MM-DD)·금액을 확인하세요.');
+  if (out?.error) fail(400, 'BadInput', `${what}가 입력을 받지 않았습니다: ${out.error}`, 'CSV 의 칸 이름과 날짜(YYYY-MM-DD), 금액을 확인하세요.');
   if (r.status !== 0 || !out) fail(500, 'ToolFailed', `파이썬 도구가 실패했습니다(${script}).`, (r.stderr || '').slice(-400));
   return out;
 }
@@ -90,7 +90,7 @@ export class Gate1 {
     }
     return {
       permits: P.join('\n') + '\n', invoices: I.join('\n') + '\n', bank: 'paid_on,remitter,amount,memo\n', aliases: 'debtor,remitter_alias\n',
-      asof: kst(s.now), bankCharge: '0', label: `앱에 올린 내 채권 ${notes.length}줄(체인 시각 기준 날짜 · 은행 내역은 비어 있음)`,
+      asof: kst(s.now), bankCharge: '0', label: `앱에 올린 내 채권 ${notes.length}줄(체인 시각 기준 날짜, 은행 내역은 비어 있음)`,
     };
   }
 
@@ -123,7 +123,7 @@ export class Gate1 {
       '',
       csvCell(`합계 ${kept.length}건, ${total.toLocaleString('en-US')}원, ${kept.reduce((a, k) => a + k.usd, 0).toFixed(2)}달러`),
       csvCell(`자격 기준(최근 1년 ${out.min_count}건 이상, ${Number(out.min_krw).toLocaleString('en-US')}원 이상): 건수 ${kept.length >= out.min_count ? '충족' : '미달'}, 금액 ${total >= out.min_krw ? '충족' : '미달'}`),
-      csvCell(`선용품 선적 실적 확인서(양식 7) 초안 · 기준일 ${inp.asof} · 업체 장부에서 만든 정리본이며 부산항만공사의 확인·인증이 아니다 · 원본 적재허가서를 붙인다`),
+      csvCell(`선용품 선적 실적 확인서(양식 7) 초안, 기준일 ${inp.asof}, 업체 장부에서 만든 정리본이며 부산항만공사의 확인, 인증이 아니다, 원본 적재허가서를 붙인다`),
       csvCell(out.krw_from === 'ledger' ? '원화: 장부의 krw 칸' : `원화: 장부의 krw 칸이 빈 줄은 시연 환율 1 USD = ${DEMO_KRW_PER_USD} KRW(합성)`),
       ...(out.dropped as [number, string][]).map(([i, why]) => csvCell(`빠진 줄 ${i}: ${why}`)),
     ];
@@ -225,13 +225,13 @@ export class Gate1 {
     if (!sup) sup = kind === 'supplier' ? this.ctx.pubkey(role).toBase58() : '';
     if (!sup) fail(400, 'BadInput', 'supplier(업체 역할 id 나 공개 키)가 필요합니다.');
     const mine = kind === 'supplier' && this.ctx.pubkey(role).toBase58() === sup;
-    if (!mine && kind !== 'admin' && kind !== 'operator' && kind !== 'attestor') fail(403, 'RoleNotAllowed', '다른 업체의 측정은 운영자·심사 담당만 봅니다.', '역할을 운영자로 바꾸세요.');
+    if (!mine && kind !== 'admin' && kind !== 'operator' && kind !== 'attestor') fail(403, 'RoleNotAllowed', '다른 업체의 측정은 운영자, 심사 담당만 봅니다.', '역할을 운영자로 바꾸세요.');
     return this.metricsOf(sup);
   }
 
   summary(role: RoleId): MetricsSummary {
     const kind = this.ctx.role(role).kind;
-    if (kind !== 'admin' && kind !== 'operator' && kind !== 'attestor') fail(403, 'RoleNotAllowed', '측정 합계는 운영자·심사 담당이 봅니다.', '역할을 운영자로 바꾸세요.');
+    if (kind !== 'admin' && kind !== 'operator' && kind !== 'attestor') fail(403, 'RoleNotAllowed', '측정 합계는 운영자, 심사 담당이 봅니다.', '역할을 운영자로 바꾸세요.');
     const g = this.genesis();
     const db = this.ctx.store.db;
     const seen = new Set<string>(this.ctx.roleDefs().filter((d) => d.kind === 'supplier').map((d) => this.ctx.pubkey(d.id).toBase58()));

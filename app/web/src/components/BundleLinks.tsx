@@ -10,7 +10,7 @@ export function SevenBundleBox({ n }: { n: NoteDetail }) {
   const mine = role?.kind === 'supplier' && role.pubkey === n.supplier.pubkey;
   if (!mine && role?.kind !== 'admin' && role?.kind !== 'attestor') return null;
   return (
-    <Panel title={<>일곱 질문 묶음(금융회사 제출용) <Tag kind="offchain" /></>} meta="질문마다 서류 이름·해시·대조자 자리·시각. 없으면 미확인">
+    <Panel title={<>일곱 질문 묶음(금융회사 제출용) <Tag kind="offchain" /></>} meta="질문마다 서류 이름, 해시, 대조자 자리, 시각. 없으면 미확인">
       <p className="small" data-testid="seven-quorum">{QUORUM_NOTE}</p>
       <div style={{ marginTop: 8 }}><SevenLinks fp={n.fp} /></div>
     </Panel>

@@ -21,7 +21,11 @@ import { renderSamplePermit } from '../../lib/samplePermit';
 
 const DOC_LABEL: Record<SupplementDoc, string> = { permit: '적재허가서', receipt: '인수증', po: '발주서', invoice: '송장', debtor: '발주 회사 칸', other: '그 밖' };
 
-const PATH_TO_ACTION: Record<NoteActionPath, ActionId> = {
+// 'debtor-key'·'consent-short'(P1), 질문별 서명·매입 승인·금융 미사용·보류(P2), 되사기·업체 부채·상각 뒤 회수(P3)는 7회차 추가 설정 행동이라 오프라인 모의는 흉내 내지 않는다
+type ExtPath = 'debtor-key' | 'consent-short' | 'question-doc' | 'attest-question' | 'approve' | 'revoke-approval' | 'no-finance' | 'hold' | 'clear-hold' | 'buyback' | 'book-debt' | 'recover';
+const EXT_PATHS: readonly string[] = ['debtor-key', 'consent-short', 'question-doc', 'attest-question', 'approve', 'revoke-approval', 'no-finance', 'hold', 'clear-hold', 'buyback', 'book-debt', 'recover'];
+const isExtPath = (p: NoteActionPath): p is ExtPath => EXT_PATHS.includes(p);
+const PATH_TO_ACTION: Record<Exclude<NoteActionPath, ExtPath>, ActionId> = {
   countersign: 'countersign', verify: 'verifyDocument', advance: 'advance', payment: 'recordPayment', 'attest-paid': 'attestPaid',
   overdue: 'markOverdue', dispute: 'openDispute', resolve: 'resolveDispute', cancel: 'cancelUnadvanced', dismiss: 'dismissDispute',
   'settle-short': 'settleShort', 'write-off': 'writeOff', repay: 'repay',
@@ -188,11 +192,11 @@ export class MockApi implements Api {
       { key: 'ownerHaircutBps', label: '수신인이 "선장 및 선주"가 아닐 때 삭감', value: rules.ownerHaircutBps, unit: 'bps', display: `${rules.ownerHaircutBps / 100}%p`, group: '값 매기기' },
       { key: 'flagHaircutBps', label: '우선특권 인정 선적국이 아닐 때 삭감', value: rules.flagHaircutBps, unit: 'bps', display: `${rules.flagHaircutBps / 100}%p`, group: '값 매기기' },
       { key: 'unknownDebtorHaircutBps', label: '채무자 미확인 삭감', value: rules.unknownDebtorHaircutBps, unit: 'bps', display: `${rules.unknownDebtorHaircutBps / 100}%p`, group: '값 매기기', note: '관문 2 설정에서는 미확인 송장을 아예 사지 않습니다' },
-      { key: 'feeTierBps', label: '등급별 수수료(A·B·C·D)', value: rules.feeTierBps.join(','), unit: 'bps', display: `A ${pct(rules.feeTierBps[0])} · B ${pct(rules.feeTierBps[1])} · C ${pct(rules.feeTierBps[2])} · D 사지 않음`, group: '값 매기기' },
+      { key: 'feeTierBps', label: '등급별 수수료(A, B, C, D)', value: rules.feeTierBps.join(','), unit: 'bps', display: `A ${pct(rules.feeTierBps[0])}, B ${pct(rules.feeTierBps[1])}, C ${pct(rules.feeTierBps[2])}, D 사지 않음`, group: '값 매기기' },
       { key: 'requireConfirmedDebtor', label: '돈 낼 회사 확인 필수(관문 2)', value: true, display: '켬', group: '매입 규칙' },
       { key: 'minCallsForAdvance', label: '다시 오는 배(확정 기항)', value: P.minCallsForAdvance, unit: '회', display: `${P.minCallsForAdvance}회 이상`, group: '매입 규칙' },
       { key: 'minPaidDealsBeforeAdvance', label: '첫 거래 규칙(입금으로 닫힌 거래)', value: P.minPaidDealsBeforeAdvance, unit: '건', display: `${P.minPaidDealsBeforeAdvance}건 이상`, group: '매입 규칙' },
-      { key: 'threshold', label: '검증 정족수', value: P.threshold, unit: '자리', display: '3자리 중 2 · 입항 확정에는 자리 0(운영자) 필수', group: '매입 규칙' },
+      { key: 'threshold', label: '검증 정족수', value: P.threshold, unit: '자리', display: '3자리 중 2, 입항 확정에는 자리 0(운영자) 필수', group: '매입 규칙' },
       { key: 'bankChargeMax', label: '은행 수수료 허용폭', value: P.bankChargeMax / 1e6, unit: 'US$', display: '$30과 액면의 0.5% 중 작은 쪽', group: '정산' },
       { key: 'reserveBps', label: '상환 때 준비금 적립', value: P.reserveBps, unit: 'bps', display: pct(P.reserveBps) + '(액면 기준)', group: '정산' },
       { key: 'supplierHoldBps', label: '업체 유보금', value: P.supplierHoldBps, unit: 'bps', display: pct(P.supplierHoldBps) + '(액면 기준)', group: '정산' },
@@ -272,6 +276,7 @@ export class MockApi implements Api {
       fields: {
         permitNoMasked: masked, bizRegNo: input.bizRegNo, entryNo: input.entryNo, vesselName: input.vesselName, nationality: input.nationality,
         totalFace: money(total), master: input.master,
+        ...(input.callSign?.trim() ? { callSign: input.callSign.trim().toUpperCase().slice(0, 16) } : {}),
         ...(input.permitDate && /^\d{4}-\d{2}-\d{2}$/.test(input.permitDate) ? { permitDate: input.permitDate } : {}),
         ...(input.loadingDone === 'yes' || input.loadingDone === 'no' ? { loadingDone: input.loadingDone } : {}),
       },
@@ -296,6 +301,9 @@ export class MockApi implements Api {
       return this.write(() => this.c.repay(this.roleId, fp, amt, Number(body.paidOn ?? this.c.now()), chg), fp);
     }
     if (path === 'verify' && body.review && typeof body.review === 'object') return this.verifyWithReview(fp, body.review as ReviewInput);
+    if (isExtPath(path)) {
+      return Promise.resolve(this.offFail('FeatureOff', '오프라인 모의에서는 7회차 추가 설정의 명령을 흉내 내지 않습니다.', '실제 서버(HJ_CONFIG_EXT)로 보세요.'));
+    }
     return this.write(() => this.c.run(PATH_TO_ACTION[path], this.roleId, fp, body), fp);
   }
 
@@ -317,7 +325,7 @@ export class MockApi implements Api {
   }
   private reviewer(): string | null {
     const r = this.c.role(this.roleId);
-    return r && r.kind === 'attestor' && (r.attestorIndex === 1 || r.attestorIndex === 2) ? null : '점검표와 보완 요청은 심사 담당(자리 1·2)이 합니다.';
+    return r && r.kind === 'attestor' && (r.attestorIndex === 1 || r.attestorIndex === 2) ? null : '점검표와 보완 요청은 심사 담당(자리 1, 2)이 합니다.';
   }
   private offFail(code: string, message: string, hint?: string): { ok: false; error: { code: string; message: string; hint?: string } } {
     return { ok: false, error: { code, message, ...(hint ? { hint } : {}) } };
@@ -332,7 +340,7 @@ export class MockApi implements Api {
   private checksText(c: ReviewChecks, m: boolean | null) {
     const L: [keyof ReviewChecks, string][] = [['q2', '②'], ['q3', '③'], ['q5', '⑤'], ['q7', '⑦'], ['ext', '외부 양도']];
     const done = L.filter(([k]) => c[k]).map(([, l]) => l); const miss = L.filter(([k]) => !c[k]).map(([, l]) => l);
-    return `${done.length ? '확인 ' + done.join('·') : '확인 없음'}${miss.length ? ' · 미확인 ' + miss.join('·') : ''}${m === null ? '' : m ? ' · 허가 지문 같음' : ' · 허가 지문 다름'}`;
+    return `${done.length ? '확인 ' + done.join(', ') : '확인 없음'}${miss.length ? ', 미확인 ' + miss.join(', ') : ''}${m === null ? '' : m ? ', 허가 지문 같음' : ', 허가 지문 다름'}`;
   }
   private async verifyWithReview(fp: string, rv: ReviewInput): Promise<TxResult> {
     const who = this.roleId;
@@ -346,7 +354,7 @@ export class MockApi implements Api {
     return this.write(() => {
       const r = this.c.run('verifyDocument', who, fp, {});
       if (r.ok && n) {
-        if (empty || rv.demoReject) { const last = n.timeline[n.timeline.length - 1]; if (last) last.label += ' · 발주 회사 칸 비움: 거절을 보이려는 서명(실무에서는 서명하지 않음)'; }
+        if (empty || rv.demoReject) { const last = n.timeline[n.timeline.length - 1]; if (last) last.label += ', 발주 회사 칸 비움: 거절을 보이려는 서명(실무에서는 서명하지 않음)'; }
         const c = this.checksOf(rv);
         const m = rv.permitNo || rv.vesselId ? true : null;
         const rec = this.c.saveReview(fp, who, c, m, rv.memo);
@@ -444,10 +452,12 @@ export class MockApi implements Api {
       const memo = l.ref.replace(/[\s-]/g, '').toUpperCase();
       const byMemo = open.filter((n) => memo.includes(n.invoiceNo.replace(/[\s-]/g, '').toUpperCase()) && !used.has(n.fp));
       const amt = Number(l.amount.micro);
-      const judge = (n: MNote, how: string): MatchProposal => {
+      // 돈 보낸 회사가 계약상 채무자와 다르면 줄 이름에 "지급 대리인 확인"을 붙인다(G-044, 체인 밖)
+      const judge = (n: MNote, how: string): MatchProposal => { const p = judge0(n, how); return { ...p, label: p.label + c.rec.payerHint(n, l.remitter) }; };
+      const judge0 = (n: MNote, how: string): MatchProposal => {
         const rem = n.face - n.repaid; const allow = R.bankChargeAllowMicro(n.face, P.bankChargeMax);
         used.add(n.fp);
-        const info = { noteLabel: `${c.vessel(n.vesselKey)?.name ?? '배'} · 줄 ${n.line}`, invoiceNo: n.invoiceNo, remaining: money(rem) };
+        const info = { noteLabel: `${c.vessel(n.vesselKey)?.name ?? '배'} 줄 ${n.line}`, invoiceNo: n.invoiceNo, remaining: money(rem) };
         if (amt === rem) return { ...base, ...info, fp: n.fp, label: how, confidence: 'exact' };
         if (amt < rem && rem - amt <= allow) return { ...base, ...info, fp: n.fp, label: '은행 수수료 허용폭 안', bankCharge: money(rem - amt), confidence: 'charge', why: `모자란 $${((rem - amt) / 1e6).toLocaleString('en-US')}를 중개 은행 수수료로 봅니다(허용폭 $${(allow / 1e6).toLocaleString('en-US')})` };
         return { ...base, ...info, fp: n.fp, label: amt < rem ? `금액 다름(일부 입금, 남은 액면 $${((rem - amt) / 1e6).toLocaleString('en-US')})` : '금액 다름(액면 초과)', confidence: 'manual', why: '사람이 확인한 뒤 넣습니다. 일부 입금이면 상환으로 넣고 채권은 열린 채로 둡니다' };
@@ -455,7 +465,7 @@ export class MockApi implements Api {
       if (byMemo.length === 1) {
         const n = byMemo[0];
         if (n.debtorKey !== rk) { used.add(n.fp); return { ...base, fp: null, label: `못 찾음(적요의 송장 ${n.invoiceNo}의 채무자와 송금인이 다름)`, confidence: 'none' }; }
-        return judge(n, '금액·송장번호 일치(확인 필요)');
+        return judge(n, '금액, 송장번호 일치(확인 필요)');
       }
       const same = open.filter((n) => n.debtorKey === rk && !used.has(n.fp));
       const cand = same.filter((n) => { const rem = n.face - n.repaid; return amt === rem || (amt < rem && rem - amt <= R.bankChargeAllowMicro(n.face, P.bankChargeMax)); });
@@ -530,7 +540,7 @@ export class MockApi implements Api {
     return this.write(() => {
       const c = this.c; const r = c.role(this.roleId); const p = c.pool;
       const senior = kind === 'deposit' || kind === 'withdraw';
-      if (!r || r.kind !== (senior ? 'investor' : 'junior')) return fail('WrongRole', senior ? '선순위 예치·환매는 투자자 역할로 합니다.' : '후순위 예치·환매는 후순위 역할로 합니다.');
+      if (!r || r.kind !== (senior ? 'investor' : 'junior')) return fail('WrongRole', senior ? '선순위 예치, 환매는 투자자 역할로 합니다.' : '후순위 예치, 환매는 후순위 역할로 합니다.');
       if (!r.active) return fail('MemberInactive');
       if (!r.investorApproved) return fail('AccountFrozen');
       if (kind === 'deposit' || kind === 'junior-deposit') {
@@ -610,7 +620,7 @@ export class MockApi implements Api {
     const date = (ts: number) => { const d = new Date(today.getTime() - (c.now() - ts) / D * 86400_000); return d.toISOString().slice(0, 10); };
     const pdate = (p: (typeof rows)[number]) => { const d = (p.fields as { permitDate?: string }).permitDate; return d && /^\d{4}-\d{2}-\d{2}$/.test(d) ? d : date(p.createdTs); };
     const body = rows.map((p, i) => [String(i + 1), pdate(p), p.permitNo, String(Math.round((p.totalFace / 1e6) * 1400)), (p.totalFace / 1e6).toFixed(2), `업체 보관 폴더/${p.permitNo}.jpg 1쪽`]);
-    const note = ['선용품 선적 실적 확인서(양식 7) 초안 · 업체가 스스로 만든 정리본이며 부산항만공사의 확인·인증이 아니다 · 원본 적재허가서를 붙인다 · 시연 환율 1 USD = 1400 KRW(합성, 오프라인 모의)'];
+    const note = ['선용품 선적 실적 확인서(양식 7) 초안, 업체가 스스로 만든 정리본이며 부산항만공사의 확인, 인증이 아니다, 원본 적재허가서를 붙인다, 시연 환율 1 USD = 1400 KRW(합성, 오프라인 모의)'];
     const csv = [head, ...body, [], note].map((r) => r.map((x) => /[",\n]/.test(x) ? '"' + x.replace(/"/g, '""') + '"' : x).join(',')).join('\n') + '\n';
     return { filename: `form7-${s.id}-합성.csv`, csv };
   }

@@ -9,7 +9,7 @@
   - 앱 서버가 로컬 검증기를 띄우거나 이미 떠 있는 검증기에 붙는다.
   - 역할마다 시험 키를 만들어 `app/.data/keys/`에 둔다. 이 폴더는 저장소에 넣지 않는다.
   - 화면에서 역할을 고르면 서버가 그 역할의 키로 서명한다. 화면 맨 위에 "시연: 서버가 역할별 시험 키로 서명한다"를 늘 보인다.
-- **2단계(구현, 모의 지갑·대역 키로만 시험): 지갑 서명 모드.** 서버가 거래를 만들고 서버 수수료 키로 먼저 서명해 돌려주면, 화면이 Wallet Standard 지갑에 서명을 맡기고 서버가 내용이 같은지 본 뒤 보낸다(`app/README.md` 「지갑 서명 모드」). 실제 지갑 앱으로는 시험하지 않았다. 개발망 배포는 팀 승인 뒤에 한다.
+- **2단계(구현, 모의 지갑·대역 키로만 시험): 지갑 서명 모드.** 서버가 거래를 만들고 서버 수수료 키로 먼저 서명해 돌려주면, 화면이 Wallet Standard 지갑에 서명을 맡기고 서버가 내용이 같은지 본 뒤 보낸다(`app/README.md` 「지갑 서명 모드」). 실제 지갑 앱으로는 시험하지 않았다. 앱은 로컬 검증기에서만 돈다. 개발망에는 7회차 전의 프로그램 빌드만 올렸고(`runs/devnet-deploy-2026-12-08.txt`) 앱을 개발망에 붙이는 것은 팀 승인 뒤에 한다.
 - **선장 패스키 물품 인수 확인(구현, 체인 밖 검증).** 서버가 WebAuthn P-256 서명을 검증하고 해시 셋을 남긴다. 브라우저 가상 인증기로만 시험했다. 프로그램이 검증하는 쪽은 설계다(`docs/passkey-onchain-spec.md`).
 - **원본 파일은 서버 밖으로 나가지 않는다.** 체인에는 해시와 지문만 올라간다.
   - 허가서 사진은 화면에서 주민등록번호·주소 칸을 가린 뒤에만 올린다(기획 3.1).
@@ -24,10 +24,10 @@
 ```
 app/
   shared/types.ts     서버–화면 계약(이 문서 3절)
-  lib/                프로그램 클라이언트: 명령 35개 인코더, PDA, 계정 해독, 오류 52개 표(errors.rs에서 생성), 지문(HMAC) — flow.mjs에서 뽑아 정리
+  lib/                프로그램 클라이언트: 명령 50개 인코더, PDA, 계정 해독, 오류 69개 표(errors.rs에서 생성), 지문(HMAC) — flow.mjs에서 뽑아 정리
   server/             Node 22 + TypeScript(tsx로 실행). HTTP API, 검증기 관리, 체인 밖 저장소(node:sqlite), 파이썬 도구 호출
   web/                React + Vite + TypeScript. 역할별 화면
-  e2e/                Playwright 라이브러리 + node:test. 로컬 검증기를 띄워 화면 시험 12개 묶음을 실제로 돈다
+  e2e/                Playwright 라이브러리 + node:test. 로컬 검증기를 띄워 화면 시험 15개 묶음을 실제로 돈다
   .data/              (git 제외) 키, sqlite, 올린 파일, 검증기 원장
 ```
 
@@ -57,7 +57,11 @@ app/
 | POST | /api/notes/:fp/verify | 심사 담당 | `verify_document`(서류 대조, 채무자 확정). `review`(원본 허가번호·선박 번호·점검표)를 받아 허가 지문이 다르거나 보완 요청이 열려 있으면 409 |
 | POST | /api/notes/:fp/advance | 매입 금융회사 | `advance`(프로그램이 요구하는 업체 서명은 서버의 업체 시험 키로) |
 | POST | /api/notes/:fp/payment | 업체 | `record_payment`(금융 없는 채권의 수금 신고) |
-| POST | /api/notes/:fp/attest-paid | 심사 담당 | `attest_paid` |
+| POST | /api/notes/:fp/attest-paid | 심사 담당 | `attest_paid`. 본문에 `paidOn`(은행 입금일)이 있으면 `attest_paid_on` |
+| POST | /api/notes/:fp/debtor-key | 심사 담당(자리 1·2) | `set_debtor_key`(추가 설정 `debtor_key_by_financier`에서만). 매입 금융회사 키 `.data/keys/financier-hmac.key`(0600)로 발주 회사 지문을 만든다 |
+| POST | /api/notes/:fp/consent-short | 업체 | `consent_settle_short`(추가 설정 `require_supplier_consent`에서만) |
+| POST | /api/notes/:fp/question-doc · /attest-question · /approve · /revoke-approval · /no-finance · /hold · /clear-hold | 명령의 서명자대로(업체, 서류 대조 자리, 매입 금융회사) | 7회차 P2: `attach_question_doc` · `attest_question` · `approve_purchase` · `revoke_purchase_approval` · `mark_no_finance` · `set_hold` · `clear_hold`(켜지 않은 칸은 `FeatureOff`). 화면은 없다 |
+| POST | /api/notes/:fp/buyback · /book-debt · /recover | 매입 금융회사 | 7회차 P3: `receive_buyback`(업체 서명은 서버의 업체 시험 키로) · `book_supplier_debt`(추가 설정 `debt_offset`에서만) · `recover_written_off`(은행 입금은 시험 민트 발행으로 흉내). 화면은 없다 |
 | POST | /api/notes/:fp/overdue | 누구나(조건) | `mark_overdue` |
 | POST | /api/notes/:fp/dispute | 심사 담당 | `open_dispute` |
 | POST | /api/notes/:fp/resolve · /cancel · /dismiss | 매입 금융회사 | `resolve_dispute` · `cancel_unadvanced` · `dismiss_unadvanced_dispute` |
@@ -70,6 +74,14 @@ app/
 | POST | /api/vessels/:key/departure | 운영자·심사 담당 | 출항 서명 `attest_departure` |
 | POST | /api/vessels/:key/public-calls | 운영자 | 합성 공개 입항 기록 한 줄 넣기 / 출항 시각 넣기(시연, 체인 밖) |
 | GET | /api/alerts/arrival[?vessel=] | 누구나 | 입항 경보(체인 이벤트 `ArrivalAlert`) |
+| POST | /api/public-calls/import | 운영자 | PORT-MIS 내려받기 가져오기(줄마다 실제·합성. 체인 밖) |
+| GET | /api/public-calls/imported | 누구나 | 가져온 줄. 실제 줄은 체류 시간만 |
+| GET | /api/public-calls/match[?window=] | 누구나 | 대조 후보와 이유(`tools/portcall_match.py`). 서명은 하지 않는다 |
+| GET | /api/public-calls/source | 누구나 | 실제 줄의 출처(실시간·파일 갱신)와 마지막 갱신 시각 |
+| POST | /api/public-calls/refresh | 운영자 | 지금 갱신(키가 없거나 실패하면 파일 갱신) |
+| POST | /api/sources/own-alerts | 업체 | 자기 장부의 입항 경보(체인 밖) |
+| GET | /api/alerts/debtor | 매입 금융회사 | 채무자 단위 경보(체인 밖) |
+| GET | /api/alerts/berth[?days=] | 매입 금융회사·운영자 | 선석 배정 단계 경보(합성 선석 표) |
 | GET | /api/debtors · /api/debtors/:key | 누구나 | 채무자 그룹 이력(`DebtorView`) |
 | POST | /api/pool/deposit · /withdraw | 투자자 | `deposit` · `withdraw` |
 | POST | /api/pool/junior-deposit · /junior-withdraw | 후순위 | `junior_deposit` · `junior_withdraw` |
@@ -77,6 +89,7 @@ app/
 | POST | /api/suppliers/:pubkey/release-reserve | 매입 금융회사·그 업체 | `release_supplier_reserve` |
 | POST | /api/members | 매입 금융회사 | `register_member` · `set_member_active` · `set_investor_approved` |
 | POST | /api/admin/pause | 매입 금융회사 | `set_paused` |
+| POST | /api/admin/withdraw-fees | 매입 금융회사 | `withdraw_fees`(추가 설정 `fee_recipient`에서만, 그 수령인의 달러 계좌로) |
 | GET | /api/review/metrics | 누구나 | 심사 운영 지표(체인 밖) |
 | POST | /api/review/:fp/permit-check · /checks | 심사 담당 | 허가 지문 다시 맞추기, 점검표(②③⑤⑦·외부 양도) 저장(체인 밖) |
 | POST | /api/review/:fp/supplements · /supplements/:id/answer | 심사 담당 · 업체 | 보완 요청과 업체 회신(체인 밖) |
@@ -89,6 +102,14 @@ app/
 | GET | /api/public/real-record | 누구나 | 실제 기록 한 줄(시연선 V-01, 체류 시간만) |
 | GET | /api/registry | 누구나 | 공용 등록부(설계 시연) 상태 |
 | POST | /api/registry/claim · /release | 누구나(합성 금융회사 키) | 등록부 잡기·놓기. 항적의 선지급과 이어져 있지 않다 |
+| GET | /api/records/score-history · /records/vessel/:key | 누구나 | 점수 이력(거래 뒤 바뀐 때만 남긴 체인 밖 기록), 배의 당사자(신고 대리점·선주·계약 채무자)와 기항 줄의 출처·기준 시각·식별자·못 맞춘 까닭 |
+| GET·POST | /api/records/kyc · /records/debtor/:key · /records/group-basis/:key | 매입 금융회사 쪽(공개는 날짜만) | 채무자 고객확인(채무자당 한 번)과 그룹 근거. 체인 밖, 막지 않고 표시만 |
+| GET·POST | /api/records/consent/:fp · /records/credit/:fp · /records/parties/:fp | 그 채권의 업체·매입 금융회사 쪽 | 감액 종결 업체 동의(없으면 화면이 단추를 막음), 등록 연체정보 기록(만기 뒤 90일), 다섯 이름 |
+| GET·POST | /api/records/views/:fp · /records/biz-check/:fp · /records/measures | 매입 금융회사 쪽 | 서류 첫 열람 시각, ⑥ 해시 ↔ 회원 등록 해시, 측정 세 지표 |
+| GET·POST | /api/records/debtor-cases · /records/debtor-case/:key | 매입 금융회사 쪽 | 돈을 내는 쪽 여섯 경우(기획 4.3절)와 그 근거. 공개 목록의 경우 칸·거르기는 이 쪽에만 |
+| GET·POST | /api/records/account-consent | 그 업체·매입 금융회사 쪽(적기는 업체나 관리자) | 수납 계좌 조회 동의(날짜·범위). 없으면 은행 대조 상환 단추 옆에 경고(막지 않음) |
+| GET | /api/records/invoice-versions/:fp | 그 채권의 업체·매입 금융회사 쪽 | 송장 판본: 같은 업체·같은 송장번호의 채권을 등록 순서로, 취소 사유·앞뒤 송장 파일 해시·현재 판본 |
+| GET·DELETE | /api/masters/:key | 매입 금융회사 쪽(지우기는 관리자) | 배의 선장 이름 보기·지우기(체인 키는 남음) |
 | GET | /api/events | 누구나 | 서버 보낸 이벤트(SSE). 거래가 들어가면 채권·풀이 바뀌었다고 알린다 |
 | GET·POST | /api/demo/scene | 시연 | 시연 장면 상태 / 세우기(`{ fresh }`면 원장을 새로 시작) |
 | POST | /api/demo/reset · /api/demo/seed | 시연 | 원장 새로 시작, 합성 배·입항·채무자·업체 넣기 |
@@ -147,8 +168,10 @@ app/
 - 공용 등록부 시연은 `registry.so` 를 검증기에 함께 올릴 때만 돈다. 선지급과 연결 안 됨.
 - 실제 기록 한 줄은 체류 시간만 낸다. 날짜·선석·선명·대리점은 내보내지 않는다.
 - demo/reset 과 `demo/scene` 의 `fresh` 는 서버가 띄운 검증기일 때만 된다.
-- 클라이언트(`app/lib`)는 명령 35개(`write_down_worthless` 포함)와 오류 52개, 공용 등록부 명령을 덮는다. 오류 표는 `errors.rs` 에서 만든다(`npm run gen`).
-- 시험: lib 단위 85개, API 30개(실제 검증기. `api` 7, `bundles` 7, `gate1` 6, `s3-public` 4, `scene` 1, `signing` 5).
+- 클라이언트(`app/lib`)는 명령 50개(`write_down_worthless`와 7회차 추가 설정 명령 열다섯 포함)와 오류 69개, 공용 등록부 명령을 덮는다. 오류 표는 `errors.rs` 에서 만든다(`npm run gen`).
+- 체인 밖 기록(`records.ts`): 점수 이력, 고객확인·그룹 근거, 감액 종결 업체 동의, 등록 연체정보, 다섯 이름(은행 대조 줄에 "지급 대리인 확인"), 선장 이름 지우기, 서류 첫 열람, ⑥ 해시 대조, 채무자 여섯 경우, 수납 계좌 조회 동의, 송장 판본(체인 상태와 감사 줄에서 읽어 엮음), 측정 세 지표. 프로그램은 이 칸을 읽지 않는다. 회원 등록 때 합성 업체의 사업자등록번호 해시를 `id_hash` 로 넣는다.
+- 합성 자료(`HJ_SEED_HISTORY=1`) 끝에 합성선 S-07 재입항으로 입항 경보 한 건을 만든다(`seedAlert.ts`). 실제 배 V-01 에는 넣지 않는다.
+- 시험: lib 단위 105개, API 55개(실제 검증기. `api` 7, `bundles` 7, `gate1` 6, `records` 15, `s3-public` 4, `scene` 1, `signing` 5, `sources` 6, `ext-p1` 4: P1 둘, P2 하나, P3 하나).
 - 지갑 서명 모드(`server/src/walletTx.ts`, `walletScope.ts`): 지갑 모드 요청은 AsyncLocalStorage 로 고른 역할의 서명자를 지갑 자리로 바꾸고, `Chain.send` 가 거래를 보내는 대신 수수료 키로 먼저 서명한 거래를 202 로 돌려준다. 기존 명령 코드(`ops.ts`)는 그대로다. `/api/tx/submit` 은 메시지가 같은지 보고(`TxMismatch`) 지갑 서명만 옮겨 붙인다.
 - 선장 패스키(`server/src/passkey.ts`): 등록·인수 확인을 `@simplewebauthn/server` 로 검증, 도전값 한 번 쓰기, 같은 확인 응답 거절. 사전 컴파일 명령은 `lib/src/secp256r1.ts`.
 - 남은 것: 실제 지갑 앱으로 시험하기, 패스키 서명의 프로그램 검증(설계).
@@ -160,4 +183,5 @@ app/
 - 더한 표시: 채권 목록의 "입금 미확인" 칩과 거르기, 채권 화면의 연결표 한 줄(④는 늘 미확인), 배 화면의 같은 배 다음 송장 값과 입항 경보·출항 서명, 풀 화면의 시범 풀 손실표(모의)·후순위 예치와 준비금 적립 나누기·값 0인 지분 정리·늦게 반영한 상환 건수, 공개 화면의 업체 이름 가림. 합성 자료의 송장 수신인은 대부분 발주 회사다.
 - 심사 화면: 허가 지문 다시 맞추기, ②③ "사본 대조 · 세관 확인 아님", ⑦·외부 양도 점검표(체인 밖), 빈 발주 회사 칸은 서명 막음("그래도 보내서" 시연만), 보완 요청 왕복. 매입 금융회사 화면: 매입 보류·보완 대기 표시, 은행 내역은 미리 고르지 않고 줄마다 확인.
 - 업체 화면: 표 한 줄 붙여넣기(칸 출처 표시), 등록 뒤 양식 7 한 행 미리보기, 장부 맞춰 보기(체인 밖, 점수에 안 들어감), 시연 측정(시연에서 잰 값이고 줄인 시간을 뜻하지 않는다).
-- e2e(`npm run e2e`): 새 원장으로 검증기와 서버를 e2e 포트에 띄우고 열두 파일을 돈다. `01-happy`(허가서 → 닫힘), `02-rejections`(거절 네 가지), `03-mobile`(390px 마법사), `11-demo-scene`, `21-review`, `3a-public-registry`, `41-supplier-paste`, `42-supplier-ledger`, `51-wallet-sign`(모의 지갑), `52-captain-passkey`(가상 인증기), `81-receivables`(외상 장부·양도 통지서·입금 미배분), `82-bundles-mock`(같은 화면을 모의로). 모의 모드 점검 스크립트 2개(`smoke`, `smoke:public`)는 서버 없이 같은 화면을 눌러 본다.
+- 체인 밖 기록 화면: 채권 화면의 상태 세 가지(입금 미확인은 업체·매입 금융회사 쪽만, 만기 경과, 등록 연체정보), 감액 종결 업체 동의(업체 서명 명령은 설계), 다섯 이름, 송장 판본, 심사 한 장 인쇄. 배 화면의 당사자·기항 줄 대조·점수 이력·선장 이름. 채무자 화면의 고객확인·그룹 근거·계약 채무자인 배("대리점이 같다는 것만으로 채권 열람·경보·한도 변경을 하지 않습니다"). 심사 화면의 ⑪ 등록기호와 공개 기록 호출부호, ⑥ 해시 대조, 서류별 발행·제시·열람. 다음 송장 표의 "규칙상 매입 가능 · C등급 · 미결 연체 n건". 측정 화면의 세 지표. 채무자 화면의 돈을 내는 쪽 분류와 공개 목록의 경우 거르기(매입 금융회사 쪽만). 업체 대시보드의 수납 계좌 조회 동의와 은행 대조 화면의 동의 없음 경고.
+- e2e(`npm run e2e`): 새 원장으로 검증기와 서버를 e2e 포트에 띄우고 열다섯 파일을 돈다. `71-records`(감액 종결 동의 → 감액 종결, 세 상태, 다섯 이름, 선장 이름 지우기, 고객확인), `72-wizard-sample`(390px 합성 값 S-08 등록 뒤에도 시연 장면 그대로)을 더했다. `01-happy`(허가서 → 닫힘), `02-rejections`(거절 네 가지), `03-mobile`(390px 마법사), `11-demo-scene`, `21-review`, `3a-public-registry`, `41-supplier-paste`, `42-supplier-ledger`, `51-wallet-sign`(모의 지갑), `52-captain-passkey`(가상 인증기), `81-receivables`(외상 장부·양도 통지서·입금 미배분), `82-bundles-mock`(같은 화면을 모의로), `91-sources`. 모의 모드 점검 스크립트 2개(`smoke`, `smoke:public`)는 서버 없이 같은 화면을 눌러 본다.

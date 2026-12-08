@@ -12,9 +12,9 @@ export function plannedSteps(n: NoteX): Planned[] {
   switch (n.status) {
     case 'registered': {
       const out: Planned[] = [];
-      if (!n.receiptAttached && votes < 2) out.push({ who: '업체', what: '인수증(선장 서명·본선 스탬프)을 붙입니다' });
+      if (!n.receiptAttached && votes < 2) out.push({ who: '업체', what: '인수증(선장 서명, 본선 스탬프)을 붙입니다' });
       if ((n.review?.openSupplements ?? 0) > 0) out.push({ who: '업체', what: `보완 요청 ${n.review!.openSupplements}건: 서류를 고쳐 다시 내고 회신합니다(체인 밖)` });
-      if (votes < 2) out.push({ who: '심사 담당', what: `두 사람이 원본과 대조해 서명합니다 · 지금 ${votes}/2` });
+      if (votes < 2) out.push({ who: '심사 담당', what: `두 사람이 원본과 대조해 서명합니다, 지금 ${votes}/2` });
       if (votes >= 2 && !n.debtor.confirmed) {
         out.push({ who: '매입 금융회사', what: '발주 회사 칸이 비어 사지 않습니다. 이 줄을 취소하고 업체가 칸을 채워 다시 올립니다' });
         return out;
@@ -37,7 +37,7 @@ export function plannedSteps(n: NoteX): Planned[] {
         n.impaired
           ? { who: '매입 금융회사', what: '만기와 유예가 지나 연체 원금에 넣었습니다. 입금 반영 기간이 끝나면 연체 표시를 합니다. 그 전에 입금이 들어오면 상환을 넣습니다' }
           : { who: '채무자', what: n.dueInDays !== undefined && n.dueInDays < 0 ? '만기가 지났습니다. 입금을 기다립니다' : '만기에 송금합니다' },
-        { who: '매입 금융회사', what: '은행 내역과 맞춰 금고에 상환을 넣습니다(입금일로 제때·지연을 셉니다)' },
+        { who: '매입 금융회사', what: '은행 내역과 맞춰 금고에 상환을 넣습니다(입금일로 제때, 지연을 셉니다)' },
         { who: '체인', what: '수수료 → 준비금 → 업체 몫으로 나누고 닫습니다' },
       ];
     case 'overdue':
@@ -47,7 +47,7 @@ export function plannedSteps(n: NoteX): Planned[] {
     case 'disputed':
       return [{ who: '매입 금융회사', what: '분쟁을 판정합니다(인용이면 취소, 기각이면 이전 상태)' }];
     case 'repaid':
-      if (n.advance.usd === 0 && n.paidVotes.length < 2) return [{ who: '심사 담당', what: `은행 입금을 확인하고 입금 확인 서명을 합니다 · 지금 ${n.paidVotes.length}/2` }];
+      if (n.advance.usd === 0 && n.paidVotes.length < 2) return [{ who: '심사 담당', what: `은행 입금을 확인하고 입금 확인 서명을 합니다, 지금 ${n.paidVotes.length}/2` }];
       return [];
     default:
       return [];
@@ -73,7 +73,7 @@ export function Wake({ items, plan, now, spd, txHref }: { items: TimelineItem[];
           <div className="wt">{chainTime(it.ts)}<span>{relDays(it.ts, now, spd)}</span></div>
           <div className="wm"><b aria-hidden="true" /></div>
           <div className="wb">
-            <div className="l">{it.ok ? '' : '거절 · '}{it.label}</div>
+            <div className="l">{it.ok ? '' : '거절, '}{it.label}</div>
             <div className="m">
               <span>{SHORT[it.role] ?? it.role}</span>
               {it.tx && (txHref?.(it.tx)

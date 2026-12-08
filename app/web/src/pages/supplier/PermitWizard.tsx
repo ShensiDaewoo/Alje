@@ -14,10 +14,10 @@ import { PasteRow, matchVessel, type PasteKey } from './PasteRow';
 
 type Line = { id: number; line: string; debtorName: string; face: string; dueDays: string; recipient: 'buyer' | 'owner' | 'charterer'; invoiceNo: string };
 type Fields = {
-  permitNo: string; bizRegNo: string; entryNo: string; vesselName: string; nationality: string; totalUsd: string;
+  permitNo: string; bizRegNo: string; entryNo: string; callSign: string; vesselName: string; nationality: string; totalUsd: string;
   masterTitle: string; masterName: string; receivedAt: string; stamp: boolean; permitDate: string; loadingDone: '' | 'yes' | 'no';
 };
-const EMPTY: Fields = { permitNo: '', bizRegNo: '', entryNo: '', vesselName: '', nationality: '', totalUsd: '', masterTitle: '선장', masterName: '', receivedAt: '', stamp: false, permitDate: '', loadingDone: '' };
+const EMPTY: Fields = { permitNo: '', bizRegNo: '', entryNo: '', callSign: '', vesselName: '', nationality: '', totalUsd: '', masterTitle: '선장', masterName: '', receivedAt: '', stamp: false, permitDate: '', loadingDone: '' };
 /** 칸의 출처(B-021): 붙여 넣음 · 손으로 넣거나 고침 · 합성 값 */
 type Origin = 'pasted' | 'typed' | 'synthetic';
 const ORIGIN_LABEL: Record<Origin, string> = { pasted: '가져옴', typed: '새로 넣음', synthetic: '합성' };
@@ -89,7 +89,7 @@ export function PermitWizard() {
     const label = v?.label ?? 'S-08';
     setF({
       permitNo: `2026-030C${n}-01-${tail}`, bizRegNo: role?.id === 'supplierB' ? '000-00-00022(합성)' : '000-00-00011(합성)',
-      entryNo: `2026-${n}-SYN`, vesselName: v?.name ?? `합성선 ${label}`, nationality: v?.flag ?? '라이베리아', totalUsd: '8000', masterTitle: '선장',
+      entryNo: `2026-${n}-SYN`, callSign: v?.calls?.find((c) => c.publicRecord?.callSign)?.publicRecord?.callSign ?? '', vesselName: v?.name ?? `합성선 ${label}`, nationality: v?.flag ?? '라이베리아', totalUsd: '8000', masterTitle: '선장',
       masterName: `MASTER ${label}(합성)`, receivedAt: '', stamp: true, permitDate: '', loadingDone: '',
     });
     setOrigin(Object.fromEntries((Object.keys(EMPTY) as (keyof Fields)[]).map((k) => [k, 'synthetic'])));
@@ -122,6 +122,7 @@ export function PermitWizard() {
         maskConfirmed: !!mask,
         ...(f.permitDate ? { permitDate: f.permitDate } : {}),
         ...(f.loadingDone ? { loadingDone: f.loadingDone } : {}),
+        ...(f.callSign.trim() ? { callSign: f.callSign.trim() } : {}),
       });
       setPermitRes(pr);
     }
@@ -167,7 +168,7 @@ export function PermitWizard() {
         {step > 1 && usedSynthetic.current && <span className="wiz-syn m-only">합성 견본</span>}
         
       </div>
-      <p className="wiz-sub m-only">{['부산항 외항선 적재허가서의 칸을 옮겨 적습니다.', '원본은 브라우저 밖으로 나가지 않습니다. 주민등록번호·주소 칸을 검은 상자로 덮으세요.', '송장 수신인과 액면을 줄마다 적습니다.', '보내기 전에 내용을 확인합니다.'][step - 1]}</p>
+      <p className="wiz-sub m-only">{['부산항 외항선 적재허가서의 칸을 옮겨 적습니다.', '원본은 브라우저 밖으로 나가지 않습니다. 주민등록번호, 주소 칸을 검은 상자로 덮으세요.', '송장 수신인과 액면을 줄마다 적습니다.', '보내기 전에 내용을 확인합니다.'][step - 1]}</p>
 
 
       {/* 1. 서식 칸 */}
@@ -178,14 +179,15 @@ export function PermitWizard() {
           <div className="cell key c-full"><Fld origin={origin.permitNo} id="permitNo" no="①" label="신청번호(허가번호)" value={f.permitNo} onChange={set('permitNo')} err={touched ? errs.permitNo : undefined} mono placeholder="예: 2026-030C0123-01-00042" help="채권 지문의 재료입니다. 같은 허가 줄은 두 번 올라가지 않습니다" /></div>
           <div className="cell"><Fld origin={origin.bizRegNo} id="bizRegNo" no="⑥" label="사업자등록번호" value={f.bizRegNo} onChange={set('bizRegNo')} err={touched ? errs.bizRegNo : undefined} mono placeholder="예: 000-00-00000" help="회원 확인용. 심사 담당이 대조합니다" /></div>
           <div className="cell key"><Fld origin={origin.entryNo} id="entryNo" no="⑨" label="최종입항신고번호" value={f.entryNo} onChange={set('entryNo')} err={touched ? errs.entryNo : undefined} mono help="그 배의 그 기항을 가리킵니다. 공개 입항 기록과 맞춥니다" /></div>
+          <div className="cell"><Fld origin={origin.callSign} id="callSign" no="⑪" label="등록기호(호출부호, 선택)" value={f.callSign} onChange={set('callSign')} mono placeholder="SYN3X" help="심사 담당이 공개 입항 기록의 호출부호와 나란히 봅니다" /></div>
           <div className="cell key">
             <Fld origin={origin.vesselName} id="vesselName" no="⑩" label="선명" value={f.vesselName} onChange={set('vesselName')} err={touched ? errs.vesselName : undefined} list="vessel-list" placeholder="예: 합성선 S-03" />
             <datalist id="vessel-list">{vessels.map((v) => <option key={v.key} value={v.name ?? v.label} />)}</datalist>
             {vessel && (
               <div className="small" style={{ marginTop: 6 }}>
                 {vessel.sanctionListed
-                  ? <span className="chip bad">제재 명단 · 등록 거절</span>
-                  : <span className={`chip ${vessel.callsConfirmed >= 2 ? 'info' : 'warn'}`}>확정 기항 {vessel.callsConfirmed}회{vessel.callsConfirmed < 2 ? ' · 선지급은 2회부터' : ''}</span>}
+                  ? <span className="chip bad">제재 명단, 등록 거절</span>
+                  : <span className={`chip ${vessel.callsConfirmed >= 2 ? 'info' : 'warn'}`}>확정 기항 {vessel.callsConfirmed}회{vessel.callsConfirmed < 2 ? ', 선지급은 2회부터' : ''}</span>}
                 {' '}<span className="sub">제재 심사 {realAgo(vessel.screenedAsOf, chainNow())}(실제 시간)</span>
               </div>
             )}
@@ -215,18 +217,18 @@ export function PermitWizard() {
         </div>
         </div>
         <div className="wiz-extra">
-          <Sec title="더 적을 칸(선택)" meta="세관 기재란 · 표 붙여넣기" />
+          <Sec title="더 적을 칸(선택)" meta="세관 기재란, 표 붙여 넣기" />
           <div className="form-sheet extra">
           <div className="cell c-web">
             <div className="field">
-              <label htmlFor="permitDate">허가일자 <span className="sub" style={{ fontWeight: 400 }}>(세관 기재란 · 선택)</span>{origin.permitDate && <OriginTag o={origin.permitDate} />}</label>
+              <label htmlFor="permitDate">허가일자 <span className="sub" style={{ fontWeight: 400 }}>(세관 기재란, 선택)</span>{origin.permitDate && <OriginTag o={origin.permitDate} />}</label>
               <input id="permitDate" className="input" type="date" value={f.permitDate} onChange={set('permitDate')} />
               <span className="help">양식 7의 적재 허가 일자로 씁니다. 비우면 허가서를 올린 날로 적습니다.</span>
             </div>
           </div>
           <div className="cell c-web">
             <div className="field">
-              <label htmlFor="loadingDone">적재완료여부 <span className="sub" style={{ fontWeight: 400 }}>(세관 기재란 · 선택)</span></label>
+              <label htmlFor="loadingDone">적재완료여부 <span className="sub" style={{ fontWeight: 400 }}>(세관 기재란, 선택)</span></label>
               <select id="loadingDone" className="select" value={f.loadingDone} onChange={(e) => { touch(); setOrigin((o) => ({ ...o, loadingDone: 'typed' })); setF((x) => ({ ...x, loadingDone: e.target.value as Fields['loadingDone'] })); }}>
                 <option value="">적지 않음</option><option value="yes">완료로 적힘</option><option value="no">미완료로 적힘</option>
               </select>
@@ -270,7 +272,7 @@ export function PermitWizard() {
               )}
             </span>
             <span className={`small ${sum > total ? '' : 'sub'}`} style={sum > total ? { color: 'var(--bad)', fontWeight: 600 } : undefined}>
-              <span className="web-only">줄 액면 합계 <b className="num">{usd(sum)}</b> / 허가 금액합계 <b className="num">{usd(total)}</b></span><span className="m-only linesum"><b className="num">합계 USD {sum.toLocaleString('en-US')}</b><span className="num">허가 금액합계 USD {total.toLocaleString('en-US')}</span></span>{sum > total ? ' · 넘으면 프로그램이 거절합니다(PermitOverAllocated)' : ''}
+              <span className="web-only">줄 액면 합계 <b className="num">{usd(sum)}</b> / 허가 금액합계 <b className="num">{usd(total)}</b></span><span className="m-only linesum"><b className="num">합계 USD {sum.toLocaleString('en-US')}</b><span className="num">허가 금액합계 USD {total.toLocaleString('en-US')}</span></span>{sum > total ? ', 넘으면 프로그램이 거절합니다(PermitOverAllocated)' : ''}
             </span>
           </div>
         </div>
@@ -286,15 +288,16 @@ export function PermitWizard() {
           <Panel title="보내는 것">
             <dl className="kv">
               <dt>① 신청번호</dt><dd className="mono">{f.permitNo}</dd>
-              <dt>⑩ 선명 · ⑬ 국적</dt><dd>{vessel?.name ?? f.vesselName} · {f.nationality}</dd>
+              <dt>⑩ 선명, ⑬ 국적</dt><dd><span className="kv-item">{vessel?.name ?? f.vesselName}</span><span className="kv-item">{f.nationality}</span></dd>
               <dt>⑨ 최종입항신고번호</dt><dd className="mono">{f.entryNo}</dd>
+              {f.callSign && <><dt>⑪ 등록기호</dt><dd className="mono">{f.callSign}</dd></>}
               <dt>금액합계</dt><dd className="num">{usd(total)}</dd>
-              <dt>선장 확인란</dt><dd>{f.masterTitle} {f.masterName} · 스탬프 {f.stamp ? '있음' : '없음'}</dd>
-              <dt>가린 사진</dt><dd>{mask ? <span className="row" style={{ gap: 8 }}><img src={mask.dataUrl} alt="보낼 가린 사진" style={{ width: 56, border: '1px solid var(--line)', borderRadius: 3 }} /><span className="small">{(mask.bytes / 1024).toFixed(0)}KB · <code>{short(mask.sha256, 8, 4)}</code></span></span> : <span style={{ color: 'var(--bad)' }}>없음</span>}</dd>
-              <dt>송장 줄</dt><dd>{lines.map((l) => <div key={l.id} className="small">줄 {l.line} · {l.debtorName || '발주 회사 칸 비움'} · <span className="num">{usd(num(l.face))}</span> · {l.dueDays}일</div>)}</dd>
+              <dt>선장 확인란</dt><dd><span className="kv-item">{f.masterTitle} {f.masterName}</span><span className="kv-item">스탬프 {f.stamp ? '있음' : '없음'}</span></dd>
+              <dt>가린 사진</dt><dd>{mask ? <span className="kv-pic"><img src={mask.dataUrl} alt="보낼 가린 사진" style={{ width: 56, border: '1px solid var(--line)', borderRadius: 3 }} /><span><span className="kv-item">{(mask.bytes / 1024).toFixed(0)}KB</span><code className="kv-item">{short(mask.sha256, 8, 4)}</code></span></span> : <span style={{ color: 'var(--bad)' }}>없음</span>}</dd>
+              <dt className="kv-wide">송장 줄</dt><dd className="kv-wide"><ul className="kv-lines">{lines.map((l) => <li key={l.id}><span className="kl-who">{l.debtorName || '발주 회사 칸 비움'}</span><span className="kl-amt num">{usd(num(l.face))}</span><span className="kl-due">만기 {l.dueDays}일</span></li>)}</ul></dd>
               {f.permitDate && <><dt>허가일자</dt><dd>{f.permitDate}</dd></>}
-              {f.loadingDone && <><dt>적재완료여부</dt><dd>{f.loadingDone === 'yes' ? '완료로 적힘' : '미완료로 적힘'} <span className="sub small">(업체가 적은 값 · 미확인)</span></dd></>}
-              <dt>칸 출처</dt><dd className="small" data-testid="origin-counts">가져온 칸 {originCount('pasted')} · 새로 넣은 칸 {originCount('typed')}{originCount('synthetic') ? ` · 합성 값 ${originCount('synthetic')}` : ''}</dd>
+              {f.loadingDone && <><dt>적재완료여부</dt><dd>{f.loadingDone === 'yes' ? '완료로 적힘' : '미완료로 적힘'} <span className="sub small">(업체가 적은 값, 미확인)</span></dd></>}
+              <dt>칸 출처</dt><dd data-testid="origin-counts"><span className="kv-item">가져온 칸 {originCount('pasted')}</span><span className="kv-item">새로 넣은 칸 {originCount('typed')}</span>{originCount('synthetic') ? <span className="kv-item">합성 값 {originCount('synthetic')}</span> : null}</dd>
             </dl>
           </Panel>
           <Panel title="어디에 남나">
@@ -321,9 +324,9 @@ export function PermitWizard() {
             </ul>
             {measured && (
               <p className="small" style={{ marginTop: 8 }} data-testid="measured">
-                등록을 마치는 데 걸린 시간 <b>{mmss(measured.ms)}</b>(첫 입력부터 · 이 브라우저가 잼) <Tag kind="demo">시연 측정</Tag>
-                {measured.metrics && <span className="sub"> · 내 등록 {measured.metrics.registrations}건, 첫 완성 출력 {measured.metrics.outputs}줄</span>}
-                {measured.error && <span style={{ color: 'var(--warn)' }}> · 기록하지 못함: {measured.error}</span>}
+                등록을 마치는 데 걸린 시간 <b>{mmss(measured.ms)}</b>(첫 입력부터, 이 브라우저가 잼) <Tag kind="demo">시연 측정</Tag>
+                {measured.metrics && <span className="sub">, 내 등록 {measured.metrics.registrations}건, 첫 완성 출력 {measured.metrics.outputs}줄</span>}
+                {measured.error && <span style={{ color: 'var(--warn)' }}>, 기록하지 못함: {measured.error}</span>}
               </p>
             )}
           </Panel>
@@ -406,7 +409,7 @@ function LineCard({ l, onChange, onRemove, debtors, vesselKey, spd, err, index }
               <div className="seg recip">
                 <label><input type="radio" name={rid + 'r'} checked={l.recipient === 'buyer'} onChange={() => onChange({ ...l, recipient: 'buyer' })} />발주 법인</label>
                 <label><input type="radio" name={rid + 'r'} checked={l.recipient === 'owner'} onChange={() => onChange({ ...l, recipient: 'owner' })} />선장 및 선주</label>
-                <label><input type="radio" name={rid + 'r'} checked={l.recipient === 'charterer'} onChange={() => onChange({ ...l, recipient: 'charterer' })} />용선자·관리회사</label>
+                <label><input type="radio" name={rid + 'r'} checked={l.recipient === 'charterer'} onChange={() => onChange({ ...l, recipient: 'charterer' })} />용선자, 관리회사</label>
               </div>
             </fieldset>
             {err && <span className="err small" style={{ color: 'var(--bad)' }}>{err}</span>}
@@ -452,11 +455,11 @@ function QuoteBox({ quote, loading, error }: { quote: Quote | null; loading: boo
           {annual !== null && (
             <p className="small" style={{ marginTop: 4 }} data-testid="quote-annual">
               60일에 갚을 때 업체 비용 연 환산 <b className="num">{annual.toFixed(1)}%</b>
-              <span className="sub"> · (수수료 {pct(quote.feeBps)} + 준비금 적립 {pct(reserveBps)}) ÷ 선지급 {pct(quote.advanceRateBps)} × 6 · 유보금 제외 · 은행 대출보다 비쌀 수 있습니다</span>
+              <span className="sub">, (수수료 {pct(quote.feeBps)} + 준비금 적립 {pct(reserveBps)}) ÷ 선지급 {pct(quote.advanceRateBps)} × 6, 유보금 제외, 은행 대출보다 비쌀 수 있습니다</span>
             </p>
           )}
-          <p className="q-note">심사 담당 두 사람의 대조가 끝나고 선지급할 때의 값입니다. 그 사이 채무자 점수가 바뀌면 예상액도 바뀝니다.</p>
-          {quote.source === 'mock' && <p className="q-syn">합성 견본 · 실제 승인 또는 지급이 아닙니다.</p>}
+          <p className="q-note">심사 담당 두 사람의 대조가 끝나고 선지급할 때의 값입니다. 그사이 채무자 점수가 바뀌면 예상액도 바뀝니다.</p>
+          {quote.source === 'mock' && <p className="q-syn">합성 견본, 실제 승인 또는 지급이 아닙니다.</p>}
         </>
       )}
     </div>

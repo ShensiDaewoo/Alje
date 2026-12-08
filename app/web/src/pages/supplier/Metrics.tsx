@@ -6,6 +6,7 @@ import { Empty, ErrorBox, Fig, Ledger, Loading, Panel, Tag } from '../../compone
 import { METRICS_NOTE, useGate1, type MetricsSummary, type SupplierMetrics } from '../../api/gate1';
 import { ApiFailure, type ApiError } from '../../api/types';
 import { useSession } from '../../lib/session';
+import { MeasuresPanel } from '../../components/Records';
 import './supplier.css';
 
 export const msLabel = (ms: number | null | undefined) => {
@@ -14,7 +15,7 @@ export const msLabel = (ms: number | null | undefined) => {
   return s >= 60 ? `${Math.floor(s / 60)}분 ${s % 60}초` : `${s}초`;
 };
 const toErr = (e: unknown): ApiError => (e instanceof ApiFailure ? e.error : { code: 'ClientError', message: String(e) });
-const second = (m: SupplierMetrics) => (m.secondMonth === null ? '아직 둘째 달 전' : `${m.secondMonth} · ${m.secondMonthOutputs ?? 0}줄`);
+const second = (m: SupplierMetrics) => (m.secondMonth === null ? '아직 둘째 달 전' : `${m.secondMonth}, ${m.secondMonthOutputs ?? 0}줄`);
 
 function useLoad<T>(fn: () => Promise<T>, deps: unknown[]) {
   const { version } = useSession();
@@ -35,19 +36,19 @@ export function SupplierMetricsPanel() {
   const { data: m, error } = useLoad(() => g.supplierMetrics(), [g]);
   if (role?.kind !== 'supplier') return null;
   return (
-    <Panel title={<>등록 시간과 사용 횟수 <Tag kind="demo">시연 측정</Tag></>} meta="체인 밖 · 이 앱이 잰 값" id="metrics">
+    <Panel title={<>등록 시간과 사용 횟수 <Tag kind="demo">시연 측정</Tag></>} meta="체인 밖, 이 앱이 잰 값" id="metrics">
       <ErrorBox error={error} />
       {!m && !error && <Loading what="측정" />}
       {m && (
         <div data-testid="supplier-metrics">
           <Ledger cols={4}>
             <Fig k="등록한 허가서" v={`${m.registrations}건`} d={m.pastedRuns ? `붙여 넣기로 시작 ${m.pastedRuns}건` : '붙여 넣기 기록 없음'} />
-            <Fig k="등록에 걸린 시간(가운데 값)" v={<span data-testid="metric-median">{msLabel(m.medianMs)}</span>} d={`마지막 ${msLabel(m.lastMs)} · 첫 입력부터 등록 성공까지`} />
+            <Fig k="등록에 걸린 시간(가운데 값)" v={<span data-testid="metric-median">{msLabel(m.medianMs)}</span>} d={`마지막 ${msLabel(m.lastMs)}, 첫 입력부터 등록 성공까지`} />
             <Fig k="첫 완성 출력" v={<span data-testid="metric-outputs">{m.outputs}줄</span>} d="송장 줄이 처음 등록된 수. 다시 보내기는 세지 않음" />
-            <Fig k="둘째 달" v={second(m)} d={`첫 달 ${m.firstMonth ?? '—'} · 내려받기 ${m.downloads}번`} />
+            <Fig k="둘째 달" v={second(m)} d={`첫 달 ${m.firstMonth ?? '—'}, 내려받기 ${m.downloads}번`} />
           </Ledger>
           {m.byMonth.length > 0 && (
-            <ul className="metric-months">{m.byMonth.map((x) => <li key={x.month}><b>{x.month}</b> 등록 {x.registrations} · 출력 {x.outputs}줄 · 내려받기 {x.downloads}</li>)}</ul>
+            <ul className="metric-months">{m.byMonth.map((x) => <li key={x.month}><b>{x.month}</b> 등록 {x.registrations}, 출력 {x.outputs}줄, 내려받기 {x.downloads}</li>)}</ul>
           )}
           <p className="tiny sub" style={{ marginTop: 8 }}>{METRICS_NOTE}{m.syntheticRuns ? ` 「합성 값 채우기」로 한 등록 ${m.syntheticRuns}건이 들어 있습니다.` : ''}</p>
         </div>
@@ -97,6 +98,7 @@ export function MeasurePage() {
               </div>
             )}
           </Panel>
+          <MeasuresPanel />
           <p className="small sub">{data.note}</p>
         </>
       )}

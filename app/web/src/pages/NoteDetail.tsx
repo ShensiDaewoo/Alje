@@ -8,7 +8,8 @@ import { Chev } from '../components/NoteList';
 import { homeOf } from '../components/Shell';
 import { ErrorBox, Fig, GradeBadge, Ledger, Loading, Panel, Spinner, StatusChip, Tag } from '../components/ui';
 import { nextStepText, plannedSteps, Wake } from '../components/Wake';
-import { LinkTable } from '../components/DemoParts';
+import { LinkTable, UnpaidChip } from '../components/DemoParts';
+import { InvoiceVersionsPanel, KycFlag, NotePartiesPanel, NoteStates, seesUnpaid, ShortConsentPanel } from '../components/Records';
 import { SevenBundleBox } from '../components/BundleLinks';
 import { readFileForUpload } from '../lib/files';
 import { chainTime, pct, relDays, short, usd } from '../lib/format';
@@ -16,7 +17,7 @@ import { useChainNow, useData, useSession } from '../lib/session';
 import { PasskeyReceiptPanel } from './captain/ReceiptPasskey';
 
 export const EVIDENCE_LABEL = ['증빙 없음(대조 전)', '서류 대조(두 사람)', '선장 서명'];
-export const RECIPIENT_LABEL = { buyer: '발주 법인', owner: '선장 및 선주', charterer: '용선자·관리회사' } as const;
+export const RECIPIENT_LABEL = { buyer: '발주 법인', owner: '선장 및 선주', charterer: '용선자, 관리회사' } as const;
 const FILE_LABEL: Record<FileRef['kind'], string> = { permit: '적재허가서(가린 사본)', po: '발주서', invoice: '송장', receipt: '인수증' };
 
 /** 체인 탐색기 주소. 로컬 검증기면 사용자 지정 RPC로 연다 */
@@ -41,8 +42,9 @@ export function NoteDetailPage({ fp }: { fp: string }) {
     return () => clearInterval(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [timeGated, spd, fp]);
-  if (error && !n) return <div className="page"><ErrorBox error={error} title="채권을 읽지 못했습니다" /></div>;
-  if (!n) return <div className="page"><Loading what="채권" /></div>;
+  if (error && (!n || n.fp !== fp.toLowerCase())) return <div className="page"><ErrorBox error={error} title="채권을 읽지 못했습니다" /></div>;
+  // 다른 채권으로 옮겨 가는 동안 앞 채권의 값(단추 포함)을 보이지 않는다. 앞 채권에 파일을 붙이는 일을 막는다
+  if (!n || n.fp !== fp.toLowerCase()) return <div className="page"><Loading what="채권" /></div>;
   const plan = plannedSteps(n);
   const next = nextStepText(n);
   const mine = role?.kind === 'supplier' && role.pubkey === n.supplier.pubkey;
@@ -50,19 +52,23 @@ export function NoteDetailPage({ fp }: { fp: string }) {
   // 공개·투자자 화면에는 업체 이름을 보이지 않는다(B-052). 가려도 공개 체인에 남은 지문·금액·상태는 누구나 읽는다
   const staff = role?.kind === 'attestor' || role?.kind === 'operator' || role?.kind === 'admin';
   const supplierName = staff || mine ? (n.supplier.label ?? short(n.supplier.pubkey)) : '업체(공개 화면에서 가림)';
-  const stateHead = ({ registered: n.docVotes.length < 2 ? '금융회사 확인 대기' : '선지급 대기', advanced: '선지급됨 · 입금 대기', overdue: '연체 · 입금 미확인', disputed: '분쟁 중', repaid: '닫힘', closed: '닫힘', cancelled: '취소됨', writtenOff: '상각됨' } as Record<string, string>)[n.status] ?? '진행 중';
+  const stateHead = ({ registered: n.docVotes.length < 2 ? '금융회사 확인 대기' : '선지급 대기', advanced: '선지급됨, 입금 대기', overdue: '연체, 입금 미확인', disputed: '분쟁 중', repaid: '닫힘', closed: '닫힘', cancelled: '취소됨', writtenOff: '상각됨' } as Record<string, string>)[n.status] ?? '진행 중';
   const open = n.status === 'registered' || n.status === 'advanced' || n.status === 'overdue' || n.status === 'disputed';
 
   return (
-    <div className={`page stack nd${full ? ' nd-open' : ''}`}>
+    <div className={`page stack nd${full ? ' nd-open' : ''}`} data-fp={n.fp}>
+      <div className="print-only" data-testid="print-head">
+        <b>심사 한 장</b>, 채권 <span className="mono">{short(n.fp, 8, 6)}</span>, 합성 자료, 인쇄 시각 {new Date().toLocaleString('ko-KR')}, 사본 대조 기록이며 세관, 선장, 발주자의 확인이 아닙니다
+      </div>
       <Hero plain title="채권 상세" />
       <div className="nd-head">
         <div className="crumb"><Link href={back}>채권 목록</Link><span>/</span><span className="mono">{short(n.fp, 8, 6)}</span></div>
-        <h1 className="nd-title"><span className="nd-name"><VName label={n.vessel.label} /> · 줄 {n.line}</span> <StatusChip status={n.status} impaired={n.impaired} />{n.status === 'overdue' && <span className="chip warn" data-testid="unpaid-chip">입금 미확인</span>}{n.review?.hold.held && <span className="chip warn" data-testid="hold-chip">{n.review.hold.code === 'SupplementOpen' ? '보완 대기' : '매입 보류'}</span>}</h1>
+        <h1 className="nd-title"><span className="nd-name"><VName label={n.vessel.label} /> 줄 {n.line}</span> <StatusChip status={n.status} impaired={n.impaired} />{seesUnpaid(role?.kind, mine) && <span data-testid="unpaid-chip" style={{ display: 'contents' }}><UnpaidChip n={n} now={now} /></span>}{n.review?.hold.held && <span className="chip warn" data-testid="hold-chip">{n.review.hold.code === 'SupplementOpen' ? '보완 대기' : '매입 보류'}</span>}</h1>
         <div className="nd-amount num">USD {n.face.usd.toLocaleString('en-US', { maximumFractionDigits: 2 })}</div>
         <p className="nd-meta num">{n.offchain?.permitNoMasked ?? n.permitNo ?? short(n.permitKey, 8, 4)}</p>
-        <p className="nd-meta nd-debtor">{n.debtor.label ?? '발주 회사 칸 비움'} <span className="sub">· {supplierName}</span> <Tag kind="synthetic" /></p>
+        <p className="nd-meta nd-debtor"><span className="kv-item">돈 낼 회사 {n.debtor.label ?? '칸 비움'}</span><span className="kv-item sub">업체 {supplierName} <Tag kind="synthetic" /></span></p>
         {role?.kind === 'attestor' && n.status === 'registered' && n.docVotes.length < 2 && <p style={{ marginTop: 10 }}><Link href={`/a/review/${n.fp}`} className="btn route">대조 화면 열기</Link></p>}
+        {(staff || mine) && <p className="no-print" style={{ marginTop: 10 }}><button type="button" className="btn secondary small" data-testid="print-review" onClick={() => window.print()}>심사 한 장 인쇄</button></p>}
       </div>
 
       <div className="nd-brief">
@@ -73,7 +79,7 @@ export function NoteDetailPage({ fp }: { fp: string }) {
           <span>{n.debtor.label ? `돈 낼 회사 ${n.debtor.label}` : '돈 낼 회사 확인 대기'}</span>
           {next && <span className="s">{next}</span>}
         </div>
-        <button type="button" className="card briefrow" aria-expanded={full} onClick={() => setFull(true)}><span className="grow"><b>채권 및 증빙 상세</b><span className="muted">선지급 · 수신인 · 허가서 · 인수증</span></span><Chev /></button>
+        <button type="button" className="card briefrow" aria-expanded={full} onClick={() => setFull(true)}><span className="grow"><b>채권 및 증빙 상세</b><span className="muted">선지급, 수신인, 허가서, 인수증</span></span><Chev /></button>
       </div>
 
       <div className="card nd-kv">
@@ -102,13 +108,13 @@ export function NoteDetailPage({ fp }: { fp: string }) {
       <Sec title="채권 및 증빙 상세" meta="합성 데이터" />
       <Ledger cols={5}>
         <Fig k={<>액면 <Tag kind="chain" /></>} v={usd(n.face)} d={n.invoiceNo ? `송장 ${n.invoiceNo}` : undefined} />
-        <Fig k="선지급" v={n.advance.usd > 0 ? usd(n.advance) : '-'} d={n.advanceRateBps ? `${pct(n.advanceRateBps)}${n.advance.usd > 0 ? '' : ' · 지금 사면'}${n.advancedTs ? ` · ${chainTime(n.advancedTs)}` : ''}` : '사기 전'} />
+        <Fig k="선지급" v={n.advance.usd > 0 ? usd(n.advance) : '-'} d={n.advanceRateBps ? `${pct(n.advanceRateBps)}${n.advance.usd > 0 ? '' : ', 지금 사면'}${n.advancedTs ? `, ${chainTime(n.advancedTs)}` : ''}` : '사기 전'} />
         <Fig k="받은 돈" v={usd(n.repaid)} d={n.bankCharge.usd > 0 ? `은행 수수료 ${usd(n.bankCharge)} 허용` : n.paidOn ? `입금일 ${chainTime(n.paidOn)}` : '아직 없음'} />
         <Fig k="수수료" v={n.feeBps ? pct(n.feeBps) : '-'} d="받은 돈에서 먼저 뗍니다" />
-        <Fig k="만기" v={relDays(n.dueTs, now, spd)} d={`${chainTime(n.dueTs)}${n.impaired ? ' · 손상 처리됨' : ''}`} />
+        <Fig k="만기" v={relDays(n.dueTs, now, spd)} d={`${chainTime(n.dueTs)}${n.impaired ? ', 손상 처리됨' : ''}`} />
       </Ledger>
 
-      <LinkTable n={n} now={now} />
+      <LinkTable n={n} now={now} hideUnpaid={!seesUnpaid(role?.kind, mine)} />
 
       <div className="grid-2">
         <Panel title="항적" meta="지나온 길(실선)과 남은 길(점선). 거절도 기록합니다.">
@@ -122,24 +128,28 @@ export function NoteDetailPage({ fp }: { fp: string }) {
               <dt>돈 낼 회사</dt>
               <dd>
                 {n.debtor.key ? <Link href={`/p/debtors/${n.debtor.key}`}>{n.debtor.label ?? short(n.debtor.key)}</Link> : <span style={{ color: 'var(--warn)' }}>{n.debtor.label ?? '발주 회사 칸 비움'}</span>}
-                {' '}{n.debtor.confirmed ? <span className="chip ok">확인됨</span> : <span className="chip plain">미확정</span>} {n.debtor.grade && <GradeBadge grade={n.debtor.grade} score={n.debtor.score} />}
+                {' '}{n.debtor.confirmed ? <span className="chip ok">확인됨</span> : <span className="chip plain">미확정</span>} {n.debtor.grade && <GradeBadge grade={n.debtor.grade} score={n.debtor.score} />} <KycFlag debtorKey={n.debtor.key} />
               </dd>
-              <dt>송장 수신인</dt><dd>{n.recipient ? RECIPIENT_LABEL[n.recipient] : n.ownerOrdered ? '선장 및 선주' : '발주 법인'}{n.ownerOrdered && <span className="small sub"> · 선지급 5%p 깎음</span>}</dd>
+              <dt>송장 수신인</dt><dd>{n.recipient ? RECIPIENT_LABEL[n.recipient] : n.ownerOrdered ? '선장 및 선주' : '발주 법인'}{n.ownerOrdered && <span className="small sub">, 선지급 5%p 깎음</span>}</dd>
               <dt>증빙 등급</dt><dd>{EVIDENCE_LABEL[n.evidence] ?? n.evidence}{n.evidence === 1 && <> <CopyCheckChip /></>}</dd>
               <dt>인도 시각</dt><dd>{chainTime(n.deliveryTs)}</dd>
             </dl>
           </Panel>
-          <Panel title="서명" meta="검증 키 자리 1·2(심사 담당), 자리 0(운영자)">
+          <Panel title="서명" meta="검증 키 자리 1, 2(심사 담당), 자리 0(운영자)">
             <Seats label="서류 대조" votes={n.docVotes} />
             {(n.paidVotes.length > 0 || (n.status === 'repaid' && n.advance.usd === 0)) && <div style={{ marginTop: 12 }}><Seats label="입금 확인" votes={n.paidVotes} /></div>}
             {n.disputeVotes.length > 0 && <div style={{ marginTop: 12 }}><Seats label="분쟁 제기" votes={n.disputeVotes} /></div>}
           </Panel>
           {n.review && (
-            <Panel title={<>심사 상태 <Tag kind="offchain" /></>} meta="점검표·매입 보류·보완 요청은 앱 서버의 운영 기록입니다. 프로그램 상태가 아닙니다.">
+            <Panel title={<>심사 상태 <Tag kind="offchain" /></>} meta="점검표, 매입 보류, 보완 요청은 앱 서버의 운영 기록입니다. 프로그램 상태가 아닙니다.">
               <ReviewStatus review={n.review} />
               {n.review.supplements.length > 0 && <div style={{ marginTop: 12 }}><SupplementList items={n.review.supplements} fp={n.fp} canAnswer={mine} /></div>}
             </Panel>
           )}
+          <NoteStates n={n} mine={mine} now={now} />
+          <ShortConsentPanel n={n} mine={mine} />
+          <NotePartiesPanel n={n} mine={mine} />
+          <InvoiceVersionsPanel n={n} mine={mine} />
           <SevenQuestions n={n} />
           <SevenBundleBox n={n} />
           <Files n={n} mine={mine} />
@@ -149,9 +159,9 @@ export function NoteDetailPage({ fp }: { fp: string }) {
               <dl className="kv">
                 <dt>① 신청번호</dt><dd className="mono">{n.offchain.permitFields.permitNoMasked ?? n.offchain.permitNoMasked}</dd>
                 <dt>⑨ 최종입항신고번호</dt><dd className="mono">{n.offchain.permitFields.entryNo ?? '-'}</dd>
-                <dt>⑩ 선명 · ⑬ 국적</dt><dd>{n.offchain.permitFields.vesselName ?? '-'} · {n.offchain.permitFields.nationality ?? '-'}</dd>
+                <dt>⑩ 선명, ⑬ 국적</dt><dd>{n.offchain.permitFields.vesselName ?? '-'}, {n.offchain.permitFields.nationality ?? '-'}</dd>
                 <dt>금액합계</dt><dd className="num">{usd(n.offchain.permitFields.totalFace)}</dd>
-                <dt>선장 확인란</dt><dd>{n.offchain.permitFields.master?.title} {n.offchain.permitFields.master?.name}{n.offchain.permitFields.master?.stamp ? ' · 스탬프 있음' : ''}</dd>
+                <dt>선장 확인란</dt><dd>{n.offchain.permitFields.master?.title} {n.offchain.permitFields.master?.name}{n.offchain.permitFields.master?.stamp ? ', 스탬프 있음' : ''}</dd>
               </dl>
             </Panel>
           )}
@@ -173,7 +183,7 @@ export function Seats({ label, votes, me }: { label: string; votes: number[]; me
         {slots.map((s) => (
           <div key={s} className={`seat ${votes.includes(s) ? 'signed' : ''} ${me === s ? 'me' : ''}`}>
             <span className="dot">{votes.includes(s) ? '✓' : s}</span>
-            <div><b>자리 {s}</b><span>{s === 0 ? '운영자' : `심사 담당 ${s}`} · {votes.includes(s) ? '서명함' : '기다림'}{me === s ? ' · 나' : ''}</span></div>
+            <div><b>자리 {s}</b><span>{s === 0 ? '운영자' : `심사 담당 ${s}`}, {votes.includes(s) ? '서명함' : '기다림'}{me === s ? ', 나' : ''}</span></div>
           </div>
         ))}
       </div>
@@ -206,7 +216,7 @@ function Files({ n, mine }: { n: NoteDetail; mine: boolean }) {
         <ul className="list small">
           {files.map((f, i) => (
             <li key={i} style={{ padding: '7px 0' }} className="row between">
-              <span>{FILE_LABEL[f.kind]}{f.masked ? ' · 가림' : ''} <span className="sub">{f.name}</span></span>
+              <span>{FILE_LABEL[f.kind]}{f.masked ? ', 가림' : ''} <span className="sub">{f.name}</span></span>
               <code title={f.sha256}>{short(f.sha256, 8, 4)}</code>
             </li>
           ))}
@@ -226,7 +236,7 @@ function Files({ n, mine }: { n: NoteDetail; mine: boolean }) {
 
 /** 사본 대조 표시: 세관·선장·발주자의 확인이 아니다(B-015) */
 export function CopyCheckChip() {
-  return <span className="chip info" data-testid="copy-chip" title="업체가 낸 사본을 매입 금융회사 심사 담당 두 사람이 맞춰 봤다는 뜻입니다. 세관·선장·발주자가 확인해 준 것이 아닙니다">사본 대조 · 세관 확인 아님</span>;
+  return <span className="chip info" data-testid="copy-chip" title="업체가 낸 사본을 매입 금융회사 심사 담당 두 사람이 맞춰 봤다는 뜻입니다. 세관, 선장, 발주자가 확인해 준 것이 아닙니다">사본 대조, 세관 확인 아님</span>;
 }
 
 const MARK = (b: boolean | null | undefined) => (b === null || b === undefined ? '-' : b ? '✓' : '✗');
@@ -237,12 +247,12 @@ export function ReviewStatus({ review }: { review: ReviewView }) {
     <div data-testid="review-status">
       <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
         <span className="chip plain">심사 단계: {review.stageLabel}</span>
-        <span className={`chip ${review.q7Confirmed >= review.need ? 'ok' : 'plain'}`}>⑦·외부 양도 확인 {review.q7Confirmed}/{review.need}</span>
+        <span className={`chip ${review.q7Confirmed >= review.need ? 'ok' : 'plain'}`}>⑦, 외부 양도 확인 {review.q7Confirmed}/{review.need}</span>
         {review.openSupplements > 0 && <span className="chip warn">보완 요청 {review.openSupplements}건 열림</span>}
       </div>
       {review.hold.held && (
         <div className="callout warn" style={{ marginTop: 10 }} data-testid="purchase-hold" data-hold={review.hold.code}>
-          <div className="t">{review.hold.code === 'SupplementOpen' ? '보완 대기' : '매입 보류'} <span className="small sub">(체인 밖 규칙 · 프로그램 상태 아님)</span></div>
+          <div className="t">{review.hold.code === 'SupplementOpen' ? '보완 대기' : '매입 보류'} <span className="small sub">(체인 밖 규칙, 프로그램 상태 아님)</span></div>
           <p className="small" style={{ marginTop: 2 }}>{review.hold.reason}</p>
         </div>
       )}
@@ -289,10 +299,13 @@ export function SupplementList({ items, fp, canAnswer = false }: { items: Supple
         {items.map((x) => (
           <li key={x.id} style={{ padding: '8px 0' }} data-supp-id={x.id} data-supp-status={x.status}>
             <div className="row between" style={{ gap: 8 }}>
-              <span><b>{DOC[x.doc] ?? x.doc}</b> · {x.reason} <span className="sub">({x.byLabel ?? x.by} · {chainTime(x.ts)})</span></span>
+              <span><b>{DOC[x.doc] ?? x.doc}</b>, {x.reason} <span className="sub">({x.byLabel ?? x.by}, {chainTime(x.ts)})</span></span>
               <span className={`chip ${x.status === 'open' ? 'warn' : 'ok'}`}>{x.status === 'open' ? '업체 회신 대기' : '회신함'}</span>
             </div>
-            {x.answer && <p className="small sub" style={{ marginTop: 4 }}>업체 회신: {x.answer}{x.answeredTs ? ` · ${chainTime(x.answeredTs)}` : ''}</p>}
+            {x.answer && <p className="small sub" style={{ marginTop: 4 }}>업체 회신: {x.answer}{x.answeredTs ? `, ${chainTime(x.answeredTs)}` : ''}</p>}
+            <p className="small" style={{ marginTop: 4 }} data-testid="supp-dates">
+              반려(보완 요청) <b data-supp-rejected>{chainTime(x.ts)}</b>, 재접수 <b data-supp-resubmitted>{x.answeredTs ? chainTime(x.answeredTs) : '아직'}</b>
+            </p>
             {canAnswer && x.status === 'open' && (
               <div className="row" style={{ marginTop: 6, gap: 8 }}>
                 <input className="input" style={{ flex: '1 1 160px', minWidth: 0 }} aria-label="보완 회신" data-testid={`supp-answer-text-${x.id}`} value={text[x.id] ?? ''} onChange={(e) => setText((t) => ({ ...t, [x.id]: e.target.value }))} placeholder="예: 선명한 사본으로 다시 붙였습니다" maxLength={300} />
@@ -302,7 +315,7 @@ export function SupplementList({ items, fp, canAnswer = false }: { items: Supple
           </li>
         ))}
       </ul>
-      {canAnswer && items.some((x) => x.status === 'open') && <p className="hint-line">서류를 고쳐 다시 붙인 뒤(인수증은 위의 "인수증 바꾸기", 발주서·송장은 서류 칸) 회신하세요.</p>}
+      {canAnswer && items.some((x) => x.status === 'open') && <p className="hint-line">서류를 고쳐 다시 붙인 뒤(인수증은 위의 "인수증 바꾸기", 발주서, 송장은 서류 칸) 회신하세요.</p>}
       <ErrorBox error={err} title="회신 거절" />
     </div>
   );
@@ -320,9 +333,9 @@ function SevenQuestions({ n }: { n: NoteDetail }) {
         {row('②', '적재가 허가됐는가', docOk ? <CopyCheckChip /> : <span className="chip plain">대조 전 {n.docVotes.length}/2</span>)}
         {row('③', '무엇을 받았는가', !n.receiptAttached ? <span className="chip warn">인수증 없음</span> : docOk ? <CopyCheckChip /> : <span className="chip plain">대조 전 {n.docVotes.length}/2</span>)}
         {row('④', '실제로 실렸는가', <><span className="chip warn">미확인</span> 세관 적재완료 자료를 맞추는 칸이 없습니다 <Tag kind="design" /></>)}
-        {row('⑤', '누가 내기로 했는가', n.debtor.confirmed ? <><span className="chip ok">채무자 확정</span> {n.debtor.label}{n.debtor.key ? ` · 지문 ${n.debtor.key.slice(0, 8)}` : ''}</> : <span className="chip plain">{n.debtor.label ? '미확정' : '발주 회사 칸 비움'}</span>)}
+        {row('⑤', '누가 내기로 했는가', n.debtor.confirmed ? <><span className="chip ok">채무자 확정</span> {n.debtor.label}{n.debtor.key ? `, 지문 ${n.debtor.key.slice(0, 8)}` : ''}</> : <span className="chip plain">{n.debtor.label ? '미확정' : '발주 회사 칸 비움'}</span>)}
         {row('⑥', '지금 얼마가 남았는가', <><b className="num">{usd(n.face.usd - n.repaid.usd)}</b> 남음 <Tag kind="chain" /></>)}
-        {row('⑦', '넘길 수 있는 채권인가', rv && rv.q7Confirmed >= rv.need ? <><span className="chip ok">확인 {rv.q7Confirmed}/{rv.need}</span> 양도 제한·외부 양도 없음(체인 밖)</> : <><span className="chip warn">미확인{rv ? ` ${rv.q7Confirmed}/${rv.need}` : ''}</span> 프로그램에 칸이 없습니다{n.status === 'registered' ? ' → 매입 보류' : ''} <Tag kind="offchain" /></>)}
+        {row('⑦', '넘길 수 있는 채권인가', rv && rv.q7Confirmed >= rv.need ? <><span className="chip ok">확인 {rv.q7Confirmed}/{rv.need}</span> 양도 제한, 외부 양도 없음(체인 밖)</> : <><span className="chip warn">미확인{rv ? ` ${rv.q7Confirmed}/${rv.need}` : ''}</span> 프로그램에 칸이 없습니다{n.status === 'registered' ? ' → 매입 보류' : ''} <Tag kind="offchain" /></>)}
       </ol>
     </Panel>
   );

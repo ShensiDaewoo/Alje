@@ -40,3 +40,35 @@ pub struct PaymentReported { pub fingerprint: [u8; 32], pub vessel_key: [u8; 32]
 /// 값이 0인 지분을 정리했다(`write_down_worthless`). 후순위는 공동 준비금이 0일 때, 선순위는 순자산이 0일 때만 된다.
 #[event]
 pub struct WrittenDown { pub holder: Pubkey, pub junior_shares: u64, pub senior_shares: u64 }
+/// 질문별 대조 서명(G-003). `confirmed`는 그 질문의 정족수가 모였는지
+#[event]
+pub struct QuestionAttested { pub fingerprint: [u8; 32], pub q: u8, pub votes: u8, pub confirmed: bool }
+/// 매입 승인 서명(G-004). `until`은 지금 유효 기한
+#[event]
+pub struct PurchaseApproved { pub fingerprint: [u8; 32], pub votes: u8, pub until: i64 }
+/// 매입 승인 거두기(G-005). 줄은 그대로 남는다
+#[event]
+pub struct ApprovalRevoked { pub fingerprint: [u8; 32], pub by: Pubkey }
+/// 금융 미사용 표시(G-009)
+#[event]
+pub struct NoFinanceMarked { pub fingerprint: [u8; 32], pub by: Pubkey }
+/// 보류(G-007)
+#[event]
+pub struct NoteHeld { pub fingerprint: [u8; 32], pub kind: u8, pub since: i64 }
+#[event]
+pub struct NoteHoldCleared { pub fingerprint: [u8; 32], pub kind: u8, pub due_ts: i64 }
+/// 되사기 대금(G-010). 업체가 낸 돈이라 채무자의 상환이 아니다. `to_senior`는 풀 현금, `to_junior`는 공동 준비금으로 갔다
+#[event]
+pub struct BuybackReceived { pub fingerprint: [u8; 32], pub amount: u64, pub to_senior: u64, pub to_junior: u64, pub ref_hash: [u8; 32] }
+/// 업체 부채로 옮긴 손실(G-017)
+#[event]
+pub struct SupplierDebtBooked { pub fingerprint: [u8; 32], pub supplier: Pubkey, pub amount: u64, pub debt_after: u64 }
+/// 선지급에서 뗀 업체 부채(G-017)
+#[event]
+pub struct DebtOffset { pub fingerprint: [u8; 32], pub supplier: Pubkey, pub amount: u64, pub debt_after: u64 }
+/// 수수료 금고 인출(G-040)
+#[event]
+pub struct FeesWithdrawn { pub to: Pubkey, pub amount: u64 }
+/// 상각 뒤 회수(G-042). 부도 기록은 남는다
+#[event]
+pub struct WrittenOffRecovered { pub fingerprint: [u8; 32], pub amount: u64, pub to_senior: u64, pub to_junior: u64, pub to_reserve: u64, pub to_supplier: u64 }

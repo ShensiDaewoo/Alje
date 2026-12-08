@@ -45,7 +45,7 @@ test('52. 가상 인증기: 선장 패스키 등록 → 물품 인수 확인 →
       const note = await page.locator('[data-testid="offchain-note"]').innerText();
       assert.match(note, /체인 밖 검증/);
       assert.match(note, /가상 인증기로만 시험/);
-      assert.match(note, /실제 선장·실제 휴대전화로 시험하지 않았습니다/);
+      assert.match(note, /실제 선장, 실제 휴대전화로 시험하지 않았습니다/);
     });
 
     const cdp = await ctx.newCDPSession(page);

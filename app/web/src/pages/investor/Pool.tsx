@@ -48,22 +48,22 @@ export function PoolPage() {
             <div className="field" style={{ marginBottom: 12, maxWidth: 320 }}>
               <label htmlFor="losssup">손실 난 채권을 올린 업체</label>
               <select id="losssup" className="input" value={sup?.id ?? ''} onChange={(e) => setSid(e.target.value)}>
-                {suppliers.map((r) => <option key={r.id} value={r.id}>{r.label} · 유보금 {usd(r.member?.reserve?.usd ?? 0)}</option>)}
+                {suppliers.map((r) => <option key={r.id} value={r.id}>{r.label}, 유보금 {usd(r.member?.reserve?.usd ?? 0)}</option>)}
               </select>
             </div>
           )}
           <LossLayers supplierReserve={sup?.member?.reserve?.usd ?? pool.supplierReserveTotal.usd} juniorCash={pool.juniorCash.usd} seniorNav={senior} supplierLabel={sup ? sup.label.replace(/\(합성\)$/, '') : '업체'} />
-          <p className="small sub" style={{ marginTop: 8 }}>지금까지 선순위가 떠안은 손실: <b className="num">{usd(pool.seniorLossTotal)}</b> · 수수료 금고 {usd(pool.feeVault)} · 늦게 반영한 상환 {pool.backdatedRepayments}건</p>
+          <p className="small sub" style={{ marginTop: 8 }}>지금까지 선순위가 떠안은 손실: <b className="num">{usd(pool.seniorLossTotal)}</b>, 수수료 금고 {usd(pool.feeVault)}, 늦게 반영한 상환 {pool.backdatedRepayments}건</p>
         </Panel>
         <div className="stack">
           {investorish ? <MyShares junior={junior} sharePrice={(junior ? pool.juniorSharePrice : pool.seniorSharePrice) ?? 1} paused={pool.paused} /> : (
-            <Panel title="내 지분"><p className="small sub">투자자나 후순위 역할로 바꾸면 예치·환매를 합니다.</p></Panel>
+            <Panel title="내 지분"><p className="small sub">투자자나 후순위 역할로 바꾸면 예치, 환매를 합니다.</p></Panel>
           )}
           <Panel title="이 풀이 하지 않는 것">
             <ul className="small" style={{ margin: 0, paddingLeft: 18 }}>
               <li>원금을 보장하지 않습니다. 선순위도 후순위가 다 쓰이면 손실을 떠안습니다.</li>
               <li>지분 토큰은 어떤 권리도 표시하지 않습니다. 금전 대가 없이 시험망에서만 씁니다.</li>
-              <li>감액 종결·분쟁 판정·상각·상환은 관리자(매입 금융회사)가 정하고, 업그레이드 권한은 배포한 키에 있습니다.</li>
+              <li>감액 종결, 분쟁 판정, 상각, 상환은 관리자(매입 금융회사)가 정하고, 업그레이드 권한은 배포한 키에 있습니다.</li>
               <li>이 프로젝트는 투자자 돈을 받지 않습니다.</li>
               <li>후순위는 미상환 원금의 15%를 밑돌게 환매할 수 없습니다(JuniorLocked).</li>
               <li>시연의 돈은 시험용 달러 토큰입니다. <Tag kind="demo" /></li>

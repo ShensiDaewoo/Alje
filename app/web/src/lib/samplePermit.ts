@@ -21,7 +21,7 @@ export function renderSamplePermit(f: SampleFields, opt: { masked?: boolean; sca
   for (let y = 0; y < H; y += 6) g.fillRect(0, y, W, 1);
   g.strokeStyle = '#2b2b2b'; g.fillStyle = '#1d1d1d'; g.lineWidth = 1.4;
 
-  g.font = font(14); g.fillText('[별지 서식] (합성 견본 · 칸 이름만 따옴)', 60, 70);
+  g.font = font(14); g.fillText('[별지 서식] (합성 견본, 칸 이름만 따옴)', 60, 70);
   g.font = font(34, 700); g.textAlign = 'center';
   g.fillText('외국 선박용품등 적재허가(신청)서', W / 2, 130);
   g.textAlign = 'left';
@@ -87,7 +87,7 @@ export function renderSamplePermit(f: SampleFields, opt: { masked?: boolean; sca
   cell(610, y, 330, 80, '인수일시', f.receivedAt ?? '2026-12-03 10:20');
   y += 80;
   g.strokeRect(60, y, 880, 130);
-  g.font = font(15); g.fillStyle = '#444'; g.fillText('서명 · 본선 스탬프', 70, y + 24);
+  g.font = font(15); g.fillStyle = '#444'; g.fillText('서명, 본선 스탬프', 70, y + 24);
   // 서명 흉내
   g.strokeStyle = '#1b3a7a'; g.lineWidth = 2.4; g.beginPath();
   g.moveTo(120, y + 95); g.bezierCurveTo(160, y + 40, 200, y + 120, 240, y + 70); g.bezierCurveTo(270, y + 40, 300, y + 110, 360, y + 80); g.stroke();
@@ -100,7 +100,7 @@ export function renderSamplePermit(f: SampleFields, opt: { masked?: boolean; sca
   y += 160;
 
   g.font = font(15); g.fillStyle = '#555';
-  g.fillText('세관장 귀하 · 이 그림은 시연용 합성 견본이며 실제 서류가 아닙니다.', 60, Math.min(y, H - 40));
+  g.fillText('세관장 귀하, 이 그림은 시연용 합성 견본이며 실제 서류가 아닙니다.', 60, Math.min(y, H - 40));
 
   // 대각선 워터마크
   g.save(); g.translate(W / 2, H / 2); g.rotate(-0.5);

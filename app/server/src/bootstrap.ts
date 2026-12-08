@@ -14,6 +14,7 @@ import { SEED_REVIEW } from './review.ts';
 import { DAY, demoParams, inferSecondsPerDay } from './params.ts';
 import { ensureRegistry } from './registry.ts';
 import { ensureSceneDebtors, startScene } from './demoScene.ts';
+import { alertSeedFinish, alertSeedStart } from './seedAlert.ts';
 import type { Log } from './validator.ts';
 
 type VesselSpec = {
@@ -37,7 +38,7 @@ export const vesselSyntheticId = (label: string) => `SYN-${label}`;
 export const vesselKeyOf = (label: string) => vesselKey(vesselSyntheticId(label)).toString('hex');
 
 type Target = 'awaitVerify' | 'oneVerify' | 'firstDeal' | 'advanced' | 'repaid' | 'late';
-type NoteSpec = {
+export type NoteSpec = {
   permitNo: string; supplier: RoleId; vessel: string; debtor: string; faceUsd: number; dueDays: number; recipient: 'owner' | 'buyer' | 'charterer';
   invoiceNo: string; target: Target; deliveryAgo?: number;
 };
@@ -108,6 +109,12 @@ export async function bootstrap(ctx: Ctx, log: Log, opts: { seed?: boolean; hist
     audit(ctx, 'admin', 'initialize', `설정: 검증 키 3자리 중 2(입항 확정에는 자리 0 필수), 하루 = ${ctx.cfg.secondsPerDay}초, 관문 2 켬`);
   }
   if (cfgAcc!.vault.equals(PROGRAM_ID) || cfgAcc!.vault.toBase58() === '11111111111111111111111111111111') {
+    // 7회차 추가 설정(HJ_CONFIG_EXT). 풀을 만들기 전에 한 번만 넣을 수 있다. 넣지 않으면 모두 꺼짐(지금까지와 같다)
+    if (ctx.cfg.ext && !cfgAcc!.extSet) {
+      await must(chain.send([ix.initConfigExt({ admin: admin.publicKey, ext: ctx.cfg.ext })], [admin]), '추가 설정 넣기');
+      const on = Object.entries(ctx.cfg.ext).filter(([, v]) => v).map(([k, v]) => (typeof v === 'boolean' ? k : `${k}=${v}`));
+      audit(ctx, 'admin', 'init_config_ext', `추가 설정(7회차): ${on.join(', ') || '모두 꺼짐'}`);
+    }
     await must(chain.send([ix.initPool({ admin: admin.publicKey, mint: ctx.mint! })], [admin]), '금고 만들기');
     audit(ctx, 'admin', 'init_pool', '금고 3개와 선순위 지분 토큰(기본 동결) 만들기');
   }
@@ -212,6 +219,7 @@ export async function bootstrap(ctx: Ctx, log: Log, opts: { seed?: boolean; hist
   const spd = ctx.secondsPerDay;
   const late: NoteSpec = { permitNo: P(110), supplier: 'supplierA', vessel: 'S-02', debtor: 'C', faceUsd: 6_000, dueDays: 7, recipient: 'charterer', invoiceNo: 'A-2026-0110', target: 'advanced', deliveryAgo: Math.max(2, 7 * spd - 15) };
   await drive(ctx, late, log);
+  await alertSeedStart(ctx, log); // 입항 경보 예시(합성선 S-07): 첫 거래와 곧 만기가 되는 선지급 한 건(seedAlert.ts)
   for (const fd of [firstDeals[0], firstDeals[2], firstDeals[3], firstDeals[4]]) await drive(ctx, fd, log);
   ctx.seeding = '지난 거래';
   const history: NoteSpec[] = [8_000, 12_000, 6_500, 9_000, 15_000].map((face, i) => ({
@@ -221,6 +229,7 @@ export async function bootstrap(ctx: Ctx, log: Log, opts: { seed?: boolean; hist
   for (const h of history) await drive(ctx, h, log);
   ctx.seeding = '지난 거래(지연)';
   await drive(ctx, { ...late, target: 'late' }, log);
+  await alertSeedFinish(ctx, log); // S-07 연체 표시 → 다시 입항 확정 → ArrivalAlert(seedAlert.ts)
   ctx.seeding = '열린 채권';
   const open: NoteSpec[] = [
     { permitNo: P(130), supplier: 'supplierA', vessel: 'S-02', debtor: 'C', faceUsd: 7_200, dueDays: 120, recipient: 'buyer', invoiceNo: 'A-2026-0130', target: 'advanced' },
@@ -236,12 +245,12 @@ export async function bootstrap(ctx: Ctx, log: Log, opts: { seed?: boolean; hist
 }
 
 /** 채권 하나를 목표 상태까지 몬다. 이미 된 단계는 건너뛴다 */
-async function drive(ctx: Ctx, n: NoteSpec, log: Log) {
+export async function drive(ctx: Ctx, n: NoteSpec, log: Log) {
   const { chain } = ctx;
   const v = ctx.store.vessel(vesselKeyOf(n.vessel))!;
   const pk = permitKey(n.permitNo, v.synthetic_id);
   const fp = noteFingerprint(pk, 1).toString('hex');
-  const debtor = DEBTORS[n.debtor].name;
+  const debtor = DEBTORS[n.debtor]?.name ?? n.debtor; // 키(M·B·C)가 아니면 이름 그대로(seedAlert.ts)
   let s = await chain.snapshot(0);
   let note = s.notes.get(fp);
   if (!note) {
@@ -265,6 +274,11 @@ async function drive(ctx: Ctx, n: NoteSpec, log: Log) {
   if (n.target === 'awaitVerify') return;
   const step = async () => { s = await chain.snapshot(0); note = s.notes.get(fp)!; };
   await step();
+  // 7회차 추가 설정 debtor_key_by_financier: 업체는 발주 회사 이름만 냈다. 대조 서명 전에 매입 금융회사가 지문을 넣는다(G-013)
+  if (s.config!.debtorKeyByFinancier && note!.status === ST.REGISTERED && note!.docVotes === 0 && note!.debtorKey.every((b) => b === 0)) {
+    await mustTx(noteAction(ctx, 'att1', fp, 'debtor-key'), `발주 회사 지문 ${n.permitNo}`);
+    await step();
+  }
   if (note!.status === ST.REGISTERED && !(note!.docVotes & 0b010)) await mustTx(noteAction(ctx, 'att1', fp, 'verify', { review: { ...SEED_REVIEW, permitNo: n.permitNo, vesselId: v.synthetic_id } }), `대조 1 ${n.permitNo}`);
   if (n.target === 'oneVerify') return;
   await step();

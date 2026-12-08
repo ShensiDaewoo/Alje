@@ -48,7 +48,7 @@ export function Form7Preview({ permitNo }: { permitNo: string }) {
           </div>
         )}
         <p className="tiny sub" style={{ marginTop: 8 }}>
-          업체가 스스로 만드는 정리본입니다. 부산항만공사의 확인·인증이 아니고, 원본 적재허가서를 붙여 냅니다. 원화는 시연 환율(1 USD = 1,400 KRW) <Tag kind="demo" />. 전체 표는 <Link href="/s/report">실적 확인서 초안</Link>에서 내려받습니다.
+          업체가 스스로 만드는 정리본입니다. 부산항만공사의 확인, 인증이 아니고, 원본 적재허가서를 붙여 냅니다. 원화는 시연 환율(1 USD = 1,400 KRW) <Tag kind="demo" />. 전체 표는 <Link href="/s/report">실적 확인서 초안</Link>에서 내려받습니다.
         </p>
       </div>
     </div>

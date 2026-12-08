@@ -46,7 +46,7 @@ def evidence_of(rows, base_dir):
         no = (r.get("invoice_no") or "").strip()
         kind = KIND_ALIAS.get((r.get("kind") or "").strip().lower(), KIND_ALIAS.get((r.get("kind") or "").strip()))
         if not no or not kind:
-            raise ValueError(f"증빙 줄을 읽을 수 없다(송장번호·종류): {r}")
+            raise ValueError(f"증빙 줄을 읽을 수 없다(송장번호, 종류): {r}")
         name = (r.get("file") or "").strip()
         given = (r.get("sha256") or "").strip().lower() or None
         if given and (len(given) != 64 or any(c not in "0123456789abcdef" for c in given)):
@@ -85,7 +85,7 @@ def build(permits, invoices, bank, aliases, evidence_rows, disputes, asof, bank_
         if past < 0:
             continue
         if r["no"] in dis:
-            excluded.append(dict(invoice_no=r["no"], why=f"{dis[r['no']]} 중(분쟁·소송 중인 채권은 등록하지 않는다)"))
+            excluded.append(dict(invoice_no=r["no"], why=f"{dis[r['no']]} 중(분쟁, 소송 중인 채권은 등록하지 않는다)"))
             continue
         if past < min_days:
             excluded.append(dict(invoice_no=r["no"], why=f"만기 뒤 {past}일({min_days}일 전)"))
@@ -114,14 +114,14 @@ def notice_draft(it, supplier):
 
 
 def render(b, supplier="공급업체"):
-    L = [f"# 연체 등록 신청 묶음(초안) · 기준일 {b['asof']}", "", NOTE, "",
-         f"만기 뒤 {b['min_days']}일 이상 남은 금액이 있고 분쟁·소송 중이 아닌 송장만 담았다. "
-         "\"등록 연체정보\"는 조회회사가 증빙 검토·사전 통지·이의 기간을 거쳐 만든다. 이 파일은 신청 서류 초안이다.", ""]
+    L = [f"# 연체 등록 신청 묶음(초안), 기준일 {b['asof']}", "", NOTE, "",
+         f"만기 뒤 {b['min_days']}일 이상 남은 금액이 있고 분쟁, 소송 중이 아닌 송장만 담았다. "
+         "\"등록 연체정보\"는 조회회사가 증빙 검토, 사전 통지, 이의 기간을 거쳐 만든다. 이 파일은 신청 서류 초안이다.", ""]
     if not b["items"]:
         L += ["담은 송장 없음", ""]
     for it in b["items"]:
-        L += [f"## 송장 {it['invoice_no']} · {it['debtor']}", "",
-              f"- 배 {it['vessel']} · 금액 {it['amount']} · 남은 금액 {it['remaining']} · 만기 {it['due_on']} · 만기 뒤 {it['days_past_due']}일", "",
+        L += [f"## 송장 {it['invoice_no']}, {it['debtor']}", "",
+              f"- 배 {it['vessel']}, 금액 {it['amount']}, 남은 금액 {it['remaining']}, 만기 {it['due_on']}, 만기 뒤 {it['days_past_due']}일", "",
               "| 증빙 | 파일 이름 | sha256 |", "|---|---|---|"]
         L += [f"| {e['kind']} | {R.cell(e['name'])} | {e['sha256'] or '없음'} |" for e in it["evidence"]]
         if it["missing"]:

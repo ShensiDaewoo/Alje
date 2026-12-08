@@ -107,7 +107,7 @@ export async function overdue(ctx: Ctx, role: RoleId, who: string | null): Promi
   const { asof, dateOf } = dating(ctx, s.now);
   const live = views.filter((v) => v.status !== 'cancelled');
   const empty: OverdueBundle = { asof, minDays: OVERDUE_MIN_DAYS, objectionDays: OBJECTION_DAYS, items: [], excluded: [], markdown: '', note: OVERDUE_NOTE, source: 'tools/overdue_bundle.py' };
-  if (!live.length) return { ...empty, markdown: `# 연체 등록 신청 묶음(초안) · 기준일 ${asof}\n\n${OVERDUE_NOTE}\n\n담은 송장 없음\n` };
+  if (!live.length) return { ...empty, markdown: `# 연체 등록 신청 묶음(초안), 기준일 ${asof}\n\n${OVERDUE_NOTE}\n\n담은 송장 없음\n` };
   const inp = reconcileInput(live, dateOf);
   const evidence: { invoice_no: string; kind: string; file: string; sha256: string }[] = [];
   const disputes: { invoice_no: string; kind: string }[] = [];
@@ -119,7 +119,7 @@ export async function overdue(ctx: Ctx, role: RoleId, who: string | null): Promi
       if (k) add(k, f.name, f.sha256);
     }
     const call = callFor(ctx, s, n);
-    if (call) add('입항 기록', `체인 기항 계정(입항 ${kstDate(call.arrival * 1000)}, 자리 ${call.votes.join('·')})`, createHash('sha256').update(`portcall|${n.vessel.key}|${call.arrival}`).digest('hex'));
+    if (call) add('입항 기록', `체인 기항 계정(입항 ${kstDate(call.arrival * 1000)}, 자리 ${call.votes.join(', ')})`, createHash('sha256').update(`portcall|${n.vessel.key}|${call.arrival}`).digest('hex'));
     if (n.status === 'disputed') disputes.push({ invoice_no: inv, kind: '분쟁' });
   }
   const out = runPython('bundles_json.py', {

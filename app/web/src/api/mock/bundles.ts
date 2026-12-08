@@ -91,7 +91,7 @@ export class MockBundles implements BundlesApi {
     const excluded: OverdueBundle['excluded'] = [];
     for (const r of v.rows) {
       if (r.status === 'cancelled' || BigInt(r.remaining.micro) <= 0n || r.daysPastDue < 0) continue;
-      if (r.disputed) { excluded.push({ invoiceNo: r.invoiceNo, why: '분쟁 중(분쟁·소송 중인 채권은 등록하지 않는다)' }); continue; }
+      if (r.disputed) { excluded.push({ invoiceNo: r.invoiceNo, why: '분쟁 중(분쟁, 소송 중인 채권은 등록하지 않는다)' }); continue; }
       if (r.daysPastDue < OVERDUE_MIN_DAYS) { excluded.push({ invoiceNo: r.invoiceNo, why: `만기 뒤 ${r.daysPastDue}일(${OVERDUE_MIN_DAYS}일 전)` }); continue; }
       const n = await this.api.note(r.fp);
       const f = (k: string) => n.offchain?.files?.find((x) => x.kind === k);
@@ -103,10 +103,10 @@ export class MockBundles implements BundlesApi {
         evidence: [ev('허가서', f('permit')), ev('입항 기록'), ev('인수 확인', f('receipt')), ev('송장', f('invoice')), ev('입금 내역')],
       });
     }
-    const L = [`# 연체 등록 신청 묶음(초안) · 기준일 ${v.asof}`, '', OVERDUE_NOTE, '', `만기 뒤 ${OVERDUE_MIN_DAYS}일 이상 남은 금액이 있고 분쟁·소송 중이 아닌 송장만 담았다(모의).`, ''];
+    const L = [`# 연체 등록 신청 묶음(초안), 기준일 ${v.asof}`, '', OVERDUE_NOTE, '', `만기 뒤 ${OVERDUE_MIN_DAYS}일 이상 남은 금액이 있고 분쟁, 소송 중이 아닌 송장만 담았다(모의).`, ''];
     if (!items.length) L.push('담은 송장 없음', '');
     for (const it of items) {
-      L.push(`## 송장 ${it.invoiceNo} · ${it.debtor}`, '', `- 배 ${it.vessel} · 금액 ${it.amount} · 남은 금액 ${it.remaining} · 만기 ${it.dueOn} · 만기 뒤 ${it.daysPastDue}일`, '',
+      L.push(`## 송장 ${it.invoiceNo}, ${it.debtor}`, '', `- 배 ${it.vessel}, 금액 ${it.amount}, 남은 금액 ${it.remaining}, 만기 ${it.dueOn}, 만기 뒤 ${it.daysPastDue}일`, '',
         '| 증빙 | 파일 이름 | sha256 |', '|---|---|---|', ...it.evidence.map((e) => `| ${e.kind} | ${e.name} | ${e.sha256 ?? '없음'} |`), '',
         `- 사전 통지일(초안): ${it.noticeDate}`, `- 이의 기간: ${it.objectionStart} ~ ${it.objectionEnd}(${OBJECTION_DAYS}일. 조회회사마다 다르다)`, `- 등록 신청이 가장 이른 날: ${it.earliestFiling}`, '');
     }
@@ -188,7 +188,7 @@ export class MockBundles implements BundlesApi {
     const me = await this.me();
     if (me.kind !== 'admin' && me.kind !== 'attestor') fail(403, 'RoleNotAllowed', '입금 미배분은 매입 금융회사가 봅니다.', '역할을 매입 금융회사(관리자)로 바꾸세요.');
     const views = new Map((await this.api.notes()).map((v) => [v.fp, v]));
-    const label = (fp: string) => { const v = views.get(fp); return v ? `${invOf(v)} · ${v.debtor.label ?? '발주 회사 칸 비움'}` : fp.slice(0, 12); };
+    const label = (fp: string) => { const v = views.get(fp); return v ? `${invOf(v)}, ${v.debtor.label ?? '발주 회사 칸 비움'}` : fp.slice(0, 12); };
     const remOf = (fp: string) => { const v = views.get(fp); return v ? moneyOf(BigInt(v.face.micro) - BigInt(v.repaid.micro)) : undefined; };
     const items: UnallocItem[] = [...U.items].reverse().map((it) => {
       const sum = it.splits.reduce((a, s) => a + s.micro, 0n);

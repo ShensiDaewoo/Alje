@@ -28,15 +28,15 @@ export function ReturnedShips({ open }: { open: OpenNote[] }) {
   if (rows.length === 0) return null;
   return (
     <section className="d-back" aria-labelledby="d-back-h" data-testid="returned-ships">
-      <Sec title="받을 돈 남은 배가 다시 들어왔습니다" id="d-back-h" />
+      <Sec title="받을 돈이 남은 배가 다시 들어왔습니다" id="d-back-h" />
       <div className="card">
         <ul className="rows">
           {rows.map((r) => (
             <li key={r.key}>
               <Link href={`/notes/${r.fp}`} className="rowlink">
                 <span className="grow">
-                  <b>{r.name}{r.back.publicRecord?.berth ? ` · ${berthShort(r.back.publicRecord.berth)}` : ''}</b>
-                  <span className="muted small" style={{ display: 'block' }}>{relDays(r.back.arrival, now, spd)} 입항{r.back.departure ? '' : ' · 출항 기록 없음'}{r.count > 1 ? ` · 내 채권 ${r.count}건` : ''}</span>
+                  <b>{r.name}{r.back.publicRecord?.berth ? `, ${berthShort(r.back.publicRecord.berth)}` : ''}</b>
+                  <span className="muted small" style={{ display: 'block' }}>{relDays(r.back.arrival, now, spd)} 입항{r.back.departure ? '' : ', 출항 기록 없음'}{r.count > 1 ? `, 내 채권 ${r.count}건` : ''}</span>
                 </span>
                 <b className="num">USD {Math.round(r.left).toLocaleString('en-US')}</b><Chev />
               </Link>

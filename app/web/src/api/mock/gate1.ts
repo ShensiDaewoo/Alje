@@ -77,7 +77,7 @@ function reconcile(inp: { permits: string; invoices: string; bank: string; alias
     }
     const t = totals.get(x.permit);
     if (t !== undefined && usedPermit.get(x.permit)! > t) { flags.push('금액합계 초과'); x.permitWhy.push(`금액합계 초과(허가서 금액합계 ${fmt(t)}, 이 허가의 송장 합계 ${fmt(usedPermit.get(x.permit)!)})`); }
-    x.permitState = flags.join(' · ') || '맞음';
+    x.permitState = flags.join(', ') || '맞음';
   }
   const take = (x: Inv, pay: { date: string; remitter: string; amount: number; memo: string }, byAmount: boolean, charge: number) => {
     x.rem -= pay.amount + charge; x.charge += charge; x.paid.push({ ...pay, byAmount, byAlias: norm(pay.remitter) !== x.d, charge });
@@ -98,10 +98,10 @@ function reconcile(inp: { permits: string; invoices: string; bank: string; alias
       unmatched.push({ ...pay, why }); x.hints.push(`송장번호가 적힌 ${pay.date} 입금 ${fmt(pay.amount)}을 맞추지 않았다: ${why}`);
       continue;
     }
-    if (d === null) { unmatched.push({ ...pay, why: '송장번호 없음 · 이름 불일치(채무자 목록과 별칭에 없는 송금인)' }); continue; }
+    if (d === null) { unmatched.push({ ...pay, why: '송장번호 없음, 이름 불일치(채무자 목록과 별칭에 없는 송금인)' }); continue; }
     const same = inv.filter((x) => x.d === d && x.rem > 0 && shortOk(x.rem, pay.amount));
     if (same.length === 1) { take(same[0], pay, true, same[0].rem - pay.amount); continue; }
-    unmatched.push({ ...pay, why: '송장번호 없음 · ' + (same.length ? '같은 금액의 열린 송장이 여럿' : `금액 불일치(${debtors.get(d)}의 열린 송장 중 남은 금액이 같은 것이 없다)`) });
+    unmatched.push({ ...pay, why: '송장번호 없음, ' + (same.length ? '같은 금액의 열린 송장이 여럿' : `금액 불일치(${debtors.get(d)}의 열린 송장 중 남은 금액이 같은 것이 없다)`) });
   }
   const link = (x: Inv, p: { remitter: string; amount: number; memo: string }) => names(ikey(p.memo), x.key) || (p.amount > 0 && debtorOf(p.remitter) === x.d && shortOk(x.rem, p.amount));
   const rows: LedgerRow[] = [];
@@ -114,7 +114,7 @@ function reconcile(inp: { permits: string; invoices: string; bank: string; alias
     const reasons = [...x.permitWhy];
     if (x.buyerState.startsWith('불일치')) reasons.push('발주 회사와 채무자가 다르다');
     if (x.charge) reasons.push(`은행 수수료 차감 추정 ${fmt(x.charge)}(사람 확인)`);
-    if (status === '만기 지남') reasons.push(`남은 ${fmt(x.rem)}, ` + (links.length ? '맞추지 못한 입금이 이 송장의 것일 수 있다(묶기 전에 볼 송장)' : '입금 미확인(다른 계좌 수금·상계는 조사하지 않음)'));
+    if (status === '만기 지남') reasons.push(`남은 ${fmt(x.rem)}, ` + (links.length ? '맞추지 못한 입금이 이 송장의 것일 수 있다(묶기 전에 볼 송장)' : '입금 미확인(다른 계좌 수금, 상계는 조사하지 않음)'));
     else if (status === '부분') reasons.push(`남은 ${fmt(x.rem)}`);
     reasons.push(...x.hints);
     const ok = x.permitState === '맞음' && x.buyerState === '일치';
@@ -133,15 +133,15 @@ function reconcile(inp: { permits: string; invoices: string; bank: string; alias
   }
   const summary = { invoices: inv.length, auto, review, waiting, unmatched: unmatched.length, bank_charge: chargeN, bundle: bundle.length, hold: hold.length };
   const md = [
-    `# 수금 대조 · 기준일 ${inp.asof} (오프라인 모의)`, '', '업체가 자기 장부를 맞춰 본 정리본이다. 은행·세관·매입 금융회사의 확인이 아니다.', '',
+    `# 수금 대조, 기준일 ${inp.asof} (오프라인 모의)`, '', '업체가 자기 장부를 맞춰 본 정리본이다. 은행, 세관, 매입 금융회사의 확인이 아니다.', '',
     '| 송장 | 채무자 | 액면 | 입금 상태 | 남은 금액 | 맞지 않은 이유 |', '|---|---|---|---|---|---|',
     ...rows.map((r) => `| ${r.invoiceNo} | ${r.debtor} | ${r.amount} | ${r.status} | ${r.remaining} | ${r.reasons.join(' / ') || '-'} |`),
-    '', '## 청구 증빙 묶음(만기 지난 송장)', '', ...(bundle.length ? bundle.map((b) => `- 송장 ${b} · 입금 미확인(다른 계좌 수금·상계는 조사하지 않음)`) : ['없음']),
+    '', '## 청구 증빙 묶음(만기 지난 송장)', '', ...(bundle.length ? bundle.map((b) => `- 송장 ${b}, 입금 미확인(다른 계좌 수금, 상계는 조사하지 않음)`) : ['없음']),
     '', '## 요약', '', `송장 ${summary.invoices}건 중 자동으로 맞춘 것 ${auto}건, 사람이 볼 것 ${review}건, 만기 전이라 입금을 기다리는 것 ${waiting}건. 맞추지 못한 입금 ${unmatched.length}건. 청구 증빙 묶음 ${bundle.length}건, 묶기 전에 볼 송장 ${hold.length}건.`,
   ].join('\n');
   const q = (s: string) => (/[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s);
   const csv = ['invoice_no,permit_no,line_no,permit_check,buyer_check,debtor,amount,status,matched,remaining,reason',
-    ...rows.map((r) => [r.invoiceNo, r.permitNo, r.lineNo, r.permitCheck, r.buyerCheck, r.debtor, r.amount, r.status, r.paid.map((p) => `${p.date} · ${p.remitter} · ${p.amount}`).join('; ') || '-', r.remaining, r.reasons.join(' / ')].map(q).join(','))].join('\r\n') + '\r\n';
+    ...rows.map((r) => [r.invoiceNo, r.permitNo, r.lineNo, r.permitCheck, r.buyerCheck, r.debtor, r.amount, r.status, r.paid.map((p) => `${p.date}, ${p.remitter}, ${p.amount}`).join('; ') || '-', r.remaining, r.reasons.join(' / ')].map(q).join(','))].join('\r\n') + '\r\n';
   return {
     asof: inp.asof, rows, unmatched: unmatched.map((p) => ({ date: p.date, remitter: p.remitter, amount: fmt(p.amount), memo: p.memo, why: p.why })),
     bundle, hold, summary, counts, markdown: md, csv, source: 'mock', note: LEDGER_NOTE,
@@ -183,7 +183,7 @@ export class MockGate1 implements Gate1Api {
       P.push([pm.permitNo, n.line, v?.name ?? '', kst(n.deliveryTs), n.face / 1e6, n.debtorName, pm.totalFace / 1e6, `업체 보관 폴더/${pm.permitNo}.jpg`, 1].map(q).join(','));
       I.push([n.invoiceNo, pm.permitNo, n.line, n.debtorName, n.face / 1e6, kst(n.deliveryTs), kst(n.dueTs)].map(q).join(','));
     }
-    return { permits: P.join('\n') + '\n', invoices: I.join('\n') + '\n', bank: 'paid_on,remitter,amount,memo\n', aliases: 'debtor,remitter_alias\n', asof: this.today(), bankCharge: '0', label: `앱에 올린 내 채권 ${mine.length}줄(모의 · 은행 내역은 비어 있음)` };
+    return { permits: P.join('\n') + '\n', invoices: I.join('\n') + '\n', bank: 'paid_on,remitter,amount,memo\n', aliases: 'debtor,remitter_alias\n', asof: this.today(), bankCharge: '0', label: `앱에 올린 내 채권 ${mine.length}줄(모의, 은행 내역은 비어 있음)` };
   }
   async reconcileLedger(b: LedgerInput) { await sleep(250); this.supplier('내 장부 대조'); return reconcile(this.input(b)); }
   async ledgerForm7(b: LedgerInput): Promise<LedgerForm7> {
@@ -215,7 +215,7 @@ export class MockGate1 implements Gate1Api {
     }
     kept.sort((a, b) => a.date.localeCompare(b.date) || a.no.localeCompare(b.no));
     const csv = ['순번,적재 허가 일자,적재허가서 신청번호,금액(KRW),금액(USD),원본 위치', ...kept.map((k, n) => [n + 1, k.date, k.no, k.krw, k.usd.toFixed(2), k.page ? `${k.src} ${k.page}쪽` : k.src].join(',')), '',
-      `선용품 선적 실적 확인서(양식 7) 초안 · 기준일 ${inp.asof} · 업체 장부에서 만든 정리본이며 부산항만공사의 확인·인증이 아니다(오프라인 모의)`].join('\r\n') + '\r\n';
+      `선용품 선적 실적 확인서(양식 7) 초안, 기준일 ${inp.asof}, 업체 장부에서 만든 정리본이며 부산항만공사의 확인, 인증이 아니다(오프라인 모의)`].join('\r\n') + '\r\n';
     return { filename: `form7-ledger-${inp.asof}.csv`, csv: '﻿' + csv, markdown: '', kept, dropped, krwFrom: rate && led ? 'mixed' : rate ? 'demo-rate' : 'ledger' };
   }
 
@@ -297,13 +297,13 @@ export class MockGate1 implements Gate1Api {
     const c = chain(); const me = c.role(this.roleId);
     const sup = supplier ? (c.roles.find((r) => r.id === supplier || r.pubkey === supplier)?.pubkey ?? supplier) : me?.kind === 'supplier' ? me.pubkey! : '';
     if (!sup) bad('supplier(업체 역할 id 나 공개 키)가 필요합니다.');
-    if (!(me?.kind === 'admin' || me?.kind === 'operator' || me?.kind === 'attestor' || me?.pubkey === sup)) throw new ApiFailure({ code: 'RoleNotAllowed', message: '다른 업체의 측정은 운영자·심사 담당만 봅니다.' }, 403);
+    if (!(me?.kind === 'admin' || me?.kind === 'operator' || me?.kind === 'attestor' || me?.pubkey === sup)) throw new ApiFailure({ code: 'RoleNotAllowed', message: '다른 업체의 측정은 운영자, 심사 담당만 봅니다.' }, 403);
     return this.metricsOf(sup);
   }
   async metricsSummary(): Promise<MetricsSummary> {
     await sleep(80);
     const c = chain(); const me = c.role(this.roleId);
-    if (!(me?.kind === 'admin' || me?.kind === 'operator' || me?.kind === 'attestor')) throw new ApiFailure({ code: 'RoleNotAllowed', message: '측정 합계는 운영자·심사 담당이 봅니다.', hint: '역할을 운영자로 바꾸세요.' }, 403);
+    if (!(me?.kind === 'admin' || me?.kind === 'operator' || me?.kind === 'attestor')) throw new ApiFailure({ code: 'RoleNotAllowed', message: '측정 합계는 운영자, 심사 담당이 봅니다.', hint: '역할을 운영자로 바꾸세요.' }, 403);
     const suppliers = c.roles.filter((r) => r.kind === 'supplier').map((r) => this.metricsOf(r.pubkey!));
     return {
       suppliers,

@@ -2,11 +2,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { Keypair } from '@solana/web3.js';
-import { SCHEMAS, accountSize, decodeAccount, encodeAccount, ACCOUNT_DISC, accountDisc } from '../src/index.ts';
+import { SCHEMAS, accountSize, decodeAccount, encodeAccount, ACCOUNT_DISC, accountDisc, CONFIG_EXT_SIZE, CONFIG_EXT_KEYS } from '../src/index.ts';
 import { stateLayouts, typeSize } from './rust-parse.ts';
 
 const RUST_OF: Record<string, string> = {
-  u8: 'u8', bool: 'bool', u16: 'u16', u32: 'u32', u64: 'u64', i64: 'i64', pk: 'Pubkey', pk3: '[Pubkey; 3]', b5: '[u8; 5]', b32: '[u8; 32]', i64x4: '[i64; 4]', u16x4: '[u16; 4]',
+  u8: 'u8', bool: 'bool', u16: 'u16', u32: 'u32', u64: 'u64', i64: 'i64', pk: 'Pubkey', pk3: '[Pubkey; 3]', pk6: '[Pubkey; 6]', b5: '[u8; 5]', b8: '[u8; 8]', b32: '[u8; 32]', i64x4: '[i64; 4]', u16x4: '[u16; 4]',
 };
 
 for (const name of Object.keys(SCHEMAS)) {
@@ -59,6 +59,72 @@ test('Config: 설정값과 장부가 제자리에 해독된다', () => {
   assert.equal(c.paused, true);
 });
 
+test('Config: 추가 설정(246바이트)은 맨 끝이고 앞 칸의 자리는 그대로다', () => {
+  // 7회차 전 Config 는 backdatedRepayments 로 끝났다. 그 길이 + 211 = 지금 길이
+  const fields = SCHEMAS.Config.map(([f]) => f);
+  const extStart = fields.indexOf('extSet');
+  assert.equal(fields[extStart - 1], 'backdatedRepayments');
+  assert.deepEqual(fields.slice(extStart), CONFIG_EXT_KEYS);
+  const w = (t: string) => ({ pk: 32, pk3: 96, pk6: 192, b32: 32, b5: 5, b8: 8, bool: 1, u8: 1, u16: 2, u32: 4, u64: 8, i64: 8, i64x4: 32, u16x4: 8 } as Record<string, number>)[t];
+  const before = 8 + SCHEMAS.Config.slice(0, extStart).reduce((a, [, t]) => a + w(t), 0);
+  assert.equal(before, 496, '7회차 전 Config 길이(구분자 포함, 계정 크기 496바이트)');
+  assert.equal(accountSize('Config'), before + CONFIG_EXT_SIZE);
+  // 추가 설정 칸이 끝에 제자리로 해독되고, 앞 칸은 영향을 받지 않는다
+  const retired = [0, 1, 2, 3, 4, 5].map(() => Keypair.generate().publicKey);
+  const data = encodeAccount('Config', { backdatedRepayments: 7n, extSet: true, docAttestorMask: 0b110, requireSupplierConsent: true, retiredAttestors: retired });
+  assert.equal(data.length, accountSize('Config'));
+  assert.equal(data[before], 1);
+  assert.equal(data[before + 1], 0b110);
+  assert.ok(data.subarray(before + 7, before + 7 + 32).equals(retired[0].toBuffer()));
+  const c = decodeAccount('Config', data);
+  assert.equal(c.backdatedRepayments, 7n);
+  assert.equal(c.extSet, true);
+  assert.equal(c.docAttestorMask, 0b110);
+  assert.equal(c.requireSupplierConsent, true);
+  assert.equal(c.overdueAdminOnly, false);
+  assert.ok(c.retiredAttestors[5].equals(retired[5]));
+  // P3 칸은 추가 설정의 맨 끝(P1 199 + P2 12 뒤)
+  const fr = Keypair.generate().publicKey;
+  const p3 = decodeAccount('Config', encodeAccount('Config', { supplierHoldCapBps: 500, debtOffset: true, feeRecipient: fr }));
+  assert.equal(p3.supplierHoldCapBps, 500);
+  assert.equal(p3.debtOffset, true);
+  assert.ok(p3.feeRecipient.equals(fr));
+  assert.ok(encodeAccount('Config', { feeRecipient: fr }).subarray(before + 211 + 3).equals(fr.toBuffer()));
+  // 추가 설정 칸이 없는 옛 길이의 데이터는 조용히 0으로 읽지 않고 거절한다(원장을 새로 시작해야 한다)
+  assert.throws(() => decodeAccount('Config', data.subarray(0, before)), /짧다/);
+});
+
+test('Note: 7회차 칸(P1 입금일·감액 동의, P2 심사 칸, P3 손실 내역)은 맨 끝에 차례로 붙는다', () => {
+  const fields = SCHEMAS.Note.map(([f]) => f);
+  assert.deepEqual(fields.slice(-21), ['remitRef', 'paidVotesOn', 'shortConsent', 'qVotes', 'poHash', 'loadingHash', 'termsHash', 'noticeHash',
+    'approveVotes', 'approveUntil', 'noFinance', 'hold', 'holdSince',
+    'lossReserve', 'lossJunior', 'lossSenior', 'recovered', 'debtorRecovered', 'debtBooked', 'recSenior', 'recJunior']);
+  const p3 = decodeAccount('Note', encodeAccount('Note', { lossJunior: 3n, lossSenior: 4n, recovered: 5n, debtorRecovered: 6n, debtBooked: true, holdSince: 7n, recSenior: 8n, recJunior: 9n }));
+  assert.deepEqual([p3.recSenior, p3.recJunior], [8n, 9n]);
+  assert.deepEqual([p3.lossReserve, p3.lossJunior, p3.lossSenior, p3.recovered, p3.debtorRecovered], [0n, 3n, 4n, 5n, 6n]);
+  assert.equal(p3.debtBooked, true);
+  assert.equal(p3.holdSince, 7n);
+  const p2 = decodeAccount('Note', encodeAccount('Note', { qVotes: Buffer.from([0, 0, 0b110, 0b110, 0, 0b011, 0, 0]), approveUntil: 99n, hold: 2, holdSince: 5n, noFinance: true }));
+  assert.equal(p2.qVotes[5], 0b011);
+  assert.equal(p2.approveUntil, 99n);
+  assert.equal(p2.hold, 2);
+  assert.equal(p2.holdSince, 5n);
+  assert.equal(p2.noFinance, true);
+  const n = decodeAccount('Note', encodeAccount('Note', { line: 4, paidVotesOn: 1_700_000_000n, shortConsent: 4_000_000_000n }));
+  assert.equal(n.line, 4);
+  assert.equal(n.paidVotesOn, 1_700_000_000n);
+  assert.equal(n.shortConsent, 4_000_000_000n);
+});
+
 test('다른 계정의 데이터는 거절한다', () => {
   assert.throws(() => decodeAccount('Vessel', encodeAccount('Note', {})), /구분자/);
+});
+
+test('SupplierReserve·Group: P3 칸(업체 부채, 열린 액면, 회수 건수)은 맨 끝에 붙는다', () => {
+  assert.deepEqual(SCHEMAS.SupplierReserve.map(([f]) => f).slice(-4), ['outstanding', 'debt', 'debtSenior', 'openFace']);
+  const sr = decodeAccount('SupplierReserve', encodeAccount('SupplierReserve', { outstanding: 1n, debt: 2n, debtSenior: 3n, openFace: 4n }));
+  assert.deepEqual([sr.outstanding, sr.debt, sr.debtSenior, sr.openFace], [1n, 2n, 3n, 4n]);
+  assert.deepEqual(SCHEMAS.Group.map(([f]) => f).slice(-2), ['score', 'recovered']);
+  const g = decodeAccount('Group', encodeAccount('Group', { score: 600, recovered: 2 }));
+  assert.deepEqual([g.score, g.recovered], [600, 2]);
 });

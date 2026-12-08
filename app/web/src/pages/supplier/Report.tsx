@@ -51,7 +51,7 @@ export function Report() {
       )}
       <div className="card f7-note">
         <h3>{has ? '이 표는 보조 자료입니다.' : '제출 전 확인하세요.'}</h3>
-        <p className="muted" data-testid="form7-disclaimer">부산항만공사의 확인·인증이 아닙니다. 원본 적재허가서를 함께 붙여 내야 합니다. 내용 책임은 업체에 있습니다.</p>
+        <p className="muted" data-testid="form7-disclaimer">부산항만공사의 확인, 인증이 아닙니다. 원본 적재허가서를 함께 붙여 내야 합니다. 내용 책임은 업체에 있습니다.</p>
         <p className="muted">원화 금액은 시연용 환율로 계산합니다. {FORM7_TITLE}. <Tag kind="offchain" /></p>
       </div>
       {has && out && (
@@ -70,7 +70,7 @@ export function Report() {
                 <tbody>{rows.slice(1).map((r, i) => <tr key={i}>{r.map((c, j) => <td key={j} className={/^[\d,.]+$/.test(c) ? 'r num' : j === 2 ? 'num' : undefined}>{j >= 3 && /^\d+(\.\d+)?$/.test(c) ? Number(c).toLocaleString('en-US', c.includes('.') ? { minimumFractionDigits: 2 } : undefined) : c}</td>)}</tr>)}</tbody>
               </table>
             </div>
-            <p className="small sub m-only" style={{ padding: '8px 4px 0' }}>신청번호 · 원본 위치는 CSV에 포함됩니다.</p>
+            <p className="small sub m-only" style={{ padding: '8px 4px 0' }}>신청번호, 원본 위치는 CSV에 포함됩니다.</p>
             {notes.map((n, i) => <p key={i} className="small sub" style={{ padding: '8px 4px 0' }}>{n}</p>)}
           </div>
         </>

@@ -6,6 +6,7 @@ import type { ApiError, PortCallX, TxResult, VesselS3 } from '../../api/types';
 import { ScoreGauge } from '../../components/charts';
 import { NoteList } from '../../components/NoteList';
 import { VesselNextInvoices } from '../../components/DemoParts';
+import { MasterNamesPanel, ScoreHistoryPanel, VesselRecordsPanel } from '../../components/Records';
 import { ErrorBox, Fig, Ledger, Loading, Panel, Spinner, Tag } from '../../components/ui';
 import { chainTime, realAgo, short, usd } from '../../lib/format';
 import { useChainNow, useData, useSession } from '../../lib/session';
@@ -29,10 +30,10 @@ export function VesselPage({ vkey }: { vkey: string }) {
       <div className="page-head">
         <div>
           <div className="crumb"><Link href="/p">공개 조회</Link><span>/</span><span>배</span></div>
-          <p className="lead">{v.flag ?? '-'} · {FLAG_TIER[v.flagTier] ?? ''} · 지문 <span className="mono">{short(v.key, 8, 6)}</span>{v.groupLabel ? ` · 확정 관리회사 ${v.groupLabel}` : ''}</p>
+          <p className="lead">{v.flag ?? '-'}, {FLAG_TIER[v.flagTier] ?? ''}, 지문 <span className="mono">{short(v.key, 8, 6)}</span>{v.groupLabel ? `, 확정 관리회사 ${v.groupLabel}` : ''}</p>
           <p className="small sub" data-testid="group-since">
             관리회사 그룹 확정 시각: {v.confirmedGroup ? (v.groupSince ? <b>{chainTime(v.groupSince)}</b> : '기록 없음') : '확정된 그룹 없음'}
-            {v.confirmedGroup ? ' · 그룹이 바뀌면 프로그램이 바뀐 시각을 남깁니다(group_since).' : ''}
+            {v.confirmedGroup ? ', 그룹이 바뀌면 프로그램이 바뀐 시각을 남깁니다(group_since).' : ''}
           </p>
         </div>
       </div>
@@ -43,7 +44,7 @@ export function VesselPage({ vkey }: { vkey: string }) {
             {alerts!.map((a) => (
               <li key={a.arrival}>
                 {chainTime(a.arrival)} 입항이 확정될 때 미결 연체 <b>{a.overdueOpen}건</b>, 나가 있던 원금 <b>{usd(a.outstanding)}</b>
-                {a.source === 'event' ? <> · 체인 이벤트 ArrivalAlert{a.tx ? <> (거래 <span className="mono">{short(a.tx, 6, 4)}</span>)</> : ''}</> : ' · 기항 계정 값(이벤트 로그를 찾지 못함)'}
+                {a.source === 'event' ? <>, 체인 이벤트 ArrivalAlert{a.tx ? <> (거래 <span className="mono">{short(a.tx, 6, 4)}</span>)</> : ''}</> : ', 기항 계정 값(이벤트 로그를 찾지 못함)'}
               </li>
             ))}
           </ul>
@@ -72,13 +73,16 @@ export function VesselPage({ vkey }: { vkey: string }) {
           </Ledger>
           <Panel title="제재 심사와 부산항 기항">
             <dl className="kv">
-              <dt>제재 명단</dt><dd>{v.sanctionListed ? <span className="chip bad">있음 · 등록·선지급 거절</span> : <span className="chip ok">없음</span>} <span className="small sub">{realAgo(v.screenedAsOf, now)} 심사(실제 시간)</span></dd>
-              <dt>부산항 확정 기항</dt><dd>{v.callsConfirmed}회{v.callsConfirmed < 2 ? <span className="small sub"> · 선지급은 2회부터(VesselNotRecurring)</span> : ''}</dd>
+              <dt>제재 명단</dt><dd>{v.sanctionListed ? <span className="chip bad">있음, 등록, 선지급 거절</span> : <span className="chip ok">없음</span>} <span className="small sub">{realAgo(v.screenedAsOf, now)} 심사(실제 시간)</span></dd>
+              <dt>부산항 확정 기항</dt><dd>{v.callsConfirmed}회{v.callsConfirmed < 2 ? <span className="small sub">, 선지급은 2회부터(VesselNotRecurring)</span> : ''}</dd>
             </dl>
             <Calls v={v} calls={calls} />
           </Panel>
         </div>
       </div>
+      <VesselRecordsPanel vkey={v.key} />
+      <ScoreHistoryPanel kind="vessel" k={v.key} />
+      <MasterNamesPanel vkey={v.key} />
       <VesselNextInvoices vessel={v.label ?? v.key} notes={notes ?? []} />
       <Panel title="이 배의 채권" meta="공개 화면에는 업체 이름을 보이지 않습니다" className="flush">
         <NoteList notes={notes ?? []} filterable={false} />
@@ -95,8 +99,8 @@ export function RealRecordCard() {
   if (!rr || !rr.dwellHours) return null;
   return (
     <div className="callout land" data-testid="real-record" style={{ borderBottom: '1px solid var(--line-strong)' }}>
-      <div className="t">부산항 입항 기록 한 줄(PORT-MIS) · {rr.label} · 체류 {rr.dwellHours.toLocaleString('ko-KR')}시간</div>
-      <p className="small" style={{ marginTop: 4 }}>{rr.hidden}. 실제 배에는 채권·연체·경보를 만들지 않습니다. 아래는 모두 합성 거래입니다.</p>
+      <div className="t">부산항 실제 기록(PORT-MIS), {rr.label}, 체류 {rr.dwellHours.toLocaleString('ko-KR')}시간</div>
+      <p className="small" style={{ marginTop: 4 }}>{rr.hidden}. 실제 배에는 채권, 연체, 경보를 만들지 않습니다. 아래는 모두 합성 거래입니다.</p>
       <p className="small sub" style={{ marginTop: 2 }}>출처: {rr.source}</p>
     </div>
   );
@@ -138,16 +142,16 @@ function Calls({ v, calls }: { v: VesselS3; calls: PortCallX[] }) {
             return (
               <li key={c.arrival} style={{ padding: '6px 0' }} data-testid="call-row" data-arrival={c.arrival}>
                 <div>
-                  {chainTime(c.arrival)} 입항{c.publicRecord?.berth ? ` · ${c.publicRecord.berth}` : ''} · {c.confirmed ? `서명 자리 ${c.votes.join('·')}` : <span className="chip warn">입항 서명 대기</span>}
-                  {c.publicRecord ? ` · ${c.publicRecord.source}` : ''}
+                  {chainTime(c.arrival)} 입항{c.publicRecord?.berth ? `, ${c.publicRecord.berth}` : ''}, {c.confirmed ? `서명 자리 ${c.votes.join(', ')}` : <span className="chip warn">입항 서명 대기</span>}
+                  {c.publicRecord ? `, ${c.publicRecord.source}` : ''}
                 </div>
                 {(c.overdueAtArrival ?? 0) > 0 && (
                   <div data-testid="call-alert"><span className="chip bad">입항 경보</span> 입항 때 미결 연체 {c.overdueAtArrival}건, 미상환 원금 {usd(c.outstandingAtArrival)}</div>
                 )}
                 <div className="sub">
-                  {c.departureConfirmed ? <>출항 {chainTime(c.departure ?? pubDep)} 확정(서명 자리 {dv.join('·')})</>
-                    : dv.length ? <>출항 {chainTime(c.departure ?? pubDep)} · 서명 자리 {dv.join('·')} · 자리 0 포함 두 자리면 확정</>
-                    : pubDep ? <>공개 기록 출항 {chainTime(pubDep)} · 출항 서명 없음</> : c.confirmed ? '공개 기록에 출항 시각 없음(정박 중이거나 아직 안 들어옴)' : ''}
+                  {c.departureConfirmed ? <>출항 {chainTime(c.departure ?? pubDep)} 확정(서명 자리 {dv.join(', ')})</>
+                    : dv.length ? <>출항 {chainTime(c.departure ?? pubDep)}, 서명 자리 {dv.join(', ')}, 자리 0 포함 두 자리면 확정</>
+                    : pubDep ? <>공개 기록 출항 {chainTime(pubDep)}, 출항 서명 없음</> : c.confirmed ? '공개 기록에 출항 시각 없음(정박 중이거나 아직 안 들어옴)' : ''}
                 </div>
                 {signer && (
                   <div className="row" style={{ gap: 6, marginTop: 4 }}>

@@ -67,7 +67,7 @@ async function view(ctx: Ctx, role: RoleId): Promise<UnallocView> {
   if (kind !== 'admin' && kind !== 'attestor') fail(403, 'RoleNotAllowed', '입금 미배분은 매입 금융회사가 봅니다.', '역할을 매입 금융회사(관리자)로 바꾸세요.');
   const s = await ctx.chain.snapshot();
   const views = new Map([...s.notes.values()].map((n) => { const v = noteView(ctx, s, n, role); return [v.fp, v] as const; }));
-  const label = (fp: string) => { const v = views.get(fp); return v ? `${v.invoiceNo ?? `HJ-${fp.slice(0, 8).toUpperCase()}`} · ${v.debtor.label ?? '발주 회사 칸 비움'}` : fp.slice(0, 12); };
+  const label = (fp: string) => { const v = views.get(fp); return v ? `${v.invoiceNo ?? `HJ-${fp.slice(0, 8).toUpperCase()}`}, ${v.debtor.label ?? '발주 회사 칸 비움'}` : fp.slice(0, 12); };
   const items: UnallocItem[] = rows(ctx).map((r) => {
     const sp = JSON.parse(r.splits) as StoredSplit[];
     const sum = sp.reduce((a, x) => a + BigInt(x.micro), 0n);

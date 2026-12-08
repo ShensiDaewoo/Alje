@@ -1,0 +1,42 @@
+항적 바이트코드 시험 기록: 개발망 배포와 같은 방식(--arch v3)으로 구운 .so(로컬 실행, 개발망에 거래를 보내지 않았다)
+날짜: 2026-12-08T04:22:38Z ~ 04:24:57Z (시험 로그의 첫·마지막 시각)
+소스: master 커밋 5fdba16 위의 programs/ (이 갈래에서 programs/ 는 바꾸지 않았다. git diff 5fdba16 -- programs 비어 있음)
+도구: solana-cli 4.1.2 (src:182084b8; feat:c763ae0a, client:Agave) / cargo-build-sbf 4.1.0 (platform-tools v1.54, rustc 1.89.0) / cargo 1.100.1 (3acc79c0c 2026-11-05)
+
+굽기: scripts/build_devnet.sh <저장소 밖 폴더>  (= cargo build-sbf --arch v3 --manifest-path programs/hangjeok/Cargo.toml --sbf-out-dir <폴더>)
+결과: hangjeok.so 755448바이트, sha256 414ede46899036aeddab1b28c53ae9ef998c4de84202b8e265a7eebc2b540d7c
+  개발망 프로그램 데이터 길이(755448바이트)와 크기는 같다. 개발망에 올라간 바이트를 받아 sha256 을 견주지는 않았다.
+
+시험: HANGJEOK_SBF=1 SBF_OUT_DIR=<그 폴더> cargo test -p hangjeok --tests
+  시험 로그에 "hangjeok" SBF program from <그 폴더>/hangjeok.so 줄이 115번 있다(통합 시험이 그 파일을 불렀다).
+요약: 통합 시험 110개(시험 파일 10개)가 모두 v3 바이트코드를 불러 통과했다. 실패 0. 순수 계산 16개(src/lib.rs)는 바이트코드와 무관하게 네이티브로 돈다.
+  합계 126개 통과, 0개 실패, TEST_EXIT=0.
+아래는 시험 로그의 줄을 그대로 옮긴 것이다(빌드 경로만 지웠다).
+Running unittests src/lib.rs
+test result: ok. 16 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+Running tests/debtor.rs
+test result: ok. 13 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 27.47s
+Running tests/flow.rs
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.62s
+Running tests/hardening.rs
+test result: ok. 27 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 36.24s
+Running tests/history.rs
+test result: ok. 13 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 22.12s
+Running tests/permit.rs
+test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 13.21s
+Running tests/reject.rs
+test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 7.57s
+Running tests/replay_busan.rs
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.97s
+Running tests/rules.rs
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 6.27s
+Running tests/shares.rs
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.46s
+Running tests/structure.rs
+test result: ok. 19 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 17.89s
+TEST_EXIT=0
+
+뜻과 한계
+- 이 시험은 solana-program-test 의 가상머신에서 돈다. 개발망 검증기에서 돈 것이 아니다. 개발망 프로그램에는 거래를 보내지 않았다.
+- 걸린 시간이 12-03 기록보다 긴 것은 같은 기계에서 다른 작업이 함께 돌았기 때문으로 보며(부하 평균 50 이상), 프로그램 성능을 잰 값이 아니다.
+- 개발망 배포 기록: runs/devnet-deploy-2026-12-08.txt

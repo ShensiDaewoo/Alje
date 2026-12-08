@@ -5,6 +5,7 @@ import { errorInfo } from '../errors';
 import * as R from '../rules';
 import type { FileRefX, PermitFields, PublicCallRecord } from '../types';
 import { fakeSig, hex64, normName } from './util';
+import { MockRecords } from './records';
 
 /** 시연 배속: 하루 = 3초 */
 export const D = 3;
@@ -81,6 +82,8 @@ export class MockChain {
   reviews: Record<string, Record<string, MReview>> = {};
   supplements: SupplementView[] = [];
   supSeq = 0;
+  /** 체인 밖 기록(점수 이력·고객확인·감액 동의·등록 연체정보). records.ts */
+  rec = new MockRecords();
   pool: MPool = {
     paused: false, poolCash: 0, seniorLossTotal: 0, juniorCash: 0, seniorSharesTotal: 0, juniorSharesTotal: 0, feeVault: 0,
     supplierReserve: {}, backdated: 0, noteCount: 0,
@@ -120,6 +123,7 @@ export class MockChain {
   private log(n: MNote, roleId: string, action: string, label: string, ts: number, r: OpResult) {
     const who = this.role(roleId)?.short ?? roleId;
     n.timeline.push(r.ok ? { ts, role: who, action, label, tx: r.tx, ok: true } : { ts, role: who, action, label, ok: false, error: r.error });
+    if (r.ok) this.rec.track(this, ts, label, r.tx);
   }
   private ok(fp?: string): OpResult { return { ok: true, tx: fakeSig(), fp }; }
 
@@ -174,7 +178,7 @@ export class MockChain {
     this.notes.push(n);
     this.pool.noteCount++;
     const res = this.ok(fp);
-    this.log(n, roleId, 'register', `채권 등록 · 줄 ${a.line} · 액면 ${usdStr(a.face)} · 만기 ${a.dueDays}일`, at, res);
+    this.log(n, roleId, 'register', `채권 등록 줄 ${a.line}, 액면 ${usdStr(a.face)}, 만기 ${a.dueDays}일`, at, res);
     return res;
   }
 
@@ -185,7 +189,7 @@ export class MockChain {
     if (f.kind !== 'receipt') {
       n.files.push({ ...f, ts: at });
       const res = this.ok(fp);
-      this.log(n, roleId, 'file', `${f.kind === 'po' ? '발주서' : '송장'} 저장(체인 밖) · ${f.name}`, at, res);
+      this.log(n, roleId, 'file', `${f.kind === 'po' ? '발주서' : '송장'} 저장(체인 밖), ${f.name}`, at, res);
       return { ok: true, tx: '', fp };
     }
     if (n.status !== 'registered') { const r = fail('BadStatus', '인수증은 등록 상태에서만 붙입니다.'); this.log(n, roleId, 'attachReceipt', '인수증 붙이기', at, r); return r; }
@@ -198,7 +202,7 @@ export class MockChain {
     n.files = n.files.filter((x) => x.kind !== 'receipt');
     n.files.push({ ...f, ts: at });
     const res = this.ok(fp);
-    this.log(n, roleId, 'attachReceipt', changed ? '인수증 바꿈 · 앞선 대조 서명은 무효' : '인수증 해시를 채권에 붙임', at, res);
+    this.log(n, roleId, 'attachReceipt', changed ? '인수증 바꿈, 앞선 대조 서명은 무효' : '인수증 해시를 채권에 붙임', at, res);
     return res;
   }
 
@@ -216,7 +220,7 @@ export class MockChain {
         if (n.status !== 'registered') return c('BadStatus', '등록 상태에서만 붙입니다');
         return null;
       case 'verifyDocument':
-        if (r.kind !== 'attestor') return c('NotAttestor', '심사 담당(자리 1·2)만 대조 서명합니다');
+        if (r.kind !== 'attestor') return c('NotAttestor', '심사 담당(자리 1, 2)만 대조 서명합니다');
         if (n.status !== 'registered') return c('BadStatus', '등록 상태의 채권만 대조합니다');
         if (!n.receipt) return c('DocNotAttached', '업체가 인수증을 아직 붙이지 않았습니다');
         if (slot !== null && n.docVotes.includes(slot)) return c('AlreadySigned', `이미 서명했습니다(자리 ${slot})`);
@@ -247,11 +251,11 @@ export class MockChain {
       case 'recordPayment':
         if (roleId !== n.supplier) return c('Unauthorized', '그 채권을 올린 업체만 신고합니다');
         if (n.advance !== 0) return c('BadStatus', '선지급한 채권은 매입 금융회사가 은행 내역으로 상환을 넣습니다');
-        if (n.status !== 'registered' && n.status !== 'overdue') return c('BadStatus', '등록·연체 상태에서만 신고합니다');
+        if (n.status !== 'registered' && n.status !== 'overdue') return c('BadStatus', '등록, 연체 상태에서만 신고합니다');
         if (!(n.debtorConfirmed && n.debtorKey)) return c('DebtorNotConfirmed', '대조로 돈 낼 회사를 확인한 송장만 신고를 받습니다(입금 날 대조 먼저)');
         return null;
       case 'attestPaid': {
-        if (r.kind !== 'attestor') return c('NotAttestor', '심사 담당(자리 1·2)만 입금 확인 서명을 합니다');
+        if (r.kind !== 'attestor') return c('NotAttestor', '심사 담당(자리 1, 2)만 입금 확인 서명을 합니다');
         if (!(n.debtorConfirmed && n.debtorKey)) return c('DebtorNotConfirmed');
         if (!(n.advance === 0 && n.status === 'repaid')) return c('BadStatus', '업체가 수금 신고한 금융 없는 채권에만 서명합니다');
         if (n.repaid + R.bankChargeAllowMicro(n.face, P.bankChargeMax) < n.face) return c('BadStatus', '액면 전액을 받았다는 신고만 셉니다');
@@ -267,16 +271,16 @@ export class MockChain {
       case 'markOverdue':
         // 누구나 부른다(공개 조회 포함). 분쟁 중인 선지급 채권은 연체 원금에만 넣는다(한 번)
         if (n.status === 'disputed') return n.advance > 0 && !n.impaired ? null : c('BadStatus', '분쟁 중인 채권은 선지급 원금을 연체 원금에 한 번만 넣습니다');
-        if (n.status !== 'registered' && n.status !== 'advanced') return c('BadStatus', '등록·선지급 상태에서만 표시합니다');
-        if (at <= overdueAt) return c('NotYetDue', `만기와 유예(${P.graceDays}일)가 지나야 합니다 · ${Math.max(0, days(overdueAt - at))}일 남음`);
+        if (n.status !== 'registered' && n.status !== 'advanced') return c('BadStatus', '등록, 선지급 상태에서만 표시합니다');
+        if (at <= overdueAt) return c('NotYetDue', `만기와 유예(${P.graceDays}일)가 지나야 합니다, ${Math.max(0, days(overdueAt - at))}일 남음`);
         if (n.advance === 0 && n.evidence === R.EVIDENCE_NONE) return c('NoEvidence', '증빙 없는 채권은 연체로 남기지 않습니다');
         // 입금 반영 기간 안의 남: 첫 호출은 연체 원금에만 넣고(상태 그대로), 두 번째는 거절
         if (n.advance > 0 && r.kind !== 'admin' && at <= overdueAt + P.postingLagDays * D && n.impaired) {
-          return c('PostingLagNotOver', `입금 반영 기간 ${P.postingLagDays}일 동안은 매입 금융회사(관리자)만 연체로 표시합니다. 연체 원금에는 이미 넣었습니다 · ${days(overdueAt + P.postingLagDays * D - at)}일 남음`);
+          return c('PostingLagNotOver', `입금 반영 기간 ${P.postingLagDays}일 동안은 매입 금융회사(관리자)만 연체로 표시합니다. 연체 원금에는 이미 넣었습니다, ${days(overdueAt + P.postingLagDays * D - at)}일 남음`);
         }
         return null;
       case 'openDispute':
-        if (r.kind !== 'attestor') return c('NotAttestor', '심사 담당(자리 1·2)만 분쟁 서명을 합니다');
+        if (r.kind !== 'attestor') return c('NotAttestor', '심사 담당(자리 1, 2)만 분쟁 서명을 합니다');
         if (!['registered', 'advanced', 'overdue'].includes(n.status)) return c('BadStatus');
         if (slot !== null && n.disputeVotes.includes(slot)) return c('AlreadySigned', `이미 서명했습니다(자리 ${slot})`);
         return null;
@@ -286,7 +290,7 @@ export class MockChain {
         return null;
       case 'cancelUnadvanced':
         if (r.kind !== 'admin') return c('Unauthorized', '취소는 매입 금융회사(관리자)만 합니다');
-        if (n.advance !== 0 || (n.status !== 'registered' && n.status !== 'disputed')) return c('BadStatus', '선지급 전 등록·분쟁 상태만 취소합니다');
+        if (n.advance !== 0 || (n.status !== 'registered' && n.status !== 'disputed')) return c('BadStatus', '선지급 전 등록, 분쟁 상태만 취소합니다');
         return null;
       case 'dismissDispute':
         if (r.kind !== 'admin') return c('Unauthorized');
@@ -300,7 +304,7 @@ export class MockChain {
       case 'writeOff':
         if (r.kind !== 'admin') return c('Unauthorized', '상각은 매입 금융회사(관리자)만 합니다');
         if (!this.isOpenAdvance(n)) return c('BadStatus', '선지급한 열린 채권만 상각합니다');
-        if (at <= n.dueTs + P.writeoffDays * D) return c('NotYetDue', `만기 뒤 ${P.writeoffDays}일이 지나야 합니다 · ${days(n.dueTs + P.writeoffDays * D - at)}일 남음`);
+        if (at <= n.dueTs + P.writeoffDays * D) return c('NotYetDue', `만기 뒤 ${P.writeoffDays}일이 지나야 합니다, ${days(n.dueTs + P.writeoffDays * D - at)}일 남음`);
         return null;
       case 'countersign':
         return c('BadMasterKey', '관문 2에서는 선장 서명 경로를 쓰지 않습니다(선장 키 미등록)');
@@ -343,7 +347,7 @@ export class MockChain {
         const h = a.enabled ? this.reviewView(n).hold : ({ held: false } as ReviewView['hold']);
         if (h.held) Object.assign(a, { enabled: false, code: h.code, reason: h.reason, hint: h.code === 'SupplementOpen' ? '업체가 보완 서류를 다시 내면 풀립니다.' : '심사 담당이 심사 화면에서 ⑦과 외부 양도를 확인하고 점검표를 저장하면 풀립니다.' });
       }
-      if (s === 'advanced' || s === 'overdue') { add('repay', '은행 내역으로 상환'); add('settleShort', '감액 종결'); add('writeOff', '상각'); }
+      if (s === 'advanced' || s === 'overdue') { add('repay', '은행 내역으로 상환'); add('settleShort', '감액 종결'); out.push(this.rec.consentGate(n, out.pop()!)); add('writeOff', '상각'); }
       if (s === 'registered' || s === 'advanced') add('markOverdue', overdueLabel());
       if (s === 'disputed') { add('resolveDispute', '분쟁 판정'); if (n.advance === 0) add('dismissDispute', '분쟁 기각'); }
       if ((s === 'registered' || s === 'disputed') && n.advance === 0) add('cancelUnadvanced', '선지급 전 취소');
@@ -419,8 +423,8 @@ export class MockChain {
         if (n.docVotes.length >= P.threshold) {
           n.debtorConfirmed = true;
           if (n.evidence < R.EVIDENCE_DOC) n.evidence = R.EVIDENCE_DOC;
-          label = `서류 대조 서명(자리 ${slot}) · ${n.docVotes.length}/${P.threshold} 정족수 · ${n.debtorKey ? '돈 낼 회사 확정: ' + n.debtorName : '발주 회사 칸이 비어 채무자 미확정'}`;
-        } else label = `서류 대조 서명(자리 ${slot}) · ${n.docVotes.length}/${P.threshold}`;
+          label = `서류 대조 서명(자리 ${slot}), ${n.docVotes.length}/${P.threshold} 정족수, ${n.debtorKey ? '돈 낼 회사 확정: ' + n.debtorName : '발주 회사 칸이 비어 채무자 미확정'}`;
+        } else label = `서류 대조 서명(자리 ${slot}), ${n.docVotes.length}/${P.threshold}`;
         break;
       }
       case 'advance': {
@@ -429,7 +433,7 @@ export class MockChain {
         n.advance = amt; n.advanceRateBps = q.bps!; n.feeBps = q.fee; n.advancedTs = at; n.status = 'advanced';
         this.pool.poolCash -= amt;
         const sup = this.role(n.supplier)!; sup.usd += amt;
-        label = `선지급 ${usdStr(amt)} · ${q.bps! / 100}% · 수수료 ${q.fee / 100}% (${q.grade}등급 ${q.score}점, 채무자 ${n.debtorName}의 이력)`;
+        label = `선지급 ${usdStr(amt)}, ${q.bps! / 100}%, 수수료 ${q.fee / 100}% (${q.grade}등급 ${q.score}점, 채무자 ${n.debtorName}의 이력)`;
         break;
       }
       case 'recordPayment': {
@@ -437,7 +441,7 @@ export class MockChain {
         if (!(amt > 0)) { const r = fail('ZeroAmount'); this.log(n, roleId, id, '수금 신고', at, r); return r; }
         if (n.status === 'overdue') v.h.overdueOpen = Math.max(0, v.h.overdueOpen - 1);
         n.repaid = Math.min(amt, n.face); n.settledTs = at; n.status = 'repaid';
-        label = `수금 신고 ${usdStr(n.repaid)} · 업체 신고라 점수에는 들어가지 않음`;
+        label = `수금 신고 ${usdStr(n.repaid)}, 업체 신고라 점수에는 들어가지 않음`;
         break;
       }
       case 'attestPaid': {
@@ -445,8 +449,8 @@ export class MockChain {
         if (n.paidVotes.length === P.threshold) {
           const k = this.pairKey(n.supplier, n.debtorKey);
           this.pairs[k] = (this.pairs[k] ?? 0) + 1;
-          label = `입금 확인 서명(자리 ${slot}) · ${P.threshold}/${P.threshold} · 이 업체–채무자의 첫 거래가 닫힘`;
-        } else label = `입금 확인 서명(자리 ${slot}) · ${n.paidVotes.length}/${P.threshold}`;
+          label = `입금 확인 서명(자리 ${slot}), ${P.threshold}/${P.threshold}, 이 업체–채무자의 첫 거래가 닫힘`;
+        } else label = `입금 확인 서명(자리 ${slot}), ${n.paidVotes.length}/${P.threshold}`;
         break;
       }
       case 'markOverdue': {
@@ -454,14 +458,14 @@ export class MockChain {
         if (n.status === 'disputed' || (n.advance > 0 && who.kind !== 'admin' && at <= n.dueTs + (P.graceDays + P.postingLagDays) * D)) {
           // 상태·점수는 그대로 두고 돌아오지 않은 원금만 연체 원금(손상)에 넣는다
           n.impaired = true;
-          label = `연체 원금에 넣음 · 손상 원금 ${usdStr(this.unrecovered(n))} · 상태는 ${n.status === 'disputed' ? '분쟁' : '선지급됨'} 그대로`;
+          label = `연체 원금에 넣음, 손상 원금 ${usdStr(this.unrecovered(n))}, 상태는 ${n.status === 'disputed' ? '분쟁' : '선지급됨'} 그대로`;
           break;
         }
         if (n.advance > 0 && !n.impaired) n.impaired = true;
         n.prevStatus = n.status; n.status = 'overdue';
         v.h.overdueOpen++;
         if (n.advance > 0 && g) g.h.overdueOpen++;
-        label = `연체 표시 · 배 점수 ${this.vesselScore(v)}점${n.advance > 0 && g ? ` · ${g.label} ${this.groupScore(g)}점` : ''}${n.impaired ? ` · 손상 원금 ${usdStr(this.unrecovered(n))}` : ''}`;
+        label = `연체 표시, 배 점수 ${this.vesselScore(v)}점${n.advance > 0 && g ? `, ${g.label} ${this.groupScore(g)}점` : ''}${n.impaired ? `, 손상 원금 ${usdStr(this.unrecovered(n))}` : ''}`;
         break;
       }
       case 'openDispute': {
@@ -472,8 +476,8 @@ export class MockChain {
           n.prevStatus = n.status; n.status = 'disputed';
           // 선지급한 채권은 판정까지 돌아오지 않은 원금을 연체 원금(손상)으로 본다
           if (n.advance > 0) n.impaired = true;
-          label = `분쟁 제기 서명(자리 ${slot}) · ${P.threshold}/${P.threshold} · 분쟁 상태${n.advance > 0 ? ` · 손상 원금 ${usdStr(this.unrecovered(n))}` : ''}`;
-        } else label = `분쟁 제기 서명(자리 ${slot}) · ${n.disputeVotes.length}/${P.threshold}`;
+          label = `분쟁 제기 서명(자리 ${slot}), ${P.threshold}/${P.threshold}, 분쟁 상태${n.advance > 0 ? `, 손상 원금 ${usdStr(this.unrecovered(n))}` : ''}`;
+        } else label = `분쟁 제기 서명(자리 ${slot}), ${n.disputeVotes.length}/${P.threshold}`;
         break;
       }
       case 'resolveDispute': {
@@ -484,13 +488,13 @@ export class MockChain {
           const split = loss > 0 ? this.coverLoss(n, loss) : null;
           n.status = 'cancelled'; n.impaired = false;
           this.permit(n.permitKey)!.allocated -= n.face;
-          label = `분쟁 인용 · 채권 취소${split ? ` · 손실 ${usdStr(loss)}: 유보금 ${usdStr(split[0])} → 후순위 ${usdStr(split[1])} → 선순위 ${usdStr(split[2])}` : ''}`;
+          label = `분쟁 인용, 채권 취소${split ? `, 손실 ${usdStr(loss)}: 유보금 ${usdStr(split[0])} → 후순위 ${usdStr(split[1])} → 선순위 ${usdStr(split[2])}` : ''}`;
         } else {
           n.status = n.prevStatus;
           // 만기+유예 전에 기각되면 연체 원금에서 뺀다(그 뒤면 그대로 둔다)
           if (n.impaired && n.status !== 'overdue' && at <= n.dueTs + P.graceDays * D) n.impaired = false;
           if (n.status === 'overdue') { v.h.overdueOpen++; if (n.advance > 0 && g) g.h.overdueOpen++; }
-          label = `분쟁 기각 · ${n.status === 'overdue' ? '연체' : n.status === 'advanced' ? '선지급' : '등록'} 상태로 되돌림`;
+          label = `분쟁 기각, ${n.status === 'overdue' ? '연체' : n.status === 'advanced' ? '선지급' : '등록'} 상태로 되돌림`;
         }
         break;
       }
@@ -498,7 +502,7 @@ export class MockChain {
         if (n.status === 'disputed') v.disputesOpen = Math.max(0, v.disputesOpen - 1);
         n.status = 'cancelled';
         this.permit(n.permitKey)!.allocated -= n.face;
-        label = `선지급 전 취소 · 돈은 움직이지 않음 · 허가 건 배정액에서 ${usdStr(n.face)} 뺌`;
+        label = `선지급 전 취소, 돈은 움직이지 않음, 허가 건 배정액에서 ${usdStr(n.face)} 뺌`;
         break;
       }
       case 'dismissDispute': {
@@ -506,7 +510,7 @@ export class MockChain {
         n.disputeVotes = [];
         n.status = n.prevStatus === 'overdue' ? 'overdue' : 'registered';
         if (n.status === 'overdue') v.h.overdueOpen++;
-        label = '분쟁 기각(선지급 전) · 이전 상태로 되돌림';
+        label = '분쟁 기각(선지급 전), 이전 상태로 되돌림';
         break;
       }
       case 'settleShort': {
@@ -518,7 +522,7 @@ export class MockChain {
         v.h.shortPaid++; if (g) g.h.shortPaid++;
         if (wasOverdue) { v.h.overdueOpen = Math.max(0, v.h.overdueOpen - 1); if (g) g.h.overdueOpen = Math.max(0, g.h.overdueOpen - 1); }
         n.impaired = false;
-        label = `감액 종결 · 받은 돈 ${usdStr(n.repaid)} / 액면 ${usdStr(n.face)}${split ? ` · 원금 손실 ${usdStr(loss)}: 유보금 ${usdStr(split[0])} → 후순위 ${usdStr(split[1])} → 선순위 ${usdStr(split[2])}` : ''}`;
+        label = `감액 종결, 받은 돈 ${usdStr(n.repaid)} / 액면 ${usdStr(n.face)}${split ? `, 원금 손실 ${usdStr(loss)}: 유보금 ${usdStr(split[0])} → 후순위 ${usdStr(split[1])} → 선순위 ${usdStr(split[2])}` : ''}`;
         break;
       }
       case 'writeOff': {
@@ -528,7 +532,7 @@ export class MockChain {
         n.status = 'defaulted'; n.settledTs = at; n.impaired = false;
         v.h.defaults++; if (g) g.h.defaults++;
         if (wasOverdue) { v.h.overdueOpen = Math.max(0, v.h.overdueOpen - 1); if (g) g.h.overdueOpen = Math.max(0, g.h.overdueOpen - 1); }
-        label = `상각 · 손실 ${usdStr(loss)}: 업체 유보금 ${usdStr(split[0])} → 후순위 ${usdStr(split[1])} → 선순위 ${usdStr(split[2])}`;
+        label = `상각, 손실 ${usdStr(loss)}: 업체 유보금 ${usdStr(split[0])} → 후순위 ${usdStr(split[1])} → 선순위 ${usdStr(split[2])}`;
         break;
       }
       default:
@@ -580,7 +584,7 @@ export class MockChain {
     const amt = Math.min(amount, remaining);
     const allow = R.bankChargeAllowMicro(n.face, P.bankChargeMax);
     if (bankCharge > 0 && (bankCharge > allow || n.repaid + amt + bankCharge < n.face)) {
-      return logIt(fail('BankChargeExceeded', `허용폭은 ${usdStr(allow)}입니다(설정값 $30과 액면의 0.5% 중 작은 쪽).`), `금고 상환 ${usdStr(amt)} · 은행 수수료 ${usdStr(bankCharge)}`);
+      return logIt(fail('BankChargeExceeded', `허용폭은 ${usdStr(allow)}입니다(설정값 $30과 액면의 0.5% 중 작은 쪽).`), `금고 상환 ${usdStr(amt)}, 은행 수수료 ${usdStr(bankCharge)}`);
     }
     const principalLeft = this.unrecovered(n);
     const principalPart = Math.min(amt, principalLeft);
@@ -601,8 +605,8 @@ export class MockChain {
         if (onTime) this.pool.backdated++;
       }
       const k = this.pairKey(n.supplier, n.debtorKey); this.pairs[k] = (this.pairs[k] ?? 0) + 1;
-      return logIt(res, `금고 상환 ${usdStr(amt)}${bankCharge ? ` + 은행 수수료 ${usdStr(bankCharge)}` : ''} · 닫힘(${onTime ? '제때' : '지연'}) · 수수료 ${usdStr(d.fee)} · 준비금 ${usdStr(d.reserve)} · 업체 유보 ${usdStr(d.hold)} · 업체에 ${usdStr(d.toSupplier)}`);
+      return logIt(res, `금고 상환 ${usdStr(amt)}${bankCharge ? ` + 은행 수수료 ${usdStr(bankCharge)}` : ''}, 닫힘(${onTime ? '제때' : '지연'}), 수수료 ${usdStr(d.fee)}, 준비금 ${usdStr(d.reserve)}, 업체 유보 ${usdStr(d.hold)}, 업체에 ${usdStr(d.toSupplier)}`);
     }
-    return logIt(res, `금고 상환 ${usdStr(amt)} · 남은 액면 ${usdStr(n.face - n.repaid)}`);
+    return logIt(res, `금고 상환 ${usdStr(amt)}, 남은 액면 ${usdStr(n.face - n.repaid)}`);
   }
 }

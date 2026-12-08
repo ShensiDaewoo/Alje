@@ -37,7 +37,7 @@ export function Unallocated() {
   };
   const park = (useCsv: boolean) => run('park', async () => {
     const r = await b.park(useCsv ? { csv } : { ...line, amountUsd: Number(line.amountUsd.replace(/[,$\s]/g, '')) });
-    setMsg(`미배분으로 묶음: ${r.added.map((i) => `${i}번`).join(', ') || '없음'}${r.skipped.length ? ` · 건너뜀 ${r.skipped.map((s) => `${s.row}행(${s.why})`).join(', ')}` : ''}`);
+    setMsg(`미배분으로 묶음: ${r.added.map((i) => `${i}번`).join(', ') || '없음'}${r.skipped.length ? `, 건너뜀 ${r.skipped.map((s) => `${s.row}행(${s.why})`).join(', ')}` : ''}`);
     if (!useCsv) setLine({ paidOn: kstToday(), remitter: '', amountUsd: '', memo: '', ref: '' }); else setCsv('');
   });
 
@@ -69,7 +69,7 @@ export function Unallocated() {
             <button type="button" className="btn route" disabled={!!busy || !line.remitter.trim() || !line.amountUsd.trim()} onClick={() => park(false)} data-testid="unalloc-park">{busy === 'park' && <Spinner />}미배분으로 묶기</button>
           </div>
           <details style={{ marginTop: 10 }}>
-            <summary className="small">은행 내역 CSV 로 여러 줄 묶기</summary>
+            <summary className="small">은행 내역 CSV로 여러 줄 묶기</summary>
             <div className="field" style={{ marginTop: 8 }}>
               <label htmlFor="ua-csv">paid_on, remitter, amount, memo, ref</label>
               <textarea id="ua-csv" className="input mono" rows={4} spellCheck={false} value={csv} onChange={(e) => setCsv(e.target.value)} />
@@ -110,16 +110,16 @@ function Item({ it, candidates, admin, busy, onSplit, onApply, onCancel }: {
   const cents = entered.reduce((a, [, v]) => a + (Number.isNaN(toCents(v)) ? NaN : toCents(v)), 0);
   const diff = Math.round(it.amount.usd * 100) - cents;
   return (
-    <Panel title={`미배분 ${it.id}번 · ${STATUS[it.status]}`} meta={`입금일 ${it.paidOn} · ${it.remitter} · ${usd(it.amount)}${it.ref ? ` · 참조 ${it.ref}` : ''}`} className="flush">
+    <Panel title={`미배분 ${it.id}번, ${STATUS[it.status]}`} meta={`입금일 ${it.paidOn}, ${it.remitter}, ${usd(it.amount)}${it.ref ? `, 참조 ${it.ref}` : ''}`} className="flush">
       <div className="pb" data-unalloc={it.id} data-status={it.status}>
-        <p className="tiny sub" style={{ overflowWrap: 'anywhere' }}>송금 참조 해시 {it.remitRef.slice(0, 16)}… · 적요 {it.memo || '—'} · 저장한 나눔 합 {usd(it.sum)} · 차이 <b data-testid="unalloc-diff">{usd(it.diff)}</b></p>
+        <p className="tiny sub" style={{ overflowWrap: 'anywhere' }}>송금 참조 해시 {it.remitRef.slice(0, 16)}…, 적요 {it.memo || '—'}, 저장한 나눔 합 {usd(it.sum)}, 차이 <b data-testid="unalloc-diff">{usd(it.diff)}</b></p>
         {rows.length === 0 && <p className="small">나눌 수 있는 열린 채권이 없습니다.</p>}
         <div className="rcv-split" style={{ marginTop: 8 }}>
           {rows.map((r) => {
             const s = it.splits.find((x) => x.fp === r.fp);
             return (
               <div key={r.fp} style={{ display: 'contents' }}>
-                <span className="small" style={{ overflowWrap: 'anywhere' }}>{r.label}{r.remaining ? <span className="tiny sub"> · 남음 {usd(r.remaining.usd)}</span> : null}{s?.applied ? <span className="tiny" style={{ color: 'var(--ok)' }}> · 반영함</span> : s?.error ? <span className="tiny" style={{ color: 'var(--bad)' }}> · {s.error.message}</span> : null}</span>
+                <span className="small" style={{ overflowWrap: 'anywhere' }}>{r.label}{r.remaining ? <span className="tiny sub">, 남음 {usd(r.remaining.usd)}</span> : null}{s?.applied ? <span className="tiny" style={{ color: 'var(--ok)' }}>, 반영함</span> : s?.error ? <span className="tiny" style={{ color: 'var(--bad)' }}>, {s.error.message}</span> : null}</span>
                 {open && admin
                   ? <input className="input num" inputMode="decimal" aria-label={`${r.label} 나눌 금액`} data-split-fp={r.fp} value={amt[r.fp] ?? ''} onChange={(e) => setAmt({ ...amt, [r.fp]: e.target.value })} />
                   : <span className="num small">{s ? usd(s.amount) : '—'}</span>}
@@ -129,7 +129,7 @@ function Item({ it, candidates, admin, busy, onSplit, onApply, onCancel }: {
         </div>
         {open && admin && (
           <>
-            <p className="small" style={{ marginTop: 8 }} data-testid="unalloc-live">적은 합 {Number.isNaN(cents) ? '금액을 읽을 수 없음' : usd(cents / 100)} · 입금액과 차이 {Number.isNaN(diff) ? '—' : usd(diff / 100)}{!Number.isNaN(diff) && diff !== 0 ? ' (합이 같아야 반영합니다)' : ''}</p>
+            <p className="small" style={{ marginTop: 8 }} data-testid="unalloc-live">적은 합 {Number.isNaN(cents) ? '금액을 읽을 수 없음' : usd(cents / 100)}, 입금액과 차이 {Number.isNaN(diff) ? '—' : usd(diff / 100)}{!Number.isNaN(diff) && diff !== 0 ? ' (합이 같아야 반영합니다)' : ''}</p>
             <div className="row" style={{ gap: 6, marginTop: 6, flexWrap: 'wrap' }}>
               <button type="button" className="btn small secondary" disabled={!!busy || !entered.length || Number.isNaN(cents)} data-testid="unalloc-split" onClick={() => onSplit(entered.map(([fp, v]) => ({ fp, amountUsd: Number(v.replace(/[,$\s]/g, '')) })))}>{busy === `split${it.id}` && <Spinner />}나눔 적기(보류 표시)</button>
               <button type="button" className="btn small route" disabled={!!busy || !it.splits.length} data-testid="unalloc-apply" onClick={onApply}>{busy === `apply${it.id}` && <Spinner />}송장마다 반영</button>

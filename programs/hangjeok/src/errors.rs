@@ -106,4 +106,41 @@ pub enum HjError {
     LastSharesHoldRecovery,
     #[msg("후순위 지분이 없는데 연체 원금이 공동 준비금보다 많습니다. 새 후순위 돈이 옛 손실을 메우게 되므로 연체가 정리된 뒤 예치합니다")]
     JuniorDeficit,
+    // ── 7회차 추가 설정(P1). 번호가 바뀌지 않게 끝에만 붙인다 ──
+    #[msg("추가 설정은 풀을 만들기 전에 한 번만 정합니다")]
+    ExtAlreadySet,
+    #[msg("이 설정에서는 쓰지 않는 명령입니다(추가 설정이 꺼져 있습니다)")]
+    FeatureOff,
+    #[msg("이 자리는 서류 대조·입금 확인에 서명하지 않습니다")]
+    SeatNotAllowed,
+    #[msg("물러난 검증 키는 다른 자리로 다시 쓰지 못합니다")]
+    AttestorRetired,
+    #[msg("입금 확인 서명의 은행 입금일·송금 참조가 먼저 들어온 서명과 다릅니다")]
+    PaidOnMismatch,
+    #[msg("업체의 감액 동의가 없거나 들어온 돈이 업체가 동의한 최소 회수액보다 적습니다")]
+    SupplierConsentMissing,
+    #[msg("이 설정에서는 발주 회사 지문을 업체가 적지 않습니다(매입 금융회사가 넣습니다)")]
+    DebtorKeyBySupplier,
+    #[msg("초기화는 이 프로그램의 업그레이드 권한을 쥔 키만 합니다")]
+    NotUpgradeAuthority,
+    // ── 7회차 P2 심사 칸 ──
+    #[msg("이 질문의 대조 서명 정족수가 모이지 않았습니다(④ 적재 완료·⑦ 양도 가능성을 켠 설정)")]
+    QuestionUnconfirmed,
+    #[msg("매입 승인 정족수가 없어 선지급하지 않습니다")]
+    PurchaseNotApproved,
+    #[msg("매입 승인의 유효 기간이 지나 선지급하지 않습니다(다시 승인받습니다)")]
+    ApprovalExpired,
+    #[msg("금융을 쓰지 않는다고 표시한 채권은 선지급하지 않습니다")]
+    MarkedNoFinance,
+    #[msg("보류 중인 채권이라 선지급하지 않습니다(보류 상한 전에는 매입 금융회사만 연체 상태로 바꿉니다)")]
+    OnHold,
+    #[msg("보류 중인 채권이 아닙니다")]
+    NotOnHold,
+    // ── 7회차 P3 돈의 길 ──
+    #[msg("되사기 대금이 이 채권에서 선순위·후순위가 진 손실 중 남은 몫보다 많습니다")]
+    BuybackExceedsLoss,
+    #[msg("되돌릴 손실이나 받을 돈이 남지 않은 채권입니다")]
+    NothingToRecover,
+    #[msg("수수료를 받는 계좌의 주인이 설정의 수수료 수령인과 다릅니다")]
+    FeeRecipientMismatch,
 }
