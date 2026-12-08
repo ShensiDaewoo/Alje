@@ -82,6 +82,25 @@ pub fn pda(seeds: &[&[u8]]) -> Pubkey {
     Pubkey::find_program_address(seeds, &hangjeok::ID).0
 }
 pub fn config_pda() -> Pubkey { pda(&[SEED_CONFIG]) }
+/// 이 프로그램의 프로그램 데이터 계정 주소(업그레이드 로더가 프로그램 ID 하나로 만드는 PDA, G-015)
+pub fn program_data_pda() -> Pubkey {
+    Pubkey::find_program_address(&[hangjeok::ID.as_ref()], &anchor_lang::solana_program::bpf_loader_upgradeable::ID).0
+}
+
+/// 업그레이드 로더의 프로그램 데이터 계정 머리(45바이트 중 권한까지)를 만든다. `authority`가 None이면 권한을 고정한 상태다.
+/// 시험 틀은 프로그램을 업그레이드 로더로 올리지 않으므로(네이티브 builtin, 바이트코드는 옛 로더) 이 계정을 직접 넣는다.
+pub fn program_data_bytes(authority: Option<Pubkey>) -> Vec<u8> {
+    let mut d = vec![3u8, 0, 0, 0]; // UpgradeableLoaderState::ProgramData
+    d.extend_from_slice(&0u64.to_le_bytes()); // slot
+    match authority {
+        Some(a) => {
+            d.push(1);
+            d.extend_from_slice(a.as_ref());
+        }
+        None => d.push(0),
+    }
+    d
+}
 pub fn vault_pda() -> Pubkey { pda(&[SEED_VAULT]) }
 pub fn reserve_pda() -> Pubkey { pda(&[SEED_RESERVE]) }
 pub fn fee_pda() -> Pubkey { pda(&[SEED_FEE]) }
@@ -206,6 +225,9 @@ impl Env {
         let mint = Keypair::new();
         let mut e = Env { ctx, admin, att, mint, now: T0 };
         e.set_time(T0).await;
+        // 업그레이드 권한은 관리자 키(배포한 키가 곧 초기화하는 키, G-015)
+        let admin_pk = e.admin.pubkey();
+        e.put_account(program_data_pda(), program_data_bytes(Some(admin_pk)), anchor_lang::solana_program::bpf_loader_upgradeable::ID);
         let payer = e.ctx.payer.pubkey();
         let mut fund = vec![e.admin.pubkey()];
         fund.extend(e.att.iter().map(|k| k.pubkey()));
@@ -246,7 +268,13 @@ impl Env {
         let admin = self.admin.insecure_clone();
         let attestors = [self.att[0].pubkey(), self.att[1].pubkey(), self.att[2].pubkey()];
         let ix = ix(
-            hangjeok::accounts::Initialize { admin: admin.pubkey(), config: config_pda(), mint, system_program: anchor_lang::system_program::ID },
+            hangjeok::accounts::Initialize {
+                admin: admin.pubkey(),
+                config: config_pda(),
+                mint,
+                system_program: anchor_lang::system_program::ID,
+                program_data: program_data_pda(),
+            },
             hangjeok::instruction::Initialize { attestors, threshold: 2, port_code: *b"KRPUS", params: p },
         );
         self.send(&[ix], &[&admin]).await
@@ -314,6 +342,12 @@ impl Env {
     pub async fn load<T: AccountDeserialize>(&mut self, k: Pubkey) -> T {
         let d = self.data(k).await;
         T::try_deserialize(&mut &d[..]).unwrap()
+    }
+
+    /// 계정을 통째로 넣는다(시험 틀이 만들 수 없는 계정: 업그레이드 로더의 프로그램 데이터 계정 등).
+    pub fn put_account(&mut self, k: Pubkey, data: Vec<u8>, owner: Pubkey) {
+        let acc = solana_account::Account { lamports: 1_000_000_000, data, owner: owner.to_bytes().into(), executable: false, rent_epoch: 0 };
+        self.ctx.set_account(&k, &solana_account::AccountSharedData::from(acc));
     }
 
     /// 계정 값을 직접 바꿔 쓴다. 지금 규칙으로는 만들 수 없는 옛 상태(규칙이 생기기 전에 기록된 채권 등)를 흉내 낼 때만 쓴다.

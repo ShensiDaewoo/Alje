@@ -419,3 +419,57 @@ async fn g046_a_confirmed_debtor_line_can_skip_the_addressee_haircut() {
         assert_eq!((e.note(1).await.advance, e.note(2).await.advance), (want1, 7_000 * USDC));
     }
 }
+
+// ───────────── G-015 초기화는 업그레이드 권한자만 ─────────────
+
+#[tokio::test]
+async fn g015_only_the_upgrade_authority_initializes() {
+    let loader = anchor_lang::solana_program::bpf_loader_upgradeable::ID;
+    let mut e = Env::bare().await;
+    let admin = e.admin.insecure_clone();
+    let mint = e.mint.pubkey();
+    let attestors = [e.att[0].pubkey(), e.att[1].pubkey(), e.att[2].pubkey()];
+    let init = |who: Pubkey, program_data: Pubkey| {
+        ix(
+            hangjeok::accounts::Initialize {
+                admin: who,
+                config: config_pda(),
+                mint,
+                system_program: anchor_lang::system_program::ID,
+                program_data,
+            },
+            hangjeok::instruction::Initialize { attestors, threshold: 2, port_code: *b"KRPUS", params: default_params() },
+        )
+    };
+    // 공격: 배포를 보고 남이 먼저 초기화해 관리자 자리를 차지한다(설정 계정 선점)
+    let squatter = Keypair::new();
+    let payer = e.ctx.payer.pubkey();
+    e.send(&[transfer_sol(&payer, &squatter.pubkey(), 1_000_000_000)], &[]).await.unwrap();
+    assert_err(e.send(&[init(squatter.pubkey(), program_data_pda())], &[&squatter]).await, HjError::NotUpgradeAuthority);
+    // 공격: 자기가 배포한 다른 프로그램의 프로그램 데이터 계정(권한 = 자기)을 넘긴다 → 주소가 이 프로그램의 것이 아니다
+    let fake = Keypair::new().pubkey();
+    e.put_account(fake, program_data_bytes(Some(squatter.pubkey())), loader);
+    assert_eq!(err_code(&e.send(&[init(squatter.pubkey(), fake)], &[&squatter]).await), Some(2006), "ConstraintSeeds");
+    // 공격: 업그레이드 로더가 주인이 아닌 계정이 그 주소에 있다(로더 밖에서 배포한 판) → 주인 검사
+    e.put_account(program_data_pda(), program_data_bytes(Some(squatter.pubkey())), anchor_lang::system_program::ID);
+    assert_eq!(err_code(&e.send(&[init(squatter.pubkey(), program_data_pda())], &[&squatter]).await), Some(2004), "ConstraintOwner");
+    // 프로그램 데이터가 아닌 머리(상태 태그 2)는 권한이 없는 것으로 본다
+    let mut bad = program_data_bytes(Some(squatter.pubkey()));
+    bad[0] = 2;
+    e.put_account(program_data_pda(), bad, loader);
+    assert_err(e.send(&[init(squatter.pubkey(), program_data_pda())], &[&squatter]).await, HjError::NotUpgradeAuthority);
+    // 권한을 이미 고정했으면(없음) 아무도 초기화하지 못한다
+    e.put_account(program_data_pda(), program_data_bytes(None), loader);
+    assert_err(e.send(&[init(admin.pubkey(), program_data_pda())], &[&admin]).await, HjError::NotUpgradeAuthority);
+    // 권한을 다른 키로 넘긴 뒤에는 옛 배포 키도 못 한다
+    e.put_account(program_data_pda(), program_data_bytes(Some(squatter.pubkey())), loader);
+    assert_err(e.send(&[init(admin.pubkey(), program_data_pda())], &[&admin]).await, HjError::NotUpgradeAuthority);
+    // 업그레이드 권한자 = 관리자면 된다. 설정 계정은 하나라 두 번째는 실패한다
+    e.put_account(program_data_pda(), program_data_bytes(Some(admin.pubkey())), loader);
+    e.send(&[init(admin.pubkey(), program_data_pda())], &[&admin]).await.unwrap();
+    assert_eq!(e.config().await.admin, admin.pubkey());
+    assert!(e.send(&[init(admin.pubkey(), program_data_pda())], &[&admin]).await.is_err());
+    // 초기화 뒤 권한을 고정해도(finalize_upgrade.sh) 풀은 그대로 만든다
+    e.put_account(program_data_pda(), program_data_bytes(None), loader);
+    e.init_pool().await.unwrap();
+}

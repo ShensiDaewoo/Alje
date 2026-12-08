@@ -3,7 +3,7 @@
 import { PublicKey, SystemProgram, TransactionInstruction, type AccountMeta } from '@solana/web3.js';
 import { NO_GROUP, PROGRAM_ID, TOKEN } from './constants.ts';
 import { bool, bytes32, disc, i64, pk, u16, u32, u64, u8 } from './encode.ts';
-import { CONFIG, FEE, RESERVE, SHARE, VAULT, callPda, groupPda, juniorPda, memberPda, notePda, pairPda, permitPda, sresPda, vesselPda } from './pda.ts';
+import { CONFIG, FEE, PROGRAM_DATA, RESERVE, SHARE, VAULT, callPda, groupPda, juniorPda, memberPda, notePda, pairPda, permitPda, sresPda, vesselPda } from './pda.ts';
 import { noteFingerprint } from './fingerprint.ts';
 import type { ConfigExt, Params } from './accounts.ts';
 
@@ -46,7 +46,8 @@ export function encodeParams(p: Params): Buffer {
 
 // ───────────── 설정 ─────────────
 export const initialize = (a: { admin: PublicKey; mint: PublicKey; attestors: PublicKey[]; threshold: number; portCode?: string; params: Params }) =>
-  ix('initialize', [acc(a.admin, true, true), acc(CONFIG, true), acc(a.mint), acc(SYS)],
+  // admin 은 이 프로그램의 업그레이드 권한자여야 한다(G-015, NotUpgradeAuthority). 프로그램 데이터 계정을 끝에 넘긴다
+  ix('initialize', [acc(a.admin, true, true), acc(CONFIG, true), acc(a.mint), acc(SYS), acc(PROGRAM_DATA)],
     ...a.attestors.map(pk), u8(a.threshold), Buffer.from((a.portCode ?? 'KRPUS').padEnd(5).slice(0, 5)), encodeParams(a.params));
 
 export const initPool = (a: { admin: PublicKey; mint: PublicKey }) =>

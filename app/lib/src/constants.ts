@@ -2,6 +2,8 @@ import { PublicKey } from '@solana/web3.js';
 import { TOKEN_2022_PROGRAM_ID } from '@solana/spl-token';
 
 export const PROGRAM_ID = new PublicKey('BvgX3pdT45NXarWoRuEomSrrheWHjq5h8bVoAWcbVD2t');
+/** 업그레이드 로더(BPF Loader Upgradeable). 프로그램 데이터 계정의 주인이다 */
+export const BPF_LOADER_UPGRADEABLE = new PublicKey('BPFLoaderUpgradeab1e11111111111111111111111');
 /** 달러 토큰과 지분 토큰 모두 Token-2022 */
 export const TOKEN = TOKEN_2022_PROGRAM_ID;
 export const USD = 1_000_000n;

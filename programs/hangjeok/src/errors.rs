@@ -121,4 +121,6 @@ pub enum HjError {
     SupplierConsentMissing,
     #[msg("이 설정에서는 발주 회사 지문을 업체가 적지 않습니다(매입 금융회사가 넣습니다)")]
     DebtorKeyBySupplier,
+    #[msg("초기화는 이 프로그램의 업그레이드 권한을 쥔 키만 합니다")]
+    NotUpgradeAuthority,
 }

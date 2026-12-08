@@ -18,4 +18,5 @@ for _ in $(seq 1 60); do solana cluster-version -u $RPC >/dev/null 2>&1 && break
 [ -f "$LEDGER/deployer.json" ] || solana-keygen new --no-bip39-passphrase -s -o "$LEDGER/deployer.json" >/dev/null
 solana airdrop 50 -u $RPC -k "$LEDGER/deployer.json" >/dev/null
 solana program deploy --program-id "$KEY" target/deploy/hangjeok.so -u $RPC -k "$LEDGER/deployer.json"
-(cd scripts && npm ci --no-audit --no-fund >/dev/null 2>&1 || npm install --no-audit --no-fund >/dev/null && node flow.mjs $RPC)
+# 초기화는 업그레이드 권한자만 한다(G-015). 배포한 키가 업그레이드 권한자이므로 그 키를 흐름의 관리자로 쓴다
+(cd scripts && npm ci --no-audit --no-fund >/dev/null 2>&1 || npm install --no-audit --no-fund >/dev/null && ADMIN_KEYPAIR="$LEDGER/deployer.json" node flow.mjs $RPC)

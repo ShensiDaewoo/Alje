@@ -60,4 +60,5 @@ export const PROGRAM_ERRORS: ProgramErrorDef[] = [
   { code: "PaidOnMismatch", number: 6056, message: "입금 확인 서명의 은행 입금일·송금 참조가 먼저 들어온 서명과 다릅니다" },
   { code: "SupplierConsentMissing", number: 6057, message: "업체의 감액 동의가 없거나 들어온 돈이 업체가 동의한 최소 회수액보다 적습니다" },
   { code: "DebtorKeyBySupplier", number: 6058, message: "이 설정에서는 발주 회사 지문을 업체가 적지 않습니다(매입 금융회사가 넣습니다)" },
+  { code: "NotUpgradeAuthority", number: 6059, message: "초기화는 이 프로그램의 업그레이드 권한을 쥔 키만 합니다" },
 ];

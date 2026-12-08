@@ -64,6 +64,7 @@ export const HINTS: Record<string, string> = {
   PaidOnMismatch: '먼저 들어온 입금 확인 서명과 같은 은행 입금일·송금 참조로 서명하세요(입금일 없는 서명과 섞지 않습니다).',
   SupplierConsentMissing: '업체가 감액 종결에 동의해야 합니다(업체 채권 화면). 들어온 돈이 동의한 최소 회수액 이상인지 확인하세요.',
   DebtorKeyBySupplier: '발주 회사 지문은 비워서 등록하세요. 매입 금융회사의 심사 담당이 지문을 넣습니다.',
+  NotUpgradeAuthority: '초기화는 프로그램을 배포한(업그레이드 권한을 쥔) 키로 합니다. 검증기를 지우고 다시 띄우세요(npm run reset).',
 };
 export const GENERIC_HINT = '프로그램이 이 거래를 받지 않았습니다. 오류 이름과 로그를 확인하세요.';
 

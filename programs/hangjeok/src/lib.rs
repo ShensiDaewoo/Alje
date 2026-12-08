@@ -58,6 +58,15 @@ fn doc_attestor_bit(cfg: &Config, key: &Pubkey) -> Result<u8> {
     Ok(bit)
 }
 
+/// 업그레이드 로더의 프로그램 데이터 계정 머리(상태 태그 u32 = 3, 마지막 배포 슬롯 u64, 권한 Option<Pubkey>)에서 업그레이드
+/// 권한을 읽는다(G-015). 프로그램 데이터가 아니거나 권한을 고정했으면(None) `None`이다.
+fn upgrade_authority(d: &[u8]) -> Option<Pubkey> {
+    if d.len() < 45 || d[0..4] != [3, 0, 0, 0] || d[12] != 1 {
+        return None;
+    }
+    Some(Pubkey::new_from_array(d[13..45].try_into().ok()?))
+}
+
 /// 입항·출항 확정: 정족수에 더해, 공개 입항 기록을 대조하는 자리(`port_attestor_mask`) 중 한 곳이 서명해야 한다.
 /// 금융사 쪽 검토자 키만으로는 배가 왔다거나 떠났다고 확정할 수 없다.
 fn port_confirmed(votes: u8, cfg: &Config) -> bool {
@@ -440,6 +449,9 @@ pub mod hangjeok {
 
     // ───────────────────────── 설정 ─────────────────────────
 
+    /// 설정 계정을 만든다. 이 프로그램의 업그레이드 권한을 쥔 키만 부른다(G-015, `NotUpgradeAuthority`). 그래서 배포한 뒤
+    /// 남이 먼저 초기화해 관리자 자리를 차지하지 못한다(설정 계정 선점). 업그레이드 로더로 배포하지 않았거나(프로그램 데이터
+    /// 계정이 없다) 권한을 이미 고정했으면 초기화할 수 없다. 권한 고정(`scripts/finalize_upgrade.sh`)은 초기화 뒤에 한다.
     pub fn initialize(
         ctx: Context<Initialize>,
         attestors: [Pubkey; 3],
@@ -447,6 +459,10 @@ pub mod hangjeok {
         port_code: [u8; 5],
         params: Params,
     ) -> Result<()> {
+        require!(
+            upgrade_authority(&ctx.accounts.program_data.try_borrow_data()?) == Some(ctx.accounts.admin.key()),
+            HjError::NotUpgradeAuthority
+        );
         require!((1..=3).contains(&threshold), HjError::BadParams);
         require!(
             attestors[0] != attestors[1] && attestors[1] != attestors[2] && attestors[0] != attestors[2],
@@ -1952,6 +1968,15 @@ pub struct Initialize<'info> {
     pub config: Box<Account<'info, Config>>,
     pub mint: Box<InterfaceAccount<'info, Mint>>,
     pub system_program: Program<'info, System>,
+    /// G-015: 이 프로그램의 프로그램 데이터 계정. 주소는 업그레이드 로더가 프로그램 ID 하나로 만드는 PDA라 바꿔치기할 수 없고,
+    /// 주인이 업그레이드 로더인 계정만 받는다. 업그레이드 권한이 관리자와 같아야 초기화한다. 머리 45바이트만 직접 읽는다
+    /// (anchor의 `ProgramData` 해독기는 bincode를 끌어와 .so가 약 58KB 커진다).
+    /// CHECK: 주소(시드)와 주인(업그레이드 로더)을 제약으로 보고, 내용은 `upgrade_authority`가 읽는다
+    #[account(
+        seeds = [crate::ID.as_ref()], bump, seeds::program = anchor_lang::solana_program::bpf_loader_upgradeable::ID,
+        owner = anchor_lang::solana_program::bpf_loader_upgradeable::ID
+    )]
+    pub program_data: UncheckedAccount<'info>,
 }
 
 #[derive(Accounts)]

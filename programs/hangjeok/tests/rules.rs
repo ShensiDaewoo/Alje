@@ -244,6 +244,7 @@ async fn tier_fees_and_the_reserve_rate_come_from_the_settings() {
                 config: config_pda(),
                 mint: e.mint.pubkey(),
                 system_program: anchor_lang::system_program::ID,
+                program_data: program_data_pda(),
             },
             hangjeok::instruction::Initialize { attestors, threshold: 2, port_code: *b"KRPUS", params: p },
         )
