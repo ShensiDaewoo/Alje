@@ -1,6 +1,6 @@
 // 체인 밖 기록 화면 조각: 점수 이력(B-007), 배의 당사자와 기항 줄 출처(B-051, B-034), 채무자 고객확인(A-041),
 // 채권의 세 상태(A-127: 입금 미확인 · 만기 경과 · 등록 연체정보), 감액 종결 업체 동의(B-088). 프로그램은 이 칸을 읽지 않는다.
-import { Fragment, useState } from 'react';
+import { Fragment, useEffect, useState } from 'react';
 import { Link } from 'wouter';
 import { FIVE_KEYS, FIVE_LABEL, SANCTIONS_LABEL, type DebtorKyc, type FiveNames, type GroupBasis, type KycSanctions, type ScorePoint } from '@shared/records';
 import type { ApiError, NoteX, RoleKind } from '../api/types';
@@ -366,6 +366,64 @@ export function MasterNamesPanel({ vkey }: { vkey: string }) {
       )}
       <p className="small sub" style={{ marginTop: 6 }}>지우면 화면과 내보내기에서 이름이 빠집니다. 체인에 남은 선장 키(공개키)는 지울 수 없고 그대로 남습니다.</p>
       <ErrorBox error={err} title="거절" />
+    </Panel>
+  );
+}
+
+// ───────── 측정 세 지표 ─────────
+export function MeasuresPanel() {
+  const { roleId } = useSession();
+  const { data, error } = useData((a) => recordsOf(a, roleId).measures(), [roleId]);
+  return (
+    <Panel title={<>세 지표 <Tag kind="offchain" /> <Tag kind="synthetic" /></>} meta="둘째 달 등록 · 보완 요청 · 만기까지 대조 끝" id="measures">
+      <ErrorBox error={error} />
+      {data && (
+        <div data-testid="measures">
+          <dl className="kv">
+            <dt>둘째 달 등록</dt><dd data-m="second">{data.secondMonth.notes}건 <span className="small sub">({data.secondMonth.suppliers.filter((x) => x.secondMonthNotes > 0).length}개 업체 / {data.secondMonth.suppliers.length}개)</span></dd>
+            <dt>보완 요청</dt><dd data-m="supplements">{data.supplements.total}건 <span className="small sub">(열림 {data.supplements.open} · 회신 {data.supplements.answered} · 채권 {data.supplements.notes}건)</span></dd>
+            <dt>만기까지 대조 끝</dt><dd data-m="verified">{data.verifiedByDue.ratio === null ? <span className="sub">만기가 지난 채권 없음</span> : <>{Math.round(data.verifiedByDue.ratio * 100)}% <span className="small sub">({data.verifiedByDue.verified} / {data.verifiedByDue.due}건)</span></>}</dd>
+          </dl>
+          <p className="small sub" style={{ marginTop: 6 }}>{data.method}</p>
+        </div>
+      )}
+    </Panel>
+  );
+}
+
+// ───────── 서류별 발행 · 제시 · 열람(B-038) ─────────
+const DOC_NAME: Record<string, string> = { permit: '적재허가서(가린 사본)', receipt: '인수증', po: '발주서', invoice: '송장' };
+export function DocTimesPanel({ n }: { n: NoteX }) {
+  const { api, roleId, role } = useSession();
+  const staff = role?.kind === 'admin' || role?.kind === 'operator' || role?.kind === 'attestor';
+  const [views, setViews] = useState<{ role: string; roleLabel?: string; ts: number }[] | null>(null);
+  useEffect(() => {
+    let alive = true;
+    const rec = recordsOf(api, roleId);
+    (staff ? rec.markViewed(n.fp).then((r) => (r.ok ? r.views : [])) : rec.views(n.fp)).then((v) => { if (alive) setViews(v); }, () => undefined);
+    return () => { alive = false; };
+  }, [api, roleId, staff, n.fp]);
+  const off = n.offchain as { files?: { kind: string; name: string; ts?: number }[]; permitFields?: { permitDate?: string } } | undefined;
+  const files = off?.files ?? [];
+  const issued = (k: string) => k === 'permit' ? (off?.permitFields?.permitDate ?? '미확인(허가 일자 칸 비움)')
+    : k === 'receipt' ? `${chainTime(n.deliveryTs)}(인도 시각)` : '미확인(서류에 날짜 칸이 없음)';
+  const mine = views?.find((v) => v.role === roleId);
+  return (
+    <Panel title={<>서류 발행 · 제시 · 열람 <Tag kind="offchain" /></>} meta="발행은 서류에 적힌 날짜, 제시는 업체가 올린 시각, 열람은 심사 화면을 처음 연 시각입니다" id="doc-times">
+      {files.length === 0 ? <p className="small sub">올라온 서류가 없습니다.</p> : (
+        <div className="tbl-wrap">
+          <table className="tbl" data-testid="doc-times">
+            <thead><tr><th>서류</th><th>발행</th><th>제시</th><th>열람(이 역할)</th></tr></thead>
+            <tbody>{files.map((f, i) => (
+              <tr key={i} data-doc={f.kind}>
+                <td>{DOC_NAME[f.kind] ?? f.kind}</td><td>{issued(f.kind)}</td><td>{f.ts ? chainTime(f.ts) : '미확인'}</td>
+                <td data-viewed>{mine ? chainTime(mine.ts) : '아직'}</td>
+              </tr>
+            ))}</tbody>
+          </table>
+        </div>
+      )}
+      {views && views.length > 0 && <p className="small sub" style={{ marginTop: 6 }}>처음 연 사람: {views.map((v) => `${v.roleLabel ?? v.role} ${chainTime(v.ts)}`).join(' · ')}</p>}
     </Panel>
   );
 }

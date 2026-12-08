@@ -1,7 +1,7 @@
 // 체인 밖 기록(서버 records.ts)을 부르는 길. http 이면 서버로, mock 이면 이 브라우저 안의 모의(mock/records.ts)로 간다.
 // 점수 이력, 채무자 고객확인, 감액 종결 업체 동의, 등록 연체정보 칸, 배의 당사자와 기항 줄 출처. 프로그램은 이 칸을 읽지 않는다.
 import type {
-  CreditRegInput, CreditRegView, DebtorKyc, DebtorRecords, FiveNames, GroupBasis, GroupBasisInput, KycInput, MasterNames, NoteParties, ScoreHistory,
+  CreditRegInput, CreditRegView, DebtorKyc, DocView, DebtorRecords, FiveNames, GroupBasis, GroupBasisInput, KycInput, MasterNames, Measures, NoteParties, ScoreHistory,
   ShortConsent, ShortConsentInput, VesselRecords,
 } from '@shared/records';
 import type { ApiError } from '@shared/types';
@@ -26,6 +26,9 @@ export interface RecordsApi {
   saveGroupBasis(debtorKey: string, body: GroupBasisInput): Promise<RecResult<{ groupBasis: GroupBasis }>>;
   masters(vesselKey: string): Promise<MasterNames>;
   eraseMasters(vesselKey: string): Promise<RecResult<{ masters: MasterNames }>>;
+  measures(): Promise<Measures>;
+  views(fp: string): Promise<DocView[]>;
+  markViewed(fp: string): Promise<RecResult<{ views: DocView[] }>>;
 }
 
 function asError(j: unknown, status: number): ApiError {
@@ -81,6 +84,9 @@ function http(roleId: string): RecordsApi {
     saveGroupBasis: (key, body) => post(`/group-basis/${k(key)}`, body),
     masters: (key) => get(`/api/masters/${k(key)}`),
     eraseMasters: (key) => post(`/api/masters/${k(key)}`, undefined, 'DELETE'),
+    measures: () => get('/measures'),
+    views: (fp) => get(`/views/${k(fp)}`),
+    markViewed: (fp) => post(`/views/${k(fp)}`, {}),
   };
 }
 

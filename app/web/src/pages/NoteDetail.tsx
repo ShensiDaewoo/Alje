@@ -265,6 +265,9 @@ export function SupplementList({ items, fp, canAnswer = false }: { items: Supple
               <span className={`chip ${x.status === 'open' ? 'warn' : 'ok'}`}>{x.status === 'open' ? '업체 회신 대기' : '회신함'}</span>
             </div>
             {x.answer && <p className="small sub" style={{ marginTop: 4 }}>업체 회신: {x.answer}{x.answeredTs ? ` · ${chainTime(x.answeredTs)}` : ''}</p>}
+            <p className="small" style={{ marginTop: 4 }} data-testid="supp-dates">
+              반려(보완 요청) <b data-supp-rejected>{chainTime(x.ts)}</b> · 재접수 <b data-supp-resubmitted>{x.answeredTs ? chainTime(x.answeredTs) : '아직'}</b>
+            </p>
             {canAnswer && x.status === 'open' && (
               <div className="row" style={{ marginTop: 6, gap: 8 }}>
                 <input className="input" style={{ flex: '1 1 160px', minWidth: 0 }} aria-label="보완 회신" data-testid={`supp-answer-text-${x.id}`} value={text[x.id] ?? ''} onChange={(e) => setText((t) => ({ ...t, [x.id]: e.target.value }))} placeholder="예: 선명한 사본으로 다시 붙였습니다" maxLength={300} />

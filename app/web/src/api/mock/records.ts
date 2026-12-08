@@ -2,7 +2,7 @@
 // 배의 당사자(신고 대리점·선주·계약 채무자), 기항 줄의 출처 표시. 상태는 MockChain 에 붙어 있어 처음 자료로 돌리면 함께 비워진다.
 import {
   CONSENT_HINT, CONSENT_MISSING, CONSENT_STALE, CREDIT_REG_DAYS, FIVE_KEYS, MASTER_ERASED, differentPayer, invoiceToOf, partiesOf,
-  PAYER_HINT, type FiveNames, type GroupBasis, type MasterNames, type NoteParties,
+  MEASURES_METHOD, PAYER_HINT, type DocView, type FiveNames, type Measures, type GroupBasis, type MasterNames, type NoteParties,
   type CallMatchView, type CreditRegView, type CreditRegistration, type DebtorKyc, type DebtorRecords, type KycSanctions, type ScorePoint,
   type ShortConsent, type VesselRecords,
 } from '@shared/records';
@@ -33,6 +33,7 @@ export class MockRecords {
   recordName: Record<string, string> = {};
   asOf: Record<string, number> = {};
   parties: Record<string, FiveNames & { by: string; ts: number }> = {};
+  views: Record<string, DocView[]> = {};
   basis: Record<string, GroupBasis> = {};
   erased: Record<string, number> = {};
   private kycSeeded = false;
@@ -259,6 +260,46 @@ export class MockRecords {
         const dated = /^\d{4}-\d{2}-\d{2}$/.test(body.dated ?? '') ? body.dated! : dateAgo(0);
         this.basis[g.key] = { debtorKey: g.key, material, dated, by: roleId, byLabel: role()?.label, ts: c.now() };
         return { ok: true as const, tx: '', groupBasis: { ...this.basis[g.key] } };
+      }),
+      views: (fp) => later(() => {
+        const n = note(fp);
+        if (!owner(n) && !staff()) throw new ApiFailure({ code: 'RoleNotAllowed', message: '서류 열람 기록은 그 채권의 업체와 매입 금융회사 쪽만 봅니다.' }, 403);
+        return [...(this.views[fp] ?? [])];
+      }),
+      markViewed: (fp) => later(() => {
+        const n = c.note(fp);
+        if (!n) return err('NoteNotFound', '그런 채권이 없습니다.');
+        const l = (this.views[fp] ??= []);
+        if (staff() && !l.some((x) => x.role === roleId)) l.push({ fp, role: roleId, roleLabel: role()?.label, ts: c.now() });
+        return { ok: true as const, tx: '', views: [...l] };
+      }),
+      measures: () => later((): Measures => {
+        if (!staff()) throw new ApiFailure({ code: 'RoleNotAllowed', message: '측정 지표는 매입 금융회사 쪽(관리자·운영자·심사 담당)이 봅니다.' }, 403);
+        const now = c.now();
+        const by = new Map<string, number[]>();
+        for (const n of c.notes) {
+          const t = n.timeline.find((x) => x.action === 'register' && x.ok)?.ts ?? n.deliveryTs;
+          const l = by.get(n.supplier) ?? []; l.push(t); by.set(n.supplier, l);
+        }
+        const suppliers = [...by].map(([supplier, ts]) => {
+          ts.sort((a, b) => a - b);
+          const first = ts[0];
+          return { supplier, label: c.role(supplier)?.label, first, secondMonthNotes: ts.filter((t) => t >= first + 30 * D && t < first + 60 * D).length };
+        });
+        const open = c.supplements.filter((x) => x.status === 'open').length;
+        let due = 0; let verified = 0;
+        for (const n of c.notes) {
+          if (n.status === 'cancelled' || n.dueTs > now) continue;
+          due++;
+          const ts = n.timeline.filter((x) => x.action === 'verifyDocument' && x.ok).map((x) => x.ts).sort((a, b) => a - b);
+          if (ts.length >= 2 && ts[1] <= n.dueTs) verified++;
+        }
+        return {
+          secondMonth: { notes: suppliers.reduce((a, x) => a + x.secondMonthNotes, 0), suppliers },
+          supplements: { total: c.supplements.length, open, answered: c.supplements.length - open, notes: new Set(c.supplements.map((x) => x.fp)).size },
+          verifiedByDue: { due, verified, ratio: due ? verified / due : null },
+          method: MEASURES_METHOD + ' (오프라인 모의)',
+        };
       }),
       masters: (key) => later(() => {
         if (!staff()) throw new ApiFailure({ code: 'RoleNotAllowed', message: '선장 이름은 매입 금융회사 쪽만 봅니다.' }, 403);

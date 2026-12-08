@@ -272,6 +272,7 @@ export class MockApi implements Api {
       fields: {
         permitNoMasked: masked, bizRegNo: input.bizRegNo, entryNo: input.entryNo, vesselName: input.vesselName, nationality: input.nationality,
         totalFace: money(total), master: input.master,
+        ...(input.callSign?.trim() ? { callSign: input.callSign.trim().toUpperCase().slice(0, 16) } : {}),
         ...(input.permitDate && /^\d{4}-\d{2}-\d{2}$/.test(input.permitDate) ? { permitDate: input.permitDate } : {}),
         ...(input.loadingDone === 'yes' || input.loadingDone === 'no' ? { loadingDone: input.loadingDone } : {}),
       },

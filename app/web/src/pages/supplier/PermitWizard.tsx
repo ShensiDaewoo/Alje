@@ -12,10 +12,10 @@ import { PasteRow, matchVessel, type PasteKey } from './PasteRow';
 
 type Line = { id: number; line: string; debtorName: string; face: string; dueDays: string; recipient: 'buyer' | 'owner' | 'charterer'; invoiceNo: string };
 type Fields = {
-  permitNo: string; bizRegNo: string; entryNo: string; vesselName: string; nationality: string; totalUsd: string;
+  permitNo: string; bizRegNo: string; entryNo: string; callSign: string; vesselName: string; nationality: string; totalUsd: string;
   masterTitle: string; masterName: string; receivedAt: string; stamp: boolean; permitDate: string; loadingDone: '' | 'yes' | 'no';
 };
-const EMPTY: Fields = { permitNo: '', bizRegNo: '', entryNo: '', vesselName: '', nationality: '', totalUsd: '', masterTitle: '선장', masterName: '', receivedAt: '', stamp: false, permitDate: '', loadingDone: '' };
+const EMPTY: Fields = { permitNo: '', bizRegNo: '', entryNo: '', callSign: '', vesselName: '', nationality: '', totalUsd: '', masterTitle: '선장', masterName: '', receivedAt: '', stamp: false, permitDate: '', loadingDone: '' };
 /** 칸의 출처(B-021): 붙여 넣음 · 손으로 넣거나 고침 · 합성 값 */
 type Origin = 'pasted' | 'typed' | 'synthetic';
 const ORIGIN_LABEL: Record<Origin, string> = { pasted: '가져옴', typed: '새로 넣음', synthetic: '합성' };
@@ -87,7 +87,7 @@ export function PermitWizard() {
     const label = v?.label ?? 'S-08';
     setF({
       permitNo: `2026-030C${n}-01-${tail}`, bizRegNo: role?.id === 'supplierB' ? '000-00-00022(합성)' : '000-00-00011(합성)',
-      entryNo: `2026-${n}-SYN`, vesselName: v?.name ?? `합성선 ${label}`, nationality: v?.flag ?? '라이베리아', totalUsd: '8000', masterTitle: '선장',
+      entryNo: `2026-${n}-SYN`, callSign: v?.calls?.find((c) => c.publicRecord?.callSign)?.publicRecord?.callSign ?? '', vesselName: v?.name ?? `합성선 ${label}`, nationality: v?.flag ?? '라이베리아', totalUsd: '8000', masterTitle: '선장',
       masterName: `MASTER ${label}(합성)`, receivedAt: '', stamp: true, permitDate: '', loadingDone: '',
     });
     setOrigin(Object.fromEntries((Object.keys(EMPTY) as (keyof Fields)[]).map((k) => [k, 'synthetic'])));
@@ -120,6 +120,7 @@ export function PermitWizard() {
         maskConfirmed: !!mask,
         ...(f.permitDate ? { permitDate: f.permitDate } : {}),
         ...(f.loadingDone ? { loadingDone: f.loadingDone } : {}),
+        ...(f.callSign.trim() ? { callSign: f.callSign.trim() } : {}),
       });
       setPermitRes(pr);
     }
@@ -176,6 +177,7 @@ export function PermitWizard() {
           <div className="cell key"><Fld origin={origin.permitNo} id="permitNo" no="①" label="신청번호(허가번호)" value={f.permitNo} onChange={set('permitNo')} err={touched ? errs.permitNo : undefined} mono placeholder="2026-030C0123-01-00042" help="채권 지문의 재료입니다. 같은 허가 줄은 두 번 올라가지 않습니다" /></div>
           <div className="cell"><Fld origin={origin.bizRegNo} id="bizRegNo" no="⑥" label="사업자등록번호" value={f.bizRegNo} onChange={set('bizRegNo')} err={touched ? errs.bizRegNo : undefined} mono placeholder="000-00-00000" help="회원 확인용. 심사 담당이 대조합니다" /></div>
           <div className="cell key"><Fld origin={origin.entryNo} id="entryNo" no="⑨" label="최종입항신고번호" value={f.entryNo} onChange={set('entryNo')} err={touched ? errs.entryNo : undefined} mono help="그 배의 그 기항을 가리킵니다. 공개 입항 기록과 맞춥니다" /></div>
+          <div className="cell"><Fld origin={origin.callSign} id="callSign" no="⑪" label="등록기호(호출부호, 선택)" value={f.callSign} onChange={set('callSign')} mono placeholder="SYN3X" help="심사 담당이 공개 입항 기록의 호출부호와 나란히 봅니다" /></div>
           <div className="cell key">
             <Fld origin={origin.vesselName} id="vesselName" no="⑩" label="선명" value={f.vesselName} onChange={set('vesselName')} err={touched ? errs.vesselName : undefined} list="vessel-list" placeholder="합성선 S-03" />
             <datalist id="vessel-list">{vessels.map((v) => <option key={v.key} value={v.name ?? v.label} />)}</datalist>
@@ -279,6 +281,7 @@ export function PermitWizard() {
               <dt>① 신청번호</dt><dd className="mono">{f.permitNo}</dd>
               <dt>⑩ 선명 · ⑬ 국적</dt><dd>{vessel?.name ?? f.vesselName} · {f.nationality}</dd>
               <dt>⑨ 최종입항신고번호</dt><dd className="mono">{f.entryNo}</dd>
+              {f.callSign && <><dt>⑪ 등록기호</dt><dd className="mono">{f.callSign}</dd></>}
               <dt>금액합계</dt><dd className="num">{usd(total)}</dd>
               <dt>선장 확인란</dt><dd>{f.masterTitle} {f.masterName} · 스탬프 {f.stamp ? '있음' : '없음'}</dd>
               <dt>가린 사진</dt><dd>{mask ? <span className="row" style={{ gap: 8 }}><img src={mask.dataUrl} alt="보낼 가린 사진" style={{ width: 56, border: '1px solid var(--line)', borderRadius: 3 }} /><span className="small">{(mask.bytes / 1024).toFixed(0)}KB · <code>{short(mask.sha256, 8, 4)}</code></span></span> : <span style={{ color: 'var(--bad)' }}>없음</span>}</dd>
