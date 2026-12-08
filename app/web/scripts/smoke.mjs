@@ -353,7 +353,7 @@ await step('공개 원천(모의): 가져오기·대조 후보·경보', async (
   await page.click('[data-testid=import-example]');
   await page.click('[data-testid=import-run]');
   await page.waitForSelector('[data-testid=import-result] >> text=/합성 [12]/');
-  await page.waitForSelector('[data-testid=match-box][data-result=many] >> text=사람이 고릅니다');
+  await page.waitForSelector('[data-testid=match-box][data-result=many] >> text=스크립트는 하나로 정하지 않습니다');
   if (!(await page.locator('[data-testid=attest-call]').count())) throw new Error('서명 단추가 없어짐');
   await page.fill('[data-testid=import-csv]', 'vessel,callsign,name,flag,arr,dep,berth,agent\nREAL-SAMPLE,ZZZZ9,모의 실제 줄,PA,2026-11-01 08:00,2026-11-02 05:54,b,a\n');
   await page.selectOption('[data-testid=import-origin]', '실제');

@@ -17,7 +17,7 @@ export function useMatch() {
 
 export function MatchBox({ m }: { m: MatchResult | undefined }) {
   if (!m) return null;
-  const head = m.result === 'match' ? '후보 1건' : m.result === 'many' ? `후보 ${m.candidates.length}건(사람이 고릅니다)` : '후보 없음';
+  const head = m.result === 'match' ? '후보 1건' : m.result === 'many' ? `후보 ${m.candidates.length}건(스크립트는 하나로 정하지 않습니다)` : '후보 없음';
   return (
     <div className="match-box" data-testid="match-box" data-result={m.result} style={{ marginTop: 8, padding: '8px 10px', border: '1px dashed var(--line)', borderRadius: 6 }}>
       <div className="row between" style={{ gap: 6, flexWrap: 'wrap' }}>
@@ -43,7 +43,7 @@ export function MatchBox({ m }: { m: MatchResult | undefined }) {
   );
 }
 
-/** 합성 예시. 확인 대기 입항이 있으면 그 입항마다 선명 표기가 다른 합성 줄 하나(2시간 뒤)를 더한다(후보가 둘 → 사람이 고른다).
+/** 합성 예시. 확인 대기 입항이 있으면 그 입항마다 선명 표기가 다른 합성 줄 하나(2시간 뒤)를 더한다(후보가 둘 → 스크립트는 하나로 정하지 않는다).
  *  확인 대기 입항이 없으면 제재 명단에 없는 합성선 하나에 1시간 전 입항 줄(합성선에 붙어 확인 대기가 된다)과 표기가 다른 줄을 함께 넣는다. */
 function exampleCsv(pending: { v: VesselX; c: PortCallView }[], vessels: VesselX[], now: number): string {
   const head = 'vessel,callsign,name,flag,arr,dep,berth,agent,origin';

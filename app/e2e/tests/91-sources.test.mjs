@@ -39,7 +39,7 @@ test('91. 운영자 가져오기·대조 후보 → 금융회사 경보 → 업�
       const pending = await page.locator('[data-testid="attest-call"]').count();
       if (pending) await page.locator('[data-testid="match-box"]').first().waitFor({ timeout: 30_000 });
     });
-    await T.step('운영자: 합성 예시 가져오기 → 후보가 둘(사람이 고릅니다)', async () => {
+    await T.step('운영자: 합성 예시 가져오기 → 후보가 둘(스크립트는 하나로 정하지 않음)', async () => {
       await page.locator('[data-testid="import-example"]').click();
       const csv = await page.inputValue('[data-testid="import-csv"]');
       assert.match(csv, /표기 다름/);
@@ -52,7 +52,7 @@ test('91. 운영자 가져오기·대조 후보 → 금융회사 경보 → 업�
       await many.waitFor({ timeout: 30_000 });
       const t = await many.innerText();
       assert.match(t, /선명 불일치/);
-      assert.match(t, /사람이 고릅니다/);
+      assert.match(t, /스크립트는 하나로 정하지 않습니다/);
       assert.ok(await many.locator('[data-testid="match-cand"]').count() >= 2);
       assert.ok(t.includes(MATCH_NOTE), '대조 스크립트 문구');
       // 대조 스크립트는 서명하지 않는다: 서명 단추가 여전히 남아 있다
