@@ -26,7 +26,7 @@ app/
   lib/                프로그램 클라이언트: 명령 35개 인코더, PDA, 계정 해독, 오류 52개 표(errors.rs에서 생성), 지문(HMAC) — flow.mjs에서 뽑아 정리
   server/             Node 22 + TypeScript(tsx로 실행). HTTP API, 검증기 관리, 체인 밖 저장소(node:sqlite), 파이썬 도구 호출
   web/                React + Vite + TypeScript. 역할별 화면
-  e2e/                Playwright 라이브러리 + node:test. 로컬 검증기를 띄워 화면 시험 8개 묶음을 실제로 돈다
+  e2e/                Playwright 라이브러리 + node:test. 로컬 검증기를 띄워 화면 시험 9개 묶음을 실제로 돈다
   .data/              (git 제외) 키, sqlite, 올린 파일, 검증기 원장
 ```
 
@@ -69,6 +69,14 @@ app/
 | POST | /api/vessels/:key/departure | 운영자·심사 담당 | 출항 서명 `attest_departure` |
 | POST | /api/vessels/:key/public-calls | 운영자 | 합성 공개 입항 기록 한 줄 넣기 / 출항 시각 넣기(시연, 체인 밖) |
 | GET | /api/alerts/arrival[?vessel=] | 누구나 | 입항 경보(체인 이벤트 `ArrivalAlert`) |
+| POST | /api/public-calls/import | 운영자 | PORT-MIS 내려받기 가져오기(줄마다 실제·합성. 체인 밖) |
+| GET | /api/public-calls/imported | 누구나 | 가져온 줄. 실제 줄은 체류 시간만 |
+| GET | /api/public-calls/match[?window=] | 누구나 | 대조 후보와 이유(`tools/portcall_match.py`). 서명은 하지 않는다 |
+| GET | /api/public-calls/source | 누구나 | 실제 줄의 출처(실시간·파일 갱신)와 마지막 갱신 시각 |
+| POST | /api/public-calls/refresh | 운영자 | 지금 갱신(키가 없거나 실패하면 파일 갱신) |
+| POST | /api/sources/own-alerts | 업체 | 자기 장부의 입항 경보(체인 밖) |
+| GET | /api/alerts/debtor | 매입 금융회사 | 채무자 단위 경보(체인 밖) |
+| GET | /api/alerts/berth[?days=] | 매입 금융회사·운영자 | 선석 배정 단계 경보(합성 선석 표) |
 | GET | /api/debtors · /api/debtors/:key | 누구나 | 채무자 그룹 이력(`DebtorView`) |
 | POST | /api/pool/deposit · /withdraw | 투자자 | `deposit` · `withdraw` |
 | POST | /api/pool/junior-deposit · /junior-withdraw | 후순위 | `junior_deposit` · `junior_withdraw` |
@@ -147,7 +155,7 @@ app/
 - 실제 기록 한 줄은 체류 시간만 낸다. 날짜·선석·선명·대리점은 내보내지 않는다.
 - demo/reset 과 `demo/scene` 의 `fresh` 는 서버가 띄운 검증기일 때만 된다.
 - 클라이언트(`app/lib`)는 명령 35개(`write_down_worthless` 포함)와 오류 52개, 공용 등록부 명령을 덮는다. 오류 표는 `errors.rs` 에서 만든다(`npm run gen`).
-- 시험: lib 단위 80개, API 18개(실제 검증기. `api` 7, `gate1` 6, `s3-public` 4, `scene` 1).
+- 시험: lib 단위 80개, API 24개(실제 검증기. `api` 7, `gate1` 6, `s3-public` 4, `scene` 1, `sources` 6).
 - 남은 것: 지갑 서명(지금은 서버의 시연 키).
 
 ## 화면·e2e 상태 (2026-12-07)
@@ -157,4 +165,4 @@ app/
 - 더한 표시: 채권 목록의 "입금 미확인" 칩과 거르기, 채권 화면의 연결표 한 줄(④는 늘 미확인), 배 화면의 같은 배 다음 송장 값과 입항 경보·출항 서명, 풀 화면의 시범 풀 손실표(모의)·후순위 예치와 준비금 적립 나누기·값 0인 지분 정리·늦게 반영한 상환 건수, 공개 화면의 업체 이름 가림. 합성 자료의 송장 수신인은 대부분 발주 회사다.
 - 심사 화면: 허가 지문 다시 맞추기, ②③ "사본 대조 · 세관 확인 아님", ⑦·외부 양도 점검표(체인 밖), 빈 발주 회사 칸은 서명 막음("그래도 보내서" 시연만), 보완 요청 왕복. 매입 금융회사 화면: 매입 보류·보완 대기 표시, 은행 내역은 미리 고르지 않고 줄마다 확인.
 - 업체 화면: 표 한 줄 붙여넣기(칸 출처 표시), 등록 뒤 양식 7 한 행 미리보기, 장부 맞춰 보기(체인 밖, 점수에 안 들어감), 시연 측정(시연에서 잰 값이고 줄인 시간을 뜻하지 않는다).
-- e2e(`npm run e2e`): 새 원장으로 검증기와 서버를 e2e 포트에 띄우고 여덟 파일을 돈다. `01-happy`(허가서 → 닫힘), `02-rejections`(거절 네 가지), `03-mobile`(390px 마법사), `11-demo-scene`, `21-review`, `3a-public-registry`, `41-supplier-paste`, `42-supplier-ledger`. 모의 모드 점검 스크립트 2개(`smoke`, `smoke:public`)는 서버 없이 같은 화면을 눌러 본다.
+- e2e(`npm run e2e`): 새 원장으로 검증기와 서버를 e2e 포트에 띄우고 아홉 파일을 돈다. `01-happy`(허가서 → 닫힘), `02-rejections`(거절 네 가지), `03-mobile`(390px 마법사), `11-demo-scene`, `21-review`, `3a-public-registry`, `41-supplier-paste`, `42-supplier-ledger`, `91-sources`. 모의 모드 점검 스크립트 2개(`smoke`, `smoke:public`)는 서버 없이 같은 화면을 눌러 본다.

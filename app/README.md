@@ -195,7 +195,7 @@ node e2e/run.mjs --keep     # 시험 뒤에도 서버를 띄워 둔다(Ctrl-C �
 - `@playwright/test` 없이 `playwright` 라이브러리와 `node:test` 로 돈다. 라이브러리는 `NODE_PATH` 나 `/opt/node-tools/node_modules` 에서 찾는다. 브라우저는 머리 없이 띄운다.
 - 시험은 화면만 쓴다. 서버 API 는 준비를 기다릴 때(`/api/health`)만 부른다. 합성 자료는 `HJ_SEED_HISTORY=0`(첫 거래 하나만)이다.
 - 결과: 단계별 시간 요약을 찍고 `.data/e2e-out/summary.txt` 에도 남긴다. 실패하면 화면 사진이 `.data/e2e-out/fail/`, 서버 기록이 `.data/e2e-out/server.log` 에 있다. 하나라도 실패하면 0이 아닌 값으로 끝난다.
-- 여덟 파일: `01-happy`(허가서 → 닫힘, 양식 7 내려받기, 점수·유보금 변화), `02-rejections`(같은 줄 두 번, 대조 전 선지급, 승인 전 예치, 반영 기간 안 남의 연체 표시 두 번), `03-mobile`(390px 업체 마법사), `11-demo-scene`(시연 장면과 발표 숫자), `21-review`(허가 지문 다시 맞추기, 보완 요청 왕복, 매입 보류), `3a-public-registry`(공개 화면, 공용 등록부 시연, 값 0인 지분 정리, 입항 경보, 출항 서명), `41-supplier-paste`(표 한 줄 붙여넣기, 양식 7 한 행 미리보기, 시연 측정), `42-supplier-ledger`(390px 업체 장부 대조). 자세한 것은 `e2e/README.md`.
+- 아홉 파일: `01-happy`(허가서 → 닫힘, 양식 7 내려받기, 점수·유보금 변화), `02-rejections`(같은 줄 두 번, 대조 전 선지급, 승인 전 예치, 반영 기간 안 남의 연체 표시 두 번), `03-mobile`(390px 업체 마법사), `11-demo-scene`(시연 장면과 발표 숫자), `21-review`(허가 지문 다시 맞추기, 보완 요청 왕복, 매입 보류), `3a-public-registry`(공개 화면, 공용 등록부 시연, 값 0인 지분 정리, 입항 경보, 출항 서명), `41-supplier-paste`(표 한 줄 붙여넣기, 양식 7 한 행 미리보기, 시연 측정), `42-supplier-ledger`(390px 업체 장부 대조), `91-sources`(운영자 PORT-MIS 가져오기와 대조 후보, 실제 줄의 출처·마지막 갱신 시각, 매입 금융회사 경보, 업체 자기 채권 경보). 자세한 것은 `e2e/README.md`.
 - 만기와 유예가 지나기를 기다리는 시간이 대부분이다(시연 하루 = 3초).
 
 ## 알려진 빈 곳
@@ -228,9 +228,10 @@ node e2e/run.mjs --keep     # 시험 뒤에도 서버를 띄워 둔다(Ctrl-C �
 
 ## 시험
 
-`npm test` 는 lib 단위 시험 80개(명령 계정 목록을 `lib.rs` 와, 오류 표를 `errors.rs` 와 맞춰 본다. 공용 등록부 클라이언트 포함)와 API 시험 18개를 돈다. API 시험은 시험 포트(18899)에 검증기를 띄우고 `.data/test-api` 를 쓰며 끝나면 검증기를 끈다.
+`npm test` 는 lib 단위 시험 80개(명령 계정 목록을 `lib.rs` 와, 오류 표를 `errors.rs` 와 맞춰 본다. 공용 등록부 클라이언트 포함)와 API 시험 24개를 돈다. API 시험은 시험 포트(18899)에 검증기를 띄우고 `.data/test-api` 를 쓰며 끝나면 검증기를 끈다.
 - `api.test.ts`(7): 흐름(허가서 → 송장 줄 → 인수증 → 심사 담당 두 사람 대조 → 매입 금융회사 선지급 → 은행 CSV 대조·반영 → 닫힘, 풀 현금 증가, 배·채무자 점수 540), 거절(대조 전 선지급 `NoEvidence`, 같은 줄 두 번 `AlreadyInUse`, 반영 기간 전 남의 연체 표시: 첫 호출은 연체 원금에만 넣고 상태는 `advanced`·`impaired`, 다시 부르면 `PostingLagNotOver`, 승인 전 투자자의 예치 `AccountFrozen`), 관리자 키와 운영자 자리 0 키의 분리, 보완 요청 왕복.
 - `gate1.test.ts`(6): 업체 장부 대조, 장부에서 양식 7, 제재 명단 확인, 합성 IMO, 시연 측정.
 - `s3-public.test.ts`(4): 공용 등록부 시연, 값 0인 지분 정리의 거절, 입항 경보와 출항 서명, 실제 기록 한 줄(체류 시간만).
 - `scene.test.ts`(1): 시연 장면을 세우고 발표 숫자(3,360 · 70% · 1.2% 등)를 확인한다.
-- 화면 e2e 8개 묶음은 위 「e2e」, 모의 모드 점검 스크립트 2개(`web/scripts/smoke.mjs`, `smoke-public.mjs`)는 위 실행 표.
+- `sources.test.ts`(6): PORT-MIS 가져오기(실제 줄은 체류 시간만, `RealVesselSynthetic`), 대조 후보(서명은 하지 않는다), 자기 채권 경보, 채무자 단위 경보·선석 경보, 실제 줄의 출처(키 없음 → 파일 갱신, 합성 견본 응답 → 실시간 경로, 실패 → 파일).
+- 화면 e2e 9개 묶음은 위 「e2e」, 모의 모드 점검 스크립트 2개(`web/scripts/smoke.mjs`, `smoke-public.mjs`)는 위 실행 표.
