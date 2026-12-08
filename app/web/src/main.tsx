@@ -7,7 +7,12 @@ import '@fontsource/ibm-plex-sans-kr/700.css';
 import '@fontsource/ibm-plex-mono/latin-400.css';
 import '@fontsource/ibm-plex-mono/latin-500.css';
 import '@fontsource/ibm-plex-mono/latin-600.css';
+import '@fontsource/noto-sans-kr/400.css';
+import '@fontsource/noto-sans-kr/500.css';
+import '@fontsource/noto-sans-kr/700.css';
+import '@fontsource/noto-sans-kr/800.css';
 import './styles/app.css';
+import './styles/v3.css';
 import { App } from './App';
 
 createRoot(document.getElementById('root')!).render(

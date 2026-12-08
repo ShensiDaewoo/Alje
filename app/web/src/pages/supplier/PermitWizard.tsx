@@ -5,6 +5,8 @@ import { useGate1, type SupplierMetrics } from '../../api/gate1';
 import { MaskTool, type MaskedImage } from '../../components/MaskTool';
 import { RoleHint } from '../../components/Shell';
 import { ErrorBox, GradeBadge, Panel, Spinner, Tag } from '../../components/ui';
+import { Hero, Sec } from '../../components/Hero';
+import { Icon } from '../../components/icons';
 import { daysLabel, pct, realAgo, short, usd } from '../../lib/format';
 import { useData, useSession } from '../../lib/session';
 import { Form7Preview } from './Form7Preview';
@@ -151,19 +153,16 @@ export function PermitWizard() {
 
   return (
     <div className="page">
-      <div className="page-head">
-        <div>
-          <div className="crumb"><Link href="/s">대시보드</Link><span>/</span><span>허가서 올리기</span></div>
-          <h1>적재허가서 올리기</h1>
-          <p className="lead">세관에 낸 「외국 선박용품등 적재허가(신청)서」의 칸을 그대로 옮겨 적고, 사진의 개인정보 칸을 가린 뒤, 송장 줄마다 채권을 올립니다.</p>
-        </div>
-        {step === 1 && <button type="button" className="btn secondary" onClick={fillSynthetic}>합성 값 채우기</button>}
+      <Hero variant="wizard" title="허가서 올리기" sub="적재허가서를 등록하고 납품 정보를 입력하세요." />
+      <div className="wiz-head">
+        <Sec title={STEPS[step - 1]} meta={<span className="steps-inline" aria-hidden="true">{STEPS.map((x, i) => <span key={x} className={i + 1 === step ? 'on' : ''}>{i > 0 ? '→ ' : ''}{i + 1} {x}</span>)}</span>} />
+        {step === 1 && <button type="button" className="btn small secondary" onClick={fillSynthetic}>합성 값 채우기</button>}
       </div>
 
       <ol className="stepper" aria-label="단계">
         {STEPS.map((s, i) => (
           <li key={s} className={i + 1 === step ? 'on' : i + 1 < step ? 'done' : ''} aria-current={i + 1 === step ? 'step' : undefined}>
-            <span className="n">{i + 1 < step ? '✓' : i + 1}</span><span className="lbl">{s}</span>
+            <span className="n">{i + 1 < step ? <Icon name="check" size={16} stroke={3} /> : i + 1}</span><span className="lbl">{s}</span>
           </li>
         ))}
       </ol>
@@ -216,14 +215,14 @@ export function PermitWizard() {
                 <input id="receivedAt" className="input" type="datetime-local" value={f.receivedAt} onChange={set('receivedAt')} />
                 <span className="help">비우면 등록하는 순간의 체인 시각으로 적습니다. 시연은 하루가 {spd}초라 실제 날짜를 적으면 등록 기간(30일)이 지났다고 거절될 수 있습니다.</span>
               </div>
-              <label className="check" style={{ alignSelf: 'center' }}>
+              <label className="check checkrow" style={{ alignSelf: 'center' }}>
                 <input type="checkbox" checked={f.stamp} onChange={set('stamp')} aria-invalid={touched && !!errs.stamp} />
                 <span>선장 서명과 본선 스탬프가 있습니다{touched && errs.stamp && <span className="err" style={{ display: 'block', color: 'var(--bad)', fontSize: 12.5 }}>{errs.stamp}</span>}</span>
               </label>
             </div>
           </div>
         </div>
-        <div className="row between" style={{ marginTop: 16 }}>
+        <div className="wiz-nav">
           <span className="small sub">허가서 칸은 체인 밖(앱 서버)에 둡니다. 체인에는 허가 지문과 줄마다의 채권만 올라갑니다. <Tag kind="offchain" /></span>
           <button type="button" className="btn route" onClick={() => { setTouched(true); if (step1ok) setStep(2); }}>다음: 사진 가리기</button>
         </div>
@@ -237,7 +236,7 @@ export function PermitWizard() {
             nationality: f.nationality, totalUsd: total, supplierLabel: role?.label ?? '', masterName: f.masterName,
           }} />
         </Panel>
-        <div className="row between" style={{ marginTop: 16 }}>
+        <div className="wiz-nav">
           <button type="button" className="btn secondary" onClick={() => setStep(1)}>이전</button>
           <button type="button" className="btn route" disabled={!mask} onClick={() => setStep(3)} title={mask ? undefined : '가린 뒤 "가렸습니다"를 고르세요'}>다음: 송장 줄</button>
         </div>
@@ -265,7 +264,7 @@ export function PermitWizard() {
             </span>
           </div>
         </div>
-        <div className="row between" style={{ marginTop: 16 }}>
+        <div className="wiz-nav">
           <button type="button" className="btn secondary" onClick={() => setStep(2)}>이전</button>
           <button type="button" className="btn route" onClick={() => { setTouched(true); if (step3ok) setStep(4); }}>다음: 확인</button>
         </div>
@@ -321,7 +320,7 @@ export function PermitWizard() {
           {okCount > 0 && <Form7Preview permitNo={f.permitNo.trim()} />}
           </div>
         )}
-        <div className="row between" style={{ marginTop: 16 }}>
+        <div className="wiz-nav">
           <button type="button" className="btn secondary" onClick={() => setStep(3)} disabled={sending}>이전</button>
           <div className="row">
             {okCount > 0 && <button type="button" className="btn secondary" onClick={() => submit(true)} disabled={sending} data-testid="resend">같은 줄 다시 보내 보기 <Tag kind="demo" /></button>}
