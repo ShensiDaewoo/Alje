@@ -1,5 +1,6 @@
 // 흐름(S3 공개 원천 대역과 경보, 체인 밖): 운영자가 PORT-MIS 내려받기를 가져오고(G-030), 대조 스크립트의 후보와 이유를 본다(G-032).
 // 서명 단추는 그대로 사람이 누른다. 실제 줄은 체류 시간만 보이고, 합성선과 이름이 같은 실제 줄은 받지 않는다(RealVesselSynthetic).
+// 실제 줄의 출처는 키가 없으니 "파일 갱신"이고 마지막 갱신 시각이 보인다(실시간 조회는 키가 있을 때만).
 // 매입 금융회사는 채무자 단위 경보와 합성 선석 표 경보를 보고(G-027, G-028), 업체는 자기 장부에서 입항 경보를 본다(G-029, 390px).
 import { after, test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -71,6 +72,15 @@ test('91. 운영자 가져오기·대조 후보 → 금융회사 경보 → 업�
       assert.match(t, /날짜·시각·선석·선명·신고 대리점은 보이지 않습니다/);
       const list = await page.locator('[data-testid="imported-list"]').innerText();
       for (const leak of ['HOJY', 'D5VP6', 'GSL NICOLETTA', '2024-12-01', '신항 2부두 2선석', '한국머스크']) assert.ok(!list.includes(leak), `실제 줄 노출: ${leak}`);
+    });
+    await T.step('운영자: 실제 줄의 출처(키가 없으면 파일 갱신)와 마지막 갱신 시각', async () => {
+      const bar = page.locator('[data-testid="live-source"]');
+      await bar.waitFor();
+      assert.equal(await bar.getAttribute('data-mode'), '파일 갱신');
+      assert.match(await page.locator('[data-testid="live-updated"]').innerText(), /마지막 갱신 \d{4}-\d{2}-\d{2} \d{2}:\d{2}\(한국 시각, 파일 갱신\)/);
+      await page.locator('[data-testid="live-refresh"]').click();
+      await page.locator('[data-testid="live-error"]', { hasText: 'PORTMIS_SERVICE_KEY' }).waitFor({ timeout: 30_000 });
+      assert.match(await bar.innerText(), /실제 응답은 아직 받아 보지 못했습니다/);
     });
     await T.step('운영자: 합성선과 호출부호가 같은 실제 줄은 받지 않는다', async () => {
       await page.fill('[data-testid="import-csv"]', 'vessel,callsign,name,flag,arr,dep,berth,agent\nSYN-S-03,SYN3X,합성선 S-03,PA,2026-11-01 08:00,2026-11-02 05:54,b,a\n');

@@ -7,6 +7,8 @@
   match:  {"chain": [...], "public": [...], "window_hours": 6}                            → tools/portcall_match.match
   own:    {"ledger": LedgerInput(permits·invoices·bank·aliases·asof·bank_charge), "calls": [...]} → tools/reconcile + tools/own_alerts
   berth:  {"schedule": 선석 표 CSV 글, "watch": [...], "asof": unix 초, "days": 3}            → tools/berth_alert.alerts
+  live:   {"since": "YYYY-MM-DD", "fixture": 경로|null}  → tools/portmis_live.run (키는 환경 변수 PORTMIS_SERVICE_KEY 로만)
+          실패하면 {"live_error": 까닭} (서버가 파일 갱신으로 돌아간다)
 도구의 규칙은 바꾸지 않는다. 결과는 체인에 보내지 않는다.
 """
 import csv, io, json, os, sys
@@ -17,6 +19,7 @@ import berth_alert as B  # noqa: E402
 import own_alerts as O  # noqa: E402
 import portcall_match as M  # noqa: E402
 import portmis_import as I  # noqa: E402
+import portmis_live as L  # noqa: E402
 import reconcile as R  # noqa: E402
 
 
@@ -57,6 +60,11 @@ def main():
             out = do_match(inp)
         elif mode == "own":
             out = do_own(inp)
+        elif mode == "live":
+            try:
+                out = L.run(inp.get("since"), inp.get("fixture") or None)
+            except Exception as e:  # LiveError, 견본 파일 없음 등. 서버는 파일 갱신으로 돌아간다
+                out = dict(live_error=str(e))
         elif mode == "berth":
             out = B.alerts(B.read_schedule(inp.get("schedule") or ""), inp.get("watch") or [], int(inp["asof"]), float(inp.get("days") or 3))
         else:

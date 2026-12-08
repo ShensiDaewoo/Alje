@@ -5,6 +5,8 @@
 //   POST /api/sources/own-alerts     업체: 자기 장부(tools/reconcile.py)의 만기 지난 송장 + 그 배 입항 → 한 줄(tools/own_alerts.py)
 //   GET  /api/alerts/debtor          매입 금융회사(관리자)만: 확인된 채무자에 열린 연체가 있을 때 그 채무자가 발주한 다른 배의 입항
 //   GET  /api/alerts/berth           매입 금융회사·운영자: 합성 선석 표에서 연체가 남은 배의 입항 예정(tools/berth_alert.py)
+//   GET  /api/public-calls/source    실제 줄의 출처: 실시간(PORT-MIS OpenAPI) 또는 파일 갱신, 마지막 갱신 시각(portmisLive.ts)
+//   POST /api/public-calls/refresh   운영자: 지금 한 번 갱신
 // 규칙: 실제 줄의 배에는 합성 채권·연체·경보를 붙이지 않는다(RealVesselSynthetic). 앱의 배는 모두 합성이다.
 //       채무자 단위 경보는 서류 대조로 확인된 채무자의 채권만 잇는다. 대리점이 같다는 것만으로 잇지 않는다(대리점 칸을 쓰지 않는다).
 import { spawnSync } from 'node:child_process';
@@ -22,6 +24,7 @@ import { fail, type Ctx } from './ctx.ts';
 import type { RoleId } from './keys.ts';
 import type { Store, VesselRow } from './store.ts';
 import { money, vesselsView } from './views.ts';
+import { liveStatus, markFileImport, refreshLive, startLivePoller } from './portmisLive.ts';
 
 type Req = { query: URLSearchParams; body: any; role: RoleId };
 type Route = (method: string, pattern: string, h: (r: any) => Promise<unknown>) => void;
@@ -93,8 +96,9 @@ export function assertNotRealVessel(ctx: Ctx, vesselKey: string) {
 const csvCell = (x: string) => (/[",\n]/.test(x) ? `"${x.replace(/"/g, '""')}"` : x);
 const ROW_COLS = ['vessel', 'callsign', 'name', 'flag', 'arr', 'dep', 'berth', 'agent', 'origin'] as const;
 
-export function importCalls(ctx: Ctx, role: RoleId, body: ImportInput): ImportResult {
-  if (kindOf(ctx, role) !== 'operator') fail(403, 'RoleNotAllowed', '공개 입항 기록 가져오기는 운영자(자리 0)가 합니다.', '운영자 역할로 바꾸세요.');
+/** system: 서버 자신의 갱신(실시간 조회·파일 갱신). 역할을 보지 않고, 받은 줄이 없어도 거절하지 않는다 */
+export function importCalls(ctx: Ctx, role: RoleId | null, body: ImportInput, opts: { system?: boolean } = {}): ImportResult {
+  if (!opts.system && (!role || kindOf(ctx, role) !== 'operator')) fail(403, 'RoleNotAllowed', '공개 입항 기록 가져오기는 운영자(자리 0)가 합니다.', '운영자 역할로 바꾸세요.');
   let csv = String(body?.csv ?? '');
   if (!csv.trim() && Array.isArray(body?.rows)) {
     csv = [ROW_COLS.join(','), ...body.rows.map((r) => ROW_COLS.map((c) => csvCell(String((r as Record<string, unknown>)[c] ?? ''))).join(','))].join('\n') + '\n';
@@ -115,7 +119,9 @@ export function importCalls(ctx: Ctx, role: RoleId, body: ImportInput): ImportRe
   const now = Math.floor(Date.now() / 1000);
   const ins = d.prepare(`INSERT INTO source_calls (origin, vessel, callsign, name, flag, arr, dep, arr_unix, dep_unix, berth, agent, dwell, app_vessel, ts)
     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`);
-  const exists = d.prepare('SELECT id FROM source_calls WHERE vessel = ? AND arr_unix = ?');
+  const exists = d.prepare('SELECT id, dep_unix FROM source_calls WHERE vessel = ? AND arr_unix = ?');
+  const setDep = d.prepare('UPDATE source_calls SET dep = ?, dep_unix = ?, dwell = ?, ts = ? WHERE id = ?');
+  let updated = 0;
   const touched = new Set<string>();
   for (const r of conv.rows) {
     const cs = up(r.callsign), id = up(r.vessel), nm = norm(r.name);
@@ -128,7 +134,14 @@ export function importCalls(ctx: Ctx, role: RoleId, body: ImportInput): ImportRe
       refused.push({ line: r.line, code: 'RealVesselSynthetic', reason: '실제 줄로 들어온 배입니다. 합성 줄·채권·연체·경보를 붙이지 않습니다.' });
       continue;
     }
-    if (exists.get(r.vessel, r.arr_unix)) {
+    const had = exists.get(r.vessel, r.arr_unix) as { id: number; dep_unix: number | null } | undefined;
+    if (had && had.dep_unix == null && r.dep_unix != null) {
+      // 정박 중이던 배가 떠났다: 출항 시각만 채운다(같은 줄)
+      setDep.run(r.dep, r.dep_unix, r.dwell_hours ?? null, now, had.id);
+      updated++;
+      continue;
+    }
+    if (had) {
       refused.push({ line: r.line, code: 'Duplicate', reason: '같은 배·같은 입항 시각의 줄을 이미 가져왔습니다.' });
       continue;
     }
@@ -147,12 +160,13 @@ export function importCalls(ctx: Ctx, role: RoleId, body: ImportInput): ImportRe
   for (const k of touched) ctx.emit({ type: 'vessel', key: k });
   ctx.emit({ type: 'changed' });
   const total = accepted.실제 + accepted.합성;
-  if (!total && refused.some((x) => x.code === 'RealVesselSynthetic')) {
+  if (accepted.실제 + updated && !opts.system) markFileImport(ctx, { accepted: accepted.실제, updated, read: conv.rows.length });
+  if (!total && !updated && !opts.system && refused.some((x) => x.code === 'RealVesselSynthetic')) {
     fail(409, 'RealVesselSynthetic', '실제 줄의 배에는 합성 기록을 붙이지 않습니다. 받은 줄이 없습니다.', refused.map((x) => `줄 ${x.line}: ${x.reason}`).join(' / '));
   }
   return {
-    ok: true, tx: '', accepted, attached, refused,
-    message: `가져온 줄: 실제 ${accepted.실제} · 합성 ${accepted.합성}${attached ? ` · 합성선에 붙인 공개 입항 기록 ${attached}` : ''}${refused.length ? ` · 받지 않은 줄 ${refused.length}` : ''}. 체인에는 아무것도 보내지 않았습니다.`,
+    ok: true, tx: '', accepted, attached, updated, refused,
+    message: `가져온 줄: 실제 ${accepted.실제} · 합성 ${accepted.합성}${updated ? ` · 출항 시각을 채운 줄 ${updated}` : ''}${attached ? ` · 합성선에 붙인 공개 입항 기록 ${attached}` : ''}${refused.length ? ` · 받지 않은 줄 ${refused.length}` : ''}. 체인에는 아무것도 보내지 않았습니다.`,
   };
 }
 
@@ -303,6 +317,13 @@ export async function berthAlerts(ctx: Ctx, role: RoleId, days: number): Promise
 
 export function registerSources(route: Route, ctx: Ctx, notSeeding: () => void) {
   route('POST', '/api/public-calls/import', async (r: Req) => { notSeeding(); return importCalls(ctx, r.role, r.body ?? {}); });
+  route('GET', '/api/public-calls/source', async () => liveStatus(ctx));
+  route('POST', '/api/public-calls/refresh', async (r: Req) => {
+    if (kindOf(ctx, r.role) !== 'operator') fail(403, 'RoleNotAllowed', '공개 입항 기록 갱신은 운영자(자리 0)가 합니다.', '운영자 역할로 바꾸세요.');
+    notSeeding();
+    return refreshLive(ctx);
+  });
+  startLivePoller(ctx);
   route('GET', '/api/public-calls/imported', async () => importedView(ctx));
   route('GET', '/api/public-calls/match', async (r: Req) => {
     const w = Number(r.query.get('window') ?? 6);

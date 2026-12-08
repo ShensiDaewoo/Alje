@@ -1,8 +1,10 @@
 """python3 -m unittest tools/test_sources.py
 
 공개 원천 대역과 경보 도구의 시험: PORT-MIS 가져오기(portmis_import), 자리 0 대조 후보(portcall_match),
-업체 자기 채권 경보(own_alerts), 선석 배정 단계 경보(berth_alert), 위치 신호 대역(ais_check).
+업체 자기 채권 경보(own_alerts), 선석 배정 단계 경보(berth_alert), 위치 신호 대역(ais_check),
+PORT-MIS 실시간 조회 어댑터(portmis_live, 합성 견본 응답으로만 시험한다. 실제 응답은 본 적이 없다).
 """
+import datetime
 import json
 import subprocess
 import sys
@@ -18,6 +20,7 @@ import berth_alert as berth  # noqa: E402
 import own_alerts as own  # noqa: E402
 import portcall_match as pm  # noqa: E402
 import portmis_import as imp  # noqa: E402
+import portmis_live as live  # noqa: E402
 import reconcile as rc  # noqa: E402
 
 SYNTH = ROOT / "data" / "portmis" / "calls_synth.csv"
@@ -227,6 +230,83 @@ class AisCheck(unittest.TestCase):
         c = next(c for c in res["calls"] if c["arr"] == "2099-04-18 09:00")
         self.assertTrue(c["flag"])
         self.assertIn("RealVesselSynthetic", c["reasons"][0])
+
+
+LIVE_FIXTURE = SAMPLES / "portmis_live_response_synth.json"
+
+
+class FakeResp:
+    def __init__(self, body):
+        self.body = body.encode("utf-8") if isinstance(body, str) else body
+
+    def read(self):
+        return self.body
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *a):
+        return False
+
+
+class PortmisLive(unittest.TestCase):
+    """합성 견본 응답(실제 응답 아님)으로 어댑터의 규칙만 본다"""
+
+    def test_fixture_is_marked_as_a_synthetic_sample(self):
+        self.assertIn("합성 견본", json.loads(LIVE_FIXTURE.read_text(encoding="utf-8"))["_note"])
+        self.assertIn("실제 응답이 아니다", json.loads(LIVE_FIXTURE.read_text(encoding="utf-8"))["_note"])
+
+    def test_busan_only_real_rows_and_in_port_departure_is_blank(self):
+        res = live.run("2026-12-01", fixture=str(LIVE_FIXTURE), now=datetime.datetime(2026, 12, 8, 9, 0, tzinfo=imp.KST))
+        by = {r["vessel"]: r for r in res["rows"]}
+        self.assertEqual(sorted(by), ["SMPL-0001", "SMPL-0002"])          # 030(다른 항)은 뺀다
+        self.assertEqual({r["origin"] for r in res["rows"]}, {"실제"})
+        self.assertEqual(by["SMPL-0001"]["dwell_hours"], 21.9)
+        self.assertEqual(by["SMPL-0002"]["dep"], "")                       # 출항 예정 신고는 체류 시간에 쓰지 않는다
+        self.assertIsNone(by["SMPL-0002"]["dwell_hours"])
+        self.assertEqual(res["unread"], 1)                                 # 호출부호가 빈 항목
+        self.assertEqual(res["mode"], "실시간")
+
+    def test_no_key_is_an_error_so_the_server_falls_back(self):
+        with self.assertRaises(live.LiveError):
+            live.fetch("", "2026-12-01")
+
+    def test_request_asks_busan_and_never_leaks_the_key(self):
+        seen = []
+
+        def opener(url, timeout):
+            seen.append(url)
+            raise OSError("연결 실패 " + url)
+        with self.assertRaises(live.LiveError) as e:
+            live.fetch("SECRET%2FKEY", "2026-12-01", opener=opener)
+        self.assertIn("prtAgCd=020", seen[0])
+        self.assertIn("serviceKey=SECRET%2FKEY&", seen[0])                # 이미 인코딩된 키를 두 번 인코딩하지 않는다
+        self.assertNotIn("SECRET", str(e.exception))
+
+    def test_paging_and_result_code(self):
+        page = lambda items, total: json.dumps({"response": {"header": {"resultCode": "00"}, "body": {"items": {"item": items}, "totalCount": total}}})
+        it = {"prtAgCd": "020", "vsslInnb": "SMPL-9", "clsgn": "SMPL9", "vsslNm": "합성 견본", "etryptDt": "202612010000", "tkoffDt": "202612011200"}
+        bodies = [page([it] * 50, 60), page([dict(it, etryptDt="202612020000")] * 10, 60)]
+        items = live.fetch("k", "2026-12-01", opener=lambda url, timeout: FakeResp(bodies.pop(0)))
+        self.assertEqual(len(items), 60)
+        bad = json.dumps({"response": {"header": {"resultCode": "30", "resultMsg": "SERVICE KEY IS NOT REGISTERED ERROR."}}})
+        with self.assertRaises(live.LiveError) as e:
+            live.fetch("k", "2026-12-01", opener=lambda url, timeout: FakeResp(bad))
+        self.assertIn("결과 코드 30", str(e.exception))
+
+    def test_xml_body_and_unknown_field_names(self):
+        xml = ("<response><header><resultCode>00</resultCode></header><body><items><item><prtAgCd>020</prtAgCd><vsslInnb>SMPL-X</vsslInnb>"
+               "<clsgn>SMPLX</clsgn><vsslNm>합성 견본</vsslNm><etryptDt>202612010600</etryptDt><tkoffDt>202612020354</tkoffDt></item></items>"
+               "<totalCount>1</totalCount></body></response>")
+        items, total = live.parse_body(xml)
+        self.assertEqual((total, live.to_rows(items)[0][0]["arr"]), (1, "2026-12-01 06:00"))
+        other = json.dumps({"response": {"header": {"resultCode": "00"}, "body": {"items": {"item": [{"shipId": "1", "callSign": "A", "arrival": "x"}]}, "totalCount": 1}}})
+        with tempfile.TemporaryDirectory() as t:
+            f = Path(t) / "other.json"
+            f.write_text(other, encoding="utf-8")
+            with self.assertRaises(live.LiveError) as e:
+                live.run("2026-12-01", fixture=str(f))
+        self.assertIn("callSign", str(e.exception))
 
 
 if __name__ == "__main__":

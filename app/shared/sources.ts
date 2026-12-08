@@ -5,6 +5,8 @@
 //   자기 채권 경보(G-029)      POST /api/sources/own-alerts      업체. tools/reconcile.py + tools/own_alerts.py
 //   채무자 단위 경보(G-027)    GET  /api/alerts/debtor           매입 금융회사(관리자)만
 //   선석 배정 단계 경보(G-028) GET  /api/alerts/berth            매입 금융회사·운영자. tools/berth_alert.py, 합성 선석 표
+//   실제 줄의 출처 상태        GET  /api/public-calls/source     실시간(PORT-MIS OpenAPI, 키가 있을 때) 또는 파일 갱신, 마지막 갱신 시각
+//   지금 갱신                  POST /api/public-calls/refresh    운영자. 실시간 조회를 한 번 하고, 안 되면 파일 갱신으로 돌아간다
 import type { Money } from './types';
 import type { LedgerInput } from './gate1';
 
@@ -21,6 +23,8 @@ export type ImportResult = {
   accepted: Record<CallOrigin, number>;
   /** 합성 줄 가운데 앱의 합성선(호출부호·선명이 같다)에 공개 입항 기록으로 붙은 수 */
   attached: number;
+  /** 이미 있던 줄에 출항 시각이 새로 들어온 수(정박 중이던 배가 떠났다) */
+  updated: number;
   refused: ImportRefusal[];
   message: string;
 };
@@ -70,6 +74,27 @@ export type BerthAlertsView = {
   asof: string; days: number; alerts: BerthAlert[]; skipped: { vessel: string; code: string; reason: string }[]; caveat: string;
   watched: number; source: 'tools/berth_alert.py' | 'mock';
 };
+
+/** 실제 PORT-MIS 줄이 어디서 오는가. 키(PORTMIS_SERVICE_KEY)가 있고 부르기가 되면 실시간, 아니면 파일 갱신(내려받은 CSV) */
+export type LiveSourceMode = '실시간' | '파일 갱신';
+export type LiveSourceStatus = {
+  mode: LiveSourceMode;
+  /** 마지막으로 실제 줄을 갱신한 시각(unix 초, 실제 시간). 아직 없으면 null */
+  lastUpdated: number | null;
+  /** 마지막 갱신이 어디서 왔나 */
+  lastFrom: LiveSourceMode | null;
+  keyConfigured: boolean;
+  /** 실시간 조회가 실패한 까닭(키 없음·연결 실패·결과 코드·필드 이름) */
+  lastError: string | null;
+  lastCount: { accepted: number; updated: number; read: number } | null;
+  intervalMin: number;
+  port: '부산(020)';
+  /** 합성 견본 응답으로 시험 중이면 true(실제 응답이 아니다) */
+  fixture: boolean;
+  fallbackFile: string;
+  note: string;
+};
+export const LIVE_NOTE = '실시간 조회는 공공데이터포털 PORT-MIS OpenAPI 키가 있을 때만 합니다. 실제 응답은 아직 받아 보지 못했습니다(필드 이름 미확인). 키가 없거나 부르기가 실패하면 내려받은 파일로 갱신합니다.';
 
 export const MATCH_NOTE = '대조 스크립트가 후보를 찾았습니다. 서명은 운영자가 합니다.';
 export const BERTH_CAVEAT = '합성 선석 표(포트아이 접근은 확인하지 못했습니다)';

@@ -1,0 +1,21 @@
+{
+  "_note": "합성 견본: 공공데이터포털 PORT-MIS 입출항 OpenAPI 응답의 모양을 가정해 만든 파일이다. 실제 응답이 아니다(실제 응답은 아직 본 적이 없다). 배 이름·호출부호·시각은 모두 지어낸 값이다. 필드 이름은 PORT-MIS 공개 화면 응답의 이름을 빌렸다(tools/portmis_live.py FIELD_MAP).",
+  "response": {
+    "header": { "resultCode": "00", "resultMsg": "NORMAL SERVICE." },
+    "body": {
+      "items": {
+        "item": [
+          { "prtAgCd": "020", "vsslInnb": "SMPL-0001", "clsgn": "SMPL1", "vsslNm": "SAMPLE VESSEL A (합성 견본)", "vsslNltyCd": "LR",
+            "etryptDt": "202612050600", "tkoffDt": "202612060354", "laidupFcltyNm": "견본 선석 1", "satmntEntrpsNm": "견본 대리점" },
+          { "prtAgCd": "020", "vsslInnb": "SMPL-0002", "clsgn": "SMPL2", "vsslNm": "SAMPLE VESSEL B (합성 견본)", "vsslNltyCd": "PA",
+            "etryptDt": "202612061200", "tkoffDt": "209912312359", "laidupFcltyNm": "견본 선석 2", "satmntEntrpsNm": "견본 대리점" },
+          { "prtAgCd": "030", "vsslInnb": "SMPL-0003", "clsgn": "SMPL3", "vsslNm": "SAMPLE VESSEL C (합성 견본, 다른 항)", "vsslNltyCd": "MH",
+            "etryptDt": "202612061300", "tkoffDt": "202612070100", "laidupFcltyNm": "견본 선석 3", "satmntEntrpsNm": "견본 대리점" },
+          { "prtAgCd": "020", "vsslInnb": "SMPL-0004", "clsgn": "", "vsslNm": "SAMPLE VESSEL D (합성 견본, 호출부호 없음)", "vsslNltyCd": "KR",
+            "etryptDt": "202612061400", "tkoffDt": "", "laidupFcltyNm": "", "satmntEntrpsNm": "" }
+        ]
+      },
+      "numOfRows": 50, "pageNo": 1, "totalCount": 4
+    }
+  }
+}

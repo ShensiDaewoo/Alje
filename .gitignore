@@ -7,3 +7,4 @@ __pycache__/
 runs/state-*.json
 docs/plan-internal.md
 .claude/
+data/portmis/live_fallback.csv

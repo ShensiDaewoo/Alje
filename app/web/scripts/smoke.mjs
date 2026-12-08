@@ -359,6 +359,7 @@ await step('공개 원천(모의): 가져오기·대조 후보·경보', async (
   await page.selectOption('[data-testid=import-origin]', '실제');
   await page.click('[data-testid=import-run]');
   await page.waitForSelector('[data-testid=imported-real] >> text=체류 21.9시간');
+  await page.waitForSelector('[data-testid=live-source][data-mode="파일 갱신"] >> text=(한국 시각, 파일 갱신)');
   if (/모의 실제 줄|ZZZZ9|2026-11-01/.test(await page.locator('[data-testid=imported-list]').innerText())) throw new Error('실제 줄의 이름·시각이 보임');
   await shot(page, 'd-sources-vessels');
   await role(page, 'admin');

@@ -1,8 +1,8 @@
-// 배 심사 화면의 공개 원천 부분(체인 밖): 대조 후보와 이유(G-032), PORT-MIS 가져오기(G-030), 가져온 줄.
+// 배 심사 화면의 공개 원천 부분(체인 밖): 대조 후보와 이유(G-032), PORT-MIS 가져오기(G-030), 가져온 줄과 그 출처(실시간·파일 갱신).
 // 대조 스크립트는 후보와 이유만 보여 줍니다. 서명 단추는 사람이 누릅니다.
 import { useState } from 'react';
 import type { ApiError, PortCallView, VesselX } from '../../api/types';
-import { MATCH_NOTE, type CallOrigin, type ImportResult, type ImportedView, type MatchResult, useSources } from '../../api/sources';
+import { MATCH_NOTE, type CallOrigin, type ImportResult, type ImportedView, type LiveSourceStatus, type MatchResult, useSources } from '../../api/sources';
 import { ErrorBox, Panel, Spinner, Tag } from '../../components/ui';
 import { useData, useSession } from '../../lib/session';
 
@@ -109,14 +109,48 @@ export function ImportPanel({ pending, vessels, now }: { pending: { v: VesselX; 
   );
 }
 
+/** 실제 줄의 출처: 실시간(PORT-MIS OpenAPI, 키가 있을 때) 또는 파일 갱신. 마지막 갱신 시각(실제 시간, 한국 시각) */
+function LiveSourceBar({ operator }: { operator: boolean }) {
+  const src = useSources();
+  const { bump } = useSession();
+  const { data, error } = useData(() => src.source(), [src]);
+  const [busy, setBusy] = useState(false);
+  const [st, setSt] = useState<LiveSourceStatus | null>(null);
+  const [err, setErr] = useState<ApiError | null>(null);
+  const s = st ?? data;
+  const refresh = async () => {
+    setBusy(true); setErr(null);
+    try { setSt(await src.refresh()); bump(); } catch (e) { setErr((e as { error?: ApiError })?.error ?? { code: 'ClientError', message: String(e) }); }
+    setBusy(false);
+  };
+  if (!s) return error ? <div style={{ padding: '0 18px' }}><ErrorBox error={error} /></div> : null;
+  return (
+    <div style={{ padding: '0 18px 10px' }} data-testid="live-source" data-mode={s.mode}>
+      <div className="row" style={{ gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+        <span className="small"><b>실제 줄의 출처</b></span>
+        <span className={`chip ${s.mode === '실시간' ? 'ok' : 'plain'}`} data-testid="live-mode">{s.mode}</span>
+        {s.fixture && <span className="chip info">합성 견본 응답으로 시험 중</span>}
+        <span className="small" data-testid="live-updated">마지막 갱신 {s.lastUpdated ? `${kst(s.lastUpdated)}(한국 시각, ${s.lastFrom})` : '아직 없음'}</span>
+        <span className="small sub">부산(청코드 020) · {s.keyConfigured ? `키 있음 · ${s.intervalMin}분마다` : '키 없음'}</span>
+        {operator && <button type="button" className="btn small ghost" data-testid="live-refresh" disabled={busy} onClick={refresh}>{busy && <Spinner />}지금 갱신</button>}
+      </div>
+      {s.lastError && <p className="small sub" style={{ margin: '4px 0 0' }} data-testid="live-error">실시간 조회 안 됨: {s.lastError} 파일 갱신으로 씁니다.</p>}
+      <p className="small sub" style={{ margin: '4px 0 0' }}>{s.note}</p>
+      <ErrorBox error={err} title="갱신 거절" />
+    </div>
+  );
+}
+
 export function ImportedPanel() {
   const src = useSources();
+  const { role } = useSession();
   const { data, error } = useData(() => src.imported(), [src]);
   const v: ImportedView | undefined = data;
   if (!v && !error) return null;
   return (
     <Panel title="가져온 공개 입항 줄" meta={v ? `실제 ${v.counts.실제} · 합성 ${v.counts.합성} · 체인 밖` : undefined} className="flush">
       <ErrorBox error={error} />
+      <LiveSourceBar operator={role?.kind === 'operator'} />
       {v && (v.rows.length === 0 ? <p className="small sub" style={{ padding: '0 18px 16px' }}>아직 가져온 줄이 없습니다.</p> : (
         <>
           <p className="small sub" style={{ padding: '0 18px' }}>{v.note}</p>

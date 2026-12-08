@@ -2,7 +2,8 @@
 // 규칙은 tools/portmis_import.py · portcall_match.py · own_alerts.py · berth_alert.py 를 줄여 옮겼다. 실제 서버는 파이썬 도구를 그대로 부른다.
 // 가져온 줄은 이 브라우저 탭 안에만 남는다(모의 체인마다 따로, 새로 고치면 사라진다).
 import {
-  BERTH_CAVEAT, BERTH_SCHEDULE_SYNTH, DEBTOR_NOTE, DEBTOR_WINDOW_DAYS, IMPORT_NOTE, MATCH_NOTE, OWN_NOTE, REAL_HIDDEN,
+  BERTH_CAVEAT, BERTH_SCHEDULE_SYNTH, DEBTOR_NOTE, DEBTOR_WINDOW_DAYS, IMPORT_NOTE, LIVE_NOTE, MATCH_NOTE, OWN_NOTE, REAL_HIDDEN,
+  type LiveSourceStatus,
   type BerthAlert, type BerthAlertsView, type CallOrigin, type DebtorAlert, type DebtorAlertsView, type ImportInput, type ImportRefusal,
   type ImportedCall, type ImportedView, type MatchCandidate, type MatchResult, type MatchView, type OwnAlert, type OwnAlertsInput, type OwnAlertsView,
 } from '@shared/sources';
@@ -18,7 +19,7 @@ type Row = {
   id: number; origin: CallOrigin; vessel: string; callsign: string; name: string; flag: string; arr: string; dep: string;
   arrUnix: number; depUnix: number | null; berth: string; agent: string; dwell: number | null; appVessel: string | null;
 };
-const store = new WeakMap<MockChain, { rows: Row[]; seq: number }>();
+const store = new WeakMap<MockChain, { rows: Row[]; seq: number; lastFile: number | null; lastCount: LiveSourceStatus['lastCount'] }>();
 const IMPORT_SOURCE = 'PORT-MIS 가져오기(합성 행)';
 const ORIGINS: CallOrigin[] = ['실제', '합성'];
 
@@ -27,7 +28,7 @@ function chain(): MockChain {
   if (!m) throw new ApiFailure({ code: 'NotReady', message: '모의 체인이 아직 없습니다.' });
   return m.chain;
 }
-const st = (c: MockChain) => { let s = store.get(c); if (!s) { s = { rows: [], seq: 0 }; store.set(c, s); } return s; };
+const st = (c: MockChain) => { let s = store.get(c); if (!s) { s = { rows: [], seq: 0, lastFile: null, lastCount: null }; store.set(c, s); } return s; };
 const deny = (message: string, hint: string): never => { throw new ApiFailure({ code: 'RoleNotAllowed', message, hint }, 403); };
 const bad = (message: string, hint?: string): never => { throw new ApiFailure({ code: 'BadInput', message, hint }, 400); };
 const norm = (s: string | null | undefined) => (s ?? '').replace(/[\s.,()·-]/g, '').toLowerCase();
@@ -148,11 +149,12 @@ export class MockSources implements SourcesApi {
       }
     }
     const total = accepted.실제 + accepted.합성;
+    if (accepted.실제) { s.lastFile = Math.floor(Date.now() / 1000); s.lastCount = { accepted: accepted.실제, updated: 0, read: conv.rows.length }; }
     if (!total && refused.some((x) => x.code === 'RealVesselSynthetic')) {
       throw new ApiFailure({ code: 'RealVesselSynthetic', message: '실제 줄의 배에는 합성 기록을 붙이지 않습니다. 받은 줄이 없습니다.', hint: refused.map((x) => `줄 ${x.line}: ${x.reason}`).join(' / ') }, 409);
     }
     return {
-      ok: true as const, tx: '' as const, accepted, attached, refused,
+      ok: true as const, tx: '' as const, accepted, attached, updated: 0, refused,
       message: `가져온 줄: 실제 ${accepted.실제} · 합성 ${accepted.합성}${attached ? ` · 합성선에 붙인 공개 입항 기록 ${attached}` : ''}${refused.length ? ` · 받지 않은 줄 ${refused.length}` : ''}. 체인에는 아무것도 보내지 않았습니다(오프라인 모의).`,
     };
   }
@@ -296,6 +298,20 @@ export class MockSources implements SourcesApi {
       index: [...idx].map(([dk, e]) => ({ debtorKey: dk, debtorName: e.name, vessels: [...e.vessels].map((k) => ({ key: k, label: label(k) })), overdueOpen: e.overdue }))
         .sort((a, b) => b.overdueOpen - a.overdueOpen || (a.debtorName ?? '').localeCompare(b.debtorName ?? '')),
     };
+  }
+
+  async source(): Promise<LiveSourceStatus> {
+    await sleep(60);
+    const s = st(chain());
+    return {
+      mode: '파일 갱신', lastUpdated: s.lastFile, lastFrom: s.lastFile ? '파일 갱신' : null, keyConfigured: false,
+      lastError: '오프라인 모의는 실시간 조회를 하지 않습니다(키 없음).', lastCount: s.lastCount, intervalMin: 0, port: '부산(020)', fixture: false,
+      fallbackFile: '(오프라인 모의: 운영자가 올린 파일만)', note: LIVE_NOTE,
+    };
+  }
+  async refresh(): Promise<LiveSourceStatus> {
+    if (this.kind() !== 'operator') deny('공개 입항 기록 갱신은 운영자(자리 0)가 합니다.', '운영자 역할로 바꾸세요.');
+    return this.source();
   }
 
   async berthAlerts(days = 3): Promise<BerthAlertsView> {

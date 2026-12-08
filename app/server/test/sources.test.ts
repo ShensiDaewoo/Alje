@@ -2,10 +2,11 @@
 //   PORT-MIS 가져오기: 줄마다 실제/합성, 실제 줄은 체류 시간만, 실제 줄의 배에 합성 줄을 붙이면 RealVesselSynthetic(반대도)
 //   대조 후보: 공개 줄 1건이면 match, 창 안 2건이면 many, 선명이 다르면 이유. 서명은 하지 않는다
 //   자기 채권 경보(업체 장부), 채무자 단위 경보(매입 금융회사만), 선석 배정 단계 경보(합성 선석 표)
+//   실제 줄의 출처: 키가 없으면 파일 갱신, 합성 견본 응답(PORTMIS_FIXTURE, 실제 응답 아님)으로 실시간 경로, 실패하면 파일로 돌아감
 import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { readFileSync, rmSync } from 'node:fs';
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { createApp, type App } from '../src/app.ts';
 import { APP_ROOT, REPO_ROOT, loadConfig } from '../src/config.ts';
@@ -47,6 +48,9 @@ const kst = (t: number) => new Date((t + 9 * 3600) * 1000).toISOString().slice(0
 const HEAD = 'vessel,callsign,name,flag,arr,dep,berth,agent,origin';
 const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
 const pngSha = createHash('sha256').update(Buffer.from(PNG.split(',')[1], 'base64')).digest('hex');
+
+process.env.PORTMIS_POLL_MIN = '0'; // 시험은 손으로 갱신한다
+delete process.env.PORTMIS_SERVICE_KEY;
 
 before(async () => {
   rmSync(DATA, { recursive: true, force: true });
@@ -195,4 +199,60 @@ test('채무자 단위 경보(매입 금융회사만)와 선석 배정 단계 �
   assert.ok(!b.alerts.some((x: any) => x.vessel === 'S-01'));
   assert.equal((await get('/api/alerts/berth', 'att0')).status, 200);
   void s02Arrival;
+});
+
+test('실제 줄의 출처: 키 없음 → 파일 갱신, 합성 견본 응답 → 실시간 경로, 실패하면 파일로 돌아감, 출항 시각 채우기', async () => {
+  const s0 = (await get('/api/public-calls/source')).json;
+  assert.equal(s0.keyConfigured, false);
+  assert.equal(s0.port, '부산(020)');
+  assert.match(s0.note, /실제 응답은 아직 받아 보지 못했습니다/);
+  refusedWith(await post('/api/public-calls/refresh', 'admin'), 403, 'RoleNotAllowed');
+  const s1 = ok(await post('/api/public-calls/refresh', 'att0'), '키 없이 갱신');
+  assert.equal(s1.mode, '파일 갱신');
+  assert.match(s1.lastError, /PORTMIS_SERVICE_KEY/);
+
+  // 합성 견본 응답(실제 응답이 아니다)으로 실시간 경로만 본다: 부산 줄 둘, 정박 중인 배는 출항을 비운다
+  process.env.PORTMIS_FIXTURE = join(REPO_ROOT, 'tools', 'samples', 'portmis_live_response_synth.json');
+  try {
+    const s2 = ok(await post('/api/public-calls/refresh', 'att0'), '견본 응답으로 갱신');
+    assert.equal(s2.mode, '실시간');
+    assert.equal(s2.fixture, true);
+    assert.equal(s2.lastError, null);
+    assert.deepEqual(s2.lastCount, { accepted: 2, updated: 0, read: 2 });
+    assert.ok(s2.lastUpdated > 0);
+    const v = (await get('/api/public-calls/imported')).json;
+    assert.ok(v.rows.some((x: any) => x.origin === '실제' && x.dwellHours === 21.9));
+    assert.ok(!/SMPL|SAMPLE|견본 선석|견본 대리점/.test(JSON.stringify(v)), '실제 줄의 이름·선석·대리점은 내보내지 않는다');
+    const again = ok(await post('/api/public-calls/refresh', 'att0'), '다시 갱신');
+    assert.equal(again.lastCount.accepted, 0);
+    // 부르기가 실패하면 파일 갱신으로 돌아간다(내려받은 실제 파일)
+    process.env.PORTMIS_FIXTURE = join(DATA, 'no-such-response.json');
+    const lines = readFileSync(join(REPO_ROOT, 'data', 'portmis', 'calls.csv'), 'utf8').split('\n');
+    const pick = lines.filter((l) => l.startsWith('A8JC5,')).slice(0, 1);
+    assert.equal(pick.length, 1);
+    mkdirSync(DATA, { recursive: true });
+    const fb = join(DATA, 'live_fallback.csv');
+    // 정박 중이던 때(출항 칸 빔)를 먼저, 다음 파일에서 출항 시각이 들어온다
+    const cells = pick[0].split(',');
+    const noDep = [...cells]; noDep[10] = '';
+    writeFileSync(fb, `${lines[0]}\n${noDep.join(',')}\n`);
+    process.env.PORTMIS_FALLBACK_FILE = fb;
+    const s3 = ok(await post('/api/public-calls/refresh', 'att0'), '실패 뒤 파일 갱신');
+    assert.equal(s3.mode, '파일 갱신');
+    assert.equal(s3.lastFrom, '파일 갱신');
+    assert.ok(s3.lastError);
+    assert.deepEqual(s3.lastCount, { accepted: 1, updated: 0, read: 1 });
+    // 같은 파일이면 다시 읽지 않는다. 파일이 바뀌면(출항 시각이 들어옴) 같은 줄의 출항만 채운다
+    const unchanged = ok(await post('/api/public-calls/refresh', 'att0'), '같은 파일');
+    assert.deepEqual(unchanged.lastCount, s3.lastCount);
+    await new Promise((r) => setTimeout(r, 20));
+    writeFileSync(fb, `${lines[0]}\n${pick[0]}\n`);
+    const s4 = ok(await post('/api/public-calls/refresh', 'att0'), '바뀐 파일');
+    assert.equal(s4.lastCount.updated, 1);
+    const v2 = (await get('/api/public-calls/imported')).json;
+    assert.ok(!/A8JC5|CQEF4|CHARLESTON/.test(JSON.stringify(v2)));
+  } finally {
+    delete process.env.PORTMIS_FIXTURE;
+    delete process.env.PORTMIS_FALLBACK_FILE;
+  }
 });

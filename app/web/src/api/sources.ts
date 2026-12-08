@@ -1,7 +1,7 @@
 // 공개 원천 대역과 경보의 화면 쪽 API. http(서버 app/server/src/sources.ts)와 mock(이 브라우저 안, mock/sources.ts)이 같은 모양이다.
 import { useMemo } from 'react';
 import type {
-  BerthAlertsView, DebtorAlertsView, ImportInput, ImportResult, ImportedView, MatchView, OwnAlertsInput, OwnAlertsView,
+  BerthAlertsView, DebtorAlertsView, ImportInput, ImportResult, ImportedView, LiveSourceStatus, MatchView, OwnAlertsInput, OwnAlertsView,
 } from '@shared/sources';
 import { ApiFailure, type Api, type ApiError } from './types';
 import { MockSources } from './mock/sources';
@@ -18,6 +18,10 @@ export interface SourcesApi {
   ownAlerts(input: OwnAlertsInput): Promise<OwnAlertsView>;
   debtorAlerts(): Promise<DebtorAlertsView>;
   berthAlerts(days?: number): Promise<BerthAlertsView>;
+  /** 실제 줄의 출처(실시간·파일 갱신)와 마지막 갱신 시각 */
+  source(): Promise<LiveSourceStatus>;
+  /** 운영자: 지금 한 번 갱신 */
+  refresh(): Promise<LiveSourceStatus>;
 }
 
 class HttpSources implements SourcesApi {
@@ -53,6 +57,8 @@ class HttpSources implements SourcesApi {
   ownAlerts(input: OwnAlertsInput) { return this.call<OwnAlertsView>('POST', '/sources/own-alerts', input); }
   debtorAlerts() { return this.call<DebtorAlertsView>('GET', '/alerts/debtor'); }
   berthAlerts(days = 3) { return this.call<BerthAlertsView>('GET', `/alerts/berth?days=${days}`); }
+  source() { return this.call<LiveSourceStatus>('GET', '/public-calls/source'); }
+  refresh() { return this.call<LiveSourceStatus>('POST', '/public-calls/refresh', {}); }
 }
 
 export function sourcesFor(api: Api, roleId: string): SourcesApi {
