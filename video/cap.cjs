@@ -24,7 +24,7 @@ const log = (...a) => console.log(new Date().toISOString().slice(14, 19), ...a);
   }
   const ctx = await b.newContext(base);
   await ctx.addInitScript(() => { try { localStorage.setItem('hj-role', 'supplierA'); localStorage.setItem('alje-started', '1'); } catch {} });
-  await ctx.addInitScript(() => { const st = document.createElement('style'); st.textContent = '*{scroll-behavior:auto!important;caret-color:transparent!important}'; const put = () => document.head && document.head.appendChild(st); put(); addEventListener('DOMContentLoaded', put); });
+  await ctx.addInitScript(() => { const st = document.createElement('style'); st.textContent = '.toasts{display:none!important}*{scroll-behavior:auto!important;caret-color:transparent!important}'; const put = () => document.head && document.head.appendChild(st); put(); addEventListener('DOMContentLoaded', put); });
   const p = await ctx.newPage(); p.setDefaultTimeout(40000);
   p.on('pageerror', (e) => log('PAGEERROR', e.message));
   const meta = {};
@@ -33,7 +33,7 @@ const log = (...a) => console.log(new Date().toISOString().slice(14, 19), ...a);
     await W(450);
     const r = { scrollY: await p.evaluate(() => scrollY), t: {} };
     for (const [k, s] of Object.entries(targets)) { const bx = await L(s).boundingBox().catch(() => null); if (bx) r.t[k] = [bx.x, bx.y, bx.width, bx.height].map((v) => Math.round(v)); else log('좌표 없음', name, k); }
-    await p.screenshot({ path: OUT + name + '.png' });
+    await p.screenshot({ path: OUT + name + '.jpg', type: 'jpeg', quality: 92 });
     meta[name] = r; log('찍음', name, JSON.stringify(r.t));
   };
   const see = async (s, block = 'center') => { await L(s).evaluate((e, bl) => e.scrollIntoView({ block: bl }), block); await W(300); };

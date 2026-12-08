@@ -267,7 +267,6 @@ export function DemoScenePage() {
         </ul>
       </Beat>
 
-      <Beat n={6} title="없는 것" say="매입자, 지불 의사는 아직 없습니다. 개발망에는 프로그램의 앞선 빌드만 올렸고 거래는 아직 보내지 않았습니다. 지금 토큰은 권리를 표시하지 않습니다." />
     </div>
   );
 }

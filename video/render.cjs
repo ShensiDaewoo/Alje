@@ -17,11 +17,13 @@ const open = async (b) => { const p = await b.newPage({ viewport: { width: 1920,
     for (const t of ts) { await p.evaluate((x) => seek(x), t); await p.screenshot({ path: out + String(Math.round(t * 10)).padStart(5, '0') + '.jpg', type: 'jpeg', quality: 80 }); }
     console.log('찍음', ts.length);
   } else {
-    const out = D + '/frames/'; fs.rmSync(out, { recursive: true, force: true }); fs.mkdirSync(out);
+    // node render.cjs part 30 98.4,106.6 163,171   이미 찍은 프레임 가운데 그 구간만 다시 찍는다
+    const out = D + '/frames/'; const part = mode === 'part'; if (!part) { fs.rmSync(out, { recursive: true, force: true }); fs.mkdirSync(out); }
     const N = 4; const p0 = await open(b); const dur = await p0.evaluate(() => DUR); const total = Math.round(dur * FPS); await p0.close();
+    const spans = process.argv.slice(4).map((s) => s.split(',').map(Number)); const want = (i) => !part || spans.some(([a, z]) => i / FPS >= a - 0.05 && i / FPS <= z + 0.05);
     const t0 = Date.now();
     await Promise.all(Array.from({ length: N }, async (_, w) => { const p = await open(b);
-      for (let i = w; i < total; i += N) { await p.evaluate((x) => seek(x), i / FPS); await p.screenshot({ path: out + String(i).padStart(5, '0') + '.jpg', type: 'jpeg', quality: 92 });
+      for (let i = w; i < total; i += N) { if (!want(i)) continue; await p.evaluate((x) => seek(x), i / FPS); await p.screenshot({ path: out + String(i).padStart(5, '0') + '.jpg', type: 'jpeg', quality: 92 });
         if (w === 0 && i % 600 === 0) console.log(i, '/', total, ((Date.now() - t0) / 1000).toFixed(0) + 's'); } }));
     console.log('프레임', total);
     execFileSync('ffmpeg', ['-v', 'error', '-y', '-framerate', String(FPS), '-i', out + '%05d.jpg', '-c:v', 'libx264', '-preset', 'medium', '-crf', '18', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', D + '/alje-demo.mp4'], { stdio: 'inherit' });
