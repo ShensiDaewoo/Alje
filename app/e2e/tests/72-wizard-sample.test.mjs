@@ -36,6 +36,7 @@ test('7b. 합성 값 채우기(S-08 · 8,000 · A 4,800 / B 3,200)는 시연 장
       await page.waitForFunction(() => (document.querySelector('#nationality')?.value ?? '') !== '');
       assert.equal(await page.inputValue('#vesselName'), '합성선 S-08');
       assert.equal(await page.inputValue('#totalUsd'), '8000');
+      assert.match(await page.inputValue('#callSign'), /^SYN\d+X$/, '⑪ 등록기호는 그 배의 공개 기록 호출부호로 채운다');
       permitNo = await page.inputValue('#permitNo');
       assert.notEqual(permitNo, 'SYN-2026-030C0801-01', '장면의 허가번호와 다르다');
       await noSideScroll(page, '허가서 칸');
@@ -63,7 +64,7 @@ test('7b. 합성 값 채우기(S-08 · 8,000 · A 4,800 / B 3,200)는 시연 장
     });
     await T.step('채권 화면(390px): 세 상태 칸, 옆으로 넘치지 않음', async () => {
       await page.locator('[data-testid="note-states"]').waitFor();
-      assert.match(await page.locator('[data-testid="state-credit"]').innerText(), /등록 안 함/);
+      await page.locator('[data-testid="state-credit"]', { hasText: '등록 안 함' }).waitFor();
       await noSideScroll(page, '채권 화면');
       await E.shot(page, '7b1-note-mobile');
     });

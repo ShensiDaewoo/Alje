@@ -190,6 +190,9 @@ await step('업체 A: 보완 요청에 회신', async () => {
   await page.fill(`[data-testid=supp-answer-text-${id}]`, '다시 냈습니다(합성)');
   await page.click(`[data-testid=supp-answer-${id}]`);
   await page.waitForSelector(`[data-supp-id="${id}"][data-supp-status=answered]`);
+  // 반려·재접수 날짜(B-037)
+  const dates = await page.locator(`[data-supp-id="${id}"] [data-testid=supp-dates]`).innerText();
+  if (!/반려\(보완 요청\) .+ · 재접수 /.test(dates) || /재접수 아직/.test(dates)) throw new Error(`반려·재접수 날짜: ${dates}`);
 });
 await step('att1: 발주 회사 칸이 빈 줄은 서명하지 않는다', async () => {
   await role(page, 'att1');
@@ -222,6 +225,9 @@ for (const att of ['att1', 'att2']) {
 }
 await step('att2: ⑦을 거두면 매입 보류, 매입 금융회사는 선지급할 수 없다', async () => {
   await page.waitForFunction(() => document.querySelector('[data-q=q7]')?.checked === true);
+  // 서류별 발행·제시·열람(B-038)
+  await page.waitForFunction(() => { const c = document.querySelector('[data-testid=doc-times] [data-viewed]'); return c && !/아직/.test(c.textContent); });
+  await page.waitForSelector('[data-testid=callsign-row] [data-callsign]');
   await page.uncheck('[data-q=q7]');
   await page.click('[data-testid=save-checks]');
   await page.waitForSelector('.toast >> text=점검표');
@@ -344,6 +350,8 @@ await step('운영자: 시연 측정 모음', async () => {
   await role(page, 'admin');
   await go(page, '/o/measure');
   await page.waitForSelector('[data-testid=measure-table]');
+  await page.waitForSelector('[data-testid=measures] [data-m=supplements]');
+  await page.waitForSelector('[data-testid=measures] [data-m=verified]');
 });
 
 // 휴대폰 너비(390): 업체 화면

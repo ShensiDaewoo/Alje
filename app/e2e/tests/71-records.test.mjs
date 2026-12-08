@@ -24,6 +24,7 @@ test('7a. 감액 종결 업체 동의 · 세 상태 · 배와 채무자의 체�
     await T.step('업체: 허가서 한 장 한 줄 등록(합성선 S-01, 관리회사 M)', async () => {
       await E.go(sup, '/s/new');
       await E.fillPermitFields(sup, { permitNo, vessel: '합성선 S-01', totalUsd: face, masterName: 'MASTER S-01(합성)' });
+      await sup.fill('#callSign', 'SYN1X');   // ⑪ 등록기호(A-025)
       await sup.getByRole('button', { name: '다음: 사진 가리기' }).click();
       await sup.getByRole('button', { name: '합성 견본으로 해 보기' }).click();
       const canvas = sup.locator('.mask-stage canvas');
@@ -53,6 +54,13 @@ test('7a. 감액 종결 업체 동의 · 세 상태 · 배와 채무자의 체�
         await a.locator('h1', { hasText: '대조' }).waitFor();
         await E.reviewAndSign(a, { permitNo, vesselId: 'SYN-S-01' });
         await E.expectToastOk(a, '자리');
+        // ⑪ 등록기호와 공개 기록 호출부호를 나란히(A-025)
+        await a.locator('[data-testid="callsign-row"] [data-callsign="same"]').waitFor();
+        // 서류별 발행·제시·열람(B-038): 이 역할이 처음 연 시각이 남는다
+        const rows = a.locator('[data-testid="doc-times"] tr[data-doc]');
+        await rows.first().waitFor();
+        assert.doesNotMatch(await rows.first().locator('[data-viewed]').innerText(), /아직/);
+        assert.match(await a.locator('[data-testid="doc-times"] tr[data-doc="receipt"]').innerText(), /인도 시각/);
       });
     }
     const adm = await openAs('admin');
@@ -92,8 +100,9 @@ test('7a. 감액 종결 업체 동의 · 세 상태 · 배와 채무자의 체�
       assert.match(t, /입금 미확인/);
       assert.match(t, /만기 경과/);
       assert.match(t, /등록 연체정보/);
-      assert.match(await sup.locator('[data-testid="state-credit"]').innerText(), /등록 안 함/);
-      assert.match(await sup.locator('[data-testid="state-unpaid"]').innerText(), /만기 전/);
+      // 역할과 체인 밖 칸을 읽은 뒤에 글자가 바뀐다
+      await sup.locator('[data-testid="state-credit"]', { hasText: '등록 안 함' }).waitFor();
+      await sup.locator('[data-testid="state-unpaid"]', { hasText: '만기 전' }).waitFor();
     });
     await T.step('업체: 감액 종결에 동의(체인 밖, 동의서 해시)', async () => {
       await sup.locator('[data-testid="give-consent"]').click();
