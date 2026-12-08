@@ -109,6 +109,12 @@ export async function bootstrap(ctx: Ctx, log: Log, opts: { seed?: boolean; hist
     audit(ctx, 'admin', 'initialize', `설정: 검증 키 3자리 중 2(입항 확정에는 자리 0 필수), 하루 = ${ctx.cfg.secondsPerDay}초, 관문 2 켬`);
   }
   if (cfgAcc!.vault.equals(PROGRAM_ID) || cfgAcc!.vault.toBase58() === '11111111111111111111111111111111') {
+    // 7회차 추가 설정(HJ_CONFIG_EXT). 풀을 만들기 전에 한 번만 넣을 수 있다. 넣지 않으면 모두 꺼짐(지금까지와 같다)
+    if (ctx.cfg.ext && !cfgAcc!.extSet) {
+      await must(chain.send([ix.initConfigExt({ admin: admin.publicKey, ext: ctx.cfg.ext })], [admin]), '추가 설정 넣기');
+      const on = Object.entries(ctx.cfg.ext).filter(([, v]) => v).map(([k, v]) => (typeof v === 'boolean' ? k : `${k}=${v}`));
+      audit(ctx, 'admin', 'init_config_ext', `추가 설정(7회차): ${on.join(', ') || '모두 꺼짐'}`);
+    }
     await must(chain.send([ix.initPool({ admin: admin.publicKey, mint: ctx.mint! })], [admin]), '금고 만들기');
     audit(ctx, 'admin', 'init_pool', '금고 3개와 선순위 지분 토큰(기본 동결) 만들기');
   }
@@ -268,6 +274,11 @@ export async function drive(ctx: Ctx, n: NoteSpec, log: Log) {
   if (n.target === 'awaitVerify') return;
   const step = async () => { s = await chain.snapshot(0); note = s.notes.get(fp)!; };
   await step();
+  // 7회차 추가 설정 debtor_key_by_financier: 업체는 발주 회사 이름만 냈다. 대조 서명 전에 매입 금융회사가 지문을 넣는다(G-013)
+  if (s.config!.debtorKeyByFinancier && note!.status === ST.REGISTERED && note!.docVotes === 0 && note!.debtorKey.every((b) => b === 0)) {
+    await mustTx(noteAction(ctx, 'att1', fp, 'debtor-key'), `발주 회사 지문 ${n.permitNo}`);
+    await step();
+  }
   if (note!.status === ST.REGISTERED && !(note!.docVotes & 0b010)) await mustTx(noteAction(ctx, 'att1', fp, 'verify', { review: { ...SEED_REVIEW, permitNo: n.permitNo, vesselId: v.synthetic_id } }), `대조 1 ${n.permitNo}`);
   if (n.target === 'oneVerify') return;
   await step();

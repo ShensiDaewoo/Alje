@@ -1,0 +1,37 @@
+항적 바이트코드 시험 기록(로컬 실행, CI는 네이티브 시험만 돌린다). 7회차 P2(심사 칸) 판
+날짜: 2026-12-08T04:43:52Z
+소스: 이 기록을 넣은 커밋의 programs/
+도구: solana-cli 4.1.2 (src:182084b8; feat:c763ae0a, client:Agave) / cargo-build-sbf 4.1.0 / cargo 1.100.1 (3acc79c0c 2026-11-05)
+
+굽기: cargo build-sbf --manifest-path programs/hangjeok/Cargo.toml --sbf-out-dir target/deploy (CARGO_TARGET_DIR=작업 폴더의 target)
+결과: BUILD_EXIT=0, hangjeok.so 873048바이트, sha256 75a166b867d1b99e660f07b83729052e19817f7288f80c0c5a8ea4cd2bf19ad4
+
+시험: HANGJEOK_SBF=1 SBF_OUT_DIR=$PWD/target/deploy cargo test -p hangjeok --tests
+요약: 통합 시험 132개(tests/ 아래 시험 파일 12개)가 모두 실제 바이트코드(target/deploy/hangjeok.so)를 불러 통과했다. 순수 계산 16개(src/lib.rs)는 바이트코드와 무관하게 네이티브로 돈다. 같은 소스의 네이티브 실행도 148개 모두 통과했다.
+아래는 시험 로그의 줄을 그대로 옮긴 것이다(빌드 경로만 지웠다).
+Running unittests src/lib.rs 
+test result: ok. 16 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+Running tests/debtor.rs 
+test result: ok. 13 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 24.16s
+Running tests/ext_p1.rs 
+test result: ok. 14 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 16.15s
+Running tests/ext_p2.rs 
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 10.23s
+Running tests/flow.rs 
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.95s
+Running tests/hardening.rs 
+test result: ok. 27 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 25.14s
+Running tests/history.rs 
+test result: ok. 13 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 16.77s
+Running tests/permit.rs 
+test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 9.26s
+Running tests/reject.rs 
+test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 7.64s
+Running tests/replay_busan.rs 
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 4.10s
+Running tests/rules.rs 
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 9.09s
+Running tests/shares.rs 
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 4.55s
+Running tests/structure.rs 
+test result: ok. 19 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 31.14s

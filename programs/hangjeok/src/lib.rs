@@ -49,6 +49,31 @@ fn enough(votes: u8, cfg: &Config) -> bool {
     votes.count_ones() >= cfg.threshold as u32
 }
 
+/// 서류 대조·입금 확인에 서명하는 검증 키의 자리 비트(G-006). 추가 설정의 `doc_attestor_mask`가 0이 아니면 그 자리만 받는다
+/// (관문 2 권장 0b110: 매입 금융회사 심사 담당 자리 1·2). 0이면 지금처럼 아무 자리나 받는다. 분쟁 제기는 이 검사를 하지 않는다.
+fn doc_attestor_bit(cfg: &Config, key: &Pubkey) -> Result<u8> {
+    let bit = attestor_bit(cfg, key)?;
+    let mask = cfg.ext.doc_attestor_mask;
+    require!(mask == 0 || bit & mask != 0, HjError::SeatNotAllowed);
+    Ok(bit)
+}
+
+/// 업그레이드 로더의 프로그램 데이터 계정 머리(상태 태그 u32 = 3, 마지막 배포 슬롯 u64, 권한 Option<Pubkey>)에서 업그레이드
+/// 권한을 읽는다(G-015). 프로그램 데이터가 아니거나 권한을 고정했으면(None) `None`이다.
+fn upgrade_authority(d: &[u8]) -> Option<Pubkey> {
+    if d.len() < 45 || d[0..4] != [3, 0, 0, 0] || d[12] != 1 {
+        return None;
+    }
+    Some(Pubkey::new_from_array(d[13..45].try_into().ok()?))
+}
+
+/// 켠 질문(④ `require_q4`, ⑦ `require_q7`)의 대조 정족수(G-001·002). 매입 승인과 선지급이 부른다.
+fn require_questions(cfg: &Config, n: &Note) -> Result<()> {
+    require!(!cfg.ext.require_q4 || enough(n.q_votes[4], cfg), HjError::QuestionUnconfirmed);
+    require!(!cfg.ext.require_q7 || enough(n.q_votes[7], cfg), HjError::QuestionUnconfirmed);
+    Ok(())
+}
+
 /// 입항·출항 확정: 정족수에 더해, 공개 입항 기록을 대조하는 자리(`port_attestor_mask`) 중 한 곳이 서명해야 한다.
 /// 금융사 쪽 검토자 키만으로는 배가 왔다거나 떠났다고 확정할 수 없다.
 fn port_confirmed(votes: u8, cfg: &Config) -> bool {
@@ -132,8 +157,97 @@ fn hex32(b: &[u8; 32]) -> String {
     s
 }
 
-fn close_note(sr: &mut SupplierReserve) {
+fn close_note(sr: &mut SupplierReserve, face: u64) {
     sr.open_notes = sr.open_notes.saturating_sub(1);
+    sr.open_face = sr.open_face.saturating_sub(face);
+}
+
+/// 설정 PDA가 서명하는 금고 이체(0이면 하지 않는다)
+fn pda_xfer<'info>(
+    cfg: &Account<'info, Config>,
+    tp: &Interface<'info, TokenInterface>,
+    mint: &InterfaceAccount<'info, Mint>,
+    from: AccountInfo<'info>,
+    to: AccountInfo<'info>,
+    amount: u64,
+) -> Result<()> {
+    if amount == 0 {
+        return Ok(());
+    }
+    let seeds: &[&[u8]] = &[SEED_CONFIG, &[cfg.bump]];
+    token_interface::transfer_checked(
+        CpiContext::new_with_signer(
+            tp.key(),
+            TransferChecked { from, mint: mint.to_account_info(), to, authority: cfg.to_account_info() },
+            &[seeds],
+        ),
+        amount,
+        mint.decimals,
+    )
+}
+
+/// 서명자가 자기 계좌에서 보내는 이체(0이면 하지 않는다)
+fn signer_xfer<'info>(
+    authority: AccountInfo<'info>,
+    tp: &Interface<'info, TokenInterface>,
+    mint: &InterfaceAccount<'info, Mint>,
+    from: AccountInfo<'info>,
+    to: AccountInfo<'info>,
+    amount: u64,
+) -> Result<()> {
+    if amount == 0 {
+        return Ok(());
+    }
+    token_interface::transfer_checked(
+        CpiContext::new(tp.key(), TransferChecked { from, mint: mint.to_account_info(), to, authority }),
+        amount,
+        mint.decimals,
+    )
+}
+
+/// 손실을 되돌리는 돈 `amount`를 채권의 손실 칸에 나눈다. 칸마다 아직 돌아오지 않은 몫(손실 − 이미 되돌린 몫)까지 채운다.
+/// `junior_first`: 되사기 대금·업체 부채 상계(G-010·G-017)는 후순위 → 선순위(기획 추가 0절 "되사기 대금은 준비금 금고로
+/// 받는다". 후순위가 먼저 손실을 졌으므로 후순위 장부로 먼저 돌아간다). 업체 유보금이 진 몫은 채우지 않는다.
+/// 아니면 상각 뒤 회수(G-042): 손실의 역순인 선순위 → 후순위 → 업체 유보금. 반환값은 [선순위, 후순위, 유보금, 남는 몫]
+fn restore_split(n: &Note, amount: u64, junior_first: bool) -> [u64; 4] {
+    let reserve_back = n.recovered.saturating_sub(n.rec_senior).saturating_sub(n.rec_junior);
+    let ls = n.loss_senior.saturating_sub(n.rec_senior);
+    let lj = n.loss_junior.saturating_sub(n.rec_junior);
+    let lr = n.loss_reserve.saturating_sub(reserve_back);
+    let mut left = amount;
+    let mut take = |cap: u64| {
+        let t = left.min(cap);
+        left -= t;
+        t
+    };
+    let (s, j, r) = if junior_first {
+        let j = take(lj);
+        (take(ls), j, 0)
+    } else {
+        let s = take(ls);
+        let j = take(lj);
+        (s, j, take(lr))
+    };
+    [s, j, r, amount - s - j - r]
+}
+
+/// 되돌린 몫을 채권에 적는다(`recovered`는 세 칸의 합, 선순위·후순위 몫은 따로)
+fn note_restored(n: &mut Note, s: u64, j: u64, r: u64) {
+    n.rec_senior += s;
+    n.rec_junior += j;
+    n.recovered += s + j + r;
+}
+
+/// 되돌아온 돈을 장부에 적는다. 선순위 몫은 풀 현금, 후순위 몫은 공동 준비금, 유보금 몫은 그 업체의 유보금이다.
+/// 후순위 지분이 하나도 없으면 후순위 몫도 풀 현금으로 둔다(주인 없는 공동 준비금을 만들지 않는다, 5회차 F4).
+/// 돌려주는 값은 (풀 금고로 갈 돈, 준비금 금고로 갈 돈)
+fn credit_restore(cfg: &mut Config, sr: &mut SupplierReserve, senior: u64, junior: u64, reserve: u64) -> Result<(u64, u64)> {
+    let (to_vault, junior) = if cfg.junior_shares_total > 0 { (senior, junior) } else { (senior + junior, 0) };
+    cfg.pool_cash = cfg.pool_cash.checked_add(to_vault).ok_or(HjError::MathOverflow)?;
+    cfg.junior_cash = cfg.junior_cash.checked_add(junior).ok_or(HjError::MathOverflow)?;
+    cfg.supplier_reserve_total = cfg.supplier_reserve_total.checked_add(reserve).ok_or(HjError::MathOverflow)?;
+    sr.balance = sr.balance.checked_add(reserve).ok_or(HjError::MathOverflow)?;
+    Ok((to_vault, junior + reserve))
 }
 
 /// 취소된 채권의 액면을 허가 건 배정액에서 뺀다. 붙은 채권이 다 취소돼 배정액이 0이 되면 금액합계를 비워
@@ -148,14 +262,14 @@ fn release_permit(pm: &mut Permit, face: u64) {
 }
 
 /// 손실을 3층으로 나눈다: 그 공급업체의 유보금 → 풀 공동 준비금(장부 `junior_cash`) → 선순위.
-/// 반환값은 (준비금 금고에서 풀 금고로 옮길 금액, 선순위 손실)이다.
-fn apply_loss(cfg: &mut Config, sr: &mut SupplierReserve, loss: u64) -> (u64, u64) {
+/// 반환값은 (유보금 몫, 공동 준비금 몫, 선순위 손실)이다. 앞의 둘은 준비금 금고에서 풀 금고로 옮긴다.
+fn apply_loss(cfg: &mut Config, sr: &mut SupplierReserve, loss: u64) -> (u64, u64, u64) {
     let (from_supplier, from_pooled, senior) = logic::cover_loss_layers(loss, sr.balance, cfg.junior_cash);
     sr.balance -= from_supplier;
     cfg.supplier_reserve_total -= from_supplier;
     cfg.junior_cash -= from_pooled;
     cfg.senior_loss_total = cfg.senior_loss_total.saturating_add(senior);
-    (from_supplier + from_pooled, senior)
+    (from_supplier, from_pooled, senior)
 }
 
 /// 예치할 때 쓰는 순자산: 풀 현금 + 돌아오지 않은 선지급 원금.
@@ -239,7 +353,13 @@ fn close_out<'info>(
         require!(full.to_supplier >= face - repaid, HjError::BankChargeExceeded);
     }
     let s = logic::waterfall(face, advance, repaid, fee_total_bps, p.protocol_fee_share_bps, p.reserve_bps);
-    let hold = logic::supplier_hold(s.to_supplier, face, p.supplier_hold_bps);
+    let mut hold = logic::supplier_hold(s.to_supplier, face, p.supplier_hold_bps);
+    // G-022 유보금 상한: 이 채권이 닫힌 뒤의 열린 액면에 대한 비율까지만 쌓고, 넘는 몫은 같은 거래에서 업체에 보낸다
+    let cap_bps = cfg.ext.supplier_hold_cap_bps;
+    if cap_bps > 0 {
+        let cap = logic::vessel_cap(sr.open_face.saturating_sub(face), cap_bps);
+        hold = hold.min(cap.saturating_sub(sr.balance));
+    }
     // 준비금 적립은 후순위 지분이 있을 때만 공동 준비금(`junior_cash`)이 된다. 후순위 지분이 하나도 없으면 적립을 수수료 금고로
     // 보낸다(운영 몫). 주인 없는 적립을 다음 후순위 예치자가 1단위로 다 가져가지 못하게 한다(5회차 F4).
     // 이때 손실은 공급업체 유보금 다음 바로 선순위가 진다
@@ -274,7 +394,12 @@ fn close_out<'info>(
     }
 
     // 원금까지 모자라면 손실을 3층으로 나눈다. 공동 준비금은 금고 잔액이 아니라 장부(`junior_cash`)로 센다.
-    let (from_reserve, senior_loss) = if s.loss > 0 { apply_loss(cfg, sr, s.loss) } else { (0, 0) };
+    let (loss_reserve, loss_junior, senior_loss) = if s.loss > 0 { apply_loss(cfg, sr, s.loss) } else { (0, 0, 0) };
+    let from_reserve = loss_reserve + loss_junior;
+    // G-043 손실 내역을 채권에 남긴다(되사기 대금·상각 뒤 회수가 이 칸까지 되돌린다)
+    n.loss_reserve = loss_reserve;
+    n.loss_junior = loss_junior;
+    n.loss_senior = senior_loss;
     if from_reserve > 0 {
         token_interface::transfer_checked(
             CpiContext::new_with_signer(
@@ -317,7 +442,7 @@ fn close_out<'info>(
     }
     // 상환 때 떼는 준비금 적립은 공동 준비금(후순위의 몫)이 된다(후순위 지분이 없으면 위에서 수수료 금고로 보냈다)
     cfg.junior_cash = cfg.junior_cash.checked_add(to_pooled).ok_or(HjError::MathOverflow)?;
-    close_note(sr);
+    close_note(sr, face);
 
     let was_overdue = n.status == ST_OVERDUE;
     let grace = p.grace_secs as i64;
@@ -381,12 +506,59 @@ fn record_settlement(v: &mut Vessel, g: &mut Group, was_overdue: bool, now: i64,
     days_late
 }
 
+/// 입금 확인 서명 한 표(`attest_paid`, `attest_paid_on`). `paid_at`은 제때·지연을 가르는 시각이다(옛 경로는 업체 신고 시각,
+/// 새 경로는 은행 입금일).
+/// - 제때 받은 건: 정족수가 모이는 순간 그 공급업체–채무자 쌍의 '입금으로 닫힌 거래'가 한 번 늘어난다(첫 거래 규칙).
+/// - 연체로 표시된 뒤 신고한 건: 첫 거래로는 세지 않고, 정족수가 모인 뒤 배 계정(쓰기 가능)을 끝에 붙이면 배의 미결 연체에서 뺀다.
+fn paid_vote<'r>(a: &mut AttestPaid<'_>, rest: &'r [AccountInfo<'r>], paid_at: i64) -> Result<()> {
+    let cfg = &a.config;
+    let bit = doc_attestor_bit(cfg, &a.attestor.key())?;
+    let n = &mut a.note;
+    // 관문 2: 돈 낼 회사(발주 회사)를 서류 대조로 확인한 송장만 첫 거래로 센다. 배의 관리회사 그룹으로 떨어진 신고가
+    // 그 관리회사와의 첫 거래 규칙을 열지 못하게, 쌍의 채무자가 확인된 발주 회사와 같아야 한다
+    let gate2 = cfg.params.require_confirmed_debtor;
+    require!(!gate2 || (n.debtor_confirmed && n.debtor_key != [0u8; 32]), HjError::DebtorNotConfirmed);
+    require!(n.advance == 0 && n.status == ST_REPAID, HjError::BadStatus);
+    require!(!gate2 || n.group_key == n.debtor_key, HjError::DebtorNotConfirmed);
+    // 액면 전액을 받았다고 신고한 건만 첫 거래로 센다(1단위만 받았다는 신고로 첫 거래 규칙을 열지 못한다).
+    // 중계·수취 은행 수수료로 빠진 부족분은 허용폭(설정값과 액면의 0.5% 중 작은 쪽)까지 전액으로 본다
+    require!(
+        n.repaid.saturating_add(logic::bank_charge_allow(n.face, cfg.params.bank_charge_max)) >= n.face,
+        HjError::BadStatus
+    );
+    // 늦게 받은 건은 첫 거래 규칙에서 세지 않는다. 연체로 표시된 뒤 신고한 건은 미결 연체를 풀 때만 서명한다
+    let on_time = paid_at <= n.due_ts + cfg.params.grace_secs as i64;
+    require!(on_time || n.prev_status == ST_OVERDUE, HjError::BadStatus);
+    let before = enough(n.paid_votes, cfg);
+    n.paid_votes |= bit;
+    let after = enough(n.paid_votes, cfg);
+    if on_time && !before && after {
+        let pr = &mut a.pair;
+        pr.closed_paid = pr.closed_paid.saturating_add(1);
+    }
+    if after && n.prev_status == ST_OVERDUE {
+        if let Some(info) = rest.first() {
+            require!(info.is_writable, HjError::AccountMismatch);
+            let mut v: Account<Vessel> = Account::try_from(info)?;
+            require!(v.vkey == n.vessel_key, HjError::AccountMismatch);
+            v.overdue_open = v.overdue_open.saturating_sub(1);
+            refresh_score(&mut v);
+            v.exit(&crate::ID)?;
+            n.prev_status = ST_REPAID;
+        }
+    }
+    Ok(())
+}
+
 #[program]
 pub mod hangjeok {
     use super::*;
 
     // ───────────────────────── 설정 ─────────────────────────
 
+    /// 설정 계정을 만든다. 이 프로그램의 업그레이드 권한을 쥔 키만 부른다(G-015, `NotUpgradeAuthority`). 그래서 배포한 뒤
+    /// 남이 먼저 초기화해 관리자 자리를 차지하지 못한다(설정 계정 선점). 업그레이드 로더로 배포하지 않았거나(프로그램 데이터
+    /// 계정이 없다) 권한을 이미 고정했으면 초기화할 수 없다. 권한 고정(`scripts/finalize_upgrade.sh`)은 초기화 뒤에 한다.
     pub fn initialize(
         ctx: Context<Initialize>,
         attestors: [Pubkey; 3],
@@ -394,6 +566,10 @@ pub mod hangjeok {
         port_code: [u8; 5],
         params: Params,
     ) -> Result<()> {
+        require!(
+            upgrade_authority(&ctx.accounts.program_data.try_borrow_data()?) == Some(ctx.accounts.admin.key()),
+            HjError::NotUpgradeAuthority
+        );
         require!((1..=3).contains(&threshold), HjError::BadParams);
         require!(
             attestors[0] != attestors[1] && attestors[1] != attestors[2] && attestors[0] != attestors[2],
@@ -455,6 +631,28 @@ pub mod hangjeok {
         c.mint = ctx.accounts.mint.key();
         c.params = params;
         c.bump = ctx.bumps.config;
+        Ok(())
+    }
+
+    /// 7회차 추가 설정(보충 기획 3.0절)을 정한다. 관리자 서명, 풀을 만들기(`init_pool`) 전에 한 번만. 부르지 않으면 모든 칸이 0이고
+    /// 0은 이 설정이 생기기 전 동작이다. 정한 뒤 바꾸는 명령은 없다(설정값 바꾸기는 관리자도 못 한다).
+    /// `set`과 `retired_attestors`는 프로그램이 적는 칸이라 받은 값을 쓰지 않는다(물러난 키 목록은 0이어야 한다).
+    pub fn init_config_ext(ctx: Context<AdminOnly>, ext: ConfigExt) -> Result<()> {
+        let c = &mut ctx.accounts.config;
+        require!(!c.ext.set && c.vault == Pubkey::default(), HjError::ExtAlreadySet);
+        // 자리 고정은 정족수를 채울 수 있는 자리 수 이상이어야 한다(아니면 서류 대조가 영영 확정되지 않는다)
+        require!(
+            ext.doc_attestor_mask < 8
+                && (ext.doc_attestor_mask == 0 || ext.doc_attestor_mask.count_ones() >= c.threshold as u32),
+            HjError::BadParams
+        );
+        require!(ext.retired_attestors.iter().all(|k| *k == Pubkey::default()), HjError::BadParams);
+        // ④·⑦ 정족수 요구는 질문별 서명이 있어야 채울 수 있고, 매입 승인을 요구하면 유효 기간 상한이 있어야 한다
+        require!(!(ext.require_q4 || ext.require_q7) || ext.per_question, HjError::BadParams);
+        require!(!ext.require_approval || ext.approval_max_secs > 0, HjError::BadParams);
+        require!(ext.supplier_hold_cap_bps <= 10_000, HjError::BadParams);
+        let retired = c.ext.retired_attestors;
+        c.ext = ConfigExt { set: true, retired_attestors: retired, ..ext };
         Ok(())
     }
 
@@ -645,10 +843,21 @@ pub mod hangjeok {
     }
 
     /// 검증자 한 자리를 바꾼다(키 분실·탈퇴). 이미 모인 표는 자리 기준이라 그대로 남는다.
+    /// 물러난 옛 키는 물러난 키 목록(최근 6개)에 들어가고, 그 목록의 키는 어느 자리에도 다시 올리지 못한다(G-049).
+    /// 같은 키를 다른 자리로 옮기면 옛 자리의 서명 비트가 남아 한 키가 두 표가 되므로 막는다.
     pub fn set_attestor(ctx: Context<AdminOnly>, index: u8, attestor: Pubkey) -> Result<()> {
         let c = &mut ctx.accounts.config;
         require!((index as usize) < c.attestors.len(), HjError::BadParams);
         require!(!c.attestors.contains(&attestor), HjError::BadParams);
+        require!(
+            attestor == Pubkey::default() || !c.ext.retired_attestors.contains(&attestor),
+            HjError::AttestorRetired
+        );
+        let old = c.attestors[index as usize];
+        if old != Pubkey::default() {
+            c.ext.retired_attestors.rotate_left(1);
+            c.ext.retired_attestors[5] = old;
+        }
         c.attestors[index as usize] = attestor;
         Ok(())
     }
@@ -870,6 +1079,8 @@ pub mod hangjeok {
         require!(m.active, HjError::MemberInactive);
         require!(m.role == ROLE_SUPPLIER, HjError::WrongRole);
         require!(face > 0, HjError::ZeroAmount);
+        // G-013: 발주 회사 지문 키를 매입 금융회사만 쥐는 설정에서는 업체가 지문을 적지 않는다(검증 키가 `set_debtor_key`로 넣는다)
+        require!(!cfg.ext.debtor_key_by_financier || debtor_key == [0u8; 32], HjError::DebtorKeyBySupplier);
         // 채권 지문은 허가 지문과 줄 번호에서 나온 값이어야 한다. 그래야 같은 허가 건의 같은 줄이 다른 지문으로 다시 올라오지 못한다.
         require!(fingerprint == note_fingerprint(&permit_key, line), HjError::BadFingerprint);
 
@@ -944,6 +1155,7 @@ pub mod hangjeok {
             sr.bump = ctx.bumps.supplier_reserve;
         }
         sr.open_notes = sr.open_notes.saturating_add(1);
+        sr.open_face = sr.open_face.saturating_add(face);
         emit!(NoteRegistered { fingerprint, vessel_key: v.vkey, supplier: n.supplier, face, due_ts });
         Ok(())
     }
@@ -980,7 +1192,15 @@ pub mod hangjeok {
             // 서류가 바뀌면 앞서 모인 대조 서명은 무효다.
             n.receipt_hash = receipt_hash;
             n.doc_votes = 0;
-            n.debtor_confirmed = false;
+            // 질문별 서명(G-003)에서는 채무자 확인이 ⑤ 발주서 대조에서 오므로 인수증이 바뀌어도 남긴다(⑤ 서명이 없으면 옛 규칙대로 지운다)
+            if n.q_votes[5] == 0 {
+                n.debtor_confirmed = false;
+            }
+            // 질문별 서명(G-003)의 ②③도 같은 서류를 대조한 것이고, 매입 승인(G-004)은 그 대조 위에 선다
+            n.q_votes[2] = 0;
+            n.q_votes[3] = 0;
+            n.approve_votes = 0;
+            n.approve_until = 0;
             if n.evidence == EVIDENCE_DOC {
                 n.evidence = EVIDENCE_NONE;
             }
@@ -994,7 +1214,9 @@ pub mod hangjeok {
     /// 채권에 적힌 발주 회사(채무자)도 이 정족수로만 확인된다.
     pub fn verify_document(ctx: Context<VerifyDocument>) -> Result<()> {
         let cfg = &ctx.accounts.config;
-        let bit = attestor_bit(cfg, &ctx.accounts.attestor.key())?;
+        // 질문별 서명(G-003)을 켠 설정에서는 서명 한 번이 ②③⑤를 함께 확정하는 이 길을 닫는다
+        require!(!cfg.ext.per_question, HjError::FeatureOff);
+        let bit = doc_attestor_bit(cfg, &ctx.accounts.attestor.key())?;
         let n = &mut ctx.accounts.note;
         require!(n.status == ST_REGISTERED, HjError::BadStatus);
         require!(n.receipt_hash != [0u8; 32], HjError::DocNotAttached);
@@ -1007,6 +1229,192 @@ pub mod hangjeok {
             }
         }
         emit!(NoteEvidence { fingerprint: n.fingerprint, evidence: n.evidence });
+        Ok(())
+    }
+
+    /// 발주 회사(돈 낼 회사) 지문을 매입 금융회사의 심사 담당이 넣는다(G-013). 지문 키를 매입 금융회사만 쥐는 설정
+    /// (`debtor_key_by_financier`)에서만 쓴다(아니면 `FeatureOff`). 업체는 발주 회사 이름·사업자번호를 체인 밖으로 보내고 지문은 받지 않는다.
+    /// 서명은 서류 대조 자리(자리 고정이 꺼져 있으면 자리 1·2) 한 곳이고, 등록 상태이며 대조 서명이 하나도 없을 때만 넣거나 바꾼다.
+    /// 넣은 지문은 서류 대조 정족수가 모여야 채무자로 쓴다(지금 규칙 그대로). 그래서 대조보다 먼저 넣는다.
+    pub fn set_debtor_key(ctx: Context<VerifyDocument>, debtor_key: [u8; 32]) -> Result<()> {
+        let cfg = &ctx.accounts.config;
+        require!(cfg.ext.debtor_key_by_financier, HjError::FeatureOff);
+        let bit = attestor_bit(cfg, &ctx.accounts.attestor.key())?;
+        let seats = if cfg.ext.doc_attestor_mask != 0 { cfg.ext.doc_attestor_mask } else { 0b110 };
+        require!(bit & seats != 0, HjError::SeatNotAllowed);
+        let n = &mut ctx.accounts.note;
+        require!(n.status == ST_REGISTERED && n.doc_votes == 0 && n.q_votes[5] == 0, HjError::BadStatus);
+        n.debtor_key = debtor_key;
+        n.debtor_confirmed = false;
+        msg!("발주 회사 지문 {}", hex32(&debtor_key));
+        Ok(())
+    }
+
+    // ───────────────────────── 7회차 P2 심사 칸 ─────────────────────────
+
+    /// 질문별 서류 해시를 붙인다(G-003). 업체(채권 주인) 서명, 등록 상태에서만. `q`는 4(④ 선적완료증명서·적재완료여부 칸 사본),
+    /// 5(⑤ 발주서), 7(⑦ 구매 약관·양도 제한 확인 자료), 0(양도 통지서, G-051. 대조 서명은 받지 않는다). ②③은 옛 `attach_receipt`다.
+    /// 해시가 바뀌면 그 질문의 대조 서명과 매입 승인을 지운다(인수증과 같은 규칙). ⑤가 바뀌면 채무자 확인도 지운다.
+    /// 질문별 서명(`per_question`)을 켠 설정에서만 쓴다.
+    pub fn attach_question_doc(ctx: Context<ConsentSettleShort>, q: u8, hash: [u8; 32]) -> Result<()> {
+        require!(ctx.accounts.config.ext.per_question, HjError::FeatureOff);
+        let n = &mut ctx.accounts.note;
+        require!(n.status == ST_REGISTERED, HjError::BadStatus);
+        require!(hash != [0u8; 32], HjError::DocNotAttached);
+        let changed = {
+            let slot = match q {
+                0 => &mut n.notice_hash,
+                4 => &mut n.loading_hash,
+                5 => &mut n.po_hash,
+                7 => &mut n.terms_hash,
+                _ => return err!(HjError::BadParams),
+            };
+            let c = *slot != hash;
+            *slot = hash;
+            c
+        };
+        if changed && q != 0 {
+            n.q_votes[q as usize] = 0;
+            n.approve_votes = 0;
+            n.approve_until = 0;
+            if q == 5 {
+                n.debtor_confirmed = false;
+            }
+        }
+        msg!("질문 {} 서류 해시 {}", q, hex32(&hash));
+        Ok(())
+    }
+
+    /// 질문별 대조 서명(G-003). 검증 키(서류 대조 자리 고정 G-006을 따른다), 등록 상태, `q`는 2·3·4·5·7. 그 질문의 서류 해시가
+    /// 없으면 `DocNotAttached`(②③은 인수증 해시). ②와 ③이 모두 정족수면 서류 증빙이 되고, ⑤가 정족수면 채권에 적힌 발주 회사가
+    /// 확인된다. ④·⑦은 그 칸만 확인된다(화면: "② 허가 사본 대조 · 세관 확인 아님", "④ 적재 완료: 선적완료증명서 사본 대조 · 세관
+    /// 확인 아님", "⑦ 양도 가능성: 구매 약관 확인 · 외부 양도는 모름"). 서명은 사람이 서류를 봤다는 기록이지 세관·발주자의 확인이 아니다.
+    pub fn attest_question(ctx: Context<VerifyDocument>, q: u8) -> Result<()> {
+        let cfg = &ctx.accounts.config;
+        require!(cfg.ext.per_question, HjError::FeatureOff);
+        let bit = doc_attestor_bit(cfg, &ctx.accounts.attestor.key())?;
+        let n = &mut ctx.accounts.note;
+        require!(n.status == ST_REGISTERED, HjError::BadStatus);
+        let h = match q {
+            2 | 3 => n.receipt_hash,
+            4 => n.loading_hash,
+            5 => n.po_hash,
+            7 => n.terms_hash,
+            _ => return err!(HjError::BadParams),
+        };
+        require!(h != [0u8; 32], HjError::DocNotAttached);
+        n.q_votes[q as usize] |= bit;
+        let confirmed = enough(n.q_votes[q as usize], cfg);
+        if enough(n.q_votes[2], cfg) && enough(n.q_votes[3], cfg) && n.evidence < EVIDENCE_DOC {
+            n.evidence = EVIDENCE_DOC;
+        }
+        if q == 5 && confirmed {
+            n.debtor_confirmed = true;
+        }
+        emit!(QuestionAttested { fingerprint: n.fingerprint, q, votes: n.q_votes[q as usize], confirmed });
+        Ok(())
+    }
+
+    /// 매입 승인(G-004). 검증 키(서류 대조 자리), 등록 상태, 증빙이 있고, 관문 2 설정이면 채무자 확인, 켠 질문(④·⑦)의 정족수.
+    /// `valid_secs`는 0보다 크고 `approval_max_secs` 이하(`BadParams`). 첫 서명이 기한(지금 + `valid_secs`)을 정하고 뒤 서명은
+    /// 더 짧은 쪽으로만 줄인다. 기한이 지난 뒤의 서명은 처음부터 다시 모은다. `require_approval`을 켠 설정에서만 쓴다.
+    /// 매입 금융회사 내부 결재는 따로다(이 서명은 두 사람이 이 줄을 사도 된다고 본 기록이다).
+    pub fn approve_purchase(ctx: Context<VerifyDocument>, valid_secs: u32) -> Result<()> {
+        let cfg = &ctx.accounts.config;
+        require!(cfg.ext.require_approval, HjError::FeatureOff);
+        let bit = doc_attestor_bit(cfg, &ctx.accounts.attestor.key())?;
+        let now = Clock::get()?.unix_timestamp;
+        let n = &mut ctx.accounts.note;
+        require!(n.status == ST_REGISTERED, HjError::BadStatus);
+        require!(!n.no_finance, HjError::MarkedNoFinance);
+        require!(n.evidence != EVIDENCE_NONE, HjError::NoEvidence);
+        require!(
+            !cfg.params.require_confirmed_debtor || (n.debtor_confirmed && n.debtor_key != [0u8; 32]),
+            HjError::DebtorNotConfirmed
+        );
+        require_questions(cfg, n)?;
+        require!(valid_secs > 0 && valid_secs <= cfg.ext.approval_max_secs, HjError::BadParams);
+        let until = now + valid_secs as i64;
+        if n.approve_votes == 0 || now > n.approve_until {
+            n.approve_votes = bit;
+            n.approve_until = until;
+        } else {
+            n.approve_votes |= bit;
+            n.approve_until = n.approve_until.min(until);
+        }
+        emit!(PurchaseApproved { fingerprint: n.fingerprint, votes: n.approve_votes, until: n.approve_until });
+        Ok(())
+    }
+
+    /// 매입 승인 거두기(G-005). 관리자 또는 서류 대조 자리의 검증 키 하나. 등록 상태일 때만. 승인 서명과 기한을 지운다.
+    /// 줄은 그대로 남고 다시 승인받을 수 있다. 대조 서명은 거두지 않는다.
+    pub fn revoke_purchase_approval(ctx: Context<NoteByKey>) -> Result<()> {
+        let cfg = &ctx.accounts.config;
+        require!(cfg.ext.require_approval, HjError::FeatureOff);
+        let k = ctx.accounts.authority.key();
+        if k != cfg.admin {
+            doc_attestor_bit(cfg, &k)?;
+        }
+        let n = &mut ctx.accounts.note;
+        require!(n.status == ST_REGISTERED, HjError::BadStatus);
+        n.approve_votes = 0;
+        n.approve_until = 0;
+        emit!(ApprovalRevoked { fingerprint: n.fingerprint, by: k });
+        Ok(())
+    }
+
+    /// 금융 미사용 표시(G-009). 업체(채권 주인) 또는 관리자, 등록 상태. 표시한 줄은 선지급하지 않는다(`MarkedNoFinance`).
+    /// 되돌리는 명령은 없다(바꾸려면 취소하고 다시 올린다). 수금 신고와 입금 확인은 그대로 된다(첫 거래 기록용).
+    pub fn mark_no_finance(ctx: Context<NoteByKey>) -> Result<()> {
+        let k = ctx.accounts.authority.key();
+        let n = &mut ctx.accounts.note;
+        require!(k == n.supplier || k == ctx.accounts.config.admin, HjError::Unauthorized);
+        require!(n.status == ST_REGISTERED, HjError::BadStatus);
+        n.no_finance = true;
+        emit!(NoFinanceMarked { fingerprint: n.fingerprint, by: k });
+        Ok(())
+    }
+
+    /// 보류(G-007). 관리자, `hold_max_secs`가 0이면 `FeatureOff`. `kind` 1 입금 미배분(합산 입금을 송장별로 나누기 전),
+    /// 2 보완 대기(송장이 틀린 법인에 갔거나 반려). 등록·선지급 상태에서만. 보류 중에는 선지급하지 않고(`OnHold`),
+    /// 관리자가 아닌 연체 표시는 보류를 둔 뒤 `hold_max_secs`가 지날 때까지 연체 원금만 넣고 상태·점수는 둔다.
+    /// 연체 원금 반영은 미루지 않는다. 이미 보류 중이면 종류만 바꾸고 보류 시각은 그대로 둔다.
+    pub fn set_hold(ctx: Context<NoteByKey>, kind: u8) -> Result<()> {
+        let cfg = &ctx.accounts.config;
+        require!(cfg.ext.hold_max_secs > 0, HjError::FeatureOff);
+        require!(ctx.accounts.authority.key() == cfg.admin, HjError::Unauthorized);
+        require!(kind == HOLD_UNALLOCATED || kind == HOLD_SUPPLEMENT, HjError::BadParams);
+        let now = Clock::get()?.unix_timestamp;
+        let n = &mut ctx.accounts.note;
+        require!(n.status == ST_REGISTERED || n.status == ST_ADVANCED, HjError::BadStatus);
+        if n.hold == 0 {
+            n.hold_since = now;
+        }
+        n.hold = kind;
+        emit!(NoteHeld { fingerprint: n.fingerprint, kind, since: n.hold_since });
+        Ok(())
+    }
+
+    /// 보류 풀기(G-007). 관리자. 보완 대기(종류 2)를 풀 때 선지급 전 채권이면 새 만기(`new_due_ts`)를 받는다(정상 접수일이
+    /// 없으면 지연을 세지 않는다). 새 만기도 납품일에서 최소·최대 기간 안이어야 한다(`BadTenor`). 선지급한 채권의 만기는 바꾸지 않는다.
+    pub fn clear_hold(ctx: Context<NoteByKey>, new_due_ts: Option<i64>) -> Result<()> {
+        let cfg = &ctx.accounts.config;
+        require!(cfg.ext.hold_max_secs > 0, HjError::FeatureOff);
+        require!(ctx.accounts.authority.key() == cfg.admin, HjError::Unauthorized);
+        let p = cfg.params;
+        let n = &mut ctx.accounts.note;
+        require!(n.hold != 0, HjError::NotOnHold);
+        if let Some(d) = new_due_ts {
+            require!(n.hold == HOLD_SUPPLEMENT, HjError::BadParams);
+            require!(n.status == ST_REGISTERED && n.advance == 0, HjError::BadStatus);
+            let tenor = d - n.delivery_ts;
+            require!(tenor >= p.min_tenor_secs as i64 && tenor <= p.max_tenor_secs as i64, HjError::BadTenor);
+            n.due_ts = d;
+        }
+        let kind = n.hold;
+        n.hold = 0;
+        n.hold_since = 0;
+        emit!(NoteHoldCleared { fingerprint: n.fingerprint, kind, due_ts: n.due_ts });
         Ok(())
     }
 
@@ -1051,7 +1459,7 @@ pub mod hangjeok {
             pr.group_key = gk;
             pr.bump = ctx.bumps.pair;
         }
-        close_note(&mut ctx.accounts.supplier_reserve);
+        close_note(&mut ctx.accounts.supplier_reserve, n.face);
         emit!(PaymentReported { fingerprint: n.fingerprint, vessel_key: n.vessel_key, amount, late });
         Ok(())
     }
@@ -1063,43 +1471,35 @@ pub mod hangjeok {
     ///   끝에 하나 더 넘기면 배의 미결 연체에서 한 번 빼고 점수를 다시 계산한다(6회차 G9. 업체 신고만으로는 빠지지 않는다).
     ///   정족수를 채운 서명에 배 계정이 없었으면, 검증 키 아무나 배 계정을 붙여 다시 부르면 된다.
     pub fn attest_paid(ctx: Context<AttestPaid>) -> Result<()> {
-        let cfg = &ctx.accounts.config;
-        let bit = attestor_bit(cfg, &ctx.accounts.attestor.key())?;
+        // 은행 입금일을 적는 서명(`attest_paid_on`)과 한 채권에서 섞지 않는다(두 서명이 다른 날로 셀 수 있다)
+        require!(ctx.accounts.note.paid_votes_on == 0, HjError::PaidOnMismatch);
+        let reported = ctx.accounts.note.settled_ts;
+        paid_vote(ctx.accounts, ctx.remaining_accounts, reported)
+    }
+
+    /// 은행 입금일을 적는 입금 확인(G-008). `attest_paid`와 같되 제때·지연을 업체 신고 시각이 아니라 은행 입금일(`paid_on`)로 센다.
+    /// 첫 서명이 입금일과 송금 참조 해시를 정하고, 다음 서명은 같은 값이어야 한다(`PaidOnMismatch`). 입금일은 납품 뒤이고
+    /// 지금보다 앞이어야 한다(`BadPaidOn`). 입금일 없이 받은 서명(`attest_paid`)이 있는 채권에는 쓰지 않는다.
+    /// 서류 대조 자리 고정(G-006)이 켜져 있으면 그 자리만 서명한다.
+    pub fn attest_paid_on(ctx: Context<AttestPaid>, paid_on: i64, remit_ref: [u8; 32]) -> Result<()> {
+        doc_attestor_bit(&ctx.accounts.config, &ctx.accounts.attestor.key())?;
+        let now = Clock::get()?.unix_timestamp;
         let n = &mut ctx.accounts.note;
-        // 관문 2: 돈 낼 회사(발주 회사)를 서류 대조로 확인한 송장만 첫 거래로 센다. 배의 관리회사 그룹으로 떨어진 신고가
-        // 그 관리회사와의 첫 거래 규칙을 열지 못하게, 쌍의 채무자가 확인된 발주 회사와 같아야 한다
-        let gate2 = cfg.params.require_confirmed_debtor;
-        require!(!gate2 || (n.debtor_confirmed && n.debtor_key != [0u8; 32]), HjError::DebtorNotConfirmed);
-        require!(n.advance == 0 && n.status == ST_REPAID, HjError::BadStatus);
-        require!(!gate2 || n.group_key == n.debtor_key, HjError::DebtorNotConfirmed);
-        // 액면 전액을 받았다고 신고한 건만 첫 거래로 센다(1단위만 받았다는 신고로 첫 거래 규칙을 열지 못한다).
-        // 중계·수취 은행 수수료로 빠진 부족분은 허용폭(설정값과 액면의 0.5% 중 작은 쪽)까지 전액으로 본다
-        require!(
-            n.repaid.saturating_add(logic::bank_charge_allow(n.face, cfg.params.bank_charge_max)) >= n.face,
-            HjError::BadStatus
-        );
-        // 늦게 받았다고 신고한 건은 첫 거래 규칙에서 세지 않는다. 연체로 표시된 뒤 신고한 건은 미결 연체를 풀 때만 서명한다
-        let on_time = n.settled_ts <= n.due_ts + cfg.params.grace_secs as i64;
-        require!(on_time || n.prev_status == ST_OVERDUE, HjError::BadStatus);
-        let before = enough(n.paid_votes, cfg);
-        n.paid_votes |= bit;
-        let after = enough(n.paid_votes, cfg);
-        if on_time && !before && after {
-            let pr = &mut ctx.accounts.pair;
-            pr.closed_paid = pr.closed_paid.saturating_add(1);
+        require!(paid_on >= n.delivery_ts && paid_on <= now, HjError::BadPaidOn);
+        if n.paid_votes == 0 {
+            n.paid_votes_on = paid_on;
+            n.remit_ref = remit_ref;
+        } else if n.paid_votes_on != paid_on || n.remit_ref != remit_ref {
+            // 값이 다른 서명: 입금일 없는 옛 서명(`attest_paid`)과는 섞지 않고, 정족수가 모인 뒤에는 바꾸지 않는다.
+            // 정족수 전이면 앞선 표를 지우고 이 서명의 값으로 다시 모은다(7회차 P1 모의 검토 H-1: 한 자리가 틀린 날짜로
+            // 먼저 서명해 채권을 영영 닫지 못하게 하는 것을 막는다. 맞는 두 자리는 한 거래에 함께 서명하면 된다)
+            require!(n.paid_votes_on != 0 && !enough(n.paid_votes, &ctx.accounts.config), HjError::PaidOnMismatch);
+            n.paid_votes = 0;
+            n.paid_votes_on = paid_on;
+            n.remit_ref = remit_ref;
         }
-        if after && n.prev_status == ST_OVERDUE {
-            if let Some(info) = ctx.remaining_accounts.first() {
-                require!(info.is_writable, HjError::AccountMismatch);
-                let mut v: Account<Vessel> = Account::try_from(info)?;
-                require!(v.vkey == n.vessel_key, HjError::AccountMismatch);
-                v.overdue_open = v.overdue_open.saturating_sub(1);
-                refresh_score(&mut v);
-                v.exit(&crate::ID)?;
-                n.prev_status = ST_REPAID;
-            }
-        }
-        Ok(())
+        msg!("송금 참조 해시 {} 입금일 {}", hex32(&remit_ref), paid_on);
+        paid_vote(ctx.accounts, ctx.remaining_accounts, paid_on)
     }
 
     /// 만기와 유예가 지나면 누구나 호출할 수 있다(호출자가 서명한다).
@@ -1129,9 +1529,26 @@ pub mod hangjeok {
         let overdue_at = n.due_ts + cfg.params.grace_secs as i64;
         require!(now > overdue_at, HjError::NotYetDue);
         require!(n.advance > 0 || n.evidence != EVIDENCE_NONE, HjError::NoEvidence);
+        // 보류 중(G-007): 보류 상한 전에는 관리자가 아닌 사람이 상태·점수를 바꾸지 못한다. 선지급한 채권의 돌아오지 않은 원금은
+        // 입금 반영 기간과 같은 길로 연체 원금에 넣는다(미루지 않는다)
+        if n.hold != 0 && !by_admin && now <= n.hold_since.saturating_add(cfg.ext.hold_max_secs as i64) {
+            require!(n.advance > 0 && !n.impaired, HjError::OnHold);
+            let u = impair(cfg, n);
+            emit!(NoteImpaired { fingerprint: n.fingerprint, vessel_key: n.vessel_key, unrecovered: u });
+            return Ok(());
+        }
         if n.advance > 0 && !by_admin && now <= overdue_at + cfg.params.posting_lag_secs as i64 {
             // 입금 반영 기간 안의 다른 사람: 연체 원금만 넣고 상태·점수는 그대로 둔다. 이미 넣었으면 할 일이 없다
             require!(!n.impaired, HjError::PostingLagNotOver);
+            let u = impair(cfg, n);
+            emit!(NoteImpaired { fingerprint: n.fingerprint, vessel_key: n.vessel_key, unrecovered: u });
+            return Ok(());
+        }
+        // 실데이터 배포 설정(G-011, `overdue_admin_only`): 상태·점수는 매입 금융회사(관리자)만 바꾼다. 다른 사람은 입금 반영 기간이
+        // 지나도 선지급한 채권의 돌아오지 않은 원금을 연체 원금에 넣기만 하고(6회차 G1 장치는 그대로), 이미 넣었거나
+        // 선지급하지 않은 채권이면 할 일이 없다
+        if cfg.ext.overdue_admin_only && !by_admin {
+            require!(n.advance > 0 && !n.impaired, HjError::Unauthorized);
             let u = impair(cfg, n);
             emit!(NoteImpaired { fingerprint: n.fingerprint, vessel_key: n.vessel_key, unrecovered: u });
             return Ok(());
@@ -1255,7 +1672,7 @@ pub mod hangjeok {
             _ => return err!(HjError::BadStatus),
         }
         release_permit(&mut a.permit, a.note.face);
-        close_note(&mut a.supplier_reserve);
+        close_note(&mut a.supplier_reserve, a.note.face);
         a.note.status = ST_CANCELLED;
         a.note.settled_ts = Clock::get()?.unix_timestamp;
         refresh_score(&mut a.vessel);
@@ -1289,7 +1706,9 @@ pub mod hangjeok {
         require!(m.role == ROLE_INVESTOR, HjError::WrongRole);
         let cfg = &ctx.accounts.config;
         require!(!cfg.paused, HjError::Paused);
-        let nav = nav_full(cfg)?;
+        // G-023(`deposit_at_exit_nav`): 예치도 인출과 같은 값(연체 원금을 뺀 순자산)으로 매긴다. 끄면 연체 원금을 포함한 순자산이다
+        // (연체가 있는 동안 들어온 예치가 비싸게 산다)
+        let nav = if cfg.ext.deposit_at_exit_nav { nav_for_exit(cfg)? } else { nav_full(cfg)? };
         // 손실로 선순위 순자산이 0이 된 뒤 새 예치를 1:1로 받으면 가치 0인 옛 지분이 새 돈을 나눠 갖는다(5회차 F3).
         // 옛 지분을 먼저 0원에 소각해야(`withdraw`) 새 예치를 받는다
         require!(ctx.accounts.share_mint.supply == 0 || nav > 0, HjError::SeniorWipedOut);
@@ -1386,6 +1805,14 @@ pub mod hangjeok {
         require!(n.status == ST_REGISTERED, HjError::BadStatus);
         require!(n.evidence != EVIDENCE_NONE, HjError::NoEvidence);
         require!(now <= n.due_ts, HjError::BadStatus);
+        // 7회차 P2: 금융 미사용 표시(G-009), 보류(G-007), 켠 질문(G-001·002), 매입 승인과 그 기한(G-004·005)
+        require!(!n.no_finance, HjError::MarkedNoFinance);
+        require!(n.hold == 0, HjError::OnHold);
+        require_questions(cfg, n)?;
+        if cfg.ext.require_approval {
+            require!(enough(n.approve_votes, cfg), HjError::PurchaseNotApproved);
+            require!(now <= n.approve_until, HjError::ApprovalExpired);
+        }
         let v = &ctx.accounts.vessel;
         require_screened(v, cfg, now)?;
 
@@ -1417,7 +1844,9 @@ pub mod hangjeok {
         // 배의 확정 그룹(관리회사)을 알아서 그 이력으로 값을 매기는 건이라도, 채권의 발주 회사가 비어 있으면 깎는다.
         // 이 삭감은 수신인(소유자 명의) 삭감과 별개라서 둘 다 해당하면 둘 다 더해진다.
         let unconfirmed = !(n.debtor_confirmed && n.debtor_key != [0u8; 32]);
-        let extra = (if n.owner_ordered { 0 } else { p.owner_haircut_bps })
+        // G-046(`no_owner_haircut_if_confirmed`): 켜면 돈 낼 회사를 확인한 송장에는 수신인 삭감을 붙이지 않는다. 기본은 끔(지금처럼 깎는다)
+        let owner_cut = n.owner_ordered || (cfg.ext.no_owner_haircut_if_confirmed && !unconfirmed);
+        let extra = (if owner_cut { 0 } else { p.owner_haircut_bps })
             .saturating_add(if v.flag_tier == FLAG_FAVORED { 0 } else { p.flag_haircut_bps })
             .saturating_add(if unconfirmed { p.unknown_debtor_haircut_bps } else { 0 });
         // 관문 2 설정에서는 선장 서명이 있어도 서류 대조 비율로 산다. 선장 서명은 물건을 받았다는 증빙일 뿐이고,
@@ -1452,21 +1881,17 @@ pub mod hangjeok {
         let outstanding_after = cfg.outstanding_principal.checked_add(amount).ok_or(HjError::MathOverflow)?;
         require!(junior_value >= logic::vessel_cap(outstanding_after, p.junior_min_bps), HjError::JuniorBelowMinimum);
 
-        let seeds: &[&[u8]] = &[SEED_CONFIG, &[cfg.bump]];
-        token_interface::transfer_checked(
-            CpiContext::new_with_signer(
-                ctx.accounts.token_program.key(),
-                TransferChecked {
-                    from: ctx.accounts.vault.to_account_info(),
-                    mint: ctx.accounts.mint.to_account_info(),
-                    to: ctx.accounts.supplier_token.to_account_info(),
-                    authority: ctx.accounts.config.to_account_info(),
-                },
-                &[seeds],
-            ),
-            amount,
-            ctx.accounts.mint.decimals,
-        )?;
+        // G-017 업체 부채 상계: 업체에 보낼 돈에서 부채를 떼어 되사기 대금과 같은 순서(후순위 몫 → 선순위 몫)로 되돌린다.
+        // 선지급 원금·비율·수수료는 원래 금액이다. 후순위 몫은 준비금 금고로 옮기므로 이때는 준비금 금고를 쓰기 가능으로 넘긴다.
+        // 후순위 지분이 하나도 없으면 후순위 몫도 풀 현금으로 둔다(credit_restore 와 같다)
+        let sr = &ctx.accounts.supplier_reserve;
+        let offset = if cfg.ext.debt_offset { sr.debt.min(amount) } else { 0 };
+        let off_junior_part = offset.min(sr.debt - sr.debt_senior);
+        let off_senior = offset - off_junior_part;
+        let (off_vault, off_junior) = if cfg.junior_shares_total > 0 { (off_senior, off_junior_part) } else { (offset, 0) };
+        let a = &ctx.accounts;
+        pda_xfer(&a.config, &a.token_program, &a.mint, a.vault.to_account_info(), a.supplier_token.to_account_info(), amount - offset)?;
+        pda_xfer(&a.config, &a.token_program, &a.mint, a.vault.to_account_info(), a.reserve_vault.to_account_info(), off_junior)?;
 
         let fee = logic::fee_bps(t, &p.fee_tier_bps);
         let n = &mut ctx.accounts.note;
@@ -1476,7 +1901,13 @@ pub mod hangjeok {
         n.status = ST_ADVANCED;
         let v = &mut ctx.accounts.vessel;
         v.outstanding += amount;
-        ctx.accounts.supplier_reserve.outstanding += amount;
+        let sr = &mut ctx.accounts.supplier_reserve;
+        sr.outstanding += amount;
+        if offset > 0 {
+            sr.debt -= offset;
+            sr.debt_senior -= off_senior;
+            emit!(DebtOffset { fingerprint: n.fingerprint, supplier: sr.supplier, amount: offset, debt_after: sr.debt });
+        }
         let g = &mut ctx.accounts.group;
         if g.group_key != gk || g.bump == 0 {
             g.group_key = gk;
@@ -1493,7 +1924,8 @@ pub mod hangjeok {
             pr.bump = ctx.bumps.pair;
         }
         let cfg = &mut ctx.accounts.config;
-        cfg.pool_cash -= amount;
+        cfg.pool_cash = cfg.pool_cash - amount + off_vault;
+        cfg.junior_cash += off_junior;
         cfg.outstanding_principal += amount;
         emit!(NoteAdvanced { fingerprint: n.fingerprint, vessel_key: n.vessel_key, advance: amount, advance_bps: bps, fee_bps: fee, score });
         Ok(())
@@ -1585,12 +2017,18 @@ pub mod hangjeok {
     /// 그때까지 들어온 돈으로 정산하고, 선박 이력에는 '감액'으로 남는다.
     /// 정상·지연과 수수료 기간은 관리자가 닫은 시각이 아니라 마지막 은행 입금일(`paid_on`)로 센다
     /// (업체 동의를 받느라 늦게 닫았다고 채무자의 지연이 되지 않는다).
+    /// 업체 동의 설정(G-018, `require_supplier_consent`)에서는 업체가 `consent_settle_short`로 동의한 최소 회수액 이상 들어왔을 때만 닫는다.
     pub fn settle_short(ctx: Context<CloseNote>) -> Result<()> {
         require!(ctx.accounts.authority.key() == ctx.accounts.config.admin, HjError::Unauthorized);
         let a = ctx.accounts;
         require!(a.note.advance > 0, HjError::BadStatus);
         require!(a.note.status == ST_ADVANCED || a.note.status == ST_OVERDUE, HjError::BadStatus);
         require!(a.note.repaid > 0, HjError::NothingPaid);
+        require!(
+            !a.config.ext.require_supplier_consent
+                || (a.note.short_consent > 0 && a.note.repaid >= a.note.short_consent),
+            HjError::SupplierConsentMissing
+        );
         // 들어온 돈이 있으면 상환이 한 번 이상 들어왔으므로 입금일이 있다(선지급 시각 이후)
         let last_paid_on = a.note.paid_on;
         let c = close_out(
@@ -1598,6 +2036,21 @@ pub mod hangjeok {
             &a.reserve_vault, &a.fee_vault, &a.supplier_token, &a.token_program, CLOSE_SHORT, last_paid_on,
         )?;
         emit!(NoteSettled { fingerprint: a.note.fingerprint, vessel_key: a.note.vessel_key, repaid: a.note.repaid, days_late: c.days_late, loss: c.loss, score_after: a.vessel.score });
+        Ok(())
+    }
+
+    /// 업체(채권 주인)가 감액 종결에 동의한다(G-018). `min_repaid`는 동의한 최소 회수액이고, 들어온 돈이 그 이상이어야
+    /// 관리자가 감액 종결(`settle_short`)로 닫는다. 업체 동의 설정(`require_supplier_consent`)에서만 쓴다(아니면 `FeatureOff`).
+    /// 선지급했고 아직 닫히지 않은 채권에만, 액면 아래 값으로. 닫히기 전에는 다시 불러 값을 바꿀 수 있다.
+    /// 되사기는 여전히 체인 밖 계약이다.
+    pub fn consent_settle_short(ctx: Context<ConsentSettleShort>, min_repaid: u64) -> Result<()> {
+        require!(ctx.accounts.config.ext.require_supplier_consent, HjError::FeatureOff);
+        let n = &mut ctx.accounts.note;
+        require!(n.advance > 0 && (n.status == ST_ADVANCED || n.status == ST_OVERDUE), HjError::BadStatus);
+        require!(min_repaid > 0, HjError::ZeroAmount);
+        require!(min_repaid < n.face, HjError::BadParams);
+        n.short_consent = min_repaid;
+        msg!("감액 종결 동의: 최소 회수액 {}", min_repaid);
         Ok(())
     }
 
@@ -1787,6 +2240,98 @@ pub mod hangjeok {
     }
 
     /// 열린 채권이 하나도 없는 공급업체가 자기 이름으로 쌓인 유보금을 돌려받는다.
+    // ───────────────────────── 7회차 P3 돈의 길 ─────────────────────────
+
+    /// 되사기 대금(G-010). 업체(채권 주인)가 내고 관리자가 함께 서명한다(체인 밖 되사기 계약을 매입 금융회사가 확인했다는 뜻).
+    /// 손실이 난 채 닫힌 채권(감액 종결, 상각, 분쟁 인정 취소)에만. 돈은 업체 계좌에서 후순위 몫(공동 준비금, 준비금 금고) →
+    /// 선순위 몫(풀 현금, 풀 금고) 순으로 그 채권의 손실까지 간다(기획 추가 0절, 넘으면 `BuybackExceedsLoss`).
+    /// 업체 자기 유보금이 진 몫은 받지 않는다.
+    /// 채무자의 상환이 아니므로 점수·부도·감액 기록은 그대로다. `ref_hash`는 되사기 계약·송금 참조의 해시
+    pub fn receive_buyback(ctx: Context<ReceiveBuyback>, amount: u64, ref_hash: [u8; 32]) -> Result<()> {
+        let a = ctx.accounts;
+        require!(a.admin.key() == a.config.admin, HjError::Unauthorized);
+        require!(amount > 0, HjError::ZeroAmount);
+        let n = &a.note;
+        require!(matches!(n.status, ST_REPAID | ST_DEFAULTED | ST_CANCELLED) && !n.debt_booked, HjError::BadStatus);
+        let [s, j, _, rest] = restore_split(n, amount, true);
+        require!(rest == 0, HjError::BuybackExceedsLoss);
+        let (to_vault, to_reserve) = credit_restore(&mut a.config, &mut a.supplier_reserve, s, j, 0)?;
+        let auth = a.supplier.to_account_info();
+        signer_xfer(auth.clone(), &a.token_program, &a.mint, a.supplier_token.to_account_info(), a.vault.to_account_info(), to_vault)?;
+        signer_xfer(auth, &a.token_program, &a.mint, a.supplier_token.to_account_info(), a.reserve_vault.to_account_info(), to_reserve)?;
+        note_restored(&mut a.note, s, j, 0);
+        emit!(BuybackReceived { fingerprint: a.note.fingerprint, amount, to_senior: to_vault, to_junior: to_reserve, ref_hash });
+        Ok(())
+    }
+
+    /// 업체 부채로 옮기기(G-017). 관리자. 업체 부채 설정(`debt_offset`)에서만. 감액 종결·분쟁 인정 취소로 손실이 난 채권에만
+    /// (상각은 지급 불능이라 넣지 않는다). 선순위·후순위가 진 손실 중 아직 돌아오지 않은 몫을 업체 부채에 더하고, 다음 선지급에서
+    /// 뗀다. 한 채권에 한 번이고, 옮긴 뒤에는 그 채권의 되사기 대금을 받지 않는다
+    pub fn book_supplier_debt(ctx: Context<BookSupplierDebt>) -> Result<()> {
+        let a = ctx.accounts;
+        require!(a.config.ext.debt_offset, HjError::FeatureOff);
+        require!(a.admin.key() == a.config.admin, HjError::Unauthorized);
+        let n = &mut a.note;
+        require!(matches!(n.status, ST_REPAID | ST_CANCELLED) && !n.debt_booked, HjError::BadStatus);
+        let [s, j, _, _] = restore_split(n, u64::MAX, true);
+        let amount = s + j;
+        require!(amount > 0, HjError::NothingToRecover);
+        n.debt_booked = true;
+        let sr = &mut a.supplier_reserve;
+        sr.debt = sr.debt.checked_add(amount).ok_or(HjError::MathOverflow)?;
+        sr.debt_senior = sr.debt_senior.checked_add(s).ok_or(HjError::MathOverflow)?;
+        emit!(SupplierDebtBooked { fingerprint: n.fingerprint, supplier: sr.supplier, amount, debt_after: sr.debt });
+        Ok(())
+    }
+
+    /// 수수료 금고 인출(G-040). 관리자. 받는 계좌의 주인이 설정의 수수료 수령인(`fee_recipient`)이어야 한다
+    /// (`FeeRecipientMismatch`). 수령인이 빈 키면 `FeatureOff`. 수령인은 바꾸는 명령이 없다
+    pub fn withdraw_fees(ctx: Context<WithdrawFees>, amount: u64) -> Result<()> {
+        let a = &ctx.accounts;
+        let to = a.config.ext.fee_recipient;
+        require!(to != Pubkey::default(), HjError::FeatureOff);
+        require!(a.admin.key() == a.config.admin, HjError::Unauthorized);
+        require!(a.recipient_token.owner == to, HjError::FeeRecipientMismatch);
+        require!(amount > 0, HjError::ZeroAmount);
+        pda_xfer(&a.config, &a.token_program, &a.mint, a.fee_vault.to_account_info(), a.recipient_token.to_account_info(), amount)?;
+        emit!(FeesWithdrawn { to, amount });
+        Ok(())
+    }
+
+    /// 상각 뒤 회수(G-042). 관리자, 상각한 채권만. 은행 입금 규칙은 `repay_note`와 같다(입금일은 선지급 뒤, 지금 앞. 송금인 대조는
+    /// 운영 규칙). 받은 돈은 손실의 역순(선순위 → 후순위 → 업체 유보금)으로 각 칸의 손실까지 되돌리고, 남으면 업체 몫이다.
+    /// 액면 − 상각 전 받은 돈 − 이미 회수한 돈까지만 받는다(그 위는 받지 않는다, 다 받았으면 `NothingToRecover`).
+    /// 부도 수·점수는 그대로이고, 채무자 그룹의 회수 건수(`recovered`)만 채권마다 한 번 오른다
+    pub fn recover_written_off(ctx: Context<RecoverWrittenOff>, amount: u64, paid_on: i64, remit_ref: [u8; 32]) -> Result<()> {
+        let now = Clock::get()?.unix_timestamp;
+        let a = ctx.accounts;
+        require!(a.payer.key() == a.config.admin, HjError::Unauthorized);
+        require!(a.note.status == ST_DEFAULTED, HjError::BadStatus);
+        require!(paid_on >= a.note.advanced_ts && paid_on <= now, HjError::BadPaidOn);
+        let n = &a.note;
+        let left = n.face.saturating_sub(n.repaid).saturating_sub(n.debtor_recovered);
+        let amount = amount.min(left);
+        require!(amount > 0, HjError::NothingToRecover);
+        let [s, j, r, rest] = restore_split(n, amount, false);
+        let (to_vault, to_reserve) = credit_restore(&mut a.config, &mut a.supplier_reserve, s, j, r)?;
+        let auth = a.payer.to_account_info();
+        let from = a.payer_token.to_account_info();
+        signer_xfer(auth.clone(), &a.token_program, &a.mint, from.clone(), a.vault.to_account_info(), to_vault)?;
+        signer_xfer(auth.clone(), &a.token_program, &a.mint, from.clone(), a.reserve_vault.to_account_info(), to_reserve)?;
+        signer_xfer(auth, &a.token_program, &a.mint, from, a.supplier_token.to_account_info(), rest)?;
+        let n = &mut a.note;
+        if n.debtor_recovered == 0 {
+            a.group.recovered = a.group.recovered.saturating_add(1);
+        }
+        note_restored(n, s, j, r);
+        n.debtor_recovered += amount;
+        n.paid_on = n.paid_on.max(paid_on);
+        n.remit_ref = remit_ref;
+        msg!("송금 참조 해시 {} 입금일 {}", hex32(&remit_ref), paid_on);
+        emit!(WrittenOffRecovered { fingerprint: n.fingerprint, amount, to_senior: s, to_junior: j, to_reserve: r, to_supplier: rest });
+        Ok(())
+    }
+
     pub fn release_supplier_reserve(ctx: Context<ReleaseSupplierReserve>) -> Result<()> {
         let sr = &ctx.accounts.supplier_reserve;
         require!(sr.open_notes == 0, HjError::ReserveLocked);
@@ -1824,6 +2369,15 @@ pub struct Initialize<'info> {
     pub config: Box<Account<'info, Config>>,
     pub mint: Box<InterfaceAccount<'info, Mint>>,
     pub system_program: Program<'info, System>,
+    /// G-015: 이 프로그램의 프로그램 데이터 계정. 주소는 업그레이드 로더가 프로그램 ID 하나로 만드는 PDA라 바꿔치기할 수 없고,
+    /// 주인이 업그레이드 로더인 계정만 받는다. 업그레이드 권한이 관리자와 같아야 초기화한다. 머리 45바이트만 직접 읽는다
+    /// (anchor의 `ProgramData` 해독기는 bincode를 끌어와 .so가 약 58KB 커진다).
+    /// CHECK: 주소(시드)와 주인(업그레이드 로더)을 제약으로 보고, 내용은 `upgrade_authority`가 읽는다
+    #[account(
+        seeds = [crate::ID.as_ref()], bump, seeds::program = anchor_lang::solana_program::bpf_loader_upgradeable::ID,
+        owner = anchor_lang::solana_program::bpf_loader_upgradeable::ID
+    )]
+    pub program_data: UncheckedAccount<'info>,
 }
 
 #[derive(Accounts)]
@@ -1987,6 +2541,28 @@ pub struct AttachReceipt<'info> {
     pub note: Account<'info, Note>,
 }
 
+/// 업체의 감액 종결 동의(`consent_settle_short`)와 질문별 서류 해시 붙이기(`attach_question_doc`). 채권 주인만 서명한다.
+#[derive(Accounts)]
+pub struct ConsentSettleShort<'info> {
+    pub supplier: Signer<'info>,
+    #[account(seeds = [SEED_CONFIG], bump = config.bump)]
+    pub config: Box<Account<'info, Config>>,
+    #[account(mut, seeds = [SEED_NOTE, note.fingerprint.as_ref()], bump = note.bump, has_one = supplier @ HjError::Unauthorized)]
+    pub note: Box<Account<'info, Note>>,
+}
+
+/// 채권 하나에 관리자·업체·검증 키 중 하나가 서명하는 명령(매입 승인 거두기, 금융 미사용 표시, 보류)의 계정 묶음.
+/// 누가 서명할 수 있는지는 명령 안에서 본다.
+#[derive(Accounts)]
+pub struct NoteByKey<'info> {
+    pub authority: Signer<'info>,
+    #[account(seeds = [SEED_CONFIG], bump = config.bump)]
+    pub config: Box<Account<'info, Config>>,
+    #[account(mut, seeds = [SEED_NOTE, note.fingerprint.as_ref()], bump = note.bump)]
+    pub note: Box<Account<'info, Note>>,
+}
+
+/// 서류 대조(`verify_document`)와 발주 회사 지문 넣기(`set_debtor_key`)의 계정 묶음.
 #[derive(Accounts)]
 pub struct VerifyDocument<'info> {
     pub attestor: Signer<'info>,
@@ -2231,6 +2807,81 @@ pub struct ReleaseSupplierReserve<'info> {
     #[account(mut)]
     pub reserve_vault: Box<InterfaceAccount<'info, TokenAccount>>,
     #[account(mut, token::mint = mint, token::authority = supplier, token::token_program = token_program)]
+    pub supplier_token: Box<InterfaceAccount<'info, TokenAccount>>,
+    pub token_program: Interface<'info, TokenInterface>,
+}
+
+/// 되사기 대금(G-010): 업체와 관리자가 함께 서명한다
+#[derive(Accounts)]
+pub struct ReceiveBuyback<'info> {
+    pub supplier: Signer<'info>,
+    /// 관리자여야 한다(명령 안에서 검사)
+    pub admin: Signer<'info>,
+    #[account(mut, seeds = [SEED_CONFIG], bump = config.bump, has_one = mint @ HjError::AccountMismatch, has_one = vault @ HjError::AccountMismatch, has_one = reserve_vault @ HjError::AccountMismatch)]
+    pub config: Box<Account<'info, Config>>,
+    #[account(mut, seeds = [SEED_NOTE, note.fingerprint.as_ref()], bump = note.bump, has_one = supplier @ HjError::Unauthorized)]
+    pub note: Box<Account<'info, Note>>,
+    #[account(mut, seeds = [SEED_SRES, supplier.key().as_ref()], bump = supplier_reserve.bump)]
+    pub supplier_reserve: Box<Account<'info, SupplierReserve>>,
+    pub mint: Box<InterfaceAccount<'info, Mint>>,
+    #[account(mut, token::mint = mint, token::authority = supplier, token::token_program = token_program)]
+    pub supplier_token: Box<InterfaceAccount<'info, TokenAccount>>,
+    #[account(mut)]
+    pub vault: Box<InterfaceAccount<'info, TokenAccount>>,
+    #[account(mut)]
+    pub reserve_vault: Box<InterfaceAccount<'info, TokenAccount>>,
+    pub token_program: Interface<'info, TokenInterface>,
+}
+
+/// 업체 부채로 옮기기(G-017)
+#[derive(Accounts)]
+pub struct BookSupplierDebt<'info> {
+    /// 관리자여야 한다(명령 안에서 검사)
+    pub admin: Signer<'info>,
+    #[account(seeds = [SEED_CONFIG], bump = config.bump)]
+    pub config: Box<Account<'info, Config>>,
+    #[account(mut, seeds = [SEED_NOTE, note.fingerprint.as_ref()], bump = note.bump)]
+    pub note: Box<Account<'info, Note>>,
+    #[account(mut, seeds = [SEED_SRES, note.supplier.as_ref()], bump = supplier_reserve.bump)]
+    pub supplier_reserve: Box<Account<'info, SupplierReserve>>,
+}
+
+/// 수수료 금고 인출(G-040)
+#[derive(Accounts)]
+pub struct WithdrawFees<'info> {
+    /// 관리자여야 한다(명령 안에서 검사)
+    pub admin: Signer<'info>,
+    #[account(seeds = [SEED_CONFIG], bump = config.bump, has_one = mint @ HjError::AccountMismatch, has_one = fee_vault @ HjError::AccountMismatch)]
+    pub config: Box<Account<'info, Config>>,
+    pub mint: Box<InterfaceAccount<'info, Mint>>,
+    #[account(mut)]
+    pub fee_vault: Box<InterfaceAccount<'info, TokenAccount>>,
+    #[account(mut, token::mint = mint, token::token_program = token_program)]
+    pub recipient_token: Box<InterfaceAccount<'info, TokenAccount>>,
+    pub token_program: Interface<'info, TokenInterface>,
+}
+
+/// 상각 뒤 회수(G-042)
+#[derive(Accounts)]
+pub struct RecoverWrittenOff<'info> {
+    /// 관리자(매입 금융회사)여야 한다(명령 안에서 검사). 은행 입금을 맞춘 뒤 자기 계좌에서 넣는다
+    pub payer: Signer<'info>,
+    #[account(mut, seeds = [SEED_CONFIG], bump = config.bump, has_one = mint @ HjError::AccountMismatch, has_one = vault @ HjError::AccountMismatch, has_one = reserve_vault @ HjError::AccountMismatch)]
+    pub config: Box<Account<'info, Config>>,
+    #[account(mut, seeds = [SEED_NOTE, note.fingerprint.as_ref()], bump = note.bump)]
+    pub note: Box<Account<'info, Note>>,
+    #[account(mut, seeds = [SEED_SRES, note.supplier.as_ref()], bump = supplier_reserve.bump)]
+    pub supplier_reserve: Box<Account<'info, SupplierReserve>>,
+    #[account(mut, seeds = [SEED_GROUP, note.group_key.as_ref()], bump = group.bump)]
+    pub group: Box<Account<'info, Group>>,
+    pub mint: Box<InterfaceAccount<'info, Mint>>,
+    #[account(mut, token::mint = mint, token::authority = payer, token::token_program = token_program)]
+    pub payer_token: Box<InterfaceAccount<'info, TokenAccount>>,
+    #[account(mut)]
+    pub vault: Box<InterfaceAccount<'info, TokenAccount>>,
+    #[account(mut)]
+    pub reserve_vault: Box<InterfaceAccount<'info, TokenAccount>>,
+    #[account(mut, token::mint = mint, token::authority = note.supplier, token::token_program = token_program)]
     pub supplier_token: Box<InterfaceAccount<'info, TokenAccount>>,
     pub token_program: Interface<'info, TokenInterface>,
 }

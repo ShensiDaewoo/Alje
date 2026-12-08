@@ -7,6 +7,7 @@ import { join } from 'node:path';
 import { Connection } from '@solana/web3.js';
 import { PROGRAM_ID, registry as reg } from '@hangjeok/lib';
 import { REPO_ROOT, type AppConfig } from './config.ts';
+import { Keys } from './keys.ts';
 
 export type Log = (msg: string) => void;
 const PROGRAM_DIR = join(REPO_ROOT, 'programs', 'hangjeok');
@@ -153,7 +154,10 @@ export async function startValidator(cfg: AppConfig, log: Log, opts: { reset?: b
   const program = ensureProgramSo(cfg, log);
   const registrySo = ensureRegistrySo(cfg, log);
   // 원장 표시: 항적 .so 의 해시(등록부를 올렸으면 그 해시도). 바뀌면 원장을 새로 시작한다(올린 프로그램은 원장 처음에만 들어간다)
-  const ledgerMark = registrySo ? `${program.sha256}+registry:${registrySo.sha256}` : program.sha256;
+  // 항적은 업그레이드 로더로 올리고 업그레이드 권한을 관리자 시험 키에 둔다. 초기화는 업그레이드 권한자만 한다(G-015).
+  // 권한이 바뀌면(데이터 폴더의 관리자 키가 다르면) 원장도 새로 시작한다
+  const upgradeAuthority = new Keys(cfg.dataDir).admin.publicKey.toBase58();
+  const ledgerMark = `${registrySo ? `${program.sha256}+registry:${registrySo.sha256}` : program.sha256}+upgradeable:${upgradeAuthority}`;
   mkdirSync(cfg.dataDir, { recursive: true });
   await killStale(cfg, log);
   if (await rpcUp(cfg.rpcUrl)) {
@@ -180,7 +184,7 @@ export async function startValidator(cfg: AppConfig, log: Log, opts: { reset?: b
   const args = [
     '--ledger', ledger, '--bind-address', '127.0.0.1', '--rpc-port', String(p.rpc), '--faucet-port', String(p.faucet),
     '--gossip-port', String(p.gossip), '--dynamic-port-range', `${p.dyn[0]}-${p.dyn[1]}`,
-    '--bpf-program', PROGRAM_ID.toBase58(), program.path, '--quiet',
+    '--upgradeable-program', PROGRAM_ID.toBase58(), program.path, upgradeAuthority, '--quiet',
   ];
   if (registrySo) args.push('--bpf-program', reg.REGISTRY_PROGRAM_ID.toBase58(), registrySo.path);
   if (reset) args.push('--reset');

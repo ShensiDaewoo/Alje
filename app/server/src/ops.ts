@@ -156,10 +156,18 @@ export async function registerNote(ctx: Ctx, role: RoleId, input: NoteInput): Pr
   if (!Number.isFinite(dueDays) || dueDays <= 0) fail(400, 'BadInput', '만기(일)를 넣으세요.');
   const recipient = (['buyer', 'owner', 'charterer'] as const).includes(input.recipient) ? input.recipient : 'buyer';
 
+  const s = await ctx.chain.snapshot(0);
+  const c = s.config;
+  if (!c) fail(503, 'NotReady', '설정 계정이 아직 없습니다.');
+
   // 채무자(발주 회사): 지문이 오면 그대로, 이름이 오면 저장소에서 찾고 없으면 합성 지문을 만든다
   let debtorKey: string | null = null;
   let debtorName = (input.debtorName ?? '').trim();
-  if (input.debtorKey && HEX64.test(input.debtorKey)) {
+  if (c!.debtorKeyByFinancier) {
+    // G-013: 업체는 발주 회사 이름만 체인 밖으로 보낸다. 지문은 매입 금융회사가 자기 키로 만들어 넣는다(행동 'debtor-key').
+    // 업체 경로는 매입 금융회사의 키를 읽지 않고, 업체에게 지문을 돌려주지 않는다
+    if (input.debtorKey) failProgram(422, 'DebtorKeyBySupplier');
+  } else if (input.debtorKey && HEX64.test(input.debtorKey)) {
     debtorKey = input.debtorKey.toLowerCase();
     debtorName ||= ctx.store.debtor(debtorKey)?.name ?? '';
   } else if (debtorName) {
@@ -171,9 +179,6 @@ export async function registerNote(ctx: Ctx, role: RoleId, input: NoteInput): Pr
     }
   }
 
-  const s = await ctx.chain.snapshot(0);
-  const c = s.config;
-  if (!c) fail(503, 'NotReady', '설정 계정이 아직 없습니다.');
   const vk = prow!.vessel_key;
   if (!s.vessels.has(vk)) failProgram(422, 'ScreeningStale', { message: '이 배의 계정이 아직 없습니다. 심사 담당이 배를 열고 제재 심사를 해야 합니다.' });
   const now = s.now;
@@ -270,7 +275,15 @@ export async function noteAction(ctx: Ctx, role: RoleId, fp: string, path: NoteA
       // 본문에 review(점검표·원본 허가번호·선박 번호)가 있으면 허가 지문을 다시 맞추고 점검표를 체인 밖에 남긴다(review.ts)
       return verifyWithReview(ctx, role, fp, n, body, go, [ix.verifyDocument({ attestor: me.publicKey, fp: fpb })], [me]);
     case 'attest-paid':
-    {
+    if (body.paidOn !== undefined) {
+      // G-008: 은행 입금일을 적는 입금 확인. 정상 여부를 서명 시각이 아니라 은행 입금일로 센다
+      const paidOn = Math.floor(Number(body.paidOn));
+      if (!Number.isFinite(paidOn)) fail(400, 'BadInput', 'paidOn(은행 입금일, 초)이 숫자가 아닙니다.');
+      const ref = String(body.ref ?? `PAID|${fp}|${paidOn}`);
+      return go('attest_paid_on', `입금 확인 서명(은행 입금일 ${new Date(paidOn * 1000).toISOString().slice(0, 10)})`,
+        [ix.attestPaidOn({ attestor: me.publicKey, supplier: n.supplier, fp: fpb, group: n.groupKey, paidOn, remitRef: sha256(Buffer.from(ref)),
+          vesselKey: n.prevStatus === ST.OVERDUE ? n.vesselKey : undefined })], [me]);
+    } else {
       // 연체로 표시된 뒤 받은 건: 배 PDA 를 붙여 정족수가 모이면 배의 미결 연체를 푼다(첫 거래로는 세지 않는다)
       const wasOverdue = n.prevStatus === ST.OVERDUE;
       return go('attest_paid', wasOverdue ? '입금 확인 서명(배의 미결 연체 풀기)' : '입금 확인 서명(첫 거래)',
@@ -330,6 +343,82 @@ export async function noteAction(ctx: Ctx, role: RoleId, fp: string, path: NoteA
     case 'dismiss':
       return go('dismiss_unadvanced_dispute', '분쟁 기각(선지급 전)',
         [ix.dismissUnadvancedDispute({ authority: me.publicKey, supplier: n.supplier, vesselKey: vk, fp: fpb, permitKey: n.permitKey })], [me]);
+    case 'debtor-key': {
+      // G-013: 매입 금융회사(심사 자리 1·2)가 자기 키로 발주 회사 지문을 만들어 넣는다. 업체 경로는 이 키를 읽지 않는다
+      const seat = ctx.role(role).attestorIndex;
+      if (kind !== 'attestor' || (seat !== 1 && seat !== 2)) fail(403, 'RoleNotAllowed', '발주 회사 지문은 매입 금융회사의 심사 담당(자리 1·2)이 넣습니다.', '심사 담당 1·2 역할로 바꾸세요.');
+      if (!c.debtorKeyByFinancier) failProgram(409, 'FeatureOff');
+      const row = ctx.store.note(fp);
+      const name = String(body.debtorName ?? row?.debtor_name ?? '').trim();
+      if (!name && !body.companyNo) fail(400, 'BadInput', '발주 회사 이름(debtorName)이나 사업자번호(companyNo)가 필요합니다.');
+      const companyNo = String(body.companyNo ?? ctx.store.debtorByName(name)?.company_no ?? `SYN-NAME|${normName(name)}`);
+      const key = groupKey(companyNo, ctx.keys.financierHmacKey());
+      const r = await go('set_debtor_key', `발주 회사 지문 넣기(매입 금융회사 키): ${name || '사업자번호로'}`,
+        [ix.setDebtorKey({ attestor: me.publicKey, fp: fpb, debtorKey: key })], [me]);
+      if (r.ok && row) ctx.store.upsertNote({ ...row, debtor_name: name || row.debtor_name, debtor_key: key.toString('hex') });
+      return r;
+    }
+    case 'consent-short': {
+      // G-018: 업체(채권 주인)가 "받은 돈이 이 금액 이상이면 감액 종결해도 된다"에 서명한다
+      needKind(ctx, role, ['supplier'], '감액 종결 동의');
+      if (!n.supplier.equals(me.publicKey)) failProgram(403, 'Unauthorized', { message: '다른 업체의 채권입니다.' });
+      const min = usd(body.minRepaidUsd, '최소 회수액');
+      return go('consent_settle_short', `감액 종결에 동의(받은 돈이 $${Number(min) / 1e6} 이상일 때)`,
+        [ix.consentSettleShort({ supplier: me.publicKey, fp: fpb, minRepaid: min })], [me]);
+    }
+    // ── 7회차 P2 심사 칸(추가 설정이 꺼져 있으면 프로그램이 FeatureOff 로 거절한다) ──
+    case 'question-doc': {
+      // G-003: 업체가 질문별 서류 해시를 붙인다. q 4 선적완료증명서, 5 발주서, 7 구매 약관, 0 양도 통지서
+      needKind(ctx, role, ['supplier'], '질문별 서류 붙이기');
+      if (!n.supplier.equals(me.publicKey)) failProgram(403, 'Unauthorized', { message: '다른 업체의 채권입니다.' });
+      const q = Number(body.q);
+      const sha = String(body.sha256 ?? '').toLowerCase();
+      if (![0, 4, 5, 7].includes(q) || !HEX64.test(sha)) fail(400, 'BadInput', 'q(0·4·5·7)와 sha256(64자 16진수)이 필요합니다.');
+      const names: Record<number, string> = { 0: '양도 통지서', 4: '④ 선적완료증명서 사본', 5: '⑤ 발주서', 7: '⑦ 구매 약관' };
+      return go('attach_question_doc', `${names[q]} 해시 첨부(sha256 ${sha.slice(0, 12)}…)`,
+        [ix.attachQuestionDoc({ supplier: me.publicKey, fp: fpb, q, hash: Buffer.from(sha, 'hex') })], [me]);
+    }
+    case 'attest-question': {
+      // G-003: 심사 담당의 질문별 대조 서명. 서명은 사람이 사본을 봤다는 기록이지 세관·발주자의 확인이 아니다
+      needKind(ctx, role, ['attestor', 'operator'], '질문별 대조 서명');
+      const q = Number(body.q);
+      if (![2, 3, 4, 5, 7].includes(q)) fail(400, 'BadInput', 'q(2·3·4·5·7)가 필요합니다.');
+      const labels: Record<number, string> = { 2: '② 허가 사본 대조 · 세관 확인 아님', 3: '③ 인수 확인 대조', 4: '④ 적재 완료: 선적완료증명서 사본 대조 · 세관 확인 아님', 5: '⑤ 발주서 대조', 7: '⑦ 양도 가능성: 구매 약관 확인 · 외부 양도는 모름' };
+      return go('attest_question', labels[q], [ix.attestQuestion({ attestor: me.publicKey, fp: fpb, q })], [me]);
+    }
+    case 'approve': {
+      // G-004: 매입 승인(두 사람). 금융회사 내부 결재는 따로다
+      needKind(ctx, role, ['attestor', 'operator'], '매입 승인');
+      const days = Number(body.validDays ?? 1);
+      if (!(days > 0)) fail(400, 'BadInput', 'validDays(유효 일수)가 0보다 커야 합니다.');
+      const validSecs = Math.round(days * ctx.secondsPerDay);
+      return go('approve_purchase', `매입 승인(유효 ${days}일, 두 사람. 금융회사 내부 결재는 따로)`,
+        [ix.approvePurchase({ attestor: me.publicKey, fp: fpb, validSecs })], [me]);
+    }
+    case 'revoke-approval':
+      // G-005: 관리자나 심사 담당 하나. 줄은 남는다
+      needKind(ctx, role, ['admin', 'attestor', 'operator'], '매입 승인 거두기');
+      return go('revoke_purchase_approval', '매입 승인 거두기(줄은 남습니다)', [ix.revokePurchaseApproval({ authority: me.publicKey, fp: fpb })], [me]);
+    case 'no-finance':
+      // G-009: 업체(채권 주인)나 관리자. 되돌리지 않는다
+      needKind(ctx, role, ['supplier', 'admin'], '금융 미사용 표시');
+      if (kind === 'supplier' && !n.supplier.equals(me.publicKey)) failProgram(403, 'Unauthorized', { message: '다른 업체의 채권입니다.' });
+      return go('mark_no_finance', '이 줄은 금융을 쓰지 않습니다(첫 거래 기록용)', [ix.markNoFinance({ authority: me.publicKey, fp: fpb })], [me]);
+    case 'hold': {
+      // G-007: 관리자. 1 입금 미배분, 2 보완 대기
+      needKind(ctx, role, ['admin'], '보류');
+      const k = Number(body.kind);
+      if (k !== 1 && k !== 2) fail(400, 'BadInput', 'kind(1 입금 미배분, 2 보완 대기)가 필요합니다.');
+      return go('set_hold', k === 1 ? '입금 미배분(송금 참조로 나눌 때까지)' : '보완 대기(정상 접수일이 없으면 지연을 세지 않습니다)',
+        [ix.setHold({ admin: me.publicKey, fp: fpb, kind: k })], [me]);
+    }
+    case 'clear-hold': {
+      needKind(ctx, role, ['admin'], '보류 풀기');
+      const due = body.newDueTs === undefined || body.newDueTs === null ? null : Math.floor(Number(body.newDueTs));
+      if (due !== null && !Number.isFinite(due)) fail(400, 'BadInput', 'newDueTs(새 만기, 초)가 숫자가 아닙니다.');
+      return go('clear_hold', due === null ? '보류 풀기' : `보류 풀기(새 만기 ${new Date(due * 1000).toISOString().slice(0, 10)})`,
+        [ix.clearHold({ admin: me.publicKey, fp: fpb, newDueTs: due })], [me]);
+    }
     case 'settle-short':
       return go('settle_short', '감액 종결', [ix.settleShort(closeArgs(me.publicKey))], [me]);
     case 'write-off':
@@ -340,6 +429,34 @@ export async function noteAction(ctx: Ctx, role: RoleId, fp: string, path: NoteA
       const charge = body.bankChargeUsd !== undefined ? usd(body.bankChargeUsd, '은행 수수료') : 0n;
       const ref = String(body.ref ?? `MANUAL|${fp}|${s.now}`);
       return repay(ctx, role, n, { amount, paidOn, remitRef: sha256(Buffer.from(ref)), bankCharge: charge, label: `상환 반영(수동) $${Number(amount) / 1e6}` });
+    }
+    // 7회차 P3(추가 설정에서만): 업체 되사기 대금(G-043·G-010), 업체 부채로 옮기기(G-017), 상각 뒤 회수(G-042)
+    case 'buyback': {
+      needKind(ctx, role, ['admin'], '되사기 대금 받기');
+      if (!supplierRole) fail(409, 'NoSupplierKey', '이 채권 업체의 시험 키가 서버에 없습니다.');
+      const sk = ctx.signer(supplierRole!.id);
+      const amount = usd(body.amountUsd ?? Number(n.lossSenior + n.lossJunior - n.recSenior - n.recJunior) / 1e6, '금액');
+      const ref = String(body.ref ?? `BUYBACK|${fp}|${s.now}`);
+      return go('receive_buyback', `되사기 대금 $${Number(amount) / 1e6}(후순위 → 선순위 손실을 채움. 업체 서명은 서버의 업체 시험 키로)`,
+        [ix.receiveBuyback({ supplier: sk.publicKey, admin: me.publicKey, fp: fpb, mint, supplierToken: ctx.usdAta(sk.publicKey), amount, refHash: sha256(Buffer.from(ref)) })], [sk, me]);
+    }
+    case 'book-debt':
+      needKind(ctx, role, ['admin'], '업체 부채로 옮기기');
+      return go('book_supplier_debt', '손실을 업체 부채로 옮기기(다음 선지급에서 뗌)', [ix.bookSupplierDebt({ admin: me.publicKey, supplier: n.supplier, fp: fpb })], [me]);
+    case 'recover': {
+      needKind(ctx, role, ['admin'], '상각 뒤 회수');
+      // 프로그램도 BadStatus 로 거절한다. 선지급하지 않은 채권은 채무자 그룹 계정이 없어 계정 오류가 먼저 나므로 서버에서 먼저 거른다
+      if (n.status !== ST.DEFAULTED) failProgram(422, 'BadStatus', { message: '상각한 채권에만 회수를 넣습니다.' });
+      const amount = usd(body.amountUsd ?? Number(n.face - n.repaid - n.debtorRecovered) / 1e6, '금액');
+      const paidOn = body.paidOn !== undefined ? Math.floor(Number(body.paidOn)) : s.now;
+      if (!Number.isFinite(paidOn)) fail(400, 'BadInput', 'paidOn(은행 입금일, 초)이 숫자가 아닙니다.');
+      const ref = String(body.ref ?? `RECOVER|${fp}|${paidOn}`);
+      const payerToken = ctx.usdAta(me.publicKey);
+      // 은행 입금은 repay 와 같이 시험 민트 발행으로 흉내 낸다
+      const ixs: TransactionInstruction[] = amount > 0n ? [createMintToCheckedInstruction(mint, payerToken, ctx.keys.admin.publicKey, amount, 6, [], TOKEN)] : [];
+      ixs.push(ix.recoverWrittenOff({ payer: me.publicKey, supplier: n.supplier, fp: fpb, group: n.groupKey, mint, payerToken, supplierToken: ctx.usdAta(n.supplier),
+        amount, paidOn, remitRef: sha256(Buffer.from(ref)) }));
+      return go('recover_written_off', `상각 뒤 회수 $${Number(amount) / 1e6}(선순위 → 후순위 → 유보금 차례로 채움)`, ixs, [me]);
     }
     default:
       return fail(404, 'NoSuchAction', `모르는 행동입니다: ${path}`);
@@ -515,6 +632,22 @@ export async function members(ctx: Ctx, role: RoleId, op: MemberOp) {
     default:
       return fail(400, 'BadInput', "op 는 'register' | 'setActive' | 'setInvestorApproved' 중 하나입니다.");
   }
+}
+
+/** 수수료 금고 인출(G-040, 추가 설정 feeRecipient 에서만). 받는 계좌는 설정에 적힌 수령인의 달러 계좌 */
+export async function withdrawFees(ctx: Ctx, role: RoleId, body: { amountUsd?: unknown } = {}) {
+  needKind(ctx, role, ['admin'], '수수료 금고 인출');
+  const me = ctx.signer(role);
+  const s = await ctx.chain.snapshot(0);
+  const c = s.config;
+  if (!c || !c.extSet || c.feeRecipient.equals(PublicKey.default)) fail(409, 'FeatureOff', '추가 설정에 수수료 수령인이 없습니다.');
+  const amount = usd(body.amountUsd, '금액');
+  const r = await run(ctx, {
+    role, action: 'withdraw_fees', label: `수수료 금고 인출 $${Number(amount) / 1e6}`,
+    ixs: [ix.withdrawFees({ admin: me.publicKey, mint: ctx.usdMint(), recipientToken: ctx.usdAta(c!.feeRecipient), amount })], signers: [me], subject: 'pool',
+  });
+  ctx.emit({ type: 'pool' });
+  return r;
 }
 
 export async function pause(ctx: Ctx, role: RoleId, paused: boolean) {

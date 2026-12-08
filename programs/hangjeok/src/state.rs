@@ -34,6 +34,10 @@ pub const ST_DEFAULTED: u8 = 5;
 pub const ST_CANCELLED: u8 = 6;
 
 /// 채권이 닫히는 네 가지 길
+/// 보류 종류(G-007)
+pub const HOLD_UNALLOCATED: u8 = 1;
+pub const HOLD_SUPPLEMENT: u8 = 2;
+
 pub const CLOSE_FULL: u8 = 0;
 pub const CLOSE_SHORT: u8 = 1;
 pub const CLOSE_WRITEOFF: u8 = 2;
@@ -148,6 +152,50 @@ pub struct Config {
     /// 연체로 표시된 뒤 들어온 상환 중 은행 입금일이 만기+유예 안이라 정상으로 센 건수(입금일 소급).
     /// 입금일은 매입 금융회사가 적어 넣는 값이라 이 수를 따로 세어 조회에 보인다
     pub backdated_repayments: u64,
+    /// 7회차 추가 설정(보충 기획 3.0절). `Params`를 늘리지 않으려고 맨 끝에 둔다(가운데 칸이 밀리면 해독기가 깨진다).
+    /// `init_config_ext`로 풀을 만들기 전에 한 번만 정하고, 부르지 않으면 모든 칸이 0이며 0은 이 칸이 생기기 전 동작이다
+    pub ext: ConfigExt,
+}
+
+/// 7회차 추가 설정. 모두 0(거짓)이면 이 칸이 생기기 전과 같게 돈다. 바꾸는 명령은 없다(설정값 바꾸기는 관리자도 못 한다).
+#[derive(AnchorSerialize, AnchorDeserialize, Clone, Copy, InitSpace, Debug, Default, PartialEq)]
+pub struct ConfigExt {
+    /// `init_config_ext`를 불렀는가(두 번째는 `ExtAlreadySet`)
+    pub set: bool,
+    /// G-006 서류 대조 자리 고정: 서류 대조·입금 확인에 서명할 수 있는 검증 키 자리(비트맵). 0이면 아무 자리. 관문 2 권장 0b110
+    pub doc_attestor_mask: u8,
+    /// G-011 실데이터 배포의 연체 표시 권한: 선지급한 채권의 연체 상태·점수는 관리자만 바꾼다(남은 연체 원금만 넣는다)
+    pub overdue_admin_only: bool,
+    /// G-013 발주 회사 지문은 매입 금융회사(검증 키 `set_debtor_key`)만 넣는다. 업체가 등록 때 적으면 `DebtorKeyBySupplier`
+    pub debtor_key_by_financier: bool,
+    /// G-018 감액 종결은 업체가 동의(`consent_settle_short`)한 최소 회수액 이상 들어왔을 때만
+    pub require_supplier_consent: bool,
+    /// G-023 선순위 예치도 연체 원금을 뺀 순자산(인출과 같은 값)으로 지분을 매긴다
+    pub deposit_at_exit_nav: bool,
+    /// G-046 확인된 채무자 앞 송장에는 수신인(소유자 명의 아님) 삭감을 붙이지 않는다. 기본 false(지금처럼 깎는다)
+    pub no_owner_haircut_if_confirmed: bool,
+    /// G-049 물러난 검증 키(`set_attestor`가 바꾼 옛 키). 가장 최근 6개만 남는 고리다. 여기 있는 키는 어느 자리에도 다시 올리지 못한다
+    pub retired_attestors: [Pubkey; 6],
+    // ── P2 심사 칸(G-001~G-009). 0·false면 지금 동작 ──
+    /// G-003: 질문별 대조 서명(`attach_question_doc`, `attest_question`). 켜면 옛 `verify_document`는 `FeatureOff`
+    pub per_question: bool,
+    /// G-001: 선지급·매입 승인이 ④ 적재 완료 정족수를 요구한다(서식이 [미]라 권장 끔). `per_question`이 있어야 켠다
+    pub require_q4: bool,
+    /// G-002: 선지급·매입 승인이 ⑦ 양도 가능성 정족수를 요구한다. `per_question`이 있어야 켠다
+    pub require_q7: bool,
+    /// G-004: 선지급이 매입 승인 정족수(`approve_purchase`)와 유효 기간을 요구한다
+    pub require_approval: bool,
+    /// G-005: 매입 승인 유효 기간의 상한(초). `require_approval`이면 0보다 커야 한다. 권장 3일
+    pub approval_max_secs: u32,
+    /// G-007: 보류 상한(초). 0이면 보류 명령(`set_hold`, `clear_hold`)을 쓰지 않는다. 권장 30일
+    pub hold_max_secs: u32,
+    // ── P3 돈의 길(G-010~G-042). 0·false·빈 키면 지금 동작 ──
+    /// G-022: 업체 유보금 상한(그 업체의 열린 채권 액면에 대한 bps). 0이면 상한 없음. 권장 500
+    pub supplier_hold_cap_bps: u16,
+    /// G-017: 업체 부채(`book_supplier_debt`)를 다음 선지급에서 뗀다
+    pub debt_offset: bool,
+    /// G-040: 수수료 금고 인출(`withdraw_fees`)을 받는 계좌의 주인. 빈 키면 인출하지 않는다
+    pub fee_recipient: Pubkey,
 }
 
 /// 채무자 그룹별 미상환 선지급 원금. 그룹 지문이 없는(확인되지 않은) 배들은 모두 '미확인' 그룹 하나로 묶인다.
@@ -165,6 +213,8 @@ pub struct Group {
     pub overdue_open: u32,
     pub defaults: u32,
     pub score: u16,
+    /// G-042: 상각 뒤 회수(`recover_written_off`)가 들어온 채권 수. 부도 수·점수는 그대로 둔다
+    pub recovered: u32,
 }
 
 /// 세관 적재허가 한 건. 허가서 한 장에 발주 회사가 다른 품목이 함께 적힐 수 있으므로,
@@ -221,6 +271,13 @@ pub struct SupplierReserve {
     pub bump: u8,
     /// 이 공급업체 채권으로 선지급했고 아직 돌아오지 않은 원금
     pub outstanding: u64,
+    // ── 7회차 P3(끝에 덧붙임) ──
+    /// G-017 업체 부채: 감액 종결·분쟁 인정으로 선순위·후순위가 진 손실 중 아직 돌아오지 않은 몫(`book_supplier_debt`).
+    /// `debt_senior`는 그중 선순위 몫(후순위 몫을 먼저 되돌리고 나중에 되돌린다)
+    pub debt: u64,
+    pub debt_senior: u64,
+    /// G-022 이 업체의 열린 채권 액면 합(등록 때 더하고 닫히거나 취소될 때 뺀다). 유보금 상한의 바탕
+    pub open_face: u64,
 }
 
 #[account]
@@ -359,6 +416,46 @@ pub struct Note {
     pub bank_charge: u64,
     /// 매입 금융회사가 넣은 상환 중 가장 늦은 은행 입금일. 전액 입금·감액 종결의 정상·지연과 수수료 기간은 이 날로 센다
     pub paid_on: i64,
-    /// 마지막으로 넣은 상환의 송금 참조 해시(은행 내역의 참조 번호를 해시한 값)
+    /// 마지막으로 넣은 상환의 송금 참조 해시(은행 내역의 참조 번호를 해시한 값). 금융을 쓰지 않은 채권은
+    /// 입금 확인 서명(`attest_paid_on`)이 적은 송금 참조 해시
     pub remit_ref: [u8; 32],
+    /// G-008 금융을 쓰지 않은 채권의 입금 확인 서명(`attest_paid_on`)이 적은 은행 입금일. 첫 서명이 정하고 다음 서명은 같아야 한다.
+    /// 0이면 입금일 없이 서명한 옛 경로(`attest_paid`, 업체 신고 시각으로 센다)이거나 서명 전이다
+    pub paid_votes_on: i64,
+    /// G-018 업체가 감액 종결에 동의한 최소 회수액(0이면 동의 없음)
+    pub short_consent: u64,
+    // ── 7회차 P2 심사 칸(끝에 덧붙임) ──
+    /// 질문 ①~⑦의 대조 서명 비트(번호가 곧 자리, 0번은 비움). ②③은 인수증 해시(`receipt_hash`)를 대조한다
+    pub q_votes: [u8; 8],
+    /// ⑤ 발주서 해시
+    pub po_hash: [u8; 32],
+    /// ④ 선(기)적완료증명서 또는 허가서 적재완료여부 칸 사본의 해시
+    pub loading_hash: [u8; 32],
+    /// ⑦ 구매 약관·양도 제한 확인 자료의 해시
+    pub terms_hash: [u8; 32],
+    /// 양도 통지서 해시(G-051). 대조 서명은 받지 않는다
+    pub notice_hash: [u8; 32],
+    /// 매입 승인 서명 비트와 유효 기한(G-004·005)
+    pub approve_votes: u8,
+    pub approve_until: i64,
+    /// 금융 미사용 표시(G-009). 되돌리지 않는다
+    pub no_finance: bool,
+    /// 보류 종류(G-007): 0 없음, 1 입금 미배분, 2 보완 대기. 보류를 둔 시각
+    pub hold: u8,
+    pub hold_since: i64,
+    // ── 7회차 P3 돈의 길(끝에 덧붙임) ──
+    /// G-043 손실 내역: 닫을 때 모자란 원금을 업체 유보금·공동 준비금(후순위)·선순위가 얼마씩 졌나
+    pub loss_reserve: u64,
+    pub loss_junior: u64,
+    pub loss_senior: u64,
+    /// 그 손실 중 되돌아온 돈의 합(되사기 대금 `receive_buyback`, 상각 뒤 회수 `recover_written_off`). 칸별로는
+    /// `rec_senior`·`rec_junior`와 나머지(업체 유보금 몫)
+    pub recovered: u64,
+    /// G-042 상각 뒤 채무자에게서 받은 돈의 합(손실을 다 채우고 남은 몫은 업체에 간다). 액면 − 받은 돈까지만 받는다
+    pub debtor_recovered: u64,
+    /// G-017 이 채권의 남은 손실을 업체 부채로 옮겼다(되사기 대금은 더 받지 않는다)
+    pub debt_booked: bool,
+    /// 되돌아온 돈 중 선순위·후순위 칸 몫. 되사기는 후순위부터, 상각 뒤 회수는 선순위부터 채우므로 칸별로 센다
+    pub rec_senior: u64,
+    pub rec_junior: u64,
 }

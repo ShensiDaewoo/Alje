@@ -5,9 +5,11 @@
 //   HJ_PORT=8787                HTTP 포트
 //   HJ_SECONDS_PER_DAY=3        시연 배속(하루 = 몇 초). 초기화 때만 쓰인다
 //   HJ_SEED_HISTORY=1           합성 과거 거래(등급을 A·B·C로 나누는 닫힌 채권)까지 넣는다
+//   HJ_CONFIG_EXT='{"debtorKeyByFinancier":true}'  7회차 추가 설정(ConfigExt). 원장을 새로 만들 때만(풀 전에) 한 번 넣는다. 없으면 모두 꺼짐
 import { existsSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import type { ConfigExt } from '@hangjeok/lib';
 
 export type Profile = 'dev' | 'test' | 'e2e';
 export type Ports = { rpc: number; faucet: number; gossip: number; dyn: [number, number]; http: number };
@@ -36,6 +38,8 @@ export interface AppConfig {
   webDist: string;
   sbfDir: string;
   solanaBin: string | null;
+  /** 7회차 추가 설정. null 이면 init_config_ext 를 부르지 않는다(모두 꺼짐, 지금까지와 같다) */
+  ext: Partial<ConfigExt> | null;
 }
 
 export function findSolanaBin(): string | null {
@@ -66,6 +70,7 @@ export function loadConfig(over: Partial<AppConfig> = {}): AppConfig {
     // 프로그램 바이트코드는 데이터 폴더와 상관없이 한 곳에 굽는다(시험 폴더마다 다시 굽지 않게)
     sbfDir: join(APP_ROOT, '.data', 'sbf'),
     solanaBin: findSolanaBin(),
+    ext: process.env.HJ_CONFIG_EXT ? JSON.parse(process.env.HJ_CONFIG_EXT) as Partial<ConfigExt> : null,
     ...over,
   };
 }

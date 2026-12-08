@@ -1,6 +1,7 @@
 // 역할별 시험 키. app/.data/keys/<역할>.json 에 둔다(저장소에 넣지 않는다). 처음 쓸 때 만든다.
 // 1단계(지금)는 서버가 이 키로 서명한다. 실제 운영 키가 아니다.
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { randomBytes } from 'node:crypto';
+import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { Keypair } from '@solana/web3.js';
 import type { RoleKind } from '../../shared/types.ts';
@@ -59,4 +60,17 @@ export class Keys {
   get att2() { return this.get('att2'); }
   /** 공개 역할(외부인)의 키 */
   get stranger() { return this.get('public'); }
+  /**
+   * G-013: 발주 회사 지문을 만드는 매입 금융회사의 HMAC 키(32바이트, hex). `.data/keys/financier-hmac.key`, 권한 0600.
+   * 추가 설정 `debtor_key_by_financier`가 켜진 원장에서 매입 금융회사 역할(심사 자리 1·2)의 경로만 읽는다.
+   * 업체 경로는 이 키를 읽지 않고, 업체는 지문을 받지 않는다. 처음 쓸 때 만든다(시험 키. 실제 운영 키가 아니다).
+   */
+  financierHmacKey(): Buffer {
+    const p = join(this.dir, 'financier-hmac.key');
+    if (!existsSync(p)) writeFileSync(p, randomBytes(32).toString('hex'), { mode: 0o600 });
+    chmodSync(p, 0o600);
+    const k = Buffer.from(readFileSync(p, 'utf8').trim(), 'hex');
+    if (k.length !== 32) throw new Error('financier-hmac.key 는 32바이트 hex 여야 한다');
+    return k;
+  }
 }

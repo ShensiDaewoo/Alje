@@ -154,7 +154,8 @@ export function createApp(cfg: AppConfig, opts: { log?: Log; seed?: boolean; ser
   route('POST', '/api/permits', async (r) => { notSeeding(); return ops.createPermit(ctx, r.role, r.body); });
   route('POST', '/api/notes', async (r) => { notSeeding(); return tx(await ops.registerNote(ctx, r.role, r.body)); });
   route('POST', '/api/notes/:fp/files', async (r) => { notSeeding(); return tx(await ops.attachFile(ctx, r.role, r.params.fp, r.body)); });
-  const ACTIONS: NoteActionPath[] = ['countersign', 'verify', 'advance', 'payment', 'attest-paid', 'overdue', 'dispute', 'resolve', 'cancel', 'dismiss', 'settle-short', 'write-off', 'repay'];
+  const ACTIONS: NoteActionPath[] = ['countersign', 'verify', 'advance', 'payment', 'attest-paid', 'overdue', 'dispute', 'resolve', 'cancel', 'dismiss', 'settle-short', 'write-off', 'repay', 'debtor-key', 'consent-short',
+    'question-doc', 'attest-question', 'approve', 'revoke-approval', 'no-finance', 'hold', 'clear-hold', 'buyback', 'book-debt', 'recover'];
   route('POST', '/api/notes/:fp/:action', async (r) => {
     notSeeding();
     const a = r.params.action as NoteActionPath;
@@ -170,6 +171,7 @@ export function createApp(cfg: AppConfig, opts: { log?: Log; seed?: boolean; ser
   }
   route('POST', '/api/suppliers/:pubkey/release-reserve', async (r) => { notSeeding(); return tx(await ops.releaseReserve(ctx, r.role, r.params.pubkey)); });
   route('POST', '/api/members', async (r) => { notSeeding(); return tx(await ops.members(ctx, r.role, r.body)); });
+  route('POST', '/api/admin/withdraw-fees', async (r) => { notSeeding(); return tx(await ops.withdrawFees(ctx, r.role, r.body ?? {})); });
   route('POST', '/api/admin/pause', async (r) => { notSeeding(); return tx(await ops.pause(ctx, r.role, Boolean(r.body?.paused))); });
   reviewRoutes(route, ctx, notSeeding); // 심사 점검표·허가 지문 맞추기·보완 요청·지표(체인 밖, review.ts)
   route('POST', '/api/demo/reset', async () => {

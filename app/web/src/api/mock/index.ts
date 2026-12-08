@@ -21,7 +21,11 @@ import { renderSamplePermit } from '../../lib/samplePermit';
 
 const DOC_LABEL: Record<SupplementDoc, string> = { permit: '적재허가서', receipt: '인수증', po: '발주서', invoice: '송장', debtor: '발주 회사 칸', other: '그 밖' };
 
-const PATH_TO_ACTION: Record<NoteActionPath, ActionId> = {
+// 'debtor-key'·'consent-short'(P1), 질문별 서명·매입 승인·금융 미사용·보류(P2), 되사기·업체 부채·상각 뒤 회수(P3)는 7회차 추가 설정 행동이라 오프라인 모의는 흉내 내지 않는다
+type ExtPath = 'debtor-key' | 'consent-short' | 'question-doc' | 'attest-question' | 'approve' | 'revoke-approval' | 'no-finance' | 'hold' | 'clear-hold' | 'buyback' | 'book-debt' | 'recover';
+const EXT_PATHS: readonly string[] = ['debtor-key', 'consent-short', 'question-doc', 'attest-question', 'approve', 'revoke-approval', 'no-finance', 'hold', 'clear-hold', 'buyback', 'book-debt', 'recover'];
+const isExtPath = (p: NoteActionPath): p is ExtPath => EXT_PATHS.includes(p);
+const PATH_TO_ACTION: Record<Exclude<NoteActionPath, ExtPath>, ActionId> = {
   countersign: 'countersign', verify: 'verifyDocument', advance: 'advance', payment: 'recordPayment', 'attest-paid': 'attestPaid',
   overdue: 'markOverdue', dispute: 'openDispute', resolve: 'resolveDispute', cancel: 'cancelUnadvanced', dismiss: 'dismissDispute',
   'settle-short': 'settleShort', 'write-off': 'writeOff', repay: 'repay',
@@ -297,6 +301,9 @@ export class MockApi implements Api {
       return this.write(() => this.c.repay(this.roleId, fp, amt, Number(body.paidOn ?? this.c.now()), chg), fp);
     }
     if (path === 'verify' && body.review && typeof body.review === 'object') return this.verifyWithReview(fp, body.review as ReviewInput);
+    if (isExtPath(path)) {
+      return Promise.resolve(this.offFail('FeatureOff', '오프라인 모의에서는 7회차 추가 설정의 명령을 흉내 내지 않습니다.', '실제 서버(HJ_CONFIG_EXT)로 보세요.'));
+    }
     return this.write(() => this.c.run(PATH_TO_ACTION[path], this.roleId, fp, body), fp);
   }
 

@@ -82,6 +82,25 @@ pub fn pda(seeds: &[&[u8]]) -> Pubkey {
     Pubkey::find_program_address(seeds, &hangjeok::ID).0
 }
 pub fn config_pda() -> Pubkey { pda(&[SEED_CONFIG]) }
+/// 이 프로그램의 프로그램 데이터 계정 주소(업그레이드 로더가 프로그램 ID 하나로 만드는 PDA, G-015)
+pub fn program_data_pda() -> Pubkey {
+    Pubkey::find_program_address(&[hangjeok::ID.as_ref()], &anchor_lang::solana_program::bpf_loader_upgradeable::ID).0
+}
+
+/// 업그레이드 로더의 프로그램 데이터 계정 머리(45바이트 중 권한까지)를 만든다. `authority`가 None이면 권한을 고정한 상태다.
+/// 시험 틀은 프로그램을 업그레이드 로더로 올리지 않으므로(네이티브 builtin, 바이트코드는 옛 로더) 이 계정을 직접 넣는다.
+pub fn program_data_bytes(authority: Option<Pubkey>) -> Vec<u8> {
+    let mut d = vec![3u8, 0, 0, 0]; // UpgradeableLoaderState::ProgramData
+    d.extend_from_slice(&0u64.to_le_bytes()); // slot
+    match authority {
+        Some(a) => {
+            d.push(1);
+            d.extend_from_slice(a.as_ref());
+        }
+        None => d.push(0),
+    }
+    d
+}
 pub fn vault_pda() -> Pubkey { pda(&[SEED_VAULT]) }
 pub fn reserve_pda() -> Pubkey { pda(&[SEED_RESERVE]) }
 pub fn fee_pda() -> Pubkey { pda(&[SEED_FEE]) }
@@ -206,6 +225,9 @@ impl Env {
         let mint = Keypair::new();
         let mut e = Env { ctx, admin, att, mint, now: T0 };
         e.set_time(T0).await;
+        // 업그레이드 권한은 관리자 키(배포한 키가 곧 초기화하는 키, G-015)
+        let admin_pk = e.admin.pubkey();
+        e.put_account(program_data_pda(), program_data_bytes(Some(admin_pk)), anchor_lang::solana_program::bpf_loader_upgradeable::ID);
         let payer = e.ctx.payer.pubkey();
         let mut fund = vec![e.admin.pubkey()];
         fund.extend(e.att.iter().map(|k| k.pubkey()));
@@ -246,7 +268,13 @@ impl Env {
         let admin = self.admin.insecure_clone();
         let attestors = [self.att[0].pubkey(), self.att[1].pubkey(), self.att[2].pubkey()];
         let ix = ix(
-            hangjeok::accounts::Initialize { admin: admin.pubkey(), config: config_pda(), mint, system_program: anchor_lang::system_program::ID },
+            hangjeok::accounts::Initialize {
+                admin: admin.pubkey(),
+                config: config_pda(),
+                mint,
+                system_program: anchor_lang::system_program::ID,
+                program_data: program_data_pda(),
+            },
             hangjeok::instruction::Initialize { attestors, threshold: 2, port_code: *b"KRPUS", params: p },
         );
         self.send(&[ix], &[&admin]).await
@@ -314,6 +342,12 @@ impl Env {
     pub async fn load<T: AccountDeserialize>(&mut self, k: Pubkey) -> T {
         let d = self.data(k).await;
         T::try_deserialize(&mut &d[..]).unwrap()
+    }
+
+    /// 계정을 통째로 넣는다(시험 틀이 만들 수 없는 계정: 업그레이드 로더의 프로그램 데이터 계정 등).
+    pub fn put_account(&mut self, k: Pubkey, data: Vec<u8>, owner: Pubkey) {
+        let acc = solana_account::Account { lamports: 1_000_000_000, data, owner: owner.to_bytes().into(), executable: false, rent_epoch: 0 };
+        self.ctx.set_account(&k, &solana_account::AccountSharedData::from(acc));
     }
 
     /// 계정 값을 직접 바꿔 쓴다. 지금 규칙으로는 만들 수 없는 옛 상태(규칙이 생기기 전에 기록된 채권 등)를 흉내 낼 때만 쓴다.
@@ -1148,5 +1182,227 @@ impl Env {
         self.port_call(0, imo, arrival).await.unwrap();
         self.port_call(1, imo, arrival).await.unwrap();
         arrival
+    }
+}
+
+// ───────────── 7회차 추가 설정(P1) ─────────────
+
+impl Env {
+    /// 설정 → 추가 설정 → 풀 순서로 만든 상태.
+    pub async fn with_ext(p: Params, ext: ConfigExt) -> Self {
+        let mut e = Self::bare().await;
+        e.initialize(p).await.unwrap();
+        e.init_config_ext(ext).await.unwrap();
+        e.init_pool().await.unwrap();
+        e
+    }
+
+    pub async fn init_config_ext(&mut self, ext: ConfigExt) -> TxResult {
+        let admin = self.admin.insecure_clone();
+        self.init_config_ext_by(&admin, ext).await
+    }
+
+    pub async fn init_config_ext_by(&mut self, who: &Keypair, ext: ConfigExt) -> TxResult {
+        self.admin_ix(who, hangjeok::instruction::InitConfigExt { ext }).await
+    }
+
+    /// 검증 키 한 곳이 발주 회사 지문을 넣는다(G-013).
+    pub async fn set_debtor_key(&mut self, who: &Keypair, n: u8, debtor_key: [u8; 32]) -> TxResult {
+        let i = ix(
+            hangjeok::accounts::VerifyDocument { attestor: who.pubkey(), config: config_pda(), note: note_pda(&fp(n)) },
+            hangjeok::instruction::SetDebtorKey { debtor_key },
+        );
+        self.send(&[i], &[who]).await
+    }
+
+    /// 검증 키 한 곳이 은행 입금일을 적어 입금 확인에 서명한다(G-008). 배를 넘기면 그 배 계정을 끝에 붙인다.
+    pub async fn attest_paid_on(&mut self, who: usize, n: u8, paid_on: i64, remit_ref: [u8; 32], vessel: Option<u32>) -> TxResult {
+        let a = self.att[who].insecure_clone();
+        let f = fp(n);
+        let nt = self.note_fp(f).await;
+        let mut i = ix(
+            hangjeok::accounts::AttestPaid {
+                attestor: a.pubkey(),
+                config: config_pda(),
+                note: note_pda(&f),
+                pair: pair_pda(&nt.supplier, &nt.group_key),
+            },
+            hangjeok::instruction::AttestPaidOn { paid_on, remit_ref },
+        );
+        if let Some(imo) = vessel {
+            i.accounts.push(AccountMeta::new(vessel_pda(imo), false));
+        }
+        self.send(&[i], &[&a]).await
+    }
+
+    /// 업체가 감액 종결에 동의한다(G-018).
+    pub async fn consent_settle_short(&mut self, who: &Keypair, n: u8, min_repaid: u64) -> TxResult {
+        let i = ix(
+            hangjeok::accounts::ConsentSettleShort { supplier: who.pubkey(), config: config_pda(), note: note_pda(&fp(n)) },
+            hangjeok::instruction::ConsentSettleShort { min_repaid },
+        );
+        self.send(&[i], &[who]).await
+    }
+}
+
+// ───────────── 7회차 P2 심사 칸 ─────────────
+
+impl Env {
+    /// 업체가 질문별 서류 해시를 붙인다(G-003). q 0은 양도 통지서.
+    pub async fn attach_question_doc(&mut self, who: &Keypair, n: u8, q: u8, hash: [u8; 32]) -> TxResult {
+        let i = ix(
+            hangjeok::accounts::ConsentSettleShort { supplier: who.pubkey(), config: config_pda(), note: note_pda(&fp(n)) },
+            hangjeok::instruction::AttachQuestionDoc { q, hash },
+        );
+        self.send(&[i], &[who]).await
+    }
+
+    /// 검증 키 자리 `who`가 질문 하나에 대조 서명한다(G-003).
+    pub async fn attest_question(&mut self, who: usize, n: u8, q: u8) -> TxResult {
+        let a = self.att[who].insecure_clone();
+        let i = ix(
+            hangjeok::accounts::VerifyDocument { attestor: a.pubkey(), config: config_pda(), note: note_pda(&fp(n)) },
+            hangjeok::instruction::AttestQuestion { q },
+        );
+        self.send(&[i], &[&a]).await
+    }
+
+    /// 검증 키 자리 `who`가 매입 승인에 서명한다(G-004).
+    pub async fn approve_purchase(&mut self, who: usize, n: u8, valid_secs: u32) -> TxResult {
+        let a = self.att[who].insecure_clone();
+        let i = ix(
+            hangjeok::accounts::VerifyDocument { attestor: a.pubkey(), config: config_pda(), note: note_pda(&fp(n)) },
+            hangjeok::instruction::ApprovePurchase { valid_secs },
+        );
+        self.send(&[i], &[&a]).await
+    }
+
+    async fn note_by_key(&mut self, who: &Keypair, n: u8, data: impl InstructionData) -> TxResult {
+        let i = ix(hangjeok::accounts::NoteByKey { authority: who.pubkey(), config: config_pda(), note: note_pda(&fp(n)) }, data);
+        self.send(&[i], &[who]).await
+    }
+
+    pub async fn revoke_approval(&mut self, who: &Keypair, n: u8) -> TxResult {
+        self.note_by_key(who, n, hangjeok::instruction::RevokePurchaseApproval {}).await
+    }
+
+    pub async fn mark_no_finance(&mut self, who: &Keypair, n: u8) -> TxResult {
+        self.note_by_key(who, n, hangjeok::instruction::MarkNoFinance {}).await
+    }
+
+    pub async fn set_hold(&mut self, who: &Keypair, n: u8, kind: u8) -> TxResult {
+        self.note_by_key(who, n, hangjeok::instruction::SetHold { kind }).await
+    }
+
+    pub async fn clear_hold(&mut self, who: &Keypair, n: u8, new_due_ts: Option<i64>) -> TxResult {
+        self.note_by_key(who, n, hangjeok::instruction::ClearHold { new_due_ts }).await
+    }
+}
+
+// ───────────── 7회차 P3 돈의 길 ─────────────
+
+impl Env {
+    /// 선지급. 준비금 금고를 쓰기 가능으로 넘긴다(업체 부채 상계의 후순위 몫이 그리로 간다, G-017).
+    pub async fn advance_rw(&mut self, sup: &Keypair, sup_token: &Pubkey, n: u8, imo: u32) -> TxResult {
+        let g = self.debtor_group_fp(fp(n), imo).await;
+        let mut i = ix2(
+            hangjeok::accounts::Advance {
+                supplier: sup.pubkey(),
+                member: member_pda(&sup.pubkey()),
+                config: config_pda(),
+                vessel: vessel_pda(imo),
+                note: note_pda(&fp(n)),
+                supplier_reserve: sres_pda(&sup.pubkey()),
+                group: group_pda(&g),
+                pair: pair_pda(&sup.pubkey(), &g),
+                mint: self.mint.pubkey(),
+                vault: vault_pda(),
+                reserve_vault: reserve_pda(),
+                supplier_token: *sup_token,
+                token_program: token_program(),
+                system_program: anchor_lang::system_program::ID,
+            },
+            hangjeok::instruction::Advance {},
+        );
+        for m in i.accounts.iter_mut() {
+            if m.pubkey == reserve_pda() {
+                m.is_writable = true;
+            }
+        }
+        self.send(&[i], &[sup]).await
+    }
+
+    /// 되사기 대금(G-010): 업체와 `admin`이 함께 서명한다.
+    pub async fn receive_buyback(&mut self, sup: &Keypair, sup_token: &Pubkey, admin: &Keypair, n: u8, amount: u64) -> TxResult {
+        let i = ix2(
+            hangjeok::accounts::ReceiveBuyback {
+                supplier: sup.pubkey(),
+                admin: admin.pubkey(),
+                config: config_pda(),
+                note: note_pda(&fp(n)),
+                supplier_reserve: sres_pda(&sup.pubkey()),
+                mint: self.mint.pubkey(),
+                supplier_token: *sup_token,
+                vault: vault_pda(),
+                reserve_vault: reserve_pda(),
+                token_program: token_program(),
+            },
+            hangjeok::instruction::ReceiveBuyback { amount, ref_hash: [8; 32] },
+        );
+        self.send(&[i], &[sup, admin]).await
+    }
+
+    /// 업체 부채로 옮기기(G-017).
+    pub async fn book_supplier_debt(&mut self, who: &Keypair, n: u8) -> TxResult {
+        let nt = self.note(n).await;
+        let i = ix(
+            hangjeok::accounts::BookSupplierDebt {
+                admin: who.pubkey(),
+                config: config_pda(),
+                note: note_pda(&fp(n)),
+                supplier_reserve: sres_pda(&nt.supplier),
+            },
+            hangjeok::instruction::BookSupplierDebt {},
+        );
+        self.send(&[i], &[who]).await
+    }
+
+    /// 수수료 금고 인출(G-040).
+    pub async fn withdraw_fees(&mut self, who: &Keypair, to: &Pubkey, amount: u64) -> TxResult {
+        let i = ix(
+            hangjeok::accounts::WithdrawFees {
+                admin: who.pubkey(),
+                config: config_pda(),
+                mint: self.mint.pubkey(),
+                fee_vault: fee_pda(),
+                recipient_token: *to,
+                token_program: token_program(),
+            },
+            hangjeok::instruction::WithdrawFees { amount },
+        );
+        self.send(&[i], &[who]).await
+    }
+
+    /// 상각 뒤 회수(G-042). 입금일은 지금.
+    pub async fn recover_written_off(&mut self, payer: &Keypair, payer_token: &Pubkey, sup_token: &Pubkey, n: u8, amount: u64) -> TxResult {
+        let nt = self.note(n).await;
+        let paid_on = self.now;
+        let i = ix2(
+            hangjeok::accounts::RecoverWrittenOff {
+                payer: payer.pubkey(),
+                config: config_pda(),
+                note: note_pda(&fp(n)),
+                supplier_reserve: sres_pda(&nt.supplier),
+                group: group_pda(&nt.group_key),
+                mint: self.mint.pubkey(),
+                payer_token: *payer_token,
+                vault: vault_pda(),
+                reserve_vault: reserve_pda(),
+                supplier_token: *sup_token,
+                token_program: token_program(),
+            },
+            hangjeok::instruction::RecoverWrittenOff { amount, paid_on, remit_ref: [6; 32] },
+        );
+        self.send(&[i], &[payer]).await
     }
 }

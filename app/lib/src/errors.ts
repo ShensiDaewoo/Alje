@@ -57,6 +57,23 @@ export const HINTS: Record<string, string> = {
   MintExtensionNotAllowed: '이체 수수료·이체 훅·영구 위임·기본 동결 확장이 없는 달러 민트를 쓰세요.',
   LastSharesHoldRecovery: '마지막 지분은 한 단위 이상 남기세요. 연체 원금이 회수되면 그 몫이 돌아옵니다.',
   JuniorDeficit: '먼저 연체 원금을 상각하거나 회수해 공동 준비금보다 작게 만든 뒤 후순위 예치를 받으세요.',
+  ExtAlreadySet: '추가 설정은 풀을 만들기 전에 한 번만 정합니다. 바꾸려면 새로 배포해 처음부터 정하세요.',
+  FeatureOff: '이 배포의 추가 설정에서 꺼져 있는 명령입니다. 설정 화면의 추가 설정을 확인하세요.',
+  SeatNotAllowed: '서류 대조·입금 확인은 정해진 심사 담당 자리(보통 자리 1·2)의 키로 서명하세요.',
+  AttestorRetired: '물러난 검증 키는 다시 올리지 못합니다. 새 키를 만들어 그 자리에 올리세요.',
+  PaidOnMismatch: '먼저 들어온 입금 확인 서명과 같은 은행 입금일·송금 참조로 서명하세요(입금일 없는 서명과 섞지 않습니다).',
+  SupplierConsentMissing: '업체가 감액 종결에 동의해야 합니다(업체 채권 화면). 들어온 돈이 동의한 최소 회수액 이상인지 확인하세요.',
+  DebtorKeyBySupplier: '발주 회사 지문은 비워서 등록하세요. 매입 금융회사의 심사 담당이 지문을 넣습니다.',
+  NotUpgradeAuthority: '초기화는 프로그램을 배포한(업그레이드 권한을 쥔) 키로 합니다. 검증기를 지우고 다시 띄우세요(npm run reset).',
+  QuestionUnconfirmed: '④ 적재 완료나 ⑦ 양도 가능성의 대조 서명이 두 사람에 못 미칩니다. 심사 화면에서 그 질문의 서류를 대조하세요.',
+  PurchaseNotApproved: '매입 승인 서명이 두 사람에 못 미칩니다. 심사 담당 두 사람이 매입 승인에 서명해야 선지급합니다.',
+  ApprovalExpired: '매입 승인의 유효 기간이 지났습니다. 다시 승인받으세요.',
+  MarkedNoFinance: '금융을 쓰지 않는다고 표시한 줄입니다. 금융을 쓰려면 취소하고 다시 올리세요.',
+  OnHold: '보류 중인 채권입니다(입금 미배분 또는 보완 대기). 매입 금융회사가 보류를 풀어야 합니다.',
+  NotOnHold: '보류 중인 채권이 아닙니다.',
+  BuybackExceedsLoss: '되사기 대금은 그 채권에서 선순위·후순위가 진 손실 중 남은 몫까지만 받습니다. 금액을 줄이세요.',
+  NothingToRecover: '되돌릴 손실이나 받을 돈이 남지 않았습니다.',
+  FeeRecipientMismatch: '수수료는 설정에 정한 수령인의 계좌로만 보냅니다.',
 };
 export const GENERIC_HINT = '프로그램이 이 거래를 받지 않았습니다. 오류 이름과 로그를 확인하세요.';
 

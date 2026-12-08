@@ -9,7 +9,7 @@
   - 앱 서버가 로컬 검증기를 띄우거나 이미 떠 있는 검증기에 붙는다.
   - 역할마다 시험 키를 만들어 `app/.data/keys/`에 둔다. 이 폴더는 저장소에 넣지 않는다.
   - 화면에서 역할을 고르면 서버가 그 역할의 키로 서명한다. 화면 맨 위에 "시연: 서버가 역할별 시험 키로 서명한다"를 늘 보인다.
-- **2단계(구현, 모의 지갑·대역 키로만 시험): 지갑 서명 모드.** 서버가 거래를 만들고 서버 수수료 키로 먼저 서명해 돌려주면, 화면이 Wallet Standard 지갑에 서명을 맡기고 서버가 내용이 같은지 본 뒤 보낸다(`app/README.md` 「지갑 서명 모드」). 실제 지갑 앱으로는 시험하지 않았다. 앱은 로컬 검증기에서만 돈다. 개발망에는 프로그램만 올렸고(`runs/devnet-deploy-2026-12-08.txt`) 앱을 개발망에 붙이는 것은 팀 승인 뒤에 한다.
+- **2단계(구현, 모의 지갑·대역 키로만 시험): 지갑 서명 모드.** 서버가 거래를 만들고 서버 수수료 키로 먼저 서명해 돌려주면, 화면이 Wallet Standard 지갑에 서명을 맡기고 서버가 내용이 같은지 본 뒤 보낸다(`app/README.md` 「지갑 서명 모드」). 실제 지갑 앱으로는 시험하지 않았다. 앱은 로컬 검증기에서만 돈다. 개발망에는 7회차 전의 프로그램 빌드만 올렸고(`runs/devnet-deploy-2026-12-08.txt`) 앱을 개발망에 붙이는 것은 팀 승인 뒤에 한다.
 - **선장 패스키 물품 인수 확인(구현, 체인 밖 검증).** 서버가 WebAuthn P-256 서명을 검증하고 해시 셋을 남긴다. 브라우저 가상 인증기로만 시험했다. 프로그램이 검증하는 쪽은 설계다(`docs/passkey-onchain-spec.md`).
 - **원본 파일은 서버 밖으로 나가지 않는다.** 체인에는 해시와 지문만 올라간다.
   - 허가서 사진은 화면에서 주민등록번호·주소 칸을 가린 뒤에만 올린다(기획 3.1).
@@ -24,7 +24,7 @@
 ```
 app/
   shared/types.ts     서버–화면 계약(이 문서 3절)
-  lib/                프로그램 클라이언트: 명령 35개 인코더, PDA, 계정 해독, 오류 52개 표(errors.rs에서 생성), 지문(HMAC) — flow.mjs에서 뽑아 정리
+  lib/                프로그램 클라이언트: 명령 50개 인코더, PDA, 계정 해독, 오류 69개 표(errors.rs에서 생성), 지문(HMAC) — flow.mjs에서 뽑아 정리
   server/             Node 22 + TypeScript(tsx로 실행). HTTP API, 검증기 관리, 체인 밖 저장소(node:sqlite), 파이썬 도구 호출
   web/                React + Vite + TypeScript. 역할별 화면
   e2e/                Playwright 라이브러리 + node:test. 로컬 검증기를 띄워 화면 시험 15개 묶음을 실제로 돈다
@@ -57,7 +57,11 @@ app/
 | POST | /api/notes/:fp/verify | 심사 담당 | `verify_document`(서류 대조, 채무자 확정). `review`(원본 허가번호·선박 번호·점검표)를 받아 허가 지문이 다르거나 보완 요청이 열려 있으면 409 |
 | POST | /api/notes/:fp/advance | 매입 금융회사 | `advance`(프로그램이 요구하는 업체 서명은 서버의 업체 시험 키로) |
 | POST | /api/notes/:fp/payment | 업체 | `record_payment`(금융 없는 채권의 수금 신고) |
-| POST | /api/notes/:fp/attest-paid | 심사 담당 | `attest_paid` |
+| POST | /api/notes/:fp/attest-paid | 심사 담당 | `attest_paid`. 본문에 `paidOn`(은행 입금일)이 있으면 `attest_paid_on` |
+| POST | /api/notes/:fp/debtor-key | 심사 담당(자리 1·2) | `set_debtor_key`(추가 설정 `debtor_key_by_financier`에서만). 매입 금융회사 키 `.data/keys/financier-hmac.key`(0600)로 발주 회사 지문을 만든다 |
+| POST | /api/notes/:fp/consent-short | 업체 | `consent_settle_short`(추가 설정 `require_supplier_consent`에서만) |
+| POST | /api/notes/:fp/question-doc · /attest-question · /approve · /revoke-approval · /no-finance · /hold · /clear-hold | 명령의 서명자대로(업체, 서류 대조 자리, 매입 금융회사) | 7회차 P2: `attach_question_doc` · `attest_question` · `approve_purchase` · `revoke_purchase_approval` · `mark_no_finance` · `set_hold` · `clear_hold`(켜지 않은 칸은 `FeatureOff`). 화면은 없다 |
+| POST | /api/notes/:fp/buyback · /book-debt · /recover | 매입 금융회사 | 7회차 P3: `receive_buyback`(업체 서명은 서버의 업체 시험 키로) · `book_supplier_debt`(추가 설정 `debt_offset`에서만) · `recover_written_off`(은행 입금은 시험 민트 발행으로 흉내). 화면은 없다 |
 | POST | /api/notes/:fp/overdue | 누구나(조건) | `mark_overdue` |
 | POST | /api/notes/:fp/dispute | 심사 담당 | `open_dispute` |
 | POST | /api/notes/:fp/resolve · /cancel · /dismiss | 매입 금융회사 | `resolve_dispute` · `cancel_unadvanced` · `dismiss_unadvanced_dispute` |
@@ -85,6 +89,7 @@ app/
 | POST | /api/suppliers/:pubkey/release-reserve | 매입 금융회사·그 업체 | `release_supplier_reserve` |
 | POST | /api/members | 매입 금융회사 | `register_member` · `set_member_active` · `set_investor_approved` |
 | POST | /api/admin/pause | 매입 금융회사 | `set_paused` |
+| POST | /api/admin/withdraw-fees | 매입 금융회사 | `withdraw_fees`(추가 설정 `fee_recipient`에서만, 그 수령인의 달러 계좌로) |
 | GET | /api/review/metrics | 누구나 | 심사 운영 지표(체인 밖) |
 | POST | /api/review/:fp/permit-check · /checks | 심사 담당 | 허가 지문 다시 맞추기, 점검표(②③⑤⑦·외부 양도) 저장(체인 밖) |
 | POST | /api/review/:fp/supplements · /supplements/:id/answer | 심사 담당 · 업체 | 보완 요청과 업체 회신(체인 밖) |
@@ -163,10 +168,10 @@ app/
 - 공용 등록부 시연은 `registry.so` 를 검증기에 함께 올릴 때만 돈다. 선지급과 연결 안 됨.
 - 실제 기록 한 줄은 체류 시간만 낸다. 날짜·선석·선명·대리점은 내보내지 않는다.
 - demo/reset 과 `demo/scene` 의 `fresh` 는 서버가 띄운 검증기일 때만 된다.
-- 클라이언트(`app/lib`)는 명령 35개(`write_down_worthless` 포함)와 오류 52개, 공용 등록부 명령을 덮는다. 오류 표는 `errors.rs` 에서 만든다(`npm run gen`).
+- 클라이언트(`app/lib`)는 명령 50개(`write_down_worthless`와 7회차 추가 설정 명령 열다섯 포함)와 오류 69개, 공용 등록부 명령을 덮는다. 오류 표는 `errors.rs` 에서 만든다(`npm run gen`).
 - 체인 밖 기록(`records.ts`): 점수 이력, 고객확인·그룹 근거, 감액 종결 업체 동의, 등록 연체정보, 다섯 이름(은행 대조 줄에 "지급 대리인 확인"), 선장 이름 지우기, 서류 첫 열람, ⑥ 해시 대조, 채무자 여섯 경우, 수납 계좌 조회 동의, 송장 판본(체인 상태와 감사 줄에서 읽어 엮음), 측정 세 지표. 프로그램은 이 칸을 읽지 않는다. 회원 등록 때 합성 업체의 사업자등록번호 해시를 `id_hash` 로 넣는다.
 - 합성 자료(`HJ_SEED_HISTORY=1`) 끝에 합성선 S-07 재입항으로 입항 경보 한 건을 만든다(`seedAlert.ts`). 실제 배 V-01 에는 넣지 않는다.
-- 시험: lib 단위 85개, API 51개(실제 검증기. `api` 7, `bundles` 7, `gate1` 6, `records` 15, `s3-public` 4, `scene` 1, `signing` 5, `sources` 6).
+- 시험: lib 단위 105개, API 55개(실제 검증기. `api` 7, `bundles` 7, `gate1` 6, `records` 15, `s3-public` 4, `scene` 1, `signing` 5, `sources` 6, `ext-p1` 4: P1 둘, P2 하나, P3 하나).
 - 지갑 서명 모드(`server/src/walletTx.ts`, `walletScope.ts`): 지갑 모드 요청은 AsyncLocalStorage 로 고른 역할의 서명자를 지갑 자리로 바꾸고, `Chain.send` 가 거래를 보내는 대신 수수료 키로 먼저 서명한 거래를 202 로 돌려준다. 기존 명령 코드(`ops.ts`)는 그대로다. `/api/tx/submit` 은 메시지가 같은지 보고(`TxMismatch`) 지갑 서명만 옮겨 붙인다.
 - 선장 패스키(`server/src/passkey.ts`): 등록·인수 확인을 `@simplewebauthn/server` 로 검증, 도전값 한 번 쓰기, 같은 확인 응답 거절. 사전 컴파일 명령은 `lib/src/secp256r1.ts`.
 - 남은 것: 실제 지갑 앱으로 시험하기, 패스키 서명의 프로그램 검증(설계).

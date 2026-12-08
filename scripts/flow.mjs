@@ -50,6 +50,8 @@ const MEMBER_KEY = Buffer.from('hangjeok-demo-member-key');
 const vesselKey = (imo) => createHmac('sha256', MEMBER_KEY).update(`VESSEL|${imo}`).digest();
 
 const CONFIG = pda(Buffer.from('config'));
+// 이 프로그램의 프로그램 데이터 계정(업그레이드 로더의 PDA). 초기화는 그 업그레이드 권한자만 한다(G-015)
+const PROGRAM_DATA = PublicKey.findProgramAddressSync([PROGRAM_ID.toBuffer()], new PublicKey('BPFLoaderUpgradeab1e11111111111111111111111'))[0];
 const VAULT = pda(Buffer.from('vault'));
 const RESERVE = pda(Buffer.from('reserve'));
 const FEE = pda(Buffer.from('fee'));
@@ -194,7 +196,7 @@ const min = (a, b) => (a < b ? a : b);
 // ───────────── 명령 ─────────────
 const I = {
   initialize: (admin, mint, attestors, p) => ix('initialize',
-    [acc(admin, true, true), acc(CONFIG, true), acc(mint), acc(SystemProgram.programId)],
+    [acc(admin, true, true), acc(CONFIG, true), acc(mint), acc(SystemProgram.programId), acc(PROGRAM_DATA)],
     ...attestors.map(pk), u8(2), Buffer.from('KRPUS'),
     u32(p.minTenor), u32(p.maxTenor), u32(p.grace), u32(p.writeoff), u32(p.screeningMaxAge), u32(p.maxStay), u32(p.registerWindow),
     u16(p.protocolFeeShareBps), u16(p.reserveBps), u16(p.vesselCapBps), u16(p.docOnlyHaircutBps),
@@ -344,6 +346,9 @@ async function main() {
     }
   } else {
     [admin, a0, a1, a2] = Array.from({ length: 4 }, () => Keypair.generate());
+    // 관리자는 프로그램의 업그레이드 권한자여야 초기화한다(G-015). scripts/local.sh 는 배포한 키를 ADMIN_KEYPAIR 로 넘긴다
+    if (process.env.ADMIN_KEYPAIR) admin = loadKey(process.env.ADMIN_KEYPAIR);
+    else console.log('ADMIN_KEYPAIR 가 없다: 새 관리자 키는 업그레이드 권한자가 아니라 초기화가 NotUpgradeAuthority 로 거절된다');
   }
   const [investor, supplier, supplier2, master, stranger, junior] = Array.from({ length: 6 }, () => Keypair.generate());
 
