@@ -47,7 +47,7 @@ export function SupplierDashboard() {
                   ) : (
                     <ul className="rows">
                       {todo.slice(0, 5).map((n) => (
-                        <li key={n.fp}><Link href={`/notes/${n.fp}`} className="rowlink"><span className="grow"><b><VName label={n.vessel.label} /> 줄 {n.line}</b><span className="muted small" style={{ display: 'block' }}>{nextStepText(n)}</span></span><b className="num">{usd(n.face)}</b><Chev /></Link></li>
+                        <li key={n.fp}><Link href={`/notes/${n.fp}`} className="rowlink"><span className="grow"><b><VName label={n.vessel.label} /> 송장 {n.line}</b><span className="muted small" style={{ display: 'block' }}>{nextStepText(n)}</span></span><b className="num">{usd(n.face)}</b><Chev /></Link></li>
                       ))}
                     </ul>
                   )}
@@ -82,7 +82,7 @@ export function SupplierDashboard() {
                   ) : (
                     <ul className="rows">
                       {todo.slice(0, 5).map((n) => (
-                        <li key={n.fp}><Link href={`/notes/${n.fp}`} className="rowlink"><span className="grow"><b><VName label={n.vessel.label} /> 줄 {n.line}</b><span className="muted small" style={{ display: 'block' }}>{nextStepText(n)}</span></span><b className="num">{usd(n.face)}</b><Chev /></Link></li>
+                        <li key={n.fp}><Link href={`/notes/${n.fp}`} className="rowlink"><span className="grow"><b><VName label={n.vessel.label} /> 송장 {n.line}</b><span className="muted small" style={{ display: 'block' }}>{nextStepText(n)}</span></span><b className="num">{usd(n.face)}</b><Chev /></Link></li>
                       ))}
                     </ul>
                   )}
@@ -94,7 +94,7 @@ export function SupplierDashboard() {
                   {waiting.length === 0 ? <p className="muted">기다리는 채권이 없습니다.</p> : (
                     <ul className="rows wait">
                       {waiting.slice(0, 5).map((n) => (
-                        <li key={n.fp}><Link href={`/notes/${n.fp}`} className="rowlink"><b className="w-name"><VName label={n.vessel.label} /> 줄 {n.line}</b><span className="w-st muted">{waitText(n)}</span><b className="num w-amt">{usd(n.face)}</b><Chev /></Link></li>
+                        <li key={n.fp}><Link href={`/notes/${n.fp}`} className="rowlink"><b className="w-name"><VName label={n.vessel.label} /> 송장 {n.line}</b><span className="w-st muted">{waitText(n)}</span><b className="num w-amt">{usd(n.face)}</b><Chev /></Link></li>
                       ))}
                     </ul>
                   )}

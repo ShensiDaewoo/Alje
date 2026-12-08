@@ -93,7 +93,7 @@ export function NoteList({ notes, showActions = false, showSupplier = false, fil
             <li key={n.fp}>
               <Link href={`/notes/${n.fp}`} className="nrow" data-fp={n.fp}>
                 <ShipIco />
-                <span className="c-name t"><VName label={n.vessel.label} /> 줄 {n.line}</span>
+                <span className="c-name t"><VName label={n.vessel.label} /> 송장 {n.line}</span>
                 <span className="c-pmn pmn num">{n.offchain?.permitNoMasked ?? n.permitKey.slice(0, 10)}</span>
                 <span className="c-debtor debtor">{showSupplier && n.supplier.label ? n.supplier.label + ', ' : ''}{n.debtor.label ?? <span style={{ color: 'var(--warn)' }}>발주 회사 칸 비움</span>}</span>
                 {n.invoiceNo && <span className="c-inv">송장 {n.invoiceNo}</span>}

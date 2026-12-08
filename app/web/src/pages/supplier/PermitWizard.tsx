@@ -134,7 +134,7 @@ export function PermitWizard() {
         recipient: l.recipient, invoiceNo: l.invoiceNo.trim() || undefined,
         deliveryTs: f.receivedAt ? Math.floor(new Date(f.receivedAt).getTime() / 1000) : undefined,
       });
-      txToast(`줄 ${l.line} 채권 등록`, r, r.ok ? r.note?.fp : undefined);
+      txToast(`송장 ${l.line} 채권 등록`, r, r.ok ? r.note?.fp : undefined);
       out.push({ id: l.id, line: Number(l.line), r });
     }
     setResults((prev) => (again ? [...prev, ...out] : out)); setSending(false); bump();
@@ -312,13 +312,13 @@ export function PermitWizard() {
         {permitRes && !permitRes.ok && <div style={{ marginTop: 14 }}><ErrorBox error={permitRes.error} title="허가서 저장 거절" /></div>}
         {results.length > 0 && (
           <div style={{ marginTop: 14 }}>
-          <Panel title={`결과: ${okCount}/${results.length}줄 등록`} id="results">
+          <Panel title={`결과: 송장 ${results.length}건 가운데 ${okCount}건 등록`} id="results">
             <ul className="list">
               {results.map((x, i) => (
                 <li key={i} style={{ padding: '10px 0' }} data-line-result={x.r.ok ? 'ok' : 'bad'}>
                   {x.r.ok
-                    ? <span className="row"><span className="chip registered">등록됨</span><b>줄 {x.line}</b>{x.r.note && <Link href={`/notes/${x.r.note.fp}`}>채권 항적 보기</Link>}<span className="small sub">다음: 인수증을 붙입니다</span></span>
-                    : <div><b>줄 {x.line}</b><ErrorBox error={x.r.error as ApiError} title="등록 거절" /></div>}
+                    ? <span className="row"><span className="chip registered">등록됨</span><b>송장 {x.line}</b>{x.r.note && <Link href={`/notes/${x.r.note.fp}`}>채권 항적 보기</Link>}<span className="small sub">다음: 인수증을 붙입니다</span></span>
+                    : <div><b>송장 {x.line}</b><ErrorBox error={x.r.error as ApiError} title="등록 거절" /></div>}
                 </li>
               ))}
             </ul>
@@ -386,7 +386,7 @@ function LineCard({ l, onChange, onRemove, debtors, vesselKey, spd, err, index }
   const rid = `ln${l.id}`;
   return (
     <div className="panel" data-line-card={index}>
-      <div className="ph"><h3>송장 줄 {l.line || '?'}</h3>{onRemove && <button type="button" className="btn small ghost" onClick={onRemove}>이 줄 빼기</button>}</div>
+      <div className="ph"><h3>송장 {l.line || '?'}</h3>{onRemove && <button type="button" className="btn small ghost" onClick={onRemove}>이 줄 빼기</button>}</div>
       <div className="pb">
         <div className="grid-2">
           <div className="stack" style={{ ['--gap' as string]: '12px' }}>

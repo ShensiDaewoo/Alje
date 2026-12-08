@@ -176,7 +176,7 @@ export function DemoScenePage() {
       <Beat n={2} title="실제 기항 한 줄, 허가서 한 장 두 줄" say="여기까지가 실제 기록이고, 그 아래는 합성 거래입니다. 합계를 넘는 셋째 송장은 프로그램이 받지 않습니다."
         links={scene && ready ? <>
           <Link href={`/p/vessels/${scene.vessel.key}`} className="btn">합성선 S-08 화면</Link>
-          {scene.notes.map((x) => <Link key={x.fp} href={`/notes/${x.fp}`} className="btn">줄 {x.line}({x.who}) 채권</Link>)}
+          {scene.notes.map((x) => <Link key={x.fp} href={`/notes/${x.fp}`} className="btn">{x.who} 앞 송장 채권</Link>)}
         </> : undefined}>
         {scene && <RealCallCard dwellHours={scene.realCall.dwellHours} kind={scene.realCall.kind} source={scene.realCall.source} label={scene.realCall.label} />}
         <div className="small sub" style={{ borderTop: '1px dashed var(--line)', paddingTop: 8 }}>아래는 합성 거래입니다 <Tag kind="synthetic" /></div>
@@ -184,13 +184,13 @@ export function DemoScenePage() {
           <>
             <div className="tbl-wrap">
               <table className="tbl" data-testid="scene-lines" style={{ minWidth: 600 }}>
-                <thead><tr><th>줄</th><th>발주 회사(돈 낼 회사)</th><th className="r">액면</th><th className="r">선지급</th><th className="r">비율, 수수료</th><th>지금</th></tr></thead>
+                <thead><tr><th>송장</th><th>발주 회사(돈 낼 회사)</th><th className="r">액면</th><th className="r">선지급</th><th className="r">비율, 수수료</th><th>지금</th></tr></thead>
                 <tbody>
                   {scene!.notes.map((x, i) => {
                     const n = notes?.[i];
                     return (
                       <tr key={x.fp} data-line={x.who}>
-                        <td>줄 {x.line}</td>
+                        <td>{x.who} 앞 송장</td>
                         <td>{x.debtorName}</td>
                         <td className="r num">{usd(x.faceUsd)}</td>
                         <td className="r num" data-advance>{n ? usd(n.advance) : '…'}</td>
@@ -206,12 +206,12 @@ export function DemoScenePage() {
               허가서 금액합계 {usd(scene!.permit.totalUsd)}. 두 쌍(업체 A×A, 업체 A×B) 모두 앞선 거래 하나를 심사 담당 두 사람이 은행 입금 확인 서명(합성)으로 닫은 뒤라 같은 날 같은 조건으로 샀습니다. 수신인이 각 발주 회사라 5%p를 깎았습니다.
             </p>
             <div>
-              <b className="small">프로그램이 받지 않은 줄</b>
+              <b className="small">프로그램이 받지 않은 송장</b>
               <ul className="small" style={{ margin: '4px 0 0', paddingLeft: 18 }} data-testid="scene-rejections">
                 {[...rejected(nA), ...rejected(nB)].map((t, i) => <li key={i}>{t.label} <code>{t.error?.code}</code></li>)}
               </ul>
               <div className="row" style={{ gap: 8, marginTop: 8, flexWrap: 'wrap', alignItems: 'center' }}>
-                <button type="button" className="btn" data-testid="scene-retry" disabled={busy !== null} onClick={tryThird}>{busy === 'retry' ? <Spinner /> : null}셋째 줄 다시 올려 보기(업체 A로)</button>
+                <button type="button" className="btn" data-testid="scene-retry" disabled={busy !== null} onClick={tryThird}>{busy === 'retry' ? <Spinner /> : null}셋째 송장 올려 보기</button>
                 {retry && retry.ok && <span className="chip bad">들어갔습니다(예상 밖)</span>}
               </div>
               {retry && !retry.ok && <ErrorBox error={retry.error} title="거절" />}
