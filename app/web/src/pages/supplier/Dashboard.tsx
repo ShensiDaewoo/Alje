@@ -48,6 +48,7 @@ export function SupplierDashboard() {
                       ))}
                     </ul>
                   )}
+                  {todo.length === 0 && <Link href="/s/new" className="btn route wide todo-go" data-testid="todo-new-permit">새 허가서 올리기</Link>}
                 </div>
               </section>
             <div className="brief-rows">
@@ -105,10 +106,11 @@ export function SupplierDashboard() {
           </div>
           )}
 
-          <SupplierMetricsPanel />
-          <Panel title="내 장부 맞춰 보기" meta="체인 밖 · 점수에 들어가지 않음" actions={<Link href="/s/ledger" className="btn small secondary" data-testid="to-ledger">장부 열기</Link>}>
+          {detail && <button type="button" className="btn secondary wide dash-less" onClick={() => { setDetail(false); window.scrollTo(0, 0); }}>간단히 보기</button>}
+          {detail && <SupplierMetricsPanel />}
+          {detail && <Panel title="내 장부 맞춰 보기" meta="체인 밖 · 점수에 들어가지 않음" actions={<Link href="/s/ledger" className="btn small secondary" data-testid="to-ledger">장부 열기</Link>}>
             <p className="small">매출 장부와 은행 입금 내역을 놓고 송장마다 입금됨·입금 대기·만기 지남을 봅니다. 업체 자신의 기록이며 매입 금융회사의 확인이 아닙니다. 여기서 양식 7 초안도 내려받습니다.</p>
-          </Panel>
+          </Panel>}
           <p className="foot-note">세관에 낸 적재허가서 한 장에서 시작합니다. 자료는 모두 합성입니다. <Tag kind="synthetic" /></p>
         </>
       )}

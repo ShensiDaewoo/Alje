@@ -61,7 +61,7 @@ export function Report() {
           <div className="m-only"><Sec title="생성된 실적표" meta={`${Math.max(0, rows.length - 1)}줄`} /></div>
           <div className="card f7-table">
             <div className="f7-file"><b>{out.filename}</b><span className="muted web-only">{Math.max(0, rows.length - 1)}줄</span></div>
-            <p className="muted m-only" style={{ fontSize: 11.5 }}>가로로 이동하면 나머지 열을 확인할 수 있습니다.</p>
+            <p className="muted m-only f7-hint">가로로 이동하면 나머지 열을 확인할 수 있습니다.</p>
             <div className="tbl-wrap">
               <table className="tbl">
                 <thead><tr>{rows[0]?.map((h, i) => <th key={i}>{h}</th>)}</tr></thead>

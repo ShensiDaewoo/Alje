@@ -105,7 +105,7 @@ let vesselId = '';
 let fp2 = '';
 await step('업체 A: 대시보드', async () => {
   await role(page, 'supplierA');
-  await page.waitForSelector('text=받을 돈');
+  await page.waitForSelector('.hero .amount >> text=받을 돈');
   await shot(page, 'd-supplier-dashboard');
 });
 await step('업체 A: 허가서 올리기 1단계(합성 값)', async () => {
@@ -338,6 +338,7 @@ await step('업체 A: 장부 대조 · 양식 7 초안 · 제재 명단(B-061 ·
   await page.waitForSelector('[data-testid=screen-result] >> text=제재 명단에 있음');
   await shot(page, 'd-ledger');
   await go(page, '/s');
+  await page.click('.dash-brief .briefrow');
   await page.waitForSelector('[data-testid=supplier-metrics]');
 });
 await step('운영자: 시연 측정 모음', async () => {
@@ -354,7 +355,7 @@ await mp.goto(base + '#/s');
 await mp.waitForSelector('#role');
 await step('휴대폰: 업체 대시보드·허가서·채권', async () => {
   await mp.selectOption('#role', 'supplierA');
-  await mp.waitForSelector('text=받을 돈');
+  await mp.waitForSelector('.hero .amount >> text=받을 돈');
   await shot(mp, 'm-supplier-dashboard');
   const over = await mp.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
   if (over > 1) throw new Error(`가로로 ${over}px 넘침`);

@@ -77,6 +77,7 @@ test('41. 엑셀 한 줄 붙여넣기 → 등록 → 양식 7 한 행 → 대시
     });
     await T.step('대시보드의 측정 칸', async () => {
       await E.go(page, '/s');
+      await page.locator('.dash-brief .briefrow').first().click(); // 세부 패널은 '내 채권 현황'을 펼쳐야 보인다
       const p = page.locator('[data-testid="supplier-metrics"]');
       await p.waitFor();
       assert.notEqual((await page.locator('[data-testid="metric-median"]').innerText()).trim(), '—', '등록 시간');

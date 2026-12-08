@@ -19,6 +19,7 @@ test('42. 업체 장부 대조: 합성 예시 → 입금됨·만기 지남 → �
     ({ page } = await E.open('supplierB', { viewport: { width: 390, height: 844 }, mobile: true }));
     await T.step('대시보드에서 장부 화면으로', async () => {
       await E.go(page, '/s');
+      await page.locator('.dash-brief .briefrow').first().click(); // 세부 패널은 '내 채권 현황'을 펼쳐야 보인다
       await page.locator('[data-testid="to-ledger"]').click();
       await page.locator('h1', { hasText: '내 장부 맞춰 보기' }).waitFor();
       assert.match(await page.locator('[data-testid="ledger-note"]').innerText(), /점수에 들어가지 않습니다/);
@@ -69,6 +70,7 @@ test('42. 업체 장부 대조: 합성 예시 → 입금됨·만기 지남 → �
     });
     await T.step('대시보드에 내려받기가 세어짐', async () => {
       await E.go(page, '/s');
+      await page.locator('.dash-brief .briefrow').first().click(); // 세부 패널은 '내 채권 현황'을 펼쳐야 보인다
       await page.locator('[data-testid="supplier-metrics"]').waitFor();
       assert.match(await page.locator('#metrics').innerText(), /내려받기 [1-9]/);
       await noSideScroll(page, '대시보드 측정');

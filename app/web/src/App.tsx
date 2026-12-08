@@ -70,7 +70,7 @@ export function App() {
             <Route path="/p/registry" component={RegistryPage} />
             <Route path="/wallet" component={WalletPage} />
             <Route path="/receipt/:fp">{(p) => <ReceiptPasskeyPage fp={p.fp} />}</Route>
-            <Route><div className="page"><Empty title="없는 화면입니다">왼쪽 메뉴에서 고르세요.</Empty></div></Route>
+            <Route><div className="page"><Empty title="없는 화면입니다">메뉴에서 다른 화면을 고르세요.</Empty></div></Route>
           </Switch>
         </Shell>
       </Router>

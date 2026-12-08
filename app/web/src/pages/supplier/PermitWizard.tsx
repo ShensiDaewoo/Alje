@@ -175,11 +175,11 @@ export function PermitWizard() {
         <div className="wiz-main">
         <div className="form-sheet">
           <div className="ttl"><span>외국 선박용품등 적재허가(신청)서</span><button type="button" className="wiz-fill" onClick={fillSynthetic} aria-label="합성 값 채우기">합성 견본</button></div>
-          <div className="cell key c-full"><Fld origin={origin.permitNo} id="permitNo" no="①" label="신청번호(허가번호)" value={f.permitNo} onChange={set('permitNo')} err={touched ? errs.permitNo : undefined} mono placeholder="2026-030C0123-01-00042" help="채권 지문의 재료입니다. 같은 허가 줄은 두 번 올라가지 않습니다" /></div>
-          <div className="cell"><Fld origin={origin.bizRegNo} id="bizRegNo" no="⑥" label="사업자등록번호" value={f.bizRegNo} onChange={set('bizRegNo')} err={touched ? errs.bizRegNo : undefined} mono placeholder="000-00-00000" help="회원 확인용. 심사 담당이 대조합니다" /></div>
+          <div className="cell key c-full"><Fld origin={origin.permitNo} id="permitNo" no="①" label="신청번호(허가번호)" value={f.permitNo} onChange={set('permitNo')} err={touched ? errs.permitNo : undefined} mono placeholder="예: 2026-030C0123-01-00042" help="채권 지문의 재료입니다. 같은 허가 줄은 두 번 올라가지 않습니다" /></div>
+          <div className="cell"><Fld origin={origin.bizRegNo} id="bizRegNo" no="⑥" label="사업자등록번호" value={f.bizRegNo} onChange={set('bizRegNo')} err={touched ? errs.bizRegNo : undefined} mono placeholder="예: 000-00-00000" help="회원 확인용. 심사 담당이 대조합니다" /></div>
           <div className="cell key"><Fld origin={origin.entryNo} id="entryNo" no="⑨" label="최종입항신고번호" value={f.entryNo} onChange={set('entryNo')} err={touched ? errs.entryNo : undefined} mono help="그 배의 그 기항을 가리킵니다. 공개 입항 기록과 맞춥니다" /></div>
           <div className="cell key">
-            <Fld origin={origin.vesselName} id="vesselName" no="⑩" label="선명" value={f.vesselName} onChange={set('vesselName')} err={touched ? errs.vesselName : undefined} list="vessel-list" placeholder="합성선 S-03" />
+            <Fld origin={origin.vesselName} id="vesselName" no="⑩" label="선명" value={f.vesselName} onChange={set('vesselName')} err={touched ? errs.vesselName : undefined} list="vessel-list" placeholder="예: 합성선 S-03" />
             <datalist id="vessel-list">{vessels.map((v) => <option key={v.key} value={v.name ?? v.label} />)}</datalist>
             {vessel && (
               <div className="small" style={{ marginTop: 6 }}>
@@ -191,7 +191,7 @@ export function PermitWizard() {
             )}
           </div>
           <div className="cell"><Fld origin={origin.nationality} id="nationality" no="⑬" label="국적" value={f.nationality} onChange={set('nationality')} err={touched ? errs.nationality : undefined} help="선적국 등급. 우선특권 인정 선적국이 아니면 5%p 깎습니다" /></div>
-          <div className="cell c-full"><Fld origin={origin.totalUsd} id="totalUsd" label="금액합계(US$)" value={f.totalUsd} onChange={set('totalUsd')} err={touched ? errs.totalUsd : undefined} inputMode="decimal" placeholder="9,600" help="허가 건 전체 금액. 송장 줄 액면의 합이 이 값을 넘지 못합니다" /></div>
+          <div className="cell c-full"><Fld origin={origin.totalUsd} id="totalUsd" label="금액합계(US$)" value={f.totalUsd} onChange={set('totalUsd')} err={touched ? errs.totalUsd : undefined} inputMode="decimal" placeholder="예: 9,600" help="허가 건 전체 금액. 송장 줄 액면의 합이 이 값을 넘지 못합니다" /></div>
           <div className="cell wide c-master">
             <div className="lab" style={{ fontWeight: 600, fontSize: 13, color: 'var(--ink-2)', marginBottom: 6 }}>선장 물품인수 확인란</div>
             <div className="grid-2e" style={{ gap: 10 }}>
@@ -398,7 +398,7 @@ function LineCard({ l, onChange, onRemove, debtors, vesselKey, spd, err, index }
               <span className="help">허가서에는 발주 회사 칸이 없습니다. 발주서에서 옮겨 적습니다. 비우면 사지 않습니다.</span>
             </div>
             <div className="grid-2e" style={{ gap: 10 }}>
-              <div className="field"><label htmlFor={rid + 'f'}>액면(US$)</label><input id={rid + 'f'} className="input" inputMode="decimal" value={l.face} onChange={up('face')} placeholder="6,400" /></div>
+              <div className="field"><label htmlFor={rid + 'f'}>액면(US$)</label><input id={rid + 'f'} className="input" inputMode="decimal" value={l.face} onChange={up('face')} placeholder="예: 6,400" /></div>
               <div className="field"><label htmlFor={rid + 'u'}>만기(일)</label><input id={rid + 'u'} className="input" inputMode="numeric" value={l.dueDays} onChange={up('dueDays')} /><span className="help">{Number(l.dueDays) > 0 ? daysLabel(Number(l.dueDays), spd) : '7~120일'}</span></div>
             </div>
             <fieldset className="field" style={{ border: 0, padding: 0, margin: 0 }}>

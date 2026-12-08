@@ -14,6 +14,10 @@ export function PublicOverview() {
   const { data: debtors } = useData((a) => a.debtors());
   const [by, setBy] = useState<'vessel' | 'debtor'>('vessel');
   const [full, setFull] = useState(false);
+  const [q, setQ] = useState('');
+  const hit = (name?: string | null) => !q.trim() || (name ?? '').toLowerCase().includes(q.trim().toLowerCase());
+  const vs = (vessels ?? []).filter((v) => hit(v.name ?? v.label));
+  const ds = (debtors ?? []).filter((d) => hit(d.label ?? d.key));
   const pill = (g?: string, sc?: number) => (g ? <span className={`pill-grade ${g}`}>{g} · {sc}<span className="m-only">점</span></span> : <span className="sub">-</span>);
   return (
     <div className="page pub">
@@ -21,6 +25,9 @@ export function PublicOverview() {
       <Sec title={<><span className="m-only">{full ? '공개 조회' : '조회 대상'}</span><span className="web-only">{full ? '결제 이력 기준' : '결제 이력 조회'}</span></>} meta={full ? '합성 데이터' : <><span className="m-only">합성 데이터</span><button type="button" className="btn secondary pub-full web-only" aria-expanded="false" onClick={() => setFull(true)}>금융·조회 상세 ›</button></>} />
       <p className={`sec-lead${full ? '' : ' pub-lead-brief'}`}><span className="m-only">선박과 채무자의 결제 이력을 확인하세요.</span><span className="web-only">선박 점수는 기록용 · 채무자 점수는 선지급 비율 산정용</span></p>
       <ErrorBox error={error} />
+      <label className="searchbox pub-search"><Icon name="search" size={22} stroke={2.2} /><span className="sr-only">선박이나 회사 이름으로 찾기</span>
+        <input type="search" placeholder="선박 이름 · 회사 이름 검색" aria-label="선박이나 회사 이름으로 찾기" value={q} onChange={(e) => setQ(e.target.value)} data-testid="pub-search" />
+      </label>
       <div className="web-only pub-stats" hidden={!full}>
         {!pool ? <Loading /> : (
           <div className="stat4">
@@ -35,16 +42,16 @@ export function PublicOverview() {
         <button type="button" aria-pressed={by === 'vessel'} onClick={() => setBy('vessel')}>선박 기준</button>
         <button type="button" aria-pressed={by === 'debtor'} onClick={() => setBy('debtor')}>채무자 기준</button>
       </div>
-      <button type="button" className="pub-count m-only" aria-expanded={full} onClick={() => setFull((v) => !v)} hidden={full}><b>{by === 'vessel' ? `선박 ${(vessels ?? []).length}건` : `채무자 ${(debtors ?? []).length}건`}</b><span>{by === 'vessel' ? '거래 이력 참고용' : '선지급 비율 산정'}</span></button>
+      <button type="button" className="pub-count m-only" aria-expanded={full} onClick={() => setFull((v) => !v)} hidden={full}><b>{by === 'vessel' ? `선박 ${vs.length}건` : `채무자 ${ds.length}건`}</b><span>{by === 'vessel' ? '거래 이력 참고용' : '선지급 비율 산정'}</span></button>
       <div className={`pub-grid by-${by}${full ? '' : ' brief'}`}>
         <section className="card pub-card pub-debtor" aria-labelledby="pub-d-h">
-          <Sec id="pub-d-h" title={<><span className="web-only">{full ? '채무자 (발주 회사 그룹)' : '채무자'}</span><span className="m-only">채무자 조회</span></>} meta={<span className="m-only">{(debtors ?? []).length}건</span>} />
+          <Sec id="pub-d-h" title={<><span className="web-only">{full ? '채무자 (발주 회사 그룹)' : '채무자'}</span><span className="m-only">채무자 조회</span></>} meta={<span className="m-only">{ds.length}건</span>} />
           <p className="sec-lead web-only">관문 2: 확인된 채무자 앞 송장만 매입</p>
           <div className="tbl-wrap web-only">
             <table className="tbl">
               <thead><tr><th>채무자</th><th>등급·점수</th><th className="r">제때</th><th className="r">지연·감액</th><th className="r">상각</th></tr></thead>
               <tbody>
-                {(debtors ?? []).map((d) => (
+                {ds.map((d) => (
                   <tr key={d.key}>
                     <td><Link href={`/p/debtors/${d.key}`}>{d.label ?? d.key.slice(0, 8)}</Link></td>
                     <td>{pill(d.grade, d.score)}</td>
@@ -57,19 +64,19 @@ export function PublicOverview() {
             </table>
           </div>
           <ul className="rows listcard m-only">
-            {(debtors ?? []).map((d) => (
+            {ds.map((d) => (
               <li key={d.key}><Link href={`/p/debtors/${d.key}`} className="rowlink"><span className="ship-ico"><Icon name="sheet" size={16} /></span><span className="grow"><b>{d.label ?? d.key.slice(0, 8)}</b><span className="muted s">제때 {d.onTime} · 지연 {d.late} · 상각 {d.defaults}</span></span>{pill(d.grade, d.score)}<Chev /></Link></li>
             ))}
           </ul>
         </section>
         <section className="card pub-card pub-vessel" aria-labelledby="pub-v-h">
-          <Sec id="pub-v-h" title={<><span className="web-only">선박</span><span className="m-only">선박 조회</span></>} meta={<span className="m-only">{(vessels ?? []).length}건</span>} />
+          <Sec id="pub-v-h" title={<><span className="web-only">선박</span><span className="m-only">선박 조회</span></>} meta={<span className="m-only">{vs.length}건</span>} />
           <p className="sec-lead web-only">결제 이력 참고용 점수</p>
           <div className="tbl-wrap web-only">
             <table className="tbl">
               <thead><tr><th>선박</th><th>등급·점수</th><th className="r">기항</th><th className="r">연체</th><th>제재</th></tr></thead>
               <tbody>
-                {(vessels ?? []).map((v) => (
+                {vs.map((v) => (
                   <tr key={v.key}>
                     <td><Link href={`/p/vessels/${v.key}`}>{v.name ?? v.label}</Link></td>
                     <td>{pill(v.grade, v.score)}</td>
@@ -82,12 +89,15 @@ export function PublicOverview() {
             </table>
           </div>
           <ul className="rows listcard m-only">
-            {(vessels ?? []).map((v) => (
+            {vs.map((v) => (
               <li key={v.key}><Link href={`/p/vessels/${v.key}`} className="rowlink"><span className="ship-ico"><Icon name="ship" size={16} /></span><span className="grow"><b>{v.name ?? v.label}</b><span className={`s ${v.sanctionListed ? 'txt-warn' : 'muted'}`}>{full ? `기항 ${v.callsConfirmed}회 · ${v.sanctionListed ? '제재 명단' : '제재 미등재'}` : v.sanctionListed ? '제재 명단' : `기항 ${v.callsConfirmed}회`}</span></span>{pill(v.grade, v.score)}<Chev /></Link></li>
             ))}
           </ul>
         </section>
       </div>
+      {q.trim() && vs.length === 0 && ds.length === 0 && (
+        <p className="pub-none" role="status" data-testid="pub-none">“{q.trim()}”로 찾은 선박이나 회사가 없습니다. <button type="button" className="linkbtn" onClick={() => setQ('')}>검색 지우기</button></p>
+      )}
       {full ? (
         <div className="m-only pub-score">
           <Sec title="결제 이력 점수" />

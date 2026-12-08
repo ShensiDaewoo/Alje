@@ -115,7 +115,7 @@ function Start({ onGo }: { onGo: () => void }) {
       <div className="logo"><Logo /></div>
       <h1>바다의 거래,<br />신뢰의 기록.</h1>
       <span className="bar" aria-hidden="true" />
-      <p>선용품 채권 심사와 수금 추적을<br />하나로 연결하는 해양 금융 플랫폼</p>
+      <p>배에 납품하고 받을 돈을<br />세관 허가서로 증빙하고 수금까지 추적합니다</p>
       <button type="button" className="go" onClick={onGo}>시작하기</button>
     </div>
   );
@@ -170,6 +170,7 @@ export function Shell({ children }: { children: ReactNode }) {
         <header className="bridge" ref={bridgeRef}>
           <div className="bridge-main">
             <Link href={home} className="brand" aria-label="알제 처음 화면"><Logo /></Link>
+            <p className="bridge-tag">배에 납품하고 받을 돈을 세관 허가서로 증빙하고 수금까지 추적합니다</p>
             <span className="bridge-wave" aria-hidden="true" />
             <div className="bridge-right">
               <button type="button" className="iconbtn" onClick={toggleStatus} aria-label="알림과 상태 열기" aria-expanded={statusOpen}><Icon name="bell" size={30} stroke={1.6} />{dot && <i className="dot" />}</button>

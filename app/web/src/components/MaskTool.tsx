@@ -168,7 +168,7 @@ export function MaskTool({ sample, onChange }: { sample: SampleFields; onChange:
             <div className="small sub">적재승선자의 두 칸입니다. 매입 금융회사는 그 칸을 받지 않습니다. 키보드: 사진에 초점을 두고 <span className="kbd">N</span> 상자 추가, 화살표로 옮기고 <span className="kbd">Shift</span>+화살표로 크기를 바꿉니다.</div>
           </div>
           <div className="mask-tools">
-            <span className="small sub grow">{fileName} · 상자 {boxes.length}개{suggest.length ? ` · 추천 칸 중 안 가린 것 ${uncovered}개` : ''}</span>
+            <span className="small sub grow"><span className="web-only">{fileName} · 상자 {boxes.length}개{suggest.length ? ` · 추천 칸 중 안 가린 것 ${uncovered}개` : ''}</span><span className="m-only">가린 곳 {boxes.length}곳{suggest.length && uncovered ? ` · 아직 안 가린 칸 ${uncovered}곳` : ''}</span></span>
             {suggest.length > 0 && uncovered > 0 && <button type="button" className="btn small secondary" onClick={() => setBoxes((b) => [...b, ...suggest.filter((r) => !b.some((x) => covers(x, r)))])}>추천 칸 덮기</button>}
             <button type="button" className="btn small secondary" disabled={!boxes.length} onClick={() => { setBoxes((b) => b.slice(0, -1)); setSel(null); }}>마지막 상자 지우기</button>
             <button type="button" className="btn small ghost" onClick={() => { baseRef.current = null; setSource(null); setBoxes([]); setSuggest([]); }}>다른 사진</button>
