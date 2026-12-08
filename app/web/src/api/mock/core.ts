@@ -5,6 +5,7 @@ import { errorInfo } from '../errors';
 import * as R from '../rules';
 import type { FileRefX, PermitFields, PublicCallRecord } from '../types';
 import { fakeSig, hex64, normName } from './util';
+import { MockRecords } from './records';
 
 /** 시연 배속: 하루 = 3초 */
 export const D = 3;
@@ -81,6 +82,8 @@ export class MockChain {
   reviews: Record<string, Record<string, MReview>> = {};
   supplements: SupplementView[] = [];
   supSeq = 0;
+  /** 체인 밖 기록(점수 이력·고객확인·감액 동의·등록 연체정보). records.ts */
+  rec = new MockRecords();
   pool: MPool = {
     paused: false, poolCash: 0, seniorLossTotal: 0, juniorCash: 0, seniorSharesTotal: 0, juniorSharesTotal: 0, feeVault: 0,
     supplierReserve: {}, backdated: 0, noteCount: 0,
@@ -120,6 +123,7 @@ export class MockChain {
   private log(n: MNote, roleId: string, action: string, label: string, ts: number, r: OpResult) {
     const who = this.role(roleId)?.short ?? roleId;
     n.timeline.push(r.ok ? { ts, role: who, action, label, tx: r.tx, ok: true } : { ts, role: who, action, label, ok: false, error: r.error });
+    if (r.ok) this.rec.track(this, ts, label, r.tx);
   }
   private ok(fp?: string): OpResult { return { ok: true, tx: fakeSig(), fp }; }
 
@@ -343,7 +347,7 @@ export class MockChain {
         const h = a.enabled ? this.reviewView(n).hold : ({ held: false } as ReviewView['hold']);
         if (h.held) Object.assign(a, { enabled: false, code: h.code, reason: h.reason, hint: h.code === 'SupplementOpen' ? '업체가 보완 서류를 다시 내면 풀립니다.' : '심사 담당이 심사 화면에서 ⑦과 외부 양도를 확인하고 점검표를 저장하면 풀립니다.' });
       }
-      if (s === 'advanced' || s === 'overdue') { add('repay', '은행 내역으로 상환'); add('settleShort', '감액 종결'); add('writeOff', '상각'); }
+      if (s === 'advanced' || s === 'overdue') { add('repay', '은행 내역으로 상환'); add('settleShort', '감액 종결'); out.push(this.rec.consentGate(n, out.pop()!)); add('writeOff', '상각'); }
       if (s === 'registered' || s === 'advanced') add('markOverdue', overdueLabel());
       if (s === 'disputed') { add('resolveDispute', '분쟁 판정'); if (n.advance === 0) add('dismissDispute', '분쟁 기각'); }
       if ((s === 'registered' || s === 'disputed') && n.advance === 0) add('cancelUnadvanced', '선지급 전 취소');

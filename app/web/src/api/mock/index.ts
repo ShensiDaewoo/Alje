@@ -272,6 +272,7 @@ export class MockApi implements Api {
       fields: {
         permitNoMasked: masked, bizRegNo: input.bizRegNo, entryNo: input.entryNo, vesselName: input.vesselName, nationality: input.nationality,
         totalFace: money(total), master: input.master,
+        ...(input.callSign?.trim() ? { callSign: input.callSign.trim().toUpperCase().slice(0, 16) } : {}),
         ...(input.permitDate && /^\d{4}-\d{2}-\d{2}$/.test(input.permitDate) ? { permitDate: input.permitDate } : {}),
         ...(input.loadingDone === 'yes' || input.loadingDone === 'no' ? { loadingDone: input.loadingDone } : {}),
       },
@@ -444,7 +445,9 @@ export class MockApi implements Api {
       const memo = l.ref.replace(/[\s-]/g, '').toUpperCase();
       const byMemo = open.filter((n) => memo.includes(n.invoiceNo.replace(/[\s-]/g, '').toUpperCase()) && !used.has(n.fp));
       const amt = Number(l.amount.micro);
-      const judge = (n: MNote, how: string): MatchProposal => {
+      // 돈 보낸 회사가 계약상 채무자와 다르면 줄 이름에 "지급 대리인 확인"을 붙인다(G-044, 체인 밖)
+      const judge = (n: MNote, how: string): MatchProposal => { const p = judge0(n, how); return { ...p, label: p.label + c.rec.payerHint(n, l.remitter) }; };
+      const judge0 = (n: MNote, how: string): MatchProposal => {
         const rem = n.face - n.repaid; const allow = R.bankChargeAllowMicro(n.face, P.bankChargeMax);
         used.add(n.fp);
         const info = { noteLabel: `${c.vessel(n.vesselKey)?.name ?? '배'} · 줄 ${n.line}`, invoiceNo: n.invoiceNo, remaining: money(rem) };

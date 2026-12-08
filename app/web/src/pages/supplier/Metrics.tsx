@@ -5,6 +5,7 @@ import { Empty, ErrorBox, Fig, Ledger, Loading, Panel, Tag } from '../../compone
 import { METRICS_NOTE, useGate1, type MetricsSummary, type SupplierMetrics } from '../../api/gate1';
 import { ApiFailure, type ApiError } from '../../api/types';
 import { useSession } from '../../lib/session';
+import { MeasuresPanel } from '../../components/Records';
 import './supplier.css';
 
 export const msLabel = (ms: number | null | undefined) => {
@@ -96,6 +97,7 @@ export function MeasurePage() {
               </div>
             )}
           </Panel>
+          <MeasuresPanel />
           <p className="small sub">{data.note}</p>
         </>
       )}

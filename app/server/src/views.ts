@@ -15,6 +15,7 @@ import type { Ctx } from './ctx.ts';
 import type { RoleId } from './keys.ts';
 import type { AuditRow, VesselRow } from './store.ts';
 import { reviewFor, reviewView } from './review.ts';
+import { consentGate } from './records.ts';
 
 export const money = (micro: bigint | number | string): Money => {
   const m = BigInt(micro);
@@ -196,7 +197,7 @@ export function actionsFor(ctx: Ctx, s: Snapshot, n: Note, roleId: RoleId): Acti
   }
   if (isAdmin && st === ST.REGISTERED && n.advance === 0n) out.push(act('cancelUnadvanced', true));
   if (isAdmin && n.advance > 0n && (st === ST.ADVANCED || st === ST.OVERDUE)) {
-    out.push(act('settleShort', n.repaid > 0n, n.repaid > 0n ? undefined : why('NothingPaid')));
+    out.push(consentGate(ctx, n, act('settleShort', n.repaid > 0n, n.repaid > 0n ? undefined : why('NothingPaid')))); // 업체 동의(체인 밖, records.ts)
   }
   if (isAdmin && st === ST.OVERDUE) {
     const due = Number(n.dueTs) + c.writeoff;

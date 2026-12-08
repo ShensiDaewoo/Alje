@@ -7,6 +7,8 @@ import { RoleHint } from '../../components/Shell';
 import { ErrorBox, Loading, Panel, Spinner, StatusChip, Tag } from '../../components/ui';
 import { chainTime, daysLabel, short, usd } from '../../lib/format';
 import { useData, useSession } from '../../lib/session';
+import { DocTimesPanel } from '../../components/Records';
+import { recordsOf } from '../../api/records';
 import { CopyCheckChip, EVIDENCE_LABEL, RECIPIENT_LABEL, ReviewStatus, Seats, SupplementList } from '../NoteDetail';
 
 type QKey = 'q2' | 'q3' | 'q5' | 'q7' | 'ext';
@@ -134,8 +136,9 @@ export function Review({ fp }: { fp: string }) {
           <table className="vals">
             <tbody>
               <tr><th><span className="no">①</span> 신청번호</th><td className="mono">{pf?.permitNoMasked ?? n.offchain?.permitNoMasked ?? '-'}</td></tr>
-              <tr><th><span className="no">⑥</span> 사업자등록번호</th><td className="mono">{pf?.bizRegNo ?? '-'}</td></tr>
+              <tr data-testid="biz-row"><th><span className="no">⑥</span> 사업자등록번호</th><td><span className="mono">{pf?.bizRegNo ?? '-'}</span> <BizCheckChip fp={n.fp} /></td></tr>
               <tr><th><span className="no">⑨</span> 최종입항신고번호</th><td className="mono">{pf?.entryNo ?? '-'}</td></tr>
+              <tr data-testid="callsign-row"><th><span className="no">⑪</span> 등록기호</th><td><CallSignCompare vkey={n.vessel.key} written={pf?.callSign} /></td></tr>
               <tr><th><span className="no">⑩</span> 선명</th><td>{pf?.vesselName ?? n.vessel.label}</td></tr>
               <tr><th><span className="no">⑬</span> 국적</th><td>{pf?.nationality ?? '-'}</td></tr>
               <tr><th>금액합계</th><td className="num">{pf?.totalFace ? usd(pf.totalFace) : '-'}</td></tr>
@@ -276,6 +279,7 @@ export function Review({ fp }: { fp: string }) {
         </div>
       </div>
 
+      <DocTimesPanel n={n} />
       <Panel title="서류는 누가 내고 누가 보나" meta="가린 사본과 지문만 앱에 올라옵니다">
         <div className="tbl-wrap">
           <table className="tbl" data-testid="doc-roles">
@@ -299,4 +303,30 @@ export function Review({ fp }: { fp: string }) {
 
 function pick(r: ReviewChecks): ReviewChecks {
   return { q2: r.q2, q3: r.q3, q5: r.q5, q7: r.q7, ext: r.ext, notice: !!r.notice, account: !!r.account };
+}
+
+/** ⑪ 등록기호(업체가 적은 값)와 공개 입항 기록 줄의 호출부호를 나란히 본다(A-025). 맞춰 보는 일은 사람이 한다 */
+function CallSignCompare({ vkey, written }: { vkey: string; written?: string }) {
+  const { data: v } = useData((a) => a.vessel(vkey), [vkey]);
+  const pub = (v?.calls ?? []).map((c) => c.publicRecord?.callSign).find(Boolean);
+  const same = written && pub ? written.replace(/\s/g, '').toUpperCase() === pub.replace(/\s/g, '').toUpperCase() : null;
+  return (
+    <span>
+      <span className="mono">{written ?? '-'}</span>
+      <span className="small sub"> · 공개 기록 호출부호 <span className="mono">{pub ?? '없음'}</span></span>
+      {same === true && <span className="chip ok" style={{ marginLeft: 4 }} data-callsign="same">같음</span>}
+      {same === false && <span className="chip warn" style={{ marginLeft: 4 }} data-callsign="diff">다름</span>}
+      {same === null && <span className="chip plain" style={{ marginLeft: 4 }} data-callsign="none">미확인</span>}
+    </span>
+  );
+}
+
+/** ⑥ 의 해시와 그 업체의 회원 등록 해시(id_hash)가 같은가(A-023). 서명은 사람이 한다 */
+function BizCheckChip({ fp }: { fp: string }) {
+  const { roleId } = useSession();
+  const { data } = useData((a) => recordsOf(a, roleId).bizCheck(fp), [fp, roleId]);
+  if (!data) return null;
+  const cls = data.match === true ? 'ok' : data.match === false ? 'warn' : 'plain';
+  const text = data.match === true ? '회원 등록 해시와 같음' : data.match === false ? '회원 등록 해시와 다름' : '미확인';
+  return <span className={`chip ${cls}`} data-biz={data.match === null ? 'none' : data.match ? 'same' : 'diff'} title={data.note}>{text}</span>;
 }

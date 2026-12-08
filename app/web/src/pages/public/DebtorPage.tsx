@@ -2,6 +2,7 @@ import { Link } from 'wouter';
 import type { DebtorS3 } from '../../api/types';
 import { CapBar, ScoreGauge } from '../../components/charts';
 import { NoteList } from '../../components/NoteList';
+import { DebtorRecordsPanel, ScoreHistoryPanel } from '../../components/Records';
 import { ErrorBox, Loading, Panel, Tag } from '../../components/ui';
 import { chainTime, pct, short } from '../../lib/format';
 import * as R from '../../api/rules';
@@ -69,6 +70,8 @@ export function DebtorPage({ dkey }: { dkey: string }) {
           </ul>
         </Panel>
       )}
+      <DebtorRecordsPanel dkey={d.key} />
+      <ScoreHistoryPanel kind="debtor" k={d.key} />
       <Panel title="이 채무자의 채권" meta="공개 화면에는 업체 이름을 보이지 않습니다" className="flush">
         <NoteList notes={notes ?? []} filterable={false} />
         <p className="small sub" style={{ padding: '8px 18px 14px' }}>화면에서 가려도 공개 체인에 남은 것(지문, 금액, 상태)은 누구나 읽습니다. 가리는 것은 보호가 아닙니다.</p>

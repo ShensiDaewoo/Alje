@@ -17,7 +17,7 @@ const DANGER: ActionId[] = ['writeOff', 'cancelUnadvanced', 'settleShort', 'mark
 
 type Pending = { a: ActionState; force: boolean } | null;
 /** 체인 밖 규칙으로 화면이 막는 까닭(프로그램에 보내지 않는다). 매입 보류·보완 대기 */
-const OFFCHAIN_HOLD = ['PurchaseHold', 'SupplementOpen'];
+const OFFCHAIN_HOLD = ['PurchaseHold', 'SupplementOpen', 'ShortConsentMissing'];
 
 /** 채권 하나의 행동 단추. 모두 note.actions에서 나온다(서버가 역할·상태·시각으로 계산). 막힌 단추는 이유를 보이고, 시연으로 보내서 거절을 볼 수 있다 */
 export function ActionBar({ note, exclude = [], compact = false, onDone }: { note: NoteX; exclude?: ActionId[]; compact?: boolean; onDone?: (r: TxResult) => void }) {
@@ -130,7 +130,7 @@ export function ActionBar({ note, exclude = [], compact = false, onDone }: { not
         return {
           title: '감액 종결할까요?', confirm: '감액 종결', tone: 'danger',
           body: <>
-            <p>들어온 돈으로 이 채권을 닫습니다. 업체의 서면 동의가 있어야 합니다(운영 규칙).</p>
+            <p>들어온 돈으로 이 채권을 닫습니다. 업체의 서면 동의가 있어야 합니다(운영 규칙). 동의 기록과 동의서 해시는 채권 화면의 「감액 종결 동의」 칸에 있습니다.</p>
             <MoneyMove rows={[
               ['액면', usd(note.face)], ['받은 돈', usd(note.repaid)], ['못 받은 원금(손실)', usd(loss)],
               ['손실을 메우는 순서', '업체 유보금 → 후순위 → 선순위'], ['결제 이력', '감액 1건'],
@@ -222,7 +222,7 @@ export function ActionBar({ note, exclude = [], compact = false, onDone }: { not
                     <>
                       {a.hint && <p className="small" style={{ marginTop: 6 }}>{a.hint}</p>}
                       <div className="row" style={{ marginTop: 8 }}><button type="button" className="btn small ghost" onClick={() => setWhyOpen(null)}>닫기</button></div>
-                      <p className="tiny sub" style={{ marginTop: 6 }} data-testid="offchain-hold-note">매입 금융회사의 체인 밖 심사 규칙입니다. 프로그램은 이 줄을 거절하지 않으므로 화면이 보내지 않습니다.</p>
+                      <p className="tiny sub" style={{ marginTop: 6 }} data-testid="offchain-hold-note">{a.code === 'ShortConsentMissing' ? '체인 밖 운영 규칙(업체 동의)입니다. 프로그램은 감액 종결을 거절하지 않으므로 화면이 보내지 않습니다.' : '매입 금융회사의 체인 밖 심사 규칙입니다. 프로그램은 이 줄을 거절하지 않으므로 화면이 보내지 않습니다.'}</p>
                     </>
                   ) : (
                     <>
