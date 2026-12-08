@@ -118,6 +118,14 @@ class PortcallMatch(unittest.TestCase):
         self.assertIn("선명 불일치", r["reasons"])
         self.assertTrue(r["candidates"][0]["notes"][0].startswith("선명 불일치"))
 
+    def test_rows_of_another_call_of_the_same_vessel_are_not_candidates(self):
+        ch = chain(T0)
+        ch[0]["calls"].append({"arrival": T0 + 3600, "confirmed": True})
+        r = pm.match(ch, [row(T0), row(T0 + 3600)])["results"][0]
+        self.assertEqual(r["result"], "match")
+        self.assertEqual(r["candidates"][0]["arr_unix"], T0)
+        self.assertIn("같은 배의 다른 기항 줄 1건은 뺌", r["reasons"])
+
     def test_real_rows_are_never_candidates_for_synthetic_calls(self):
         r = pm.match(chain(T0), [row(T0, origin="실제")])["results"][0]
         self.assertEqual(r["result"], "none")

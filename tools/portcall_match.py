@@ -11,6 +11,7 @@
   후보 = 같은 호출부호이고 입항 시각 차가 창(--window-hours, 기본 6시간) 안인 공개 줄.
   결과 = match(후보 1건) · none(0건) · many(2건 이상). 이유: 공개 줄 없음(그 호출부호의 줄이 없다), 시각 창 밖(가장 가까운 줄의 차),
          선명 불일치(후보의 선명이 체인 쪽 배 이름과 다르다. 후보로 두되 사람이 본다).
+  같은 배의 다른 기항과 입항 시각이 꼭 같은 줄은 그 기항의 줄이므로 이 기항의 후보에서 뺀다(창 안의 것은 이유에 적는다).
   실제 줄은 합성 기항(앱의 배는 모두 합성)의 후보로 두지 않는다(RealVesselSynthetic). --chain-origin 실제 이면 반대로 합성 줄을 뺀다.
 이 스크립트는 후보와 이유만 낸다. "공개 기록과 맞습니다, 서명" 단추는 운영자가 누른다.
 """
@@ -56,6 +57,7 @@ def match(chain, public, window_hours=6.0, chain_origin="합성", pending_only=F
     results = []
     for v in vessels:
         cs, name = cs_of(v), v.get("name") or v.get("label") or ""
+        arrivals = {int(c["arrival"]) for c in v.get("calls") or []}
         for call in v.get("calls") or []:
             if pending_only and call.get("confirmed"):
                 continue
@@ -63,10 +65,14 @@ def match(chain, public, window_hours=6.0, chain_origin="합성", pending_only=F
             same = [r for r in rows if cs and r["callsign"] == cs]
             excluded = [r for r in same if r.get("origin") == other]
             same = [r for r in same if r.get("origin") != other]
+            taken = [r for r in same if r["arr_unix"] != arr and r["arr_unix"] in arrivals and abs(r["arr_unix"] - arr) <= win]
+            same = [r for r in same if not (r["arr_unix"] != arr and r["arr_unix"] in arrivals)]
             near = [r for r in same if abs(r["arr_unix"] - arr) <= win]
             reasons = []
             if excluded:
                 reasons.append(f"{other} 줄 {len(excluded)}건은 {chain_origin} 기항과 맞추지 않음(RealVesselSynthetic)")
+            if taken:
+                reasons.append(f"같은 배의 다른 기항 줄 {len(taken)}건은 뺌")
             if not same:
                 reasons.append("공개 줄 없음")
             elif not near:

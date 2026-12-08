@@ -102,7 +102,7 @@ test('PORT-MIS 가져오기: 실제 줄은 체류 시간만, 실제 배와 합�
 });
 
 let s02Arrival = 0;
-test('대조 후보: 1건 match → 창 안 2건 many, 선명 불일치는 이유로. 서명은 하지 않는다', async () => {
+test('대조 후보: 1건 match → 창 안 다른 선명 줄로 many, 선명 불일치는 이유로. 서명은 하지 않는다', async () => {
   const pc = ok(await post('/api/vessels/S-02/public-calls', 'att0', { kind: 'arrival' }), '합성 공개 입항 기록');
   s02Arrival = pc.arrival;
   const find = (m: any) => m.results.find((x: any) => x.label === 'S-02' && x.arrival === pc.arrival);
@@ -121,7 +121,9 @@ test('대조 후보: 1건 match → 창 안 2건 many, 선명 불일치는 이�
   assert.equal(imp.attached, 1);
   const r2 = find((await get('/api/public-calls/match', 'att0')).json);
   assert.equal(r2.result, 'many', JSON.stringify(r2));
-  assert.equal(r2.candidates.length, 3);
+  // 2시간 뒤 줄은 합성선에 붙어 그 배의 다른 기항이 되었다. 이 기항의 후보에서는 뺀다
+  assert.equal(r2.candidates.length, 2);
+  assert.ok(r2.reasons.includes('같은 배의 다른 기항 줄 1건은 뺌'), JSON.stringify(r2.reasons));
   assert.ok(r2.reasons.includes('선명 불일치'), JSON.stringify(r2.reasons));
   // 서명은 하지 않았다: 그 기항은 체인에 없다
   const v = (await get('/api/vessels/S-02')).json;
