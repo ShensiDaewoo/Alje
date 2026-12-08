@@ -44,3 +44,13 @@ test('은행 수수료 허용폭, 수수료 기간, 최근 기항', () => {
   assert.equal(callsWithin([0n, BigInt(now - 400 * 86_400), BigInt(now - 300 * 86_400), BigInt(now - 86_400)], now, 365 * 86_400), 2);
   assert.deepEqual(bits(0b110), [1, 2]);
 });
+
+test('잠긴 수익(G-024): 적립 기간에 걸쳐 고르게 풀리고, 끝나면 0', async () => {
+  const { lockedIncomeAt } = await import('../src/index.ts');
+  const c = { lockedIncome: 600n, unlockStart: 1_000n, unlockEnd: 1_600n };
+  assert.equal(lockedIncomeAt(c, 900n), 600n);
+  assert.equal(lockedIncomeAt(c, 1_000n), 600n);
+  assert.equal(lockedIncomeAt(c, 1_300n), 300n);
+  assert.equal(lockedIncomeAt(c, 1_600n), 0n);
+  assert.equal(lockedIncomeAt({ ...c, lockedIncome: 0n }, 1_300n), 0n);
+});

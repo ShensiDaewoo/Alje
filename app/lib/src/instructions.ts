@@ -1,4 +1,4 @@
-// 명령 50개의 인코더와 계정 목록. 순서와 쓰기·서명 표시는 programs/hangjeok/src/lib.rs 의 #[derive(Accounts)] 와
+// 명령 55개의 인코더와 계정 목록. 순서와 쓰기·서명 표시는 programs/hangjeok/src/lib.rs 의 #[derive(Accounts)] 와
 // scripts/flow.mjs 의 I.* 를 따른다. 비어 있는 선택 계정(Option<Account>) 자리는 프로그램 주소로 채운다(Anchor 규칙).
 import { PublicKey, SystemProgram, TransactionInstruction, type AccountMeta } from '@solana/web3.js';
 import { NO_GROUP, PROGRAM_ID, TOKEN } from './constants.ts';
@@ -15,7 +15,7 @@ const ix = (name: string, keys: AccountMeta[], ...data: Buffer[]) =>
 type B32 = Uint8Array | Buffer;
 type Int = number | bigint;
 
-/** 명령 이름(프로그램의 함수 이름) 50개. 끝의 열다섯은 7회차 추가 설정 명령이다(P1 넷, P2 일곱, P3 넷) */
+/** 명령 이름(프로그램의 함수 이름) 55개. 끝의 스물은 7회차 추가 설정 명령이다(P1 넷, P2 일곱, P3 넷, P4 다섯) */
 export const INSTRUCTION_NAMES = [
   'initialize', 'init_pool', 'register_member', 'set_member_active', 'set_investor_approved', 'set_paused', 'set_attestor',
   'propose_admin', 'accept_admin', 'open_vessel', 'attest_screening', 'attest_port_call', 'attest_departure', 'enroll_master_key',
@@ -25,9 +25,10 @@ export const INSTRUCTION_NAMES = [
   'init_config_ext', 'attest_paid_on', 'set_debtor_key', 'consent_settle_short',
   'attach_question_doc', 'attest_question', 'approve_purchase', 'revoke_purchase_approval', 'mark_no_finance', 'set_hold', 'clear_hold',
   'receive_buyback', 'book_supplier_debt', 'withdraw_fees', 'recover_written_off',
+  'set_pair_limit', 'check_stop', 'clear_stop', 'set_group_large', 'recompute_top',
 ] as const;
 
-/** 7회차 추가 설정(ConfigExt) 인코딩. `extSet`·`retiredAttestors` 는 프로그램이 적는 칸이라 0으로 보낸다(246바이트) */
+/** 7회차 추가 설정(ConfigExt) 인코딩. `extSet`·`retiredAttestors` 는 프로그램이 적는 칸이라 0으로 보낸다(273바이트) */
 export function encodeConfigExt(x: Partial<ConfigExt>): Buffer {
   return Buffer.concat([
     bool(false), u8(x.docAttestorMask ?? 0), bool(Boolean(x.overdueAdminOnly)), bool(Boolean(x.debtorKeyByFinancier)),
@@ -35,6 +36,10 @@ export function encodeConfigExt(x: Partial<ConfigExt>): Buffer {
     bool(Boolean(x.perQuestion)), bool(Boolean(x.requireQ4)), bool(Boolean(x.requireQ7)), bool(Boolean(x.requireApproval)),
     u32(x.approvalMaxSecs ?? 0), u32(x.holdMaxSecs ?? 0),
     u16(x.supplierHoldCapBps ?? 0), bool(Boolean(x.debtOffset)), x.feeRecipient ? pk(x.feeRecipient) : Buffer.alloc(32),
+    bool(Boolean(x.pairLimitRequired)),
+    u16(x.stopOverdueBps ?? 0), u16(x.stopDilutionBps ?? 0), u16(x.stopCollectDays ?? 0), u16(x.stopNewDropBps ?? 0), u64(x.stopMinNav ?? 0n),
+    u16(x.largeCapBps ?? 0), u16(x.largeTotalBps ?? 0), u16(x.top5Bps ?? 0),
+    u32(x.incomeUnlockSecs ?? 0),
   ]);
 }
 
@@ -186,6 +191,22 @@ export const recoverWrittenOff = (a: {
     acc(a.payerToken, true), acc(VAULT, true), acc(RESERVE, true), acc(a.supplierToken, true), acc(TOKEN)],
   u64(a.amount), i64(a.paidOn), bytes32(a.remitRef));
 
+// ───────────── 7회차 P4 한도·멈춤·수익 ─────────────
+/** 쌍별 약정 한도(G-019). 관리자. group: 채무자 그룹 키(모르면 0 32바이트). limit 0은 한도 없음. 쌍 기록이 없으면 만든다 */
+export const setPairLimit = (a: { admin: PublicKey; supplier: PublicKey; group: B32; limit: Int }) =>
+  ix('set_pair_limit', [acc(a.admin, true, true), acc(CONFIG), acc(pairPda(a.supplier, a.group), true), acc(SYS)],
+    pk(a.supplier), bytes32(a.group), u64(a.limit));
+/** 대형 채무자 표시(G-020). 관리자. ratingHash: 신용등급 확인 자료 해시(대형이면 0이 아니어야 한다). 그룹 계정이 없으면 만든다 */
+export const setGroupLarge = (a: { admin: PublicKey; group: B32; large: boolean; ratingHash: B32 }) =>
+  ix('set_group_large', [acc(a.admin, true, true), acc(CONFIG, true), acc(groupPda(a.group), true), acc(SYS)], bytes32(a.group), bool(a.large), bytes32(a.ratingHash));
+/** 상위 캐시 다시 세기(G-020). 누구나. groups: 나가 있는 원금이 있는 대형 아닌 그룹을 모두(빠지면 AccountMismatch) */
+export const recomputeTop = (a: { caller: PublicKey; groups: B32[] }) =>
+  ix('recompute_top', [acc(a.caller, false, true), acc(CONFIG, true), ...a.groups.map((g) => acc(groupPda(g)))]);
+/** 새 매입 멈춤 사유 검사(G-021). 누구나. 넘은 사유가 없으면 StopNotTriggered */
+export const checkStop = (a: { caller: PublicKey }) => ix('check_stop', [acc(a.caller, false, true), acc(CONFIG, true)]);
+/** 새 매입 멈춤 풀기(G-021). 관리자. 넘는 값이 없어진 뒤에만. evidenceHash: 푼 근거 자료의 해시 */
+export const clearStop = (a: { admin: PublicKey; evidenceHash: B32 }) => ix('clear_stop', [acc(a.admin, false, true), acc(CONFIG, true)], bytes32(a.evidenceHash));
+
 /** group: 선지급한 채권이면 그 채권의 채무자 그룹(필수), 아니면 null */
 export const markOverdue = (a: { caller: PublicKey; vesselKey: B32; fp: B32; group?: B32 | null }) =>
   ix('mark_overdue', [acc(a.caller, false, true), acc(CONFIG, true), acc(vesselPda(a.vesselKey), true), acc(notePda(a.fp), true),
@@ -200,12 +221,18 @@ export const openDispute = (a: { attestor: PublicKey; vesselKey: B32; fp: B32; g
   ix('open_dispute', [acc(a.attestor, false, true), acc(CONFIG, Boolean(a.impair)), acc(vesselPda(a.vesselKey), true), acc(notePda(a.fp), true),
     a.group ? acc(groupPda(a.group), true) : none()]);
 
+/**
+ * pair: 7회차 P4 G-019. 참이면 쌍 기록(공급업체·채무자 그룹)을 `remaining_accounts` 첫 자리로 붙여 그 쌍의 나가 있는 원금을 줄인다.
+ * 추가 설정 pairLimitRequired 에서는 선지급한 채권을 닫을 때 꼭 붙여야 한다
+ */
 type CloseArgs = {
   authority: PublicKey; supplier: PublicKey; vesselKey: B32; fp: B32; mint: PublicKey; supplierToken: PublicKey; group: B32; permitKey?: B32 | null;
+  pair?: boolean;
 };
 const closeKeys = (a: CloseArgs) => [acc(a.authority, false, true), acc(CONFIG, true), acc(vesselPda(a.vesselKey), true), acc(notePda(a.fp), true),
   acc(sresPda(a.supplier), true), acc(groupPda(a.group), true), acc(a.mint), acc(VAULT, true), acc(RESERVE, true), acc(FEE, true),
-  acc(a.supplierToken, true), acc(TOKEN), a.permitKey ? acc(permitPda(a.permitKey), true) : none()];
+  acc(a.supplierToken, true), acc(TOKEN), a.permitKey ? acc(permitPda(a.permitKey), true) : none(),
+  ...(a.pair ? [acc(pairPda(a.supplier, a.group), true)] : [])];
 
 /** 이의 판정. upheld(인용)면 허가 건 계정(permitKey)이 필요하다 */
 export const resolveDispute = (a: CloseArgs & { upheld: boolean }) => ix('resolve_dispute', closeKeys(a), bool(a.upheld));

@@ -27,6 +27,14 @@ pub const ROLE_JUNIOR: u8 = 3;
 
 pub const ST_REGISTERED: u8 = 0;
 pub const ST_ADVANCED: u8 = 1;
+/// G-021 새 매입 멈춤 비트
+pub const STOP_OVERDUE: u8 = 1;
+pub const STOP_DILUTION: u8 = 2;
+pub const STOP_COLLECT: u8 = 4;
+pub const STOP_NEW_DROP: u8 = 8;
+pub const STOP_MIN_NAV: u8 = 16;
+/// G-021 통계 칸의 길이(30일)
+pub const MONTH_SECS: i64 = 2_592_000;
 pub const ST_REPAID: u8 = 2;
 pub const ST_OVERDUE: u8 = 3;
 pub const ST_DISPUTED: u8 = 4;
@@ -155,6 +163,21 @@ pub struct Config {
     /// 7회차 추가 설정(보충 기획 3.0절). `Params`를 늘리지 않으려고 맨 끝에 둔다(가운데 칸이 밀리면 해독기가 깨진다).
     /// `init_config_ext`로 풀을 만들기 전에 한 번만 정하고, 부르지 않으면 모든 칸이 0이며 0은 이 칸이 생기기 전 동작이다
     pub ext: ConfigExt,
+    // ── 7회차 P4(추가 설정 뒤에 덧붙임) ──
+    /// G-021 30일 칸 통계(고리 4칸)
+    pub months: [MonthStat; 4],
+    /// G-021 새 매입 멈춤 비트(1 연체율, 2 감액률, 4 회수 일수, 8 새 등록 감소, 16 선순위 순자산). 0이 아니면 선지급하지 않는다
+    pub stop_flags: u8,
+    /// G-020 대형 채무자 그룹들의 나가 있는 원금 합
+    pub large_outstanding: u64,
+    /// G-020 대형이 아닌 그룹 중 나가 있는 원금이 큰 그룹 캐시(최대 8줄, 정확한 값)
+    pub top: [TopEntry; 8],
+    /// G-020 캐시에서 밀려났거나 들어가지 못한 그룹 값의 최대. 캐시 밖 그룹은 모두 이 값 이하다
+    pub evicted_max: u64,
+    /// G-024 아직 순자산에 다 넣지 않은 선순위 수익(`unlock_start`에 잠긴 양). 지금 잠긴 몫은 끝까지 남은 시간에 비례한다
+    pub locked_income: u64,
+    pub unlock_start: i64,
+    pub unlock_end: i64,
 }
 
 /// 7회차 추가 설정. 모두 0(거짓)이면 이 칸이 생기기 전과 같게 돈다. 바꾸는 명령은 없다(설정값 바꾸기는 관리자도 못 한다).
@@ -196,6 +219,53 @@ pub struct ConfigExt {
     pub debt_offset: bool,
     /// G-040: 수수료 금고 인출(`withdraw_fees`)을 받는 계좌의 주인. 빈 키면 인출하지 않는다
     pub fee_recipient: Pubkey,
+    // ── P4 한도·멈춤·수익(G-019~G-024). 0·false면 지금 동작 ──
+    /// G-019: 쌍별 약정 한도를 정하지 않은 쌍(`limit == 0`)에는 선지급하지 않는다(`PairLimitNotSet`). 닫는 명령은 쌍 계정을 받아야 한다
+    pub pair_limit_required: bool,
+    /// G-021 새 매입 멈춤 사유(`check_stop`). 0이면 그 사유는 보지 않는다. 연체율: 최근 3칸(30일 칸) 연체 표시 원금 / 선지급 액면(bps)
+    pub stop_overdue_bps: u16,
+    /// G-021 감액률: 최근 3칸 감액 종결·이의 인용 손실 / 선지급 액면(bps)
+    pub stop_dilution_bps: u16,
+    /// G-021 평균 회수 일수: 최근 3칸에 전액·감액으로 닫힌 채권의 선지급부터 입금일까지 평균 일수
+    pub stop_collect_days: u16,
+    /// G-021 새 등록 감소: 이번 칸 새 등록이 지난 3칸 평균의 이 비율(bps) 아래면
+    pub stop_new_drop_bps: u16,
+    /// G-021 선순위 순자산(`nav_full`, 한도와 같은 값)이 이 값 아래면
+    pub stop_min_nav: u64,
+    /// G-020 대형 채무자(관리자 `set_group_large`, 신용등급 확인 자료 해시)의 그룹 한도(bps). 0이면 대형도 `group_cap_bps`
+    pub large_cap_bps: u16,
+    /// G-020 대형 채무자 전체의 나가 있는 원금 합 한도(bps). 0이면 보지 않는다
+    pub large_total_bps: u16,
+    /// G-020 대형이 아닌 채무자 그룹 상위 5개의 나가 있는 원금 합 한도(bps, 보수적 합). 0이면 보지 않는다
+    pub top5_bps: u16,
+    /// G-024 수익 적립: 채권이 닫혀 선순위 수익이 풀 현금이 될 때 그 몫을 이 기간(초)에 걸쳐 고르게 순자산에 넣는다.
+    /// 0이면 지금처럼 바로 넣는다(상환 직전 예치·직후 인출로 기다리지 않은 수익을 가져가는 길, 6회차 G2)
+    pub income_unlock_secs: u32,
+}
+
+/// G-020 상위 채무자 그룹 캐시 한 줄. outstanding 0이면 빈 줄
+#[derive(AnchorSerialize, AnchorDeserialize, Clone, Copy, InitSpace, Debug, Default, PartialEq)]
+pub struct TopEntry {
+    pub group_key: [u8; 32],
+    pub outstanding: u64,
+}
+
+/// G-021 30일 칸 하나의 통계. 칸 번호는 유닉스 초 / 2,592,000(달력 달이 아니다). 고리 4칸을 돌려 쓴다
+#[derive(AnchorSerialize, AnchorDeserialize, Clone, Copy, InitSpace, Debug, Default, PartialEq)]
+pub struct MonthStat {
+    pub month: u32,
+    /// 이 칸에 선지급한 채권의 액면 합
+    pub advanced_face: u64,
+    /// 이 칸에 연체로 표시된(상태가 연체로 바뀐) 선지급 채권의 돌아오지 않은 원금 합
+    pub overdue_principal: u64,
+    /// 이 칸에 감액 종결·이의 인용 취소로 닫힌 선지급 채권의 손실 합
+    pub short_loss: u64,
+    /// 이 칸에 전액 상환·감액 종결로 닫힌 선지급 채권 수
+    pub closed: u32,
+    /// 그 채권들의 선지급부터 (마지막) 입금일까지 일수 합
+    pub collect_days: u64,
+    /// 이 칸에 새로 등록된 채권 수
+    pub new_notes: u32,
 }
 
 /// 채무자 그룹별 미상환 선지급 원금. 그룹 지문이 없는(확인되지 않은) 배들은 모두 '미확인' 그룹 하나로 묶인다.
@@ -215,6 +285,11 @@ pub struct Group {
     pub score: u16,
     /// G-042: 상각 뒤 회수(`recover_written_off`)가 들어온 채권 수. 부도 수·점수는 그대로 둔다
     pub recovered: u32,
+    // ── 7회차 P4(끝에 덧붙임) ──
+    /// G-020 대형 채무자(관리자 `set_group_large`). 켜져 있으면 그룹 한도가 `large_cap_bps`이고 상위 5개 합에서 빠진다
+    pub large: bool,
+    /// G-020 신용등급 확인 자료의 해시
+    pub rating_hash: [u8; 32],
 }
 
 /// 세관 적재허가 한 건. 허가서 한 장에 발주 회사가 다른 품목이 함께 적힐 수 있으므로,
@@ -249,6 +324,11 @@ pub struct PairRecord {
     /// 검증 키 정족수가 은행 입금을 확인한 것. 공급업체 자신의 신고만으로는 세지 않는다
     pub closed_paid: u32,
     pub bump: u8,
+    // ── 7회차 P4(끝에 덧붙임) ──
+    /// G-019 쌍별 약정 한도(관리자 `set_pair_limit`). 0이면 한도 없음(`pair_limit_required`면 선지급하지 않는다)
+    pub limit: u64,
+    /// 이 쌍으로 선지급했고 아직 돌아오지 않은 원금(선지급 때 더하고, 상환·감액 종결·상각·분쟁 인정 취소 때 뺀다)
+    pub outstanding: u64,
 }
 
 /// 후순위 지분. 토큰이 아니라 장부다(후순위는 여전사·정책 자금처럼 소수의 기관이 대는 돈이라 유통할 이유가 없다).
@@ -339,6 +419,10 @@ pub struct Vessel {
     pub pending_flag_tier: u8,
     pub pending_group_key: [u8; 32],
     pub pending_votes: u8,
+    // ── 7회차 P4(끝에 덧붙임) ──
+    /// G-045 미결 연체 중 돈 낼 회사(발주 회사)가 확인되지 않은 것만. 공유 화면의 배 경보는 이 값만 쓴다
+    /// (확인된 채무자의 연체는 그 채무자 기록에 남고, 배에는 `overdue_open`으로만 남는다)
+    pub overdue_open_unconfirmed: u32,
 }
 
 /// 기항 기록. (IMO, 입항 시각)마다 하나.
@@ -363,6 +447,9 @@ pub struct PortCall {
     /// 선장 키가 정족수로 확정된 뒤 들어온 다른 키. 정족수가 같은 키에 서명해야 위의 확정 키를 바꾼다
     pub pending_master: Pubkey,
     pub pending_master_votes: u8,
+    // ── 7회차 P4(끝에 덧붙임) ──
+    /// G-045 입항이 확정된 순간의 미결 연체 중 채무자 미확인 건수(`Vessel::overdue_open_unconfirmed`)
+    pub overdue_unconfirmed_at_arrival: u32,
 }
 
 /// 외항선 납품 채권 한 건(허가 건의 줄 하나).

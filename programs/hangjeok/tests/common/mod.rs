@@ -120,6 +120,11 @@ pub fn sres_pda(supplier: &Pubkey) -> Pubkey { pda(&[SEED_SRES, supplier.as_ref(
 pub fn group_pda(g: &[u8; 32]) -> Pubkey { pda(&[SEED_GROUP, g]) }
 pub fn junior_pda(w: &Pubkey) -> Pubkey { pda(&[SEED_JUNIOR, w.as_ref()]) }
 /// 시험용 채무자 그룹 지문
+/// 7회차 P4 G-024: 시험 전부를 수익 적립을 켠 채로 다시 돌릴 때 쓰는 환경 변수(초). 없으면 끔
+pub fn income_lock_env() -> Option<u32> {
+    std::env::var("HANGJEOK_INCOME_LOCK").ok().and_then(|v| v.parse().ok()).filter(|s| *s > 0)
+}
+
 pub fn gkey(n: u8) -> [u8; 32] { [n.wrapping_mul(31).wrapping_add(1); 32] }
 pub fn note_pda(fp: &[u8; 32]) -> Pubkey { pda(&[SEED_NOTE, fp]) }
 pub fn token_program() -> Pubkey { spl_token_2022::ID }
@@ -254,6 +259,10 @@ impl Env {
     pub async fn with_params(p: Params) -> Self {
         let mut e = Self::bare().await;
         e.initialize(p).await.unwrap();
+        // 7회차 P4 G-024 켬·끔 두 벌: HANGJEOK_INCOME_LOCK=<초>면 추가 설정 없이 만드는 시험도 수익 적립을 켠 채로 돈다
+        if let Some(secs) = income_lock_env() {
+            e.init_config_ext(ConfigExt { income_unlock_secs: secs, ..Default::default() }).await.unwrap();
+        }
         e.init_pool().await.unwrap();
         e
     }
@@ -1192,6 +1201,10 @@ impl Env {
     pub async fn with_ext(p: Params, ext: ConfigExt) -> Self {
         let mut e = Self::bare().await;
         e.initialize(p).await.unwrap();
+        let ext = match income_lock_env() {
+            Some(secs) if ext.income_unlock_secs == 0 => ConfigExt { income_unlock_secs: secs, ..ext },
+            _ => ext,
+        };
         e.init_config_ext(ext).await.unwrap();
         e.init_pool().await.unwrap();
         e
@@ -1404,5 +1417,87 @@ impl Env {
             hangjeok::instruction::RecoverWrittenOff { amount, paid_on, remit_ref: [6; 32] },
         );
         self.send(&[i], &[payer]).await
+    }
+
+    // ───────────── 7회차 P4 ─────────────
+
+    /// 쌍별 약정 한도(G-019)
+    pub async fn set_pair_limit(&mut self, who: &Keypair, supplier: &Pubkey, g: [u8; 32], limit: u64) -> TxResult {
+        let i = ix2(
+            hangjeok::accounts::SetPairLimit {
+                admin: who.pubkey(),
+                config: config_pda(),
+                pair: pair_pda(supplier, &g),
+                system_program: anchor_lang::system_program::ID,
+            },
+            hangjeok::instruction::SetPairLimit { supplier: *supplier, group_key: g, limit },
+        );
+        self.send(&[i], &[who]).await
+    }
+
+    /// 닫는 명령(감액 종결 0, 상각 1, 이의 인용 2)에 쌍 계정을 `remaining_accounts` 첫 자리로 붙여 보낸다(G-019)
+    pub async fn close_with_pair(&mut self, kind: u8, n: u8, imo: u32, sup_token: &Pubkey) -> TxResult {
+        let admin = self.admin.insecure_clone();
+        let nt = self.note_of(n).await;
+        let acc = self.close_accounts(&admin.pubkey(), n, imo, sup_token, kind == 2).await;
+        let mut i = match kind {
+            0 => ix2(acc, hangjeok::instruction::SettleShort {}),
+            1 => ix2(acc, hangjeok::instruction::WriteOff {}),
+            _ => ix2(acc, hangjeok::instruction::ResolveDispute { upheld: true }),
+        };
+        i.accounts.push(AccountMeta::new(pair_pda(&nt.supplier, &nt.group_key), false));
+        self.send(&[i], &[&admin]).await
+    }
+
+    /// 새 매입 멈춤 사유 검사(G-021). 누구나
+    pub async fn check_stop(&mut self, who: &Keypair) -> TxResult {
+        let i = ix2(
+            hangjeok::accounts::CheckStop { caller: who.pubkey(), config: config_pda() },
+            hangjeok::instruction::CheckStop {},
+        );
+        self.send(&[i], &[who]).await
+    }
+
+    /// 새 매입 멈춤 풀기(G-021). 관리자
+    pub async fn clear_stop(&mut self, who: &Keypair) -> TxResult {
+        let i = ix2(
+            hangjeok::accounts::AdminOnly { admin: who.pubkey(), config: config_pda() },
+            hangjeok::instruction::ClearStop { evidence_hash: [9u8; 32] },
+        );
+        self.send(&[i], &[who]).await
+    }
+
+    /// 지금 칸 번호의 통계(G-021). 칸이 지났으면 빈 칸
+    pub async fn month_now(&mut self) -> MonthStat {
+        let m = (self.now / MONTH_SECS) as u32;
+        let c = self.config().await;
+        let st = c.months[(m % 4) as usize];
+        if st.month == m { st } else { MonthStat::default() }
+    }
+
+    /// 대형 채무자 표시(G-020). 관리자
+    pub async fn set_group_large(&mut self, who: &Keypair, g: [u8; 32], large: bool, rating_hash: [u8; 32]) -> TxResult {
+        let i = ix2(
+            hangjeok::accounts::SetGroupLarge {
+                admin: who.pubkey(),
+                config: config_pda(),
+                group: group_pda(&g),
+                system_program: anchor_lang::system_program::ID,
+            },
+            hangjeok::instruction::SetGroupLarge { group_key: g, large, rating_hash },
+        );
+        self.send(&[i], &[who]).await
+    }
+
+    /// 상위 캐시 다시 세기(G-020). 누구나. 그룹 계정을 `remaining_accounts`로 붙인다
+    pub async fn recompute_top(&mut self, who: &Keypair, groups: &[[u8; 32]]) -> TxResult {
+        let mut i = ix2(
+            hangjeok::accounts::CheckStop { caller: who.pubkey(), config: config_pda() },
+            hangjeok::instruction::RecomputeTop {},
+        );
+        for g in groups {
+            i.accounts.push(AccountMeta::new_readonly(group_pda(g), false));
+        }
+        self.send(&[i], &[who]).await
     }
 }

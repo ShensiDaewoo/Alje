@@ -59,3 +59,11 @@ export function waterfall(face: bigint, advance: bigint, repaid: bigint, feeBpsT
 /** 비트맵의 켜진 자리 번호 */
 export const bits = (v: number): number[] => [0, 1, 2, 3, 4, 5, 6, 7].filter((i) => (v >> i) & 1);
 export const popcount = (v: number) => bits(v).length;
+
+/** G-024 지금 아직 잠긴 선순위 수익(lib.rs 의 locked_income_at). 잠김은 unlockStart 부터 unlockEnd 까지 고르게 풀린다 */
+export function lockedIncomeAt(c: { lockedIncome: bigint; unlockStart: bigint; unlockEnd: bigint }, now: bigint): bigint {
+  if (c.lockedIncome === 0n || now >= c.unlockEnd) return 0n;
+  const span = c.unlockEnd - c.unlockStart > 0n ? c.unlockEnd - c.unlockStart : 1n;
+  const left = c.unlockEnd - (now > c.unlockStart ? now : c.unlockStart);
+  return (c.lockedIncome * left) / span;
+}

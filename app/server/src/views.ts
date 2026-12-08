@@ -2,7 +2,7 @@
 // actions·quote 는 프로그램과 같은 조건을 읽기 전용으로 계산한다(화면에 미리 보이려고). 규칙의 원본은 프로그램이다.
 import { PublicKey } from '@solana/web3.js';
 import {
-  EVIDENCE, HINTS, ST, advanceBps, apiErrorFor, bankChargeAllow, bits, callsWithin, isZero, mulBps, score as scoreOf, tier,
+  EVIDENCE, HINTS, ST, advanceBps, apiErrorFor, bankChargeAllow, bits, callsWithin, isZero, lockedIncomeAt, mulBps, score as scoreOf, tier,
   type Config, type Group, type Note, type Vessel,
 } from '@hangjeok/lib';
 import {
@@ -26,7 +26,12 @@ const FLAG_NAMES = ['미확인', '우선특권 인정 선적국', '그 밖의 �
 const START = scoreOf({ onTime: 0, late: 0, shortPaid: 0, overdueOpen: 0, defaults: 0 });
 
 export const groupScore = (g?: Group) => (g ? scoreOf(g) : START);
-export const navFull = (c: Config) => c.poolCash + c.outstandingPrincipal;
+// G-024: 프로그램과 같이 아직 잠긴 선순위 수익을 뺀다(끈 설정이면 잠김이 없어 그대로). 시각은 서버 시계로 본다(검증기 시각과 몇 초 다를 수 있다)
+export const navFull = (c: Config) => {
+  const gross = c.poolCash + c.outstandingPrincipal;
+  const locked = lockedIncomeAt(c, BigInt(Math.floor(Date.now() / 1000)));
+  return gross > locked ? gross - locked : 0n;
+};
 export const navExit = (c: Config) => { const n = navFull(c); return n > c.impairedPrincipal ? n - c.impairedPrincipal : 0n; };
 export const debtorGroup = (n: Note, v?: Vessel): Buffer => (n.debtorConfirmed && !isZero(n.debtorKey) ? n.debtorKey : v?.confirmedGroup ?? Buffer.alloc(32));
 
