@@ -20,6 +20,7 @@ import { reviewRoutes } from './review.ts';
 import { startValidator, type Log } from './validator.ts';
 import { debtorView, debtorsView, noteDetail, noteView, poolView, quote, rolesView, vesselView, vesselsView } from './views.ts';
 import { registerPublicRoutes } from './s3routes.ts';
+import { registerBundles } from './bundles.ts';
 
 type Req = { method: string; path: string; params: Record<string, string>; query: URLSearchParams; body: any; role: RoleId; raw: IncomingMessage; res: ServerResponse };
 type Out = { status?: number; json?: unknown; text?: string; contentType?: string; headers?: Record<string, string>; handled?: boolean };
@@ -184,6 +185,7 @@ export function createApp(cfg: AppConfig, opts: { log?: Log; seed?: boolean; ser
 
   const resolveVessel = (k: string) => ctx.store.vesselByAny(k)?.key ?? k;
   gate1Routes(ctx, route); // 관문 1 업체 도구·제재 대조·시연 측정(체인 밖, server/src/gate1.ts)
+  registerBundles(route, ctx, { notSeeding, tx }); // 체인 밖 묶음과 장부(server/src/bundles.ts)
 
   // ───────────── 서버 ─────────────
   const web = cfg.webDist;
