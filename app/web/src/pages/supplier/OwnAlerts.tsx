@@ -19,7 +19,7 @@ export function OwnAlerts({ inp }: { inp: OwnAlertsInput }) {
   };
   return (
     <Panel title="내 채권 입항 경보" meta={<Tag kind="offchain" />}>
-      <p className="small">만기가 지났는데 남은 돈이 있는 송장의 배가 다시 들어왔으면 한 줄로 알립니다. 입항은 앱의 공개 입항 기록(합성)과 운영자가 가져온 줄에서 찾습니다.</p>
+      <p className="small">만기가 지났는데 남은 돈이 있는 송장의 배가 다시 들어왔으면 한 줄로 알립니다. 입항은 앱의 공개 입항 기록(합성)과 운영자가 가져온 기록에서 찾습니다.</p>
       <button type="button" className="btn secondary" onClick={go} disabled={busy || !ready} data-testid="own-alerts-run">{busy && <Spinner />}입항 경보 보기</button>
       <ErrorBox error={err} title="경보를 만들지 못했습니다" />
       {res && (

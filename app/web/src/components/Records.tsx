@@ -109,7 +109,7 @@ export function VesselRecordsPanel({ vkey }: { vkey: string }) {
         </dl>
         <p className="small" style={{ marginTop: 8 }} data-testid="agent-rule">{AGENT_RULE}</p>
       </Panel>
-      <Panel title={<>기항 줄 대조 <Tag kind="offchain" /></>} meta="줄마다 출처, 기준 시각, 선박 식별자, 맞춘 결과" id="call-match">
+      <Panel title={<>기항 줄 대조 <Tag kind="offchain" /></>} meta="기록마다 출처, 기준 시각, 선박 식별자, 맞춘 결과" id="call-match">
         {data.calls.length === 0 ? <p className="small sub">기항 줄이 없습니다.</p> : (
           <ul className="list small" data-testid="call-match">
             {data.calls.map((c) => (

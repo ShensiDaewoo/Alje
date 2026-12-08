@@ -15,7 +15,7 @@ export const msLabel = (ms: number | null | undefined) => {
   return s >= 60 ? `${Math.floor(s / 60)}분 ${s % 60}초` : `${s}초`;
 };
 const toErr = (e: unknown): ApiError => (e instanceof ApiFailure ? e.error : { code: 'ClientError', message: String(e) });
-const second = (m: SupplierMetrics) => (m.secondMonth === null ? '아직 둘째 달 전' : `${m.secondMonth}, ${m.secondMonthOutputs ?? 0}줄`);
+const second = (m: SupplierMetrics) => (m.secondMonth === null ? '아직 둘째 달 전' : `${m.secondMonth}, ${m.secondMonthOutputs ?? 0}건`);
 
 function useLoad<T>(fn: () => Promise<T>, deps: unknown[]) {
   const { version } = useSession();
@@ -44,11 +44,11 @@ export function SupplierMetricsPanel() {
           <Ledger cols={4}>
             <Fig k="등록한 허가서" v={`${m.registrations}건`} d={m.pastedRuns ? `붙여 넣기로 시작 ${m.pastedRuns}건` : '붙여 넣기 기록 없음'} />
             <Fig k="등록에 걸린 시간(가운데 값)" v={<span data-testid="metric-median">{msLabel(m.medianMs)}</span>} d={`마지막 ${msLabel(m.lastMs)}, 첫 입력부터 등록 성공까지`} />
-            <Fig k="첫 완성 출력" v={<span data-testid="metric-outputs">{m.outputs}줄</span>} d="송장 줄이 처음 등록된 수. 다시 보내기는 세지 않음" />
+            <Fig k="첫 완성 출력" v={<span data-testid="metric-outputs">{m.outputs}건</span>} d="송장이 처음 등록된 수. 다시 보내기는 세지 않음" />
             <Fig k="둘째 달" v={second(m)} d={`첫 달 ${m.firstMonth ?? '—'}, 내려받기 ${m.downloads}번`} />
           </Ledger>
           {m.byMonth.length > 0 && (
-            <ul className="metric-months">{m.byMonth.map((x) => <li key={x.month}><b>{x.month}</b> 등록 {x.registrations}, 출력 {x.outputs}줄, 내려받기 {x.downloads}</li>)}</ul>
+            <ul className="metric-months">{m.byMonth.map((x) => <li key={x.month}><b>{x.month}</b> 등록 {x.registrations}, 출력 {x.outputs}건, 내려받기 {x.downloads}</li>)}</ul>
           )}
           <p className="tiny sub" style={{ marginTop: 8 }}>{METRICS_NOTE}{m.syntheticRuns ? ` 「합성 값 채우기」로 한 등록 ${m.syntheticRuns}건이 들어 있습니다.` : ''}</p>
         </div>
@@ -79,11 +79,11 @@ export function MeasurePage() {
           <Ledger cols={4}>
             <Fig k="등록" v={<span data-testid="measure-registrations">{data.total.registrations}건</span>} d={`업체 ${data.suppliers.length}곳`} />
             <Fig k="등록 시간(가운데 값)" v={msLabel(data.total.medianMs)} d="첫 입력부터 등록 성공까지, 브라우저가 잼" />
-            <Fig k="첫 완성 출력" v={`${data.total.outputs}줄`} d={`내려받기 ${data.total.downloads}번`} />
+            <Fig k="첫 완성 출력" v={`${data.total.outputs}건`} d={`내려받기 ${data.total.downloads}번`} />
             <Fig k="둘째 달에 쓴 업체" v={`${data.total.suppliersInSecondMonth}곳`} d="첫 달 다음 달력 달에 출력이 있는 업체" />
           </Ledger>
           <Panel title="업체별" className="flush">
-            {data.suppliers.length === 0 ? <div className="pb"><Empty title="아직 잰 값이 없습니다">업체가 허가서를 등록하면 여기에 줄이 생깁니다.</Empty></div> : (
+            {data.suppliers.length === 0 ? <div className="pb"><Empty title="아직 잰 값이 없습니다">업체가 허가서를 등록하면 여기에 값이 생깁니다.</Empty></div> : (
               <div className="tbl-wrap">
                 <table className="tbl" data-testid="measure-table">
                   <thead><tr><th>업체</th><th className="r">등록</th><th className="r">가운데 값</th><th className="r">마지막</th><th className="r">첫 완성 출력</th><th className="r">내려받기</th><th>첫 달</th><th>둘째 달</th></tr></thead>

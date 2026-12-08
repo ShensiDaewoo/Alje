@@ -119,7 +119,7 @@ export function Review({ fp }: { fp: string }) {
       <div className="page-head">
         <div>
           <div className="crumb"><Link href="/a">서명 대기열</Link><span>/</span><span>대조</span></div>
-          <h1 className="nd-title">{n.vessel.label} 줄 {n.line} 대조 <StatusChip status={n.status} />{n.review && <span className="chip plain" data-testid="review-stage">{n.review.stageLabel}</span>}</h1>
+          <h1 className="nd-title">{n.vessel.label} 송장 {n.line} 대조 <StatusChip status={n.status} />{n.review && <span className="chip plain" data-testid="review-stage">{n.review.stageLabel}</span>}</h1>
           <p className="lead">{n.supplier.label} → {n.debtor.label ?? '발주 회사 칸 비움'}, <span className="num">{usd(n.face)}</span> <Tag kind="synthetic" /></p>
         </div>
         <Link href={`/notes/${n.fp}`} className="btn secondary">채권 항적 보기</Link>
@@ -145,7 +145,7 @@ export function Review({ fp }: { fp: string }) {
               <tr><th><span className="no">⑬</span> 국적</th><td>{pf?.nationality ?? '-'}</td></tr>
               <tr><th>금액합계</th><td className="num">{pf?.totalFace ? usd(pf.totalFace) : '-'}</td></tr>
               <tr><th>선장 확인란</th><td>{pf?.master ? `${pf.master.title ?? ''} ${pf.master.name ?? ''}, 스탬프 ${pf.master.stamp ? '있음' : '없음'}` : '-'}</td></tr>
-              <tr><th>이 줄(송장)</th><td>줄 {n.line}, <span className="num">{usd(n.face)}</span>, {n.invoiceNo ?? '송장번호 없음'}</td></tr>
+              <tr><th>이 송장</th><td>송장 {n.line}, <span className="num">{usd(n.face)}</span>, {n.invoiceNo ?? '송장번호 없음'}</td></tr>
               <tr><th>발주 회사</th><td>{n.debtor.label ? <>{n.debtor.label}{n.debtor.key && <span className="small sub">, 지문 <code>{n.debtor.key.slice(0, 8)}</code></span>}</> : <b style={{ color: 'var(--warn)' }}>비어 있음</b>}</td></tr>
               <tr><th>송장 수신인</th><td>{n.recipient ? RECIPIENT_LABEL[n.recipient] : n.ownerOrdered ? '선장 및 선주' : '발주 법인'}</td></tr>
               <tr><th>만기</th><td>{chainTime(n.dueTs)} <span className="small sub">({daysLabel(Math.round((n.dueTs - n.deliveryTs) / spd), spd)})</span></td></tr>
@@ -185,8 +185,8 @@ export function Review({ fp }: { fp: string }) {
             </li>
             <li>
               <span className="qn">②</span><span className="qt">적재가 허가됐는가</span>
-              <span className="qa"><CopyCheckChip /> 사본의 ① 신청번호, ⑨ 최종입항신고번호, ⑩ 선명, 금액합계와 이 줄의 줄 번호가 오른쪽 값과 같은지 봅니다. 위에서 허가 지문도 다시 맞춥니다.
-                {box('q2', '허가서 사본과 적은 값(금액합계, 줄 번호 포함)이 맞습니다')}</span>
+              <span className="qa"><CopyCheckChip /> 사본의 ① 신청번호, ⑨ 최종입항신고번호, ⑩ 선명, 금액합계와 이 송장의 번호가 오른쪽 값과 같은지 봅니다. 위에서 허가 지문도 다시 맞춥니다.
+                {box('q2', '허가서 사본과 적은 값(금액합계, 순번 포함)이 맞습니다')}</span>
             </li>
             <li>
               <span className="qn">③</span><span className="qt">무엇을 받았는가</span>
@@ -246,7 +246,7 @@ export function Review({ fp }: { fp: string }) {
                   {blocker && <p className="hint-line" style={{ marginTop: 6 }} data-testid="sign-blocker">{blocker}</p>}
                   {reviewer && noDebtor && act?.enabled && (
                     <div className="callout warn" style={{ marginTop: 8 }}>
-                      <p className="small">그래도 보내면 프로그램은 서명을 받지만 돈 낼 회사는 확정되지 않고 이 줄은 사지 않습니다(DebtorNotConfirmed). 실무에서는 보내지 않습니다.</p>
+                      <p className="small">그래도 보내면 프로그램은 서명을 받지만 돈 낼 회사는 확정되지 않고 이 송장은 사지 않습니다(DebtorNotConfirmed). 실무에서는 보내지 않습니다.</p>
                       <button type="button" className="btn small ghost" data-testid="sign-anyway" disabled={busy !== null} onClick={() => sign(true)}>그래도 보내서 결과 보기(시연)</button>
                     </div>
                   )}
@@ -307,7 +307,7 @@ function pick(r: ReviewChecks): ReviewChecks {
   return { q2: r.q2, q3: r.q3, q5: r.q5, q7: r.q7, ext: r.ext, notice: !!r.notice, account: !!r.account };
 }
 
-/** ⑪ 등록기호(업체가 적은 값)와 공개 입항 기록 줄의 호출부호를 나란히 본다(A-025). 맞춰 보는 일은 사람이 한다 */
+/** ⑪ 등록기호(업체가 적은 값)와 공개 입항 기록의 호출부호를 나란히 본다(A-025). 맞춰 보는 일은 사람이 한다 */
 function CallSignCompare({ vkey, written }: { vkey: string; written?: string }) {
   const { data: v } = useData((a) => a.vessel(vkey), [vkey]);
   const pub = (v?.calls ?? []).map((c) => c.publicRecord?.callSign).find(Boolean);

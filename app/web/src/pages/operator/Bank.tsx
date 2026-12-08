@@ -79,7 +79,7 @@ export function Bank() {
       const done = new Set(out.filter((x) => x.result.ok).map((x) => x.row));
       setSel((s0) => new Set([...s0].filter((r) => !done.has(r))));
       const ok = done.size;
-      toast({ kind: ok === out.length ? 'ok' : 'bad', title: `상환 ${ok}/${out.length}건 반영`, body: ok < out.length ? '거절된 줄은 표에 까닭을 적었습니다' : '수수료 → 준비금 → 업체 몫으로 나눴습니다' });
+      toast({ kind: ok === out.length ? 'ok' : 'bad', title: `상환 ${ok}/${out.length}건 반영`, body: ok < out.length ? '거절된 건은 표에 까닭을 적었습니다' : '수수료 → 준비금 → 업체 몫으로 나눴습니다' });
       bump();
     } catch (e) { setErr(e instanceof ApiFailure ? e.error : { code: 'ClientError', message: String(e) }); }
     setBusy(null);
@@ -92,7 +92,7 @@ export function Bank() {
       <Hero title={<>은행 내역 대조</>} />
       <div className="page-head">
         <div>
-          <p className="lead">채무자는 체인이 아니라 은행으로 송금합니다. 입금 내역을 올리면 송장번호와 금액이 맞는 채권 후보를 보여 줍니다. 맞다고 보이는 줄도 사람이 줄마다 확인하고 골라야 금고 상환으로 넣습니다. 입금일로 제때, 지연을 셉니다.</p>
+          <p className="lead">채무자는 체인이 아니라 은행으로 송금합니다. 입금 내역을 올리면 송장번호와 금액이 맞는 채권 후보를 보여 줍니다. 맞다고 보이는 건도 사람이 건마다 확인하고 골라야 금고 상환으로 넣습니다. 입금일로 제때, 지연을 셉니다.</p>
         </div>
         <button type="button" className="btn secondary" onClick={sample} data-testid="bank-sample">예시 내역 만들기 <Tag kind="synthetic" /></button>
       </div>
@@ -102,7 +102,7 @@ export function Bank() {
         <input ref={fileRef} type="file" accept=".csv,text/csv" hidden onChange={(e) => onFile(e.target.files?.[0] ?? undefined)} />
         <p><b>은행 내역 CSV를 여기에 끌어 놓거나</b> <button type="button" className="btn small secondary" onClick={() => fileRef.current?.click()}>파일 고르기</button></p>
         <p className="small sub">칸: paid_on(입금일), remitter(송금인), amount(금액, US$), memo(적요). 한글 머리글 입금일, 송금인, 금액, 적요도 받습니다.</p>
-        {fileName && <p className="small" style={{ marginTop: 6 }}>올린 파일: <span style={{ color: 'var(--ink)', fontWeight: 600 }}>{fileName}</span>, {Math.max(0, csv.trim().split('\n').length - 1)}줄</p>}
+        {fileName && <p className="small" style={{ marginTop: 6 }}>올린 파일: <span style={{ color: 'var(--ink)', fontWeight: 600 }}>{fileName}</span>, {Math.max(0, csv.trim().split('\n').length - 1)}건</p>}
       </div>
       {csv && (
         <details>
@@ -118,8 +118,8 @@ export function Bank() {
 
       {res && sel.size > 0 && <AccountConsentWarning suppliers={chosenSuppliers} />}
       {res && (
-        <Panel title="대조 결과" meta={`${res.proposals.length}줄, ${sel.size}줄 고름`} className="flush"
-          actions={<button type="button" className="btn route" disabled={!sel.size || busy !== null} onClick={() => setConfirm(true)} data-testid="bank-apply">{busy === 'apply' && <Spinner />}고른 {sel.size}줄 상환 넣기</button>}>
+        <Panel title="대조 결과" meta={`${res.proposals.length}건, ${sel.size}건 고름`} className="flush"
+          actions={<button type="button" className="btn route" disabled={!sel.size || busy !== null} onClick={() => setConfirm(true)} data-testid="bank-apply">{busy === 'apply' && <Spinner />}고른 {sel.size}건 상환 넣기</button>}>
           <div className="tbl-wrap">
             <table className="tbl">
               <thead><tr><th><span className="sr-only">고르기</span></th><th>행</th><th>입금일, 송금인</th><th className="r">금액</th><th>적요</th><th>판정</th><th>맞춘 채권</th><th>결과</th></tr></thead>
@@ -138,7 +138,7 @@ export function Bank() {
                       <td className="r num">{usd(p.amount)}{p.bankCharge.usd > 0 && <div className="small sub">+ 수수료 {usd(p.bankCharge)}</div>}</td>
                       <td className="small mono">{p.memo ?? line?.ref}</td>
                       <td><span className={`chip ${c.chip}`}>{p.label || c.text}</span>{p.why && <div className="small sub" style={{ marginTop: 3, maxWidth: 260 }}>{p.why}</div>}{p.alreadyApplied && <div className="small sub">이미 반영한 송금입니다</div>}</td>
-                      <td>{p.fp ? <Link href={`/notes/${p.fp}`}>{p.noteLabel ?? (n ? `${n.vessel.label} 줄 ${n.line}` : '채권')}</Link> : <span className="sub">-</span>}
+                      <td>{p.fp ? <Link href={`/notes/${p.fp}`}>{p.noteLabel ?? (n ? `${n.vessel.label}, 송장 ${n.line}` : '채권')}</Link> : <span className="sub">-</span>}
                         {(p.remaining || n) && <div className="small sub">남은 액면 {usd(p.remaining ?? (n ? n.face.usd - n.repaid.usd : 0))}{p.invoiceNo ? `, ${p.invoiceNo}` : ''}</div>}</td>
                       <td>{r ? (r.ok ? <span className="chip ok">반영됨</span> : <ErrorBox error={r.error} />) : <span className="small sub">{p.paidOnAdjusted ? '입금일 맞춤' : ''}</span>}</td>
                     </tr>
@@ -153,7 +153,7 @@ export function Bank() {
       <Dialog open={confirm} title={`상환 ${chosen.length}건을 금고에 넣습니다`} onClose={() => setConfirm(false)}
         footer={<><button type="button" className="btn secondary" onClick={() => setConfirm(false)}>그만두기</button><button type="button" className="btn route" onClick={apply} data-confirm="bank-apply">상환 넣기</button></>}>
         <AccountConsentWarning suppliers={chosenSuppliers} />
-        <p>줄마다 상환 거래 하나를 보냅니다. 액면을 다 받은 채권은 닫히고, 받은 돈은 아래 차례로 나뉩니다.</p>
+        <p>건마다 상환 거래 하나를 보냅니다. 액면을 다 받은 채권은 닫히고, 받은 돈은 아래 차례로 나뉩니다.</p>
         <MoneyMove rows={[
           ['합계 입금', <b className="num" key="a">{usd(chosen.reduce((a, p) => a + p.amount.usd, 0))}</b>],
           ['은행 수수료로 볼 몫', <span className="num" key="b">{usd(chosen.reduce((a, p) => a + p.bankCharge.usd, 0))}</span>],

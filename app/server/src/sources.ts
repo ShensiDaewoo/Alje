@@ -7,7 +7,7 @@
 //   GET  /api/alerts/berth           매입 금융회사·운영자: 합성 선석 표에서 연체가 남은 배의 입항 예정(tools/berth_alert.py)
 //   GET  /api/public-calls/source    실제 줄의 출처: 실시간(PORT-MIS OpenAPI) 또는 파일 갱신, 마지막 갱신 시각(portmisLive.ts)
 //   POST /api/public-calls/refresh   운영자: 지금 한 번 갱신
-// 규칙: 실제 줄의 배에는 합성 채권·연체·경보를 붙이지 않는다(RealVesselSynthetic). 앱의 배는 모두 합성이다.
+// 규칙: 실제 기록의 배에는 합성 채권·연체·경보를 붙이지 않는다(RealVesselSynthetic). 앱의 배는 모두 합성이다.
 //       채무자 단위 경보는 서류 대조로 확인된 채무자의 채권만 잇는다. 대리점이 같다는 것만으로 잇지 않는다(대리점 칸을 쓰지 않는다).
 import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
@@ -162,11 +162,11 @@ export function importCalls(ctx: Ctx, role: RoleId | null, body: ImportInput, op
   const total = accepted.실제 + accepted.합성;
   if (accepted.실제 + updated && !opts.system) markFileImport(ctx, { accepted: accepted.실제, updated, read: conv.rows.length });
   if (!total && !updated && !opts.system && refused.some((x) => x.code === 'RealVesselSynthetic')) {
-    fail(409, 'RealVesselSynthetic', '실제 줄의 배에는 합성 기록을 붙이지 않습니다. 받은 줄이 없습니다.', refused.map((x) => `줄 ${x.line}: ${x.reason}`).join(' / '));
+    fail(409, 'RealVesselSynthetic', '실제 기록의 배에는 합성 기록을 붙이지 않습니다. 받은 기록이 없습니다.', refused.map((x) => `${x.line}행: ${x.reason}`).join(' / '));
   }
   return {
     ok: true, tx: '', accepted, attached, updated, refused,
-    message: `가져온 줄: 실제 ${accepted.실제}, 합성 ${accepted.합성}${updated ? `, 출항 시각을 채운 줄 ${updated}` : ''}${attached ? `, 합성선에 붙인 공개 입항 기록 ${attached}` : ''}${refused.length ? `, 받지 않은 줄 ${refused.length}` : ''}. 체인에는 아무것도 보내지 않았습니다.`,
+    message: `가져온 기록: 실제 ${accepted.실제}, 합성 ${accepted.합성}${updated ? `, 출항 시각을 채운 기록 ${updated}` : ''}${attached ? `, 합성선에 붙인 공개 입항 기록 ${attached}` : ''}${refused.length ? `, 받지 않은 기록 ${refused.length}` : ''}. 체인에는 아무것도 보내지 않았습니다.`,
   };
 }
 
@@ -176,7 +176,7 @@ export function importedView(ctx: Ctx): ImportedView {
   const counts = Object.fromEntries((['실제', '합성'] as CallOrigin[]).map((o) => [o, Number((d.prepare('SELECT COUNT(*) AS n FROM source_calls WHERE origin = ?').get(o) as { n: number }).n)])) as Record<CallOrigin, number>;
   let realNo = counts.실제;
   const out: ImportedCall[] = rows.map((r) => r.origin === '실제'
-    ? { id: r.id, origin: '실제', label: `실제 줄 ${realNo--}`, dwellHours: r.dwell, hidden: REAL_HIDDEN }
+    ? { id: r.id, origin: '실제', label: `실제 기록 ${realNo--}`, dwellHours: r.dwell, hidden: REAL_HIDDEN }
     : {
       id: r.id, origin: '합성', vessel: r.vessel, callsign: r.callsign, name: r.name, flag: r.flag, arr: r.arr, dep: r.dep, arrUnix: r.arr_unix, depUnix: r.dep_unix,
       berth: r.berth, agent: r.agent, dwellHours: r.dwell, appVessel: r.app_vessel ? { key: r.app_vessel, label: ctx.store.vessel(r.app_vessel)?.label ?? '' } : null,

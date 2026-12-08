@@ -155,7 +155,7 @@ export async function fillPermitFields(page, f) {
 export async function fillLine(page, i, l) {
   const card = page.locator(`[data-line-card="${i}"]`);
   const field = (label) => card.locator('.field', { hasText: label }).locator('input').first();
-  if (l.line !== undefined) await field('줄 번호').fill(String(l.line));
+  if (l.line !== undefined) await field('순번').fill(String(l.line));
   if (l.invoiceNo !== undefined) await field('송장번호').fill(l.invoiceNo);
   await field('발주 회사').fill(l.debtor);
   await field('액면(US$)').fill(String(l.face));

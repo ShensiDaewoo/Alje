@@ -26,7 +26,7 @@ type Box = 'permits' | 'invoices' | 'bank' | 'aliases';
 const BOXES: { k: Box; label: string; help: string }[] = [
   { k: 'invoices', label: '매출 장부(송장)', help: 'invoice_no, permit_no, line_no, debtor, amount, issued_on, due_on' },
   { k: 'bank', label: '은행 입금 내역', help: 'paid_on, remitter, amount, memo' },
-  { k: 'permits', label: '적재허가 줄', help: 'permit_no, line_no, vessel, loaded_on, amount, buyer (+ permit_total, krw, source_file, source_page)' },
+  { k: 'permits', label: '적재허가 송장', help: 'permit_no, line_no, vessel, loaded_on, amount, buyer (+ permit_total, krw, source_file, source_page)' },
 ];
 
 export function SupplierLedger() {
@@ -155,11 +155,11 @@ function LedgerResultView({ res, onDl }: { res: LedgerResult; onDl: (k: 'ledger-
           <div className="row" style={{ gap: 8, flexWrap: 'wrap' }} data-testid="ledger-counts">
             {STATES.map((s) => <span key={s} className={`chip ${STATE_CHIP[s]}`} data-state={s} data-count={res.counts[s]}>{LEDGER_STATE_LABEL[s]} {res.counts[s]}</span>)}
           </div>
-          <p className="tiny sub" style={{ marginTop: 6 }}>「입금 미확인」은 이 은행 내역에서 입금을 찾지 못했다는 뜻입니다. 돈을 받지 못했다는 확정이 아닙니다. 사람이 볼 줄 {res.summary.review}건.</p>
+          <p className="tiny sub" style={{ marginTop: 6 }}>「입금 미확인」은 이 은행 내역에서 입금을 찾지 못했다는 뜻입니다. 돈을 받지 못했다는 확정이 아닙니다. 사람이 볼 건 {res.summary.review}건.</p>
         </div>
         <div className="tbl-wrap ledger-table">
           <table className="tbl" data-testid="ledger-table">
-            <thead><tr><th>송장</th><th>허가, 줄</th><th>채무자</th><th className="r">금액</th><th>만기</th><th>상태</th><th>입금</th><th>볼 것</th></tr></thead>
+            <thead><tr><th>송장</th><th>허가, 송장</th><th>채무자</th><th className="r">금액</th><th>만기</th><th>상태</th><th>입금</th><th>볼 것</th></tr></thead>
             <tbody>{res.rows.map((r) => (
               <tr key={r.invoiceNo} data-invoice={r.invoiceNo} data-state={r.state}>
                 <td className="mono">{r.invoiceNo}</td>
@@ -169,7 +169,7 @@ function LedgerResultView({ res, onDl }: { res: LedgerResult; onDl: (k: 'ledger-
                 <td>{r.dueOn}</td>
                 <td><span className={`chip ${STATE_CHIP[r.state]}`}>{LEDGER_STATE_LABEL[r.state]}</span><div className="tiny sub">{KIND_LABEL[r.kind] ?? r.kind}</div></td>
                 <td className="small">{r.paid.length ? r.paid.map((p, i) => <div key={i}>{p.date} {p.amount}{p.byAlias ? ' (별칭)' : ''}{p.charge !== '0' && p.charge !== '0.00' ? `, 수수료 ${p.charge}` : ''}</div>) : '—'}</td>
-                <td className="small">{[r.permitCheck !== '맞음' ? `허가 줄: ${r.permitCheck}` : '', r.buyerCheck !== '일치' ? r.buyerCheck : '', ...r.reasons].filter(Boolean).join(', ') || '—'}</td>
+                <td className="small">{[r.permitCheck !== '맞음' ? `허가 송장: ${r.permitCheck}` : '', r.buyerCheck !== '일치' ? r.buyerCheck : '', ...r.reasons].filter(Boolean).join(', ') || '—'}</td>
               </tr>
             ))}</tbody>
           </table>

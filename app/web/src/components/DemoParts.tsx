@@ -115,7 +115,7 @@ export function LinkTable({ n, now, hideUnpaid = false }: { n: NoteX; now: numbe
     : isUnpaid(n, now) ? (hideUnpaid ? <span className="sub">만기 지남</span> : <span className="chip warn" title={UNPAID_TITLE}>입금 미확인</span>)
     : n.status === 'repaid' ? '업체 수금 신고' : now <= n.dueTs ? <span className="sub">만기 전</span> : miss;
   const cells: [string, React.ReactNode][] = [
-    ['입항, 허가', <>{n.vessel.label ?? '배'} 입항 확인, 허가 {n.offchain?.permitNoMasked ?? n.permitKey.slice(0, 10)} 줄 {n.line}</>],
+    ['입항, 허가', <>{n.vessel.label ?? '배'} 입항 확인, 허가 {n.offchain?.permitNoMasked ?? n.permitKey.slice(0, 10)} 송장 {n.line}</>],
     ['발주 법인', n.debtor.label ? <>{n.debtor.label}{n.debtor.confirmed ? '' : <span className="sub"> (대조 전)</span>}</> : miss],
     ['인수 확인', n.receiptAttached || n.offchain?.files?.some((f) => f.kind === 'receipt') ? <>인수증 첨부{n.docVotes.length >= 2 ? ', 대조 2' : ''}</> : miss],
     ['④ 적재 완료', <span className="sub" data-miss>미확인(프로그램에 칸이 없음)</span>],

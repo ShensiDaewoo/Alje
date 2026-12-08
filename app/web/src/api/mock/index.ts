@@ -457,7 +457,7 @@ export class MockApi implements Api {
       const judge0 = (n: MNote, how: string): MatchProposal => {
         const rem = n.face - n.repaid; const allow = R.bankChargeAllowMicro(n.face, P.bankChargeMax);
         used.add(n.fp);
-        const info = { noteLabel: `${c.vessel(n.vesselKey)?.name ?? '배'} 줄 ${n.line}`, invoiceNo: n.invoiceNo, remaining: money(rem) };
+        const info = { noteLabel: `${c.vessel(n.vesselKey)?.name ?? '배'}, 송장 ${n.line}`, invoiceNo: n.invoiceNo, remaining: money(rem) };
         if (amt === rem) return { ...base, ...info, fp: n.fp, label: how, confidence: 'exact' };
         if (amt < rem && rem - amt <= allow) return { ...base, ...info, fp: n.fp, label: '은행 수수료 허용폭 안', bankCharge: money(rem - amt), confidence: 'charge', why: `모자란 $${((rem - amt) / 1e6).toLocaleString('en-US')}를 중개 은행 수수료로 봅니다(허용폭 $${(allow / 1e6).toLocaleString('en-US')})` };
         return { ...base, ...info, fp: n.fp, label: amt < rem ? `금액 다름(일부 입금, 남은 액면 $${((rem - amt) / 1e6).toLocaleString('en-US')})` : '금액 다름(액면 초과)', confidence: 'manual', why: '사람이 확인한 뒤 넣습니다. 일부 입금이면 상환으로 넣고 채권은 열린 채로 둡니다' };

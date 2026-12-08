@@ -74,7 +74,7 @@ export function Unallocated() {
               <label htmlFor="ua-csv">paid_on, remitter, amount, memo, ref</label>
               <textarea id="ua-csv" className="input mono" rows={4} spellCheck={false} value={csv} onChange={(e) => setCsv(e.target.value)} />
             </div>
-            <button type="button" className="btn small secondary" style={{ marginTop: 6 }} disabled={!!busy || !csv.trim()} onClick={() => park(true)} data-testid="unalloc-park-csv">CSV 줄마다 묶기</button>
+            <button type="button" className="btn small secondary" style={{ marginTop: 6 }} disabled={!!busy || !csv.trim()} onClick={() => park(true)} data-testid="unalloc-park-csv">CSV 행마다 묶기</button>
           </details>
         </Panel>
       )}

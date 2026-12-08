@@ -197,7 +197,7 @@ export async function registerNote(ctx: Ctx, role: RoleId, input: NoteInput): Pr
   const used = ctx.store.linesOf(permitKey);
   const line = input.line !== undefined && input.line !== null && String(input.line) !== '' ? Math.floor(Number(input.line))
     : Math.max(s.permits.get(permitKey)?.lines ?? 0, ...used, 0) + 1;
-  if (!Number.isInteger(line) || line < 0 || line > 65535) fail(400, 'BadInput', '줄 번호는 0~65535 사이 정수입니다.');
+  if (!Number.isInteger(line) || line < 0 || line > 65535) fail(400, 'BadInput', '순번은 0~65535 사이 정수입니다.');
   const due = delivery + Math.round(dueDays * ctx.secondsPerDay);
   const docHash = sha256(Buffer.from(JSON.stringify({ permitKey, line, face: face.toString(), debtorKey, invoiceNo: input.invoiceNo ?? null, recipient })));
   const pkBuf = Buffer.from(permitKey, 'hex');
@@ -206,7 +206,7 @@ export async function registerNote(ctx: Ctx, role: RoleId, input: NoteInput): Pr
     face, deliveryTs: delivery, dueTs: due, docHash, ownerOrdered: recipient === 'owner', debtorKey: debtorKey ? Buffer.from(debtorKey, 'hex') : undefined,
   });
   const fp = createHash('sha256').update(Buffer.concat([pkBuf, Buffer.from([line & 0xff, line >> 8])])).digest('hex');
-  const label = `송장 줄 등록: 줄 ${line}, 액면 $${(Number(face) / 1e6).toLocaleString('en-US')}, 만기 ${dueDays}일, ${debtorName || '발주 회사 없음'}`;
+  const label = `송장 등록: 송장 ${line}, 액면 $${(Number(face) / 1e6).toLocaleString('en-US')}, 만기 ${dueDays}일, ${debtorName || '발주 회사 없음'}`;
   const existed = Boolean(s.notes.get(fp));
   const r = await run(ctx, { role, action: 'register_note', label, ixs: [reg], signers: [supplier], fp: existed ? null : fp, subject: fp, context: 'register_note' });
   if (r.ok) {

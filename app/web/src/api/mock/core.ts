@@ -156,9 +156,9 @@ export class MockChain {
     if (delivery > at || at - delivery > P.registerWindowDays * D) return fail('BadDeliveryTime', `등록은 인수 뒤 ${P.registerWindowDays}일(시연 ${P.registerWindowDays * D}초) 안에 합니다.`);
     if (!(a.face > 0)) return fail('ZeroAmount');
     if (a.dueDays < P.minTenorDays || a.dueDays > P.maxTenorDays) return fail('BadTenor', `만기는 ${P.minTenorDays}~${P.maxTenorDays}일입니다.`);
-    if (!Number.isInteger(a.line) || a.line < 1) return fail('BadFingerprint', '줄 번호는 1부터 셉니다.');
+    if (!Number.isInteger(a.line) || a.line < 1) return fail('BadFingerprint', '순번은 1부터 셉니다.');
     const fp = hex64('NOTE|' + a.permitKey + '|' + a.line);
-    if (this.note(fp)) return fail('NoteExists', `허가 건의 줄 ${a.line}은 이미 등록돼 있습니다.`);
+    if (this.note(fp)) return fail('NoteExists', `허가 건의 송장 ${a.line}은 이미 등록돼 있습니다.`);
     if (pm.allocated + a.face > pm.totalFace) {
       return fail('PermitOverAllocated', `금액합계 ${usdStr(pm.totalFace)} 중 ${usdStr(pm.allocated)}이 이미 붙어 있어 ${usdStr(pm.totalFace - pm.allocated)}까지만 됩니다.`);
     }
@@ -178,7 +178,7 @@ export class MockChain {
     this.notes.push(n);
     this.pool.noteCount++;
     const res = this.ok(fp);
-    this.log(n, roleId, 'register', `채권 등록 줄 ${a.line}, 액면 ${usdStr(a.face)}, 만기 ${a.dueDays}일`, at, res);
+    this.log(n, roleId, 'register', `채권 등록 송장 ${a.line}, 액면 ${usdStr(a.face)}, 만기 ${a.dueDays}일`, at, res);
     return res;
   }
 

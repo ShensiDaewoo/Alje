@@ -103,7 +103,7 @@ export function PermitWizard() {
   const total = num(f.totalUsd) || 0;
   const sum = lines.reduce((a, l) => a + (num(l.face) || 0), 0);
   const lineErr = (l: Line): string | null => {
-    if (!(Number(l.line) >= 1)) return '줄 번호는 1부터';
+    if (!(Number(l.line) >= 1)) return '순번은 1부터';
     if (!(num(l.face) > 0)) return '액면을 적으세요';
     if (!(Number(l.dueDays) >= 1)) return '만기(일)를 적으세요';
     return null;
@@ -391,7 +391,7 @@ function LineCard({ l, onChange, onRemove, debtors, vesselKey, spd, err, index }
         <div className="grid-2">
           <div className="stack" style={{ ['--gap' as string]: '12px' }}>
             <div className="grid-2e" style={{ gap: 10 }}>
-              <div className="field"><label htmlFor={rid + 'n'}>줄 번호</label><input id={rid + 'n'} className="input" inputMode="numeric" value={l.line} onChange={up('line')} /></div>
+              <div className="field"><label htmlFor={rid + 'n'}>순번</label><input id={rid + 'n'} className="input" inputMode="numeric" value={l.line} onChange={up('line')} /></div>
               <div className="field"><label htmlFor={rid + 'i'}>송장번호</label><input id={rid + 'i'} className="input mono" value={l.invoiceNo} onChange={up('invoiceNo')} placeholder="비우면 자동" /></div>
             </div>
             <div className="field">

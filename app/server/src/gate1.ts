@@ -125,7 +125,7 @@ export class Gate1 {
       csvCell(`자격 기준(최근 1년 ${out.min_count}건 이상, ${Number(out.min_krw).toLocaleString('en-US')}원 이상): 건수 ${kept.length >= out.min_count ? '충족' : '미달'}, 금액 ${total >= out.min_krw ? '충족' : '미달'}`),
       csvCell(`선용품 선적 실적 확인서(양식 7) 초안, 기준일 ${inp.asof}, 업체 장부에서 만든 정리본이며 부산항만공사의 확인, 인증이 아니다, 원본 적재허가서를 붙인다`),
       csvCell(out.krw_from === 'ledger' ? '원화: 장부의 krw 칸' : `원화: 장부의 krw 칸이 빈 줄은 시연 환율 1 USD = ${DEMO_KRW_PER_USD} KRW(합성)`),
-      ...(out.dropped as [number, string][]).map(([i, why]) => csvCell(`빠진 줄 ${i}: ${why}`)),
+      ...(out.dropped as [number, string][]).map(([i, why]) => csvCell(`빠진 ${i}행: ${why}`)),
     ];
     return { filename: `form7-ledger-${inp.asof}.csv`, csv: '﻿' + lines.join('\r\n') + '\r\n', markdown: out.markdown, kept, dropped: out.dropped, krwFrom: out.krw_from };
   }

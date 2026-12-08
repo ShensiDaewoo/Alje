@@ -102,12 +102,12 @@ class PortcallMatch(unittest.TestCase):
 
     def test_no_row_for_the_callsign(self):
         r = pm.match(chain(T0), {"rows": [row(T0, cs="OTHER")]})["results"][0]
-        self.assertEqual((r["result"], r["reasons"]), ("none", ["공개 줄 없음"]))
+        self.assertEqual((r["result"], r["reasons"]), ("none", ["공개 기록 없음"]))
 
     def test_outside_the_window(self):
         r = pm.match(chain(T0), [row(T0 + 7 * 3600)], window_hours=6)["results"][0]
         self.assertEqual(r["result"], "none")
-        self.assertIn("시각 창 밖(가장 가까운 줄 7.0시간 차", r["reasons"][0])
+        self.assertIn("시각 창 밖(가장 가까운 기록 7.0시간 차", r["reasons"][0])
         self.assertEqual(pm.match(chain(T0), [row(T0 + 7 * 3600)], window_hours=8)["results"][0]["result"], "match")
 
     def test_two_candidates_are_many(self):
@@ -127,7 +127,7 @@ class PortcallMatch(unittest.TestCase):
         r = pm.match(ch, [row(T0), row(T0 + 3600)])["results"][0]
         self.assertEqual(r["result"], "match")
         self.assertEqual(r["candidates"][0]["arr_unix"], T0)
-        self.assertIn("같은 배의 다른 기항 줄 1건은 뺌", r["reasons"])
+        self.assertIn("같은 배의 다른 기항 기록 1건은 뺌", r["reasons"])
 
     def test_real_rows_are_never_candidates_for_synthetic_calls(self):
         r = pm.match(chain(T0), [row(T0, origin="실제")])["results"][0]

@@ -46,7 +46,7 @@ export function Report() {
             <p className="muted">생성한 뒤 CSV를 내려받을 수 있습니다.</p>
           </div>
           <button type="button" className="btn route" onClick={make} disabled={busy} data-testid="form7-make">{busy && <Spinner />}실적표 만들기</button>
-          {out && rows.length <= 1 && <p className="muted" style={{ marginTop: 10 }}>채울 허가서가 없습니다. 허가서를 올리면 여기에 줄이 생깁니다.</p>}
+          {out && rows.length <= 1 && <p className="muted" style={{ marginTop: 10 }}>채울 허가서가 없습니다. 허가서를 올리면 여기에 행이 생깁니다.</p>}
         </div>
       )}
       <div className="card f7-note">
@@ -60,9 +60,9 @@ export function Report() {
             <button type="button" className="btn secondary" onClick={make} disabled={busy} data-testid="form7-make">{busy && <Spinner />}실적표 만들기</button>
             <button type="button" className="btn route" onClick={dl} data-testid="form7-download">CSV 내려받기</button>
           </div>
-          <div className="m-only"><Sec title="생성된 실적표" meta={`${Math.max(0, rows.length - 1)}줄`} /></div>
+          <div className="m-only"><Sec title="생성된 실적표" meta={`${Math.max(0, rows.length - 1)}건`} /></div>
           <div className="card f7-table">
-            <div className="f7-file"><b>{out.filename}</b><span className="muted web-only">{Math.max(0, rows.length - 1)}줄</span></div>
+            <div className="f7-file"><b>{out.filename}</b><span className="muted web-only">{Math.max(0, rows.length - 1)}건</span></div>
             <p className="muted m-only f7-hint">가로로 이동하면 나머지 열을 확인할 수 있습니다.</p>
             <div className="tbl-wrap">
               <table className="tbl">

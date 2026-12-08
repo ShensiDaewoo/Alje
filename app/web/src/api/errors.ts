@@ -40,7 +40,7 @@ export const ERRORS: Record<string, ErrInfo> = {
   OwnerNotImmutable: { number: 6035, message: '지분 계좌는 소유자를 바꿀 수 없는 계좌여야 합니다' },
   JuniorLocked: { number: 6036, message: '후순위가 빠지면 공동 준비금이 최소 비율 아래로 내려갑니다', hint: '미상환 원금이 줄거나 후순위 예치가 더 들어온 뒤에 빼세요.' },
   DebtorNotEligible: { number: 6037, message: '이 채무자는 결제 이력 때문에 선지급 대상이 아닙니다', hint: '이 채무자의 결제 이력이 나빠(D등급) 지금은 사지 않습니다.' },
-  PermitOverAllocated: { number: 6038, message: '허가 건에 붙은 채권의 합이 허가서 금액합계를 넘습니다', hint: '줄 액면의 합이 허가서 금액합계를 넘지 않게 고치세요.' },
+  PermitOverAllocated: { number: 6038, message: '허가 건에 붙은 채권의 합이 허가서 금액합계를 넘습니다', hint: '송장 액면의 합이 허가서 금액합계를 넘지 않게 고치세요.' },
   PermitMismatch: { number: 6039, message: '같은 허가 건의 공급업체, 선박, 금액합계가 먼저 등록된 것과 다릅니다', hint: '같은 허가 건은 처음 올린 업체, 배, 금액합계로만 줄을 붙입니다.' },
   BadFingerprint: { number: 6040, message: '채권 지문이 허가 지문과 줄 번호에서 나온 값이 아닙니다', hint: '허가 지문과 줄 번호를 다시 확인하세요.' },
   FirstDealNotClosed: { number: 6041, message: '이 공급업체와 이 채무자의 첫 거래입니다. 입금으로 닫힌 거래가 있어야 선지급합니다', hint: '이 업체–채무자의 첫 거래는 입금 날 대조 → 수금 신고 → 입금 확인 서명으로 먼저 닫아야 합니다.' },
@@ -53,7 +53,7 @@ export const ERRORS: Record<string, ErrInfo> = {
   SeniorWipedOut: { number: 6048, message: '선순위가 손실로 바닥났습니다. 옛 지분을 먼저 소각해야 새 예치를 받습니다', hint: '옛 지분을 먼저 소각해야 합니다.' },
   MintExtensionNotAllowed: { number: 6049, message: '달러 토큰 민트에 받지 않는 Token-2022 확장(이체 수수료, 이체 훅, 영구 위임, 기본 계좌 상태)이 있습니다' },
   // 프로그램 밖에서 나는 거절(시스템 프로그램·토큰 프로그램)
-  NoteExists: { message: '같은 허가 줄의 채권이 이미 있습니다(같은 지문의 계정이 이미 쓰이고 있습니다)', hint: '줄 번호를 바꾸거나, 이미 올린 채권을 내 채권 목록에서 여세요.' },
+  NoteExists: { message: '같은 허가 송장의 채권이 이미 있습니다(같은 지문의 계정이 이미 쓰이고 있습니다)', hint: '순번을 바꾸거나, 이미 올린 채권을 내 채권 목록에서 여세요.' },
   AccountFrozen: { message: '지분 계좌가 아직 승인되지 않아 동결돼 있습니다', hint: '매입 금융회사(관리자)가 회원, 투자자 화면에서 이 투자자를 승인해야 합니다.' },
   MaskNotConfirmed: { message: '사진에서 주민등록번호, 주소 칸을 가렸다는 확인이 없습니다', hint: '사진 단계에서 두 칸을 검은 상자로 가리고 "가렸다"를 고르세요.' },
 };

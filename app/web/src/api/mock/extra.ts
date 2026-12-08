@@ -200,13 +200,13 @@ export class MockExtra {
         return { ok: true, tx: fakeSig() };
       }),
       realRecord: () => read((): RealRecord => ({
-        label: '시연선 V-01', dwellHours: 21.9, source: '실제 기록(PORT-MIS 공개 자료 한 줄). 오프라인 모의에는 서버가 data/portmis/calls.csv 에서 읽은 값을 적어 두었습니다',
+        label: '시연선 V-01', dwellHours: 21.9, source: '실제 기록(PORT-MIS 공개 자료 한 건). 오프라인 모의에는 서버가 data/portmis/calls.csv 에서 읽은 값을 적어 두었습니다',
         hidden: '날짜, 시각, 선석, 선명, 신고 대리점은 보이지 않습니다',
       })),
       registry: () => read((): RegistryView => {
         const label = (fp: string) => {
           const n = c.note(fp);
-          return n ? `${c.vessel(n.vesselKey)?.name ?? '배'} 줄 ${n.line}, 액면 $${(n.face / 1e6).toLocaleString('en-US')}(합성)` : undefined;
+          return n ? `${c.vessel(n.vesselKey)?.name ?? '배'}, 송장 ${n.line}, 액면 $${(n.face / 1e6).toLocaleString('en-US')}(합성)` : undefined;
         };
         return {
           loaded: true, programId: '4rufgeKnwvwi1xD8djoC6FsA71h4GPpszoWLaXnqHmDJ', admin: base58('reg-admin', 44), actors: this.actors,

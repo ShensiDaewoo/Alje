@@ -1,5 +1,5 @@
 // 시연 장면의 모의판(오프라인). 서버의 app/server/src/demoScene.ts 와 같은 숫자다.
-// 합성선 S-08, 허가서 한 장(금액합계 8,000)에 줄 1 A 4,800, 줄 2 B 3,200. 셋째 줄·같은 줄 다시 올리기는 거절.
+// 합성선 S-08, 허가서 한 장(금액합계 8,000)에 송장 A 4,800, 송장 B 3,200. 셋째 송장, 같은 송장 다시 올리기는 거절.
 // 선지급 3,360 / 2,240(70%, 1.2%). B는 만기 전 입금, A는 만기+유예가 지나도 입금 미확인(연체 표시).
 // 지난 일은 같은 명령을 지난 체인 시각으로 돌려 만든다(seed.ts 와 같은 방식).
 import type { DemoScene } from '@shared/types';
@@ -28,7 +28,7 @@ export const SCENE = {
 const STEPS = [
   ['vessel', '합성선 S-08: 제재 심사와 기항 두 번'],
   ['first', '앞선 거래 두 건(A 앞, B 앞): 금융 없이 기록, 심사 담당 두 사람의 입금 확인 서명(합성)'],
-  ['lines', '허가서 한 장(금액합계 8,000), 줄 1 A 4,800, 줄 2 B 3,200'],
+  ['lines', '허가서 한 장(금액합계 8,000), 송장 A 4,800, 송장 B 3,200'],
   ['reject', '셋째 줄과 같은 줄 다시 올리기: 프로그램이 거절'],
   ['verify', '심사 담당 두 사람의 서류 대조'],
   ['advance', '두 줄 선지급(같은 날, 같은 조건)'],
@@ -132,8 +132,8 @@ export function buildScene(c: MockChain, T = c.now()) {
   const r3 = c.registerNote(sup, { permitKey: pk, line: 3, debtorName: '', face: $(1_000), dueDays: 7, recipient: 'buyer', deliveryTs: at(-14) }, at(-14));
   const r2 = c.registerNote(sup, { permitKey: pk, line: 2, debtorName: SCENE.debtorB, face: $(3_200), dueDays: 7, recipient: 'buyer', deliveryTs: at(-14) }, at(-14));
   const who = c.role(sup)?.short ?? sup;
-  if (!r3.ok) c.note(fpA)!.timeline.push({ ts: at(-14), role: who, action: 'register_note', label: '같은 허가서에 줄 3(액면 $1,000)을 더 붙이려는 시도: 금액합계 8,000을 넘어 프로그램이 받지 않음', ok: false, error: r3.error });
-  if (!r2.ok) c.note(fpB)!.timeline.push({ ts: at(-14), role: who, action: 'register_note', label: '같은 허가서의 줄 2를 한 번 더 올리려는 시도: 프로그램이 받지 않음', ok: false, error: r2.error });
+  if (!r3.ok) c.note(fpA)!.timeline.push({ ts: at(-14), role: who, action: 'register_note', label: '같은 허가서에 셋째 송장(액면 $1,000)을 더 붙이려는 시도: 금액합계 8,000을 넘어 프로그램이 받지 않음', ok: false, error: r3.error });
+  if (!r2.ok) c.note(fpB)!.timeline.push({ ts: at(-14), role: who, action: 'register_note', label: '같은 허가서의 송장 B를 한 번 더 올리려는 시도: 프로그램이 받지 않음', ok: false, error: r2.error });
 
   for (const fp of fps) { receipt(fp, -14); run('verifyDocument', 'att1', fp, -14); run('verifyDocument', 'att2', fp, -14); }
   for (const fp of fps) run('advance', 'admin', fp, -14);

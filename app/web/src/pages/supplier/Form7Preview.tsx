@@ -32,7 +32,7 @@ export function Form7Preview({ permitNo }: { permitNo: string }) {
       <div className="pb">
         {!state && <p className="small sub">행을 만드는 중…</p>}
         {state?.error && <p className="small" style={{ color: 'var(--bad)' }}>{state.error}</p>}
-        {state && !state.error && !state.row && <p className="small sub">이 허가서는 행에 들지 않았습니다(기준일 앞 1년 밖이거나 원본 위치가 없음). <Link href="/s/report">실적 확인서 초안</Link>에서 빠진 줄을 봅니다.</p>}
+        {state && !state.error && !state.row && <p className="small sub">이 허가서는 행에 들지 않았습니다(기준일 앞 1년 밖이거나 원본 위치가 없음). <Link href="/s/report">실적 확인서 초안</Link>에서 빠진 행을 봅니다.</p>}
         {state?.row && (
           <div className="tbl-wrap">
             <table className="tbl">

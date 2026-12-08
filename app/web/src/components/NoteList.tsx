@@ -88,7 +88,7 @@ export function NoteList({ notes, showActions = false, showSupplier = false, fil
           : (empty ?? <Empty title="해당하는 채권이 없습니다" />)
       ) : (
         <ul className="list listcard">
-          <li aria-hidden="true"><div className="nrow nrow-head"><span>{isOpen ? '배, 허가 줄' : '선박 줄 번호'}</span><span>허가번호</span><span className="c-debtor">돈 낼 회사</span><span className="amt">{isOpen ? '액면' : '금액'}</span><span>상태</span></div></li>
+          <li aria-hidden="true"><div className="nrow nrow-head"><span>{isOpen ? '배, 허가 송장' : '선박 송장 번호'}</span><span>허가번호</span><span className="c-debtor">돈 낼 회사</span><span className="amt">{isOpen ? '액면' : '금액'}</span><span>상태</span></div></li>
           {list.map((n) => (
             <li key={n.fp}>
               <Link href={`/notes/${n.fp}`} className="nrow" data-fp={n.fp}>

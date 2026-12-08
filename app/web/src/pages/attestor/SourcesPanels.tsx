@@ -1,4 +1,4 @@
-// 배 심사 화면의 공개 원천 부분(체인 밖): 대조 후보와 이유(G-032), PORT-MIS 가져오기(G-030), 가져온 줄과 그 출처(실시간·파일 갱신).
+// 배 심사 화면의 공개 원천 부분(체인 밖): 대조 후보와 이유(G-032), PORT-MIS 가져오기(G-030), 가져온 기록과 그 출처(실시간·파일 갱신).
 // 대조 스크립트는 후보와 이유만 보여 줍니다. 서명 단추는 사람이 누릅니다.
 import { useState } from 'react';
 import type { ApiError, PortCallView, VesselX } from '../../api/types';
@@ -43,8 +43,8 @@ export function MatchBox({ m }: { m: MatchResult | undefined }) {
   );
 }
 
-/** 합성 예시. 확인 대기 입항이 있으면 그 입항마다 선명 표기가 다른 합성 줄 하나(2시간 뒤)를 더한다(후보가 둘 → 스크립트는 하나로 정하지 않는다).
- *  확인 대기 입항이 없으면 제재 명단에 없는 합성선 하나에 1시간 전 입항 줄(합성선에 붙어 확인 대기가 된다)과 표기가 다른 줄을 함께 넣는다. */
+/** 합성 예시. 확인 대기 입항이 있으면 그 입항마다 선명 표기가 다른 합성 기록 하나(2시간 뒤)를 더한다(후보가 둘 → 스크립트는 하나로 정하지 않는다).
+ *  확인 대기 입항이 없으면 제재 명단에 없는 합성선 하나에 1시간 전 입항 기록(합성선에 붙어 확인 대기가 된다)과 표기가 다른 줄을 함께 넣는다. */
 function exampleCsv(pending: { v: VesselX; c: PortCallView }[], vessels: VesselX[], now: number): string {
   const head = 'vessel,callsign,name,flag,arr,dep,berth,agent,origin';
   const row = (id: string, cs: string, name: string, flag: string, arr: number) =>
@@ -77,9 +77,9 @@ export function ImportPanel({ pending, vessels, now }: { pending: { v: VesselX; 
     else setErr(r.error);
   };
   return (
-    <Panel title="PORT-MIS 내려받기 가져오기" meta="운영자, 체인 밖, 줄마다 출처(실제|합성)">
+    <Panel title="PORT-MIS 내려받기 가져오기" meta="운영자, 체인 밖, 기록마다 출처(실제|합성)">
       <p className="small">PORT-MIS에서 내려받은 CSV를 붙여 넣습니다. 칸: vessel, callsign, name, flag, arr, dep, berth, agent, origin. 시각은 한국 시각(YYYY-MM-DD HH:MM)입니다.</p>
-      <p className="small sub">실제 줄의 배에는 합성 채권, 연체, 경보를 붙이지 않습니다. 실제 줄은 체류 시간만 보입니다. 합성 줄은 호출부호와 선명이 둘 다 같은 합성선에 공개 입항 기록으로 붙습니다.</p>
+      <p className="small sub">실제 기록의 배에는 합성 채권, 연체, 경보를 붙이지 않습니다. 실제 기록은 체류 시간만 보입니다. 합성 기록은 호출부호와 선명이 둘 다 같은 합성선에 공개 입항 기록으로 붙습니다.</p>
       <div className="field" style={{ marginTop: 8 }}>
         <label htmlFor="import-csv">CSV 글</label>
         <textarea id="import-csv" className="input mono" data-testid="import-csv" spellCheck={false} rows={5} style={{ width: '100%', fontSize: 13 }} value={csv} onChange={(e) => { setCsv(e.target.value); setRes(null); }} />
@@ -101,7 +101,7 @@ export function ImportPanel({ pending, vessels, now }: { pending: { v: VesselX; 
       {res && (
         <div style={{ marginTop: 10 }} data-testid="import-result">
           <p className="small"><b>{res.message}</b></p>
-          {res.refused.length > 0 && <ul className="small" style={{ paddingLeft: 18 }}>{res.refused.map((r) => <li key={`${r.line}|${r.code}`}>줄 {r.line}, <span className="mono">{r.code}</span>, {r.reason}</li>)}</ul>}
+          {res.refused.length > 0 && <ul className="small" style={{ paddingLeft: 18 }}>{res.refused.map((r) => <li key={`${r.line}|${r.code}`}>{r.line}행, <span className="mono">{r.code}</span>, {r.reason}</li>)}</ul>}
         </div>
       )}
       <ErrorBox error={err} title="가져오기 거절" />
@@ -109,7 +109,7 @@ export function ImportPanel({ pending, vessels, now }: { pending: { v: VesselX; 
   );
 }
 
-/** 실제 줄의 출처: 실시간(PORT-MIS OpenAPI, 키가 있을 때) 또는 파일 갱신. 마지막 갱신 시각(실제 시간, 한국 시각) */
+/** 실제 기록의 출처: 실시간(PORT-MIS OpenAPI, 키가 있을 때) 또는 파일 갱신. 마지막 갱신 시각(실제 시간, 한국 시각) */
 function LiveSourceBar({ operator }: { operator: boolean }) {
   const src = useSources();
   const { bump } = useSession();
@@ -127,7 +127,7 @@ function LiveSourceBar({ operator }: { operator: boolean }) {
   return (
     <div style={{ padding: '0 18px 10px' }} data-testid="live-source" data-mode={s.mode}>
       <div className="row" style={{ gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
-        <span className="small"><b>실제 줄의 출처</b></span>
+        <span className="small"><b>실제 기록의 출처</b></span>
         <span className={`chip ${s.mode === '실시간' ? 'ok' : 'plain'}`} data-testid="live-mode">{s.mode}</span>
         {s.fixture && <span className="chip info">합성 견본 응답으로 시험 중</span>}
         <span className="small" data-testid="live-updated">마지막 갱신 {s.lastUpdated ? `${kst(s.lastUpdated)}(한국 시각, ${s.lastFrom})` : '아직 없음'}</span>
@@ -148,10 +148,10 @@ export function ImportedPanel() {
   const v: ImportedView | undefined = data;
   if (!v && !error) return null;
   return (
-    <Panel title="가져온 공개 입항 줄" meta={v ? `실제 ${v.counts.실제}, 합성 ${v.counts.합성}, 체인 밖` : undefined} className="flush">
+    <Panel title="가져온 공개 입항 기록" meta={v ? `실제 ${v.counts.실제}, 합성 ${v.counts.합성}, 체인 밖` : undefined} className="flush">
       <ErrorBox error={error} />
       <LiveSourceBar operator={role?.kind === 'operator'} />
-      {v && (v.rows.length === 0 ? <p className="small sub" style={{ padding: '0 18px 16px' }}>아직 가져온 줄이 없습니다.</p> : (
+      {v && (v.rows.length === 0 ? <p className="small sub" style={{ padding: '0 18px 16px' }}>아직 가져온 기록이 없습니다.</p> : (
         <>
           <p className="small sub" style={{ padding: '0 18px' }}>{v.note}</p>
           <ul className="list" data-testid="imported-list">{v.rows.map((r) => r.origin === '실제' ? (

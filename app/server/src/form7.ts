@@ -46,7 +46,7 @@ export async function form7(ctx: Ctx, role: RoleId, q: { supplier?: string; asof
     csvCell(`합계 ${kept.length}건, ${total.toLocaleString('en-US')}원, ${kept.reduce((a, k) => a + k.usd, 0).toFixed(2)}달러`),
     csvCell(`자격 기준(최근 1년 ${res.min_count}건 이상, ${Number(res.min_krw).toLocaleString('en-US')}원 이상): 건수 ${kept.length >= res.min_count ? '충족' : '미달'}, 금액 ${total >= res.min_krw ? '충족' : '미달'}`),
     csvCell(`선용품 선적 실적 확인서(양식 7, 부산항만공사 공고 제2026-142호) 초안, ${name}, 기준일 ${asof}, 업체가 스스로 만든 정리본(tools/form7.py 규칙)이며 부산항만공사의 확인, 인증이 아니다, 원본 적재허가서를 붙여야 한다, 시연 환율 1 USD = ${DEMO_KRW_PER_USD} KRW(합성)`),
-    ...(res.dropped as [number, string][]).map(([i, why]) => csvCell(`빠진 줄 ${i}: ${why}`)),
+    ...(res.dropped as [number, string][]).map(([i, why]) => csvCell(`빠진 ${i}행: ${why}`)),
   ];
   return { kind: 'text' as const, filename: `form7-${asof}.csv`, contentType: 'text/csv; charset=utf-8', body: '﻿' + lines.join('\r\n') + '\r\n' };
 }

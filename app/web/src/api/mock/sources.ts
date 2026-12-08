@@ -151,11 +151,11 @@ export class MockSources implements SourcesApi {
     const total = accepted.실제 + accepted.합성;
     if (accepted.실제) { s.lastFile = Math.floor(Date.now() / 1000); s.lastCount = { accepted: accepted.실제, updated: 0, read: conv.rows.length }; }
     if (!total && refused.some((x) => x.code === 'RealVesselSynthetic')) {
-      throw new ApiFailure({ code: 'RealVesselSynthetic', message: '실제 줄의 배에는 합성 기록을 붙이지 않습니다. 받은 줄이 없습니다.', hint: refused.map((x) => `줄 ${x.line}: ${x.reason}`).join(' / ') }, 409);
+      throw new ApiFailure({ code: 'RealVesselSynthetic', message: '실제 기록의 배에는 합성 기록을 붙이지 않습니다. 받은 기록이 없습니다.', hint: refused.map((x) => `${x.line}행: ${x.reason}`).join(' / ') }, 409);
     }
     return {
       ok: true as const, tx: '' as const, accepted, attached, updated: 0, refused,
-      message: `가져온 줄: 실제 ${accepted.실제}, 합성 ${accepted.합성}${attached ? `, 합성선에 붙인 공개 입항 기록 ${attached}` : ''}${refused.length ? `, 받지 않은 줄 ${refused.length}` : ''}. 체인에는 아무것도 보내지 않았습니다(오프라인 모의).`,
+      message: `가져온 기록: 실제 ${accepted.실제}, 합성 ${accepted.합성}${attached ? `, 합성선에 붙인 공개 입항 기록 ${attached}` : ''}${refused.length ? `, 받지 않은 기록 ${refused.length}` : ''}. 체인에는 아무것도 보내지 않았습니다(오프라인 모의).`,
     };
   }
 
@@ -165,7 +165,7 @@ export class MockSources implements SourcesApi {
     const counts = { 실제: rows.filter((r) => r.origin === '실제').length, 합성: rows.filter((r) => r.origin === '합성').length };
     let realNo = counts.실제;
     const out: ImportedCall[] = rows.map((r) => r.origin === '실제'
-      ? { id: r.id, origin: '실제', label: `실제 줄 ${realNo--}`, dwellHours: r.dwell, hidden: REAL_HIDDEN }
+      ? { id: r.id, origin: '실제', label: `실제 기록 ${realNo--}`, dwellHours: r.dwell, hidden: REAL_HIDDEN }
       : { id: r.id, origin: '합성', vessel: r.vessel, callsign: r.callsign, name: r.name, flag: r.flag, arr: r.arr, dep: r.dep, arrUnix: r.arrUnix, depUnix: r.depUnix,
           berth: r.berth, agent: r.agent, dwellHours: r.dwell, appVessel: r.appVessel ? { key: r.appVessel, label: c.vessel(r.appVessel)?.label ?? '' } : null });
     return { rows: out, counts, note: IMPORT_NOTE };
@@ -197,14 +197,14 @@ export class MockSources implements SourcesApi {
         same = same.filter((r) => !(r.arrUnix !== arr && arrivals.has(r.arrUnix)));
         const near = same.filter((r) => Math.abs(r.arrUnix - arr) <= win).sort((a, b) => Math.abs(a.arrUnix - arr) - Math.abs(b.arrUnix - arr));
         const reasons: string[] = [];
-        if (excluded.length) reasons.push(`실제 줄 ${excluded.length}건은 합성 기항과 맞추지 않음(RealVesselSynthetic)`);
-        if (taken.length) reasons.push(`같은 배의 다른 기항 줄 ${taken.length}건은 뺌`);
-        if (!same.length) reasons.push('공개 줄 없음');
-        else if (!near.length) reasons.push(`시각 창 밖(가장 가까운 줄 ${(Math.min(...same.map((r) => Math.abs(r.arrUnix - arr))) / 3600).toFixed(1)}시간 차, 창 ${windowHours}시간)`);
+        if (excluded.length) reasons.push(`실제 기록 ${excluded.length}건은 합성 기항과 맞추지 않음(RealVesselSynthetic)`);
+        if (taken.length) reasons.push(`같은 배의 다른 기항 기록 ${taken.length}건은 뺌`);
+        if (!same.length) reasons.push('공개 기록 없음');
+        else if (!near.length) reasons.push(`시각 창 밖(가장 가까운 기록 ${(Math.min(...same.map((r) => Math.abs(r.arrUnix - arr))) / 3600).toFixed(1)}시간 차, 창 ${windowHours}시간)`);
         const candidates: MatchCandidate[] = near.map((r) => ({
           arr: kst(r.arrUnix), arrUnix: r.arrUnix, dep: r.dep, name: r.name, callsign: r.callsign, berth: r.berth, entryNo: r.entryNo, origin: r.origin, source: r.source,
           diffHours: Math.round((r.arrUnix - arr) / 36) / 100,
-          notes: norm(r.name) !== norm(name) ? [`선명 불일치(공개 줄 ${r.name || '-'}, 체인 쪽 ${name || '-'})`] : [],
+          notes: norm(r.name) !== norm(name) ? [`선명 불일치(공개 기록 ${r.name || '-'}, 체인 쪽 ${name || '-'})`] : [],
         }));
         if (candidates.some((x) => x.notes.length)) reasons.push('선명 불일치');
         if (candidates.length > 1) reasons.push(`후보 ${candidates.length}건: 사람이 고릅니다`);
@@ -247,7 +247,7 @@ export class MockSources implements SourcesApi {
       if (!['만기 지남', '부분', '없음'].includes(r.status) || !(rem > 0) || !r.dueOn || !vessel || r.dueOn >= asof) continue;
       const dueEnd = parseTime(r.dueOn + ' 23:59')!;
       const after = calls.filter((x) => [norm(x.name), norm(x.callsign), norm(x.vessel)].includes(norm(vessel)) && x.t > dueEnd && x.t <= asofEnd).sort((a, b) => a.t - b.t);
-      if (after.some((x) => x.origin === '실제')) refused.push({ invoice: r.invoiceNo, vessel, code: 'RealVesselSynthetic', reason: '실제 줄의 배에는 합성 장부의 경보를 붙이지 않습니다' });
+      if (after.some((x) => x.origin === '실제')) refused.push({ invoice: r.invoiceNo, vessel, code: 'RealVesselSynthetic', reason: '실제 기록의 배에는 합성 장부의 경보를 붙이지 않습니다' });
       const ok = after.filter((x) => x.origin !== '실제');
       if (!ok.length) continue;
       const last = ok[ok.length - 1];

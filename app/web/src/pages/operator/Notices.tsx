@@ -71,7 +71,7 @@ export function Notices() {
               <li key={n.id} data-notice={n.id} data-count={n.invoices.length}>
                 <div className="rcv-head"><b>{n.debtor.label}</b><span className="tiny sub">통지일 {n.issueDate} 이후</span></div>
                 <div className="rcv-meta">양도인 {n.assignor.label} → 양수인 {n.assignee.label}</div>
-                <div className="rcv-meta">송장 {n.invoices.length}건, 합계 <span className="num">{usd(n.total)}</span>: {n.invoices.map((i) => `${i.invoiceNo}(${i.vessel} 줄 ${i.line})`).join(', ')}</div>
+                <div className="rcv-meta">송장 {n.invoices.length}건, 합계 <span className="num">{usd(n.total)}</span>: {n.invoices.map((i) => `${i.invoiceNo}(${i.vessel}, 송장 ${i.line})`).join(', ')}</div>
                 <div className="rcv-meta">확정일자: <span className="sub">빈칸(공증인이 채움)</span></div>
                 <div className="tiny sub mono" style={{ overflowWrap: 'anywhere' }}>sha256 {n.sha256}</div>
                 <details><summary className="small">통지서 글 보기</summary><pre className="rcv-pre" data-testid="notice-text">{n.markdown}</pre></details>

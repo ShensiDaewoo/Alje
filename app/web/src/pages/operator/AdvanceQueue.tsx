@@ -28,7 +28,7 @@ export function AdvanceQueue() {
       <Hero title={<>선지급</>} />
       <div className="page-head">
         <div>
-          <p className="lead">심사 담당 두 사람이 대조했고 돈 낼 회사가 확인된 줄만 삽니다. 값(선지급 비율)은 프로그램이 채무자 결제 이력으로 정합니다. 매입 금융회사도 값을 고르지 않습니다. ⑦ 양도 제한, 외부 양도 확인이 모자란 줄은 매입 보류로 화면이 막습니다(체인 밖 규칙).</p>
+          <p className="lead">심사 담당 두 사람이 대조했고 돈 낼 회사가 확인된 채권만 삽니다. 값(선지급 비율)은 프로그램이 채무자 결제 이력으로 정합니다. 매입 금융회사도 값을 고르지 않습니다. ⑦ 양도 제한, 외부 양도 확인이 모자란 채권은 매입 보류로 화면이 막습니다(체인 밖 규칙).</p>
         </div>
         <Link href="/o/bank" className="btn secondary">은행 내역 대조</Link>
       </div>
@@ -38,17 +38,17 @@ export function AdvanceQueue() {
         <Fig k="풀 현금" v={pool ? usd(pool.poolCash) : '…'} d="선지급에 쓸 수 있는 돈" />
         <Fig k="나가 있는 원금" v={pool ? usd(pool.outstandingPrincipal) : '…'} d={pool && pool.impairedPrincipal.usd > 0 ? `손상 ${usd(pool.impairedPrincipal)}` : '손상 없음'} />
         <Fig k="지금 살 수 있음" v={`${ready.length}건`} d={`선지급 합계 약 ${usd(readySum)}`} />
-        <Fig k="지금 사지 못함" v={`${held.length}건`} d={offHold.length ? `그중 매입 보류, 보완 대기 ${offHold.length}건(체인 밖)` : '까닭은 줄마다 적었습니다'} />
+        <Fig k="지금 사지 못함" v={`${held.length}건`} d={offHold.length ? `그중 매입 보류, 보완 대기 ${offHold.length}건(체인 밖)` : '까닭은 건마다 적었습니다'} />
       </Ledger>
       {!notes && !error ? <Loading /> : (
         <>
-          <Panel title="지금 살 수 있는 줄" meta="단추를 누르면 돈이 어디로 가는지 먼저 보입니다" className="flush">
-            {ready.length === 0 ? <Empty title="지금 살 수 있는 줄이 없습니다">심사 담당 두 사람의 대조 서명을 기다리는 줄은 아래에 있습니다.</Empty> : (
+          <Panel title="지금 살 수 있는 채권" meta="단추를 누르면 돈이 어디로 가는지 먼저 보입니다" className="flush">
+            {ready.length === 0 ? <Empty title="지금 살 수 있는 채권이 없습니다">심사 담당 두 사람의 대조 서명을 기다리는 채권은 아래에 있습니다.</Empty> : (
               <ul className="list">{ready.map((n) => <Row key={n.fp} n={n} now={now} spd={spd} />)}</ul>
             )}
           </Panel>
           <Panel title="지금 사지 못하는 줄" meta="프로그램이 지금 거절할 줄과, 심사(체인 밖)에서 매입 보류, 보완 대기인 줄입니다. 까닭을 해결하면 위로 올라갑니다" className="flush">
-            {held.length === 0 ? <Empty title="지금 사지 못하는 줄이 없습니다" /> : <ul className="list">{held.map((n) => <Row key={n.fp} n={n} now={now} spd={spd} />)}</ul>}
+            {held.length === 0 ? <Empty title="지금 사지 못하는 채권이 없습니다" /> : <ul className="list">{held.map((n) => <Row key={n.fp} n={n} now={now} spd={spd} />)}</ul>}
           </Panel>
           {m && (
             <Panel title={<>심사 지표 <Tag kind="offchain" /></>} meta="앱 서버의 운영 기록으로 셉니다. 시연 자료라 실무 값이 아닙니다">
@@ -74,7 +74,7 @@ function Row({ n, now, spd }: { n: NoteX; now: number; spd: number }) {
         <div style={{ minWidth: 0 }}>
           <div className="row" style={{ gap: 8 }}>
             <StatusChip status={n.status} impaired={n.impaired} />
-            <Link href={`/notes/${n.fp}`}><b>{n.vessel.label} 줄 {n.line}</b></Link>
+            <Link href={`/notes/${n.fp}`}><b>{n.vessel.label} 송장 {n.line}</b></Link>
             <span className="small sub">{n.supplier.label}</span>
           </div>
           <div className="small" style={{ marginTop: 3 }}>

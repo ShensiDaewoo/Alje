@@ -61,7 +61,7 @@ export async function registryView(ctx: Ctx): Promise<RegistryView> {
     const n = s.notes.get(fp);
     if (!n) return undefined;
     const v = ctx.store.vessel(hex(n.vesselKey));
-    return `${v?.name ?? '배'} 줄 ${n.line}, 액면 $${(Number(n.face) / 1e6).toLocaleString('en-US')}(합성)`;
+    return `${v?.name ?? '배'}, 송장 ${n.line}, 액면 $${(Number(n.face) / 1e6).toLocaleString('en-US')}(합성)`;
   };
   const rows = await conn.getProgramAccounts(R.REGISTRY_PROGRAM_ID, { commitment: 'confirmed' });
   const claims: RegistryView['claims'] = [];

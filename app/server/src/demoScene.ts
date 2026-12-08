@@ -1,5 +1,5 @@
 // 시연 장면(발표 대본 3분 판 2~3장). 합성선 S-08, 허가서 한 장에 발주 회사가 다른 두 줄, 셋째 줄 거절, B 정상 입금, A 입금 미확인(연체).
-// 숫자는 실행 기록 장면 8·9와 같다: 허가서 금액합계 8,000, 줄 1 A 4,800, 줄 2 B 3,200, 선지급 3,360 / 2,240(70%, 1.2%).
+// 숫자는 실행 기록 장면 8·9와 같다: 허가서 금액합계 8,000, 송장 A 4,800, 송장 B 3,200, 선지급 3,360 / 2,240(70%, 1.2%).
 // 모두 합성이다. 실제 배(V-01)는 체류 시간만 보이고, 실제 배에는 연체·경보를 만들지 않는다.
 // 이미 된 단계는 건너뛴다(몇 번이든 다시 불러도 된다). 새 원장에서 빨리 세우려면 fresh 로 부른다.
 import { createHash } from 'node:crypto';
@@ -40,7 +40,7 @@ export const SCENE = {
 const STEPS: { id: string; label: string }[] = [
   { id: 'vessel', label: '합성선 S-08: 제재 심사와 기항 두 번' },
   { id: 'first', label: '앞선 거래 두 건(A 앞, B 앞): 금융 없이 기록, 심사 담당 두 사람의 입금 확인 서명(합성)' },
-  { id: 'lines', label: '허가서 한 장(금액합계 8,000), 줄 1 A 4,800, 줄 2 B 3,200' },
+  { id: 'lines', label: '허가서 한 장(금액합계 8,000), 송장 A 4,800, 송장 B 3,200' },
   { id: 'reject', label: '셋째 줄과 같은 줄 다시 올리기: 프로그램이 거절' },
   { id: 'verify', label: '심사 담당 두 사람의 서류 대조' },
   { id: 'advance', label: '두 줄 선지급(같은 날, 같은 조건)' },
@@ -261,7 +261,7 @@ export async function buildScene(ctx: Ctx, log: Log, onStep: (id: string) => voi
     await must(registerNote(ctx, sup, {
       permitKey: pk, line: l.line, debtorName: nameOf(l.who), debtorKey: keyOf(l.who), faceUsd: l.faceUsd, dueDays: tenorDays, recipient: 'buyer',
       invoiceNo: l.invoiceNo, deliveryTs: delivery,
-    }), `줄 ${l.line} 등록`);
+    }), `송장 ${l.line} 등록`);
   }
 
   // ── 거절 두 가지(시간선에 남긴다) ──
@@ -278,18 +278,18 @@ export async function buildScene(ctx: Ctx, log: Log, onStep: (id: string) => voi
       registerNote(ctx, sup, { permitKey: pk, line: 2, debtorName: nameOf('B'), debtorKey: keyOf('B'), faceUsd: 3_200, dueDays: tenorDays, recipient: 'buyer', invoiceNo: 'S08-B-0802', deliveryTs: delivery }),
     ]);
     if (r3.ok || r2.ok) throw new Error('시연 장면: 거절돼야 할 줄이 들어갔습니다');
-    note(fpA, '같은 허가서에 줄 3(액면 $1,000)을 더 붙이려는 시도: 금액합계 8,000을 넘어 프로그램이 받지 않음', r3);
-    note(fpB, '같은 허가서의 줄 2를 한 번 더 올리려는 시도: 프로그램이 받지 않음', r2);
+    note(fpA, '같은 허가서에 셋째 송장(액면 $1,000)을 더 붙이려는 시도: 금액합계 8,000을 넘어 프로그램이 받지 않음', r3);
+    note(fpB, '같은 허가서의 송장 B를 한 번 더 올리려는 시도: 프로그램이 받지 않음', r2);
   }
 
   // ── 대조, 선지급 ──
   onStep('verify');
   s = await chain.snapshot(0);
-  await Promise.all(lines.filter((l) => noReceipt(l.fp)).map((l) => receipt(l.fp, `${SCENE.permitNo} 줄 ${l.line}`)));
+  await Promise.all(lines.filter((l) => noReceipt(l.fp)).map((l) => receipt(l.fp, `${SCENE.permitNo}, 송장 ${l.line}`)));
   await verifyAll(lines.map((l) => l.fp));
   onStep('advance');
   s = await chain.snapshot(0);
-  await Promise.all(lines.filter((l) => s.notes.get(l.fp)?.status === ST.REGISTERED).map((l) => must(noteAction(ctx, 'admin', l.fp, 'advance'), `선지급 줄 ${l.line}`)));
+  await Promise.all(lines.filter((l) => s.notes.get(l.fp)?.status === ST.REGISTERED).map((l) => must(noteAction(ctx, 'admin', l.fp, 'advance'), `선지급 송장 ${l.line}`)));
 
   // ── B: 만기 전 입금(은행 내역) ──
   onStep('repayB');

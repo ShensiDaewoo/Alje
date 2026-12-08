@@ -72,7 +72,7 @@ function reconcile(inp: { permits: string; invoices: string; bank: string; alias
     const flags: string[] = [];
     if (!p) { flags.push('없음'); x.permitWhy.push('허가 줄 없음'); x.buyerState = '-'; } else {
       const la = cents(p.amount), u = usedLine.get(`${x.permit}|${x.line}`)!;
-      if (u > la) { flags.push('줄 금액 초과'); x.permitWhy.push(`줄 금액 초과(허가 줄 금액 ${fmt(la)}, 이 줄의 송장 합계 ${fmt(u)})`); }
+      if (u > la) { flags.push('송장 금액 초과'); x.permitWhy.push(`송장 금액 초과(허가 금액 ${fmt(la)}, 이 건의 송장 합계 ${fmt(u)})`); }
       x.buyerState = norm(p.buyer) === x.d ? '일치' : `불일치(발주서의 발주 회사 ${p.buyer})`;
     }
     const t = totals.get(x.permit);

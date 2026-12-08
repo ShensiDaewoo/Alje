@@ -153,7 +153,7 @@ export function ActionBar({ note, exclude = [], compact = false, onDone }: { not
         return {
           title: '선지급 전에 취소할까요?', confirm: '취소', tone: 'danger',
           body: <>
-            <p>돈은 움직이지 않습니다. 선지급 전 취소가 곧 매입 승인 철회입니다(따로 철회하는 기능은 없습니다). 같은 줄 번호는 다시 쓸 수 없고, 고친 줄은 새 줄 번호로 올립니다.</p>
+            <p>돈은 움직이지 않습니다. 선지급 전 취소가 곧 매입 승인 철회입니다(따로 철회하는 기능은 없습니다). 같은 순번은 다시 쓸 수 없고, 고친 송장은 새 순번으로 올립니다.</p>
             <MoneyMove rows={[['허가 건 배정액', '−' + usd(note.face)], ['풀 현금', '변화 없음']]} />
           </>,
         };

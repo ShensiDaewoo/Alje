@@ -272,7 +272,7 @@ export function renderSevenMd(b: SevenBundle): string {
     `# 일곱 질문 묶음(금융회사 제출용), ${n.invoiceNo}`, '',
     `> ${b.header}`, '',
     `- 업체: ${n.supplier}`, `- 채무자(발주 회사): ${n.debtor}`, `- 배: ${n.vessel}`,
-    `- 허가 신청번호(가림): ${n.permitNoMasked} 줄 ${n.line}`, `- 상태: ${STATUS_KO[n.status]}, 액면 ${usd(n.face)}, 남음 ${usd(n.remaining)}, 만기 ${kstStamp(n.dueTs)}`,
+    `- 허가 신청번호(가림): ${n.permitNoMasked}, 송장 ${n.line}`, `- 상태: ${STATUS_KO[n.status]}, 액면 ${usd(n.face)}, 남음 ${usd(n.remaining)}, 만기 ${kstStamp(n.dueTs)}`,
     `- 채권 지문: ${b.fp}`, `- 만든 때: ${b.generatedAt}`, '',
     '| 질문 | 답 | 서류 이름 | sha256 | 대조자 자리 | 시각 |', '|---|---|---|---|---|---|',
   ];

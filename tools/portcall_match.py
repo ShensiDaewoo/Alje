@@ -9,7 +9,7 @@
   --public  tools/portmis_import.py 결과({rows: [...]}) 또는 줄 목록. 줄마다 callsign, name, arr(한국 시각) 또는 arr_unix, origin
 규칙
   후보 = 같은 호출부호이고 입항 시각 차가 창(--window-hours, 기본 6시간) 안인 공개 줄.
-  결과 = match(후보 1건) · none(0건) · many(2건 이상). 이유: 공개 줄 없음(그 호출부호의 줄이 없다), 시각 창 밖(가장 가까운 줄의 차),
+  결과 = match(후보 1건) · none(0건) · many(2건 이상). 이유: 공개 기록 없음(그 호출부호의 기록이 없다), 시각 창 밖(가장 가까운 기록의 차),
          선명 불일치(후보의 선명이 체인 쪽 배 이름과 다르다. 후보로 두되 사람이 본다).
   같은 배의 다른 기항과 입항 시각이 꼭 같은 줄은 그 기항의 줄이므로 이 기항의 후보에서 뺀다(창 안의 것은 이유에 적는다).
   실제 줄은 합성 기항(앱의 배는 모두 합성)의 후보로 두지 않는다(RealVesselSynthetic). --chain-origin 실제 이면 반대로 합성 줄을 뺀다.
@@ -70,19 +70,19 @@ def match(chain, public, window_hours=6.0, chain_origin="합성", pending_only=F
             near = [r for r in same if abs(r["arr_unix"] - arr) <= win]
             reasons = []
             if excluded:
-                reasons.append(f"{other} 줄 {len(excluded)}건은 {chain_origin} 기항과 맞추지 않음(RealVesselSynthetic)")
+                reasons.append(f"{other} 기록 {len(excluded)}건은 {chain_origin} 기항과 맞추지 않음(RealVesselSynthetic)")
             if taken:
-                reasons.append(f"같은 배의 다른 기항 줄 {len(taken)}건은 뺌")
+                reasons.append(f"같은 배의 다른 기항 기록 {len(taken)}건은 뺌")
             if not same:
-                reasons.append("공개 줄 없음")
+                reasons.append("공개 기록 없음")
             elif not near:
                 d = min(abs(r["arr_unix"] - arr) for r in same) / 3600
-                reasons.append(f"시각 창 밖(가장 가까운 줄 {d:.1f}시간 차, 창 {window_hours:g}시간)")
+                reasons.append(f"시각 창 밖(가장 가까운 기록 {d:.1f}시간 차, 창 {window_hours:g}시간)")
             cands = []
             for r in sorted(near, key=lambda r: abs(r["arr_unix"] - arr)):
                 notes = []
                 if norm(r.get("name")) != norm(name):
-                    notes.append(f"선명 불일치(공개 줄 {r.get('name') or '-'}, 체인 쪽 {name or '-'})")
+                    notes.append(f"선명 불일치(공개 기록 {r.get('name') or '-'}, 체인 쪽 {name or '-'})")
                 cands.append(dict(arr=kst(r["arr_unix"]), arr_unix=r["arr_unix"], dep=r.get("dep") or "", name=r.get("name", ""),
                                   callsign=r["callsign"], berth=r.get("berth", ""), entry_no=r.get("entry_no", ""), origin=r.get("origin", ""),
                                   source=r.get("source", ""), diff_hours=round((r["arr_unix"] - arr) / 3600, 2), notes=notes))

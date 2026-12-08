@@ -145,7 +145,7 @@ function Row({ r }: { r: ReceivableRow }) {
           <span className={`chip pay-${r.pay}`} title={r.payWhy || undefined} data-testid="receivable-pay">{r.payLabel}</span>
         </span>
       </div>
-      <div className="rcv-meta">납품 {r.deliveryDate}, {r.vessel}, 허가 {r.permitNoMasked} 줄 {r.line}</div>
+      <div className="rcv-meta">납품 {r.deliveryDate}, {r.vessel}, 허가 {r.permitNoMasked} 송장 {r.line}</div>
       <div className="rcv-meta">{r.debtor}, <span className="num">{usd(r.face)}</span>{r.remaining.usd !== r.face.usd ? <>, 남음 <span className="num">{usd(r.remaining)}</span></> : null}, 만기 {r.dueDate}{r.daysPastDue > 0 ? ` (${r.daysPastDue}일 지남)` : ''}</div>
       <div className="rcv-q" data-testid="receivable-q">
         {r.questions.map((q) => <span key={q.no} className={`q ${q.state}`} data-q={q.no} data-state={q.state} title={q.q}>{q.no} {q.label}</span>)}

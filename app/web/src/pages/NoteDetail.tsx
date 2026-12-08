@@ -64,7 +64,7 @@ export function NoteDetailPage({ fp }: { fp: string }) {
       <Hero plain title="채권 상세" />
       <div className="nd-head">
         <div className="crumb"><Link href={back}>채권 목록</Link><span>/</span><span className="mono">{short(n.fp, 8, 6)}</span></div>
-        <h1 className="nd-title"><span className="nd-name"><VName label={n.vessel.label} /> 줄 {n.line}</span> <StatusChip status={n.status} impaired={n.impaired} />{seesUnpaid(role?.kind, mine) && <span data-testid="unpaid-chip" style={{ display: 'contents' }}><UnpaidChip n={n} now={now} /></span>}{n.review?.hold.held && <span className="chip warn" data-testid="hold-chip">{n.review.hold.code === 'SupplementOpen' ? '보완 대기' : '매입 보류'}</span>}</h1>
+        <h1 className="nd-title"><span className="nd-name"><VName label={n.vessel.label} /> 송장 {n.line}</span> <StatusChip status={n.status} impaired={n.impaired} />{seesUnpaid(role?.kind, mine) && <span data-testid="unpaid-chip" style={{ display: 'contents' }}><UnpaidChip n={n} now={now} /></span>}{n.review?.hold.held && <span className="chip warn" data-testid="hold-chip">{n.review.hold.code === 'SupplementOpen' ? '보완 대기' : '매입 보류'}</span>}</h1>
         <div className="nd-amount num">USD {n.face.usd.toLocaleString('en-US', { maximumFractionDigits: 2 })}</div>
         <p className="nd-meta num">{n.offchain?.permitNoMasked ?? n.permitNo ?? short(n.permitKey, 8, 4)}</p>
         <p className="nd-meta nd-debtor"><span className="kv-item">돈 낼 회사 {n.debtor.label ?? '칸 비움'}</span><span className="kv-item sub">업체 {supplierName} <Tag kind="synthetic" /></span></p>

@@ -39,7 +39,7 @@ export function AttestorQueue() {
             <Fig k="첫 거래 입금 확인" v={`${paid.length}건`} d="선지급 없이 닫힌 첫 거래" />
             <Fig k="입항 확인 대기" v={`${calls}건`} d={<Link href="/a/vessels">배 심사, 입항으로</Link>} />
           </Ledger>
-          <Panel title="서류 대조" meta="인수증을 붙인 줄부터 봅니다" className="flush">
+          <Panel title="서류 대조" meta="인수증을 붙인 송장부터 봅니다" className="flush">
             {docs.length === 0 ? <Empty title="대조할 채권이 없습니다" /> : (
               <ul className="list">
                 {[...docs].sort((a, b) => Number(!!b.receiptAttached) - Number(!!a.receiptAttached)).map((n) => <QRow key={n.fp} n={n} me={me} now={now} spd={spd} kind="doc" />)}
@@ -47,7 +47,7 @@ export function AttestorQueue() {
             )}
           </Panel>
           {q7Todo.length > 0 && (
-            <Panel title="⑦ 확인이 남은 줄(매입 보류)" meta="대조 서명은 모였지만 양도 제한, 외부 양도 확인이 두 사람에 못 미칩니다. 점검표만 다시 저장하면 됩니다(체인 밖)" className="flush">
+            <Panel title="⑦ 확인이 남은 송장(매입 보류)" meta="대조 서명은 모였지만 양도 제한, 외부 양도 확인이 두 사람에 못 미칩니다. 점검표만 다시 저장하면 됩니다(체인 밖)" className="flush">
               <ul className="list" data-testid="q7-todo">{q7Todo.map((n) => <QRow key={n.fp} n={n} me={me} now={now} spd={spd} kind="doc" />)}</ul>
             </Panel>
           )}
@@ -70,7 +70,7 @@ function QRow({ n, me, now, spd, kind }: { n: NoteX; me?: number; now: number; s
       <div style={{ minWidth: 0 }}>
         <div className="row" style={{ gap: 8 }}>
           <StatusChip status={n.status} />
-          <b>{n.vessel.label} 줄 {n.line}</b>
+          <b>{n.vessel.label} 송장 {n.line}</b>
           <span className="small sub">{n.supplier.label}</span>
         </div>
         <div className="small" style={{ marginTop: 3 }}>
