@@ -64,18 +64,18 @@ test('Config: 설정값과 장부가 제자리에 해독된다', () => {
   assert.equal(c.paused, true);
 });
 
-test('Config: 추가 설정(269바이트)과 멈춤 통계·상위 캐시는 맨 끝이고 앞 칸의 자리는 그대로다', () => {
+test('Config: 추가 설정(273바이트)과 멈춤 통계·상위 캐시·잠긴 수익은 맨 끝이고 앞 칸의 자리는 그대로다', () => {
   // 7회차 전 Config 는 backdatedRepayments 로 끝났다. 그 길이 + 211 = 지금 길이
   const fields = SCHEMAS.Config.map(([f]) => f);
   const extStart = fields.indexOf('extSet');
   assert.equal(fields[extStart - 1], 'backdatedRepayments');
   assert.deepEqual(fields.slice(extStart, extStart + CONFIG_EXT_KEYS.length), CONFIG_EXT_KEYS);
-  assert.deepEqual(fields.slice(extStart + CONFIG_EXT_KEYS.length), ['months', 'stopFlags', 'largeOutstanding', 'top', 'evictedMax']);
+  assert.deepEqual(fields.slice(extStart + CONFIG_EXT_KEYS.length), ['months', 'stopFlags', 'largeOutstanding', 'top', 'evictedMax', 'lockedIncome', 'unlockStart', 'unlockEnd']);
   const w = (t: string) => ({ pk: 32, pk3: 96, pk6: 192, b32: 32, b5: 5, b8: 8, bool: 1, u8: 1, u16: 2, u32: 4, u64: 8, i64: 8, i64x4: 32, u16x4: 8 } as Record<string, number>)[t];
   const before = 8 + SCHEMAS.Config.slice(0, extStart).reduce((a, [, t]) => a + w(t), 0);
   assert.equal(before, 496, '7회차 전 Config 길이(구분자 포함, 계정 크기 496바이트)');
   assert.equal(accountSize('Config'), before + CONFIG_EXT_SIZE + CONFIG_TAIL_SIZE);
-  assert.equal(CONFIG_TAIL_SIZE, 177 + 8 + 320 + 8);
+  assert.equal(CONFIG_TAIL_SIZE, 177 + 8 + 320 + 8 + 24);
   // 추가 설정 칸이 끝에 제자리로 해독되고, 앞 칸은 영향을 받지 않는다
   const retired = [0, 1, 2, 3, 4, 5].map(() => Keypair.generate().publicKey);
   const data = encodeAccount('Config', { backdatedRepayments: 7n, extSet: true, docAttestorMask: 0b110, requireSupplierConsent: true, retiredAttestors: retired });

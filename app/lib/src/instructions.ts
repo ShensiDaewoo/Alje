@@ -28,7 +28,7 @@ export const INSTRUCTION_NAMES = [
   'set_pair_limit', 'check_stop', 'clear_stop', 'set_group_large', 'recompute_top',
 ] as const;
 
-/** 7회차 추가 설정(ConfigExt) 인코딩. `extSet`·`retiredAttestors` 는 프로그램이 적는 칸이라 0으로 보낸다(269바이트) */
+/** 7회차 추가 설정(ConfigExt) 인코딩. `extSet`·`retiredAttestors` 는 프로그램이 적는 칸이라 0으로 보낸다(273바이트) */
 export function encodeConfigExt(x: Partial<ConfigExt>): Buffer {
   return Buffer.concat([
     bool(false), u8(x.docAttestorMask ?? 0), bool(Boolean(x.overdueAdminOnly)), bool(Boolean(x.debtorKeyByFinancier)),
@@ -39,6 +39,7 @@ export function encodeConfigExt(x: Partial<ConfigExt>): Buffer {
     bool(Boolean(x.pairLimitRequired)),
     u16(x.stopOverdueBps ?? 0), u16(x.stopDilutionBps ?? 0), u16(x.stopCollectDays ?? 0), u16(x.stopNewDropBps ?? 0), u64(x.stopMinNav ?? 0n),
     u16(x.largeCapBps ?? 0), u16(x.largeTotalBps ?? 0), u16(x.top5Bps ?? 0),
+    u32(x.incomeUnlockSecs ?? 0),
   ]);
 }
 

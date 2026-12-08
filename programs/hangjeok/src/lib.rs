@@ -438,9 +438,26 @@ fn apply_loss(cfg: &mut Config, sr: &mut SupplierReserve, loss: u64) -> (u64, u6
     (from_supplier, from_pooled, senior)
 }
 
-/// 예치할 때 쓰는 순자산: 풀 현금 + 돌아오지 않은 선지급 원금.
-fn nav_full(cfg: &Config) -> Result<u64> {
+/// 풀 현금 + 돌아오지 않은 선지급 원금(잠긴 수익을 빼기 전).
+fn nav_gross(cfg: &Config) -> Result<u64> {
     Ok(cfg.pool_cash.checked_add(cfg.outstanding_principal).ok_or(HjError::MathOverflow)?)
+}
+
+/// G-024 지금 아직 잠긴 선순위 수익. 잠김은 `unlock_start`부터 `unlock_end`까지 고르게 풀린다
+fn locked_income_at(cfg: &Config, now: i64) -> u64 {
+    if cfg.locked_income == 0 || now >= cfg.unlock_end {
+        return 0;
+    }
+    let span = (cfg.unlock_end - cfg.unlock_start).max(1) as u128;
+    let left = (cfg.unlock_end - now.max(cfg.unlock_start)) as u128;
+    (cfg.locked_income as u128 * left / span) as u64
+}
+
+/// 예치할 때 쓰는 순자산: 풀 현금 + 돌아오지 않은 선지급 원금 − 아직 잠긴 선순위 수익(G-024, 끄면 0).
+/// 예치·인출·한도·멈춤 사유가 모두 이 값을 쓴다
+fn nav_full(cfg: &Config) -> Result<u64> {
+    let now = Clock::get()?.unix_timestamp;
+    Ok(nav_gross(cfg)?.saturating_sub(locked_income_at(cfg, now)))
 }
 
 /// 인출할 때 쓰는 순자산: 연체 원금(`impaired_principal`)은 뺀다. 연체 원금은 만기+유예가 지난 선지급 채권(입금 반영 기간
@@ -583,6 +600,16 @@ fn close_out<'info>(
         )?;
     }
 
+    // G-024 수익 적립: 선순위 수익을 남은 잠김과 합쳐 적립 기간에 걸쳐 다시 편다(풀 현금에는 지금 들어간다)
+    let lock_secs = cfg.ext.income_unlock_secs;
+    if lock_secs > 0 && s.senior_yield > 0 {
+        let at = Clock::get()?.unix_timestamp;
+        let locked = locked_income_at(cfg, at).checked_add(s.senior_yield).ok_or(HjError::MathOverflow)?;
+        cfg.locked_income = locked;
+        cfg.unlock_start = at;
+        cfg.unlock_end = at + lock_secs as i64;
+        emit!(IncomeLocked { added: s.senior_yield, locked, until: cfg.unlock_end });
+    }
     // 원금 회수분은 들어올 때마다 이미 풀 현금에 더했다. 여기서는 선순위 수익과 준비금이 메운 돈만 더한다.
     cfg.pool_cash = cfg
         .pool_cash
@@ -832,6 +859,13 @@ pub mod hangjeok {
         require!(!(ext.require_q4 || ext.require_q7) || ext.per_question, HjError::BadParams);
         require!(!ext.require_approval || ext.approval_max_secs > 0, HjError::BadParams);
         require!(ext.supplier_hold_cap_bps <= 10_000, HjError::BadParams);
+        // 7회차 P4: 비율 칸은 100% 이하
+        require!(
+            [ext.large_cap_bps, ext.large_total_bps, ext.top5_bps, ext.stop_overdue_bps, ext.stop_dilution_bps]
+                .iter()
+                .all(|b| *b <= 10_000),
+            HjError::BadParams
+        );
         let retired = c.ext.retired_attestors;
         c.ext = ConfigExt { set: true, retired_attestors: retired, ..ext };
         Ok(())
@@ -1948,11 +1982,13 @@ pub mod hangjeok {
     pub fn withdraw(ctx: Context<PoolMove>, shares: u64) -> Result<()> {
         require!(shares > 0, HjError::ZeroAmount);
         let cfg = &ctx.accounts.config;
-        let nav = nav_for_exit(cfg)?;
         let supply = ctx.accounts.share_mint.supply;
+        // 마지막 지분이면 잠긴 수익(G-024)도 그 지분의 몫이다(나눌 다른 지분이 없다). 잠김이 없으면 지금과 같다
+        let last = shares >= supply;
+        let nav = if last { nav_gross(cfg)?.saturating_sub(cfg.impaired_principal) } else { nav_for_exit(cfg)? };
         let amount = logic::amount_for_shares(shares, supply, nav).ok_or(HjError::MathOverflow)?;
         require!(amount <= cfg.pool_cash, HjError::InsufficientLiquidity);
-        require!(shares < supply || nav_full(cfg)? == amount, HjError::LastSharesHoldRecovery);
+        require!(!last || nav_gross(cfg)? == amount, HjError::LastSharesHoldRecovery);
         token_interface::burn(
             CpiContext::new(
                 ctx.accounts.share_token_program.key(),
@@ -1984,6 +2020,9 @@ pub mod hangjeok {
         }
         let cfg = &mut ctx.accounts.config;
         cfg.pool_cash -= amount;
+        if last {
+            cfg.locked_income = 0;
+        }
         emit!(Withdrawn { investor: ctx.accounts.investor.key(), amount, shares });
         Ok(())
     }

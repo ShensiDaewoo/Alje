@@ -5,6 +5,8 @@ use common::*;
 use hangjeok::errors::HjError;
 use hangjeok::state::*;
 use solana_signer::Signer;
+use solana_keypair::Keypair;
+use anchor_lang::prelude::Pubkey;
 
 const IMO: u32 = 9074729;
 const FACE: u64 = 10_000 * USDC;
@@ -345,4 +347,85 @@ async fn g020_the_cache_keeps_eight_and_bounds_the_rest_until_recounted() {
     let c = e.config().await;
     assert_eq!(c.evicted_max, 0);
     assert!(c.top.iter().any(|t| t.group_key == gkey(1) && t.outstanding == a1));
+}
+
+// ───────────── G-024 수익 적립 ─────────────
+
+/// 6회차 G2 장면: A가 100,000을 넣고 채권 하나를 선지급한다. 59일 뒤 B가 100,000을 넣고, 상환으로 채권이 닫힌 직후 B가 다 뺀다.
+/// (B가 돌려받은 돈, 그 뒤 설정)
+async fn g2_scene(e: &mut Env) -> (u64, Config, (Keypair, Pubkey, Pubkey)) {
+    let arrival = e.vessel_in_port(IMO).await;
+    let a = e.investor(100_000 * USDC).await;
+    let (s, s_token) = e.supplier().await;
+    e.register60(&s, 1, IMO, arrival, FACE).await.unwrap();
+    e.receipt(&s, 1).await.unwrap();
+    e.advance(&s, &s_token, 1, IMO).await.unwrap();
+    e.advance_days(59).await;
+    let (b, b_token, b_share) = e.investor(100_000 * USDC).await;
+    let (owner, owner_token) = e.admin_wallet(FACE).await;
+    e.repay(&owner, &owner_token, &s_token, 1, IMO, FACE).await.unwrap();
+    let b_shares = e.balance(b_share).await;
+    e.withdraw(&b, &b_token, &b_share, b_shares).await.unwrap();
+    let got = e.balance(b_token).await;
+    (got, e.config().await, a)
+}
+
+#[tokio::test]
+async fn g024_off_by_default_the_day_before_depositor_takes_half_the_income() {
+    let mut e = Env::new().await;
+    let (got, c, _) = g2_scene(&mut e).await;
+    assert!(got > 100_000 * USDC, "끈 설정(지금 동작): 그날 넣은 B가 수익을 나눠 가진다 {got}");
+    assert_eq!((c.locked_income, c.unlock_end), (0, 0));
+}
+
+#[tokio::test]
+async fn g024_with_the_income_lock_the_day_before_depositor_gets_only_its_money_back() {
+    let mut e = Env::with_ext(default_params(), ext(|x| x.income_unlock_secs = 60 * 86_400)).await;
+    let (got, c, (a, a_token, a_share)) = g2_scene(&mut e).await;
+    assert!(got <= 100_000 * USDC && got + 1 >= 100_000 * USDC, "켠 설정: B는 넣은 돈만 돌려받는다 {got}");
+    assert!(c.locked_income > 0);
+    assert_eq!(c.unlock_end - c.unlock_start, 60 * 86_400);
+    // 적립 기간이 지나면 수익은 기다린 A의 몫이다. A는 마지막 지분이라 남은 것을 다 가져간다
+    e.advance_days(60).await;
+    let a_shares = e.balance(a_share).await;
+    e.withdraw(&a, &a_token, &a_share, a_shares).await.unwrap();
+    let a_got = e.balance(a_token).await;
+    assert!(a_got >= 100_000 * USDC + c.locked_income, "A {a_got}, 잠겼던 수익 {}", c.locked_income);
+    let c = e.config().await;
+    assert_eq!((c.pool_cash, c.locked_income), (0, 0));
+}
+
+#[tokio::test]
+async fn g024_the_lock_unlocks_evenly_and_a_last_holder_takes_what_is_still_locked() {
+    let mut e = Env::with_ext(default_params(), ext(|x| x.income_unlock_secs = 60 * 86_400)).await;
+    let arrival = e.vessel_in_port(IMO).await;
+    let (a, a_token, a_share) = e.investor(100_000 * USDC).await;
+    let (s, s_token) = e.supplier().await;
+    e.register60(&s, 1, IMO, arrival, FACE).await.unwrap();
+    e.receipt(&s, 1).await.unwrap();
+    e.advance(&s, &s_token, 1, IMO).await.unwrap();
+    let (owner, owner_token) = e.admin_wallet(FACE).await;
+    e.repay(&owner, &owner_token, &s_token, 1, IMO, FACE).await.unwrap();
+    let c = e.config().await;
+    let y = c.locked_income;
+    assert!(y > 0);
+    // 30일 뒤 새로 넣는 C는 반쯤 풀린 순자산(현금 − 잠긴 몫의 절반)으로 지분을 받는다
+    e.advance_days(30).await;
+    let (cv, c_token, c_share) = e.investor(10_000 * USDC).await;
+    let a_shares = e.balance(a_share).await;
+    let c_shares = e.balance(c_share).await;
+    let nav_before = (100_000 * USDC + y - y / 2) as u128;
+    let want = (10_000 * USDC) as u128 * a_shares as u128 / nav_before;
+    assert!((c_shares as i128 - want as i128).abs() <= 2, "C 지분 {c_shares}, 기대 {want}");
+    // A가 먼저 다 빼면(마지막 지분이 아니다) 아직 잠긴 몫은 풀에 남아 C의 몫이 된다
+    e.withdraw(&a, &a_token, &a_share, a_shares).await.unwrap();
+    let a_got = e.balance(a_token).await;
+    assert!(a_got < 100_000 * USDC + y, "A는 잠긴 몫을 다 가져가지 못한다 {a_got}");
+    // C는 이제 마지막 지분이다. 아직 잠긴 몫까지 풀 현금을 다 받고 잠김이 비워진다
+    let before = e.config().await;
+    assert!(before.locked_income > 0 && before.pool_cash > 0);
+    e.withdraw(&cv, &c_token, &c_share, c_shares).await.unwrap();
+    assert_eq!(e.balance(c_token).await, before.pool_cash);
+    let after = e.config().await;
+    assert_eq!((after.pool_cash, after.locked_income), (0, 0));
 }

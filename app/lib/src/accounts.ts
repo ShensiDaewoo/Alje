@@ -26,6 +26,7 @@ const CONFIG_EXT: Schema = [
   ['pairLimitRequired', 'bool'],
   ['stopOverdueBps', 'u16'], ['stopDilutionBps', 'u16'], ['stopCollectDays', 'u16'], ['stopNewDropBps', 'u16'], ['stopMinNav', 'u64'],
   ['largeCapBps', 'u16'], ['largeTotalBps', 'u16'], ['top5Bps', 'u16'],
+  ['incomeUnlockSecs', 'u32'],
 ];
 
 export const SCHEMAS: Record<string, Schema> = {
@@ -37,7 +38,9 @@ export const SCHEMAS: Record<string, Schema> = {
     // 7회차 P4 G-021: 추가 설정 뒤에 붙는 30일 칸 통계(고리 4칸)와 새 매입 멈춤 비트
     ['months', 'month4'], ['stopFlags', 'u8'],
     // 7회차 P4 G-020: 대형 채무자 합, 대형 아닌 그룹 상위 캐시(8줄), 캐시 밖 그룹 값의 최대
-    ['largeOutstanding', 'u64'], ['top', 'top8'], ['evictedMax', 'u64']],
+    ['largeOutstanding', 'u64'], ['top', 'top8'], ['evictedMax', 'u64'],
+    // 7회차 P4 G-024: 아직 순자산에 다 넣지 않은 선순위 수익과 그 적립 기간
+    ['lockedIncome', 'u64'], ['unlockStart', 'i64'], ['unlockEnd', 'i64']],
   Vessel: [['vkey', 'b32'], ['sanctionListed', 'bool'], ['listHash', 'b32'], ['screenedAsOf', 'i64'], ['screenVotes', 'u8'], ['flagTier', 'u8'],
     ['callsConfirmed', 'u32'], ['onTime', 'u32'], ['late', 'u32'], ['shortPaid', 'u32'], ['overdueOpen', 'u32'], ['defaults', 'u32'],
     ['disputesOpen', 'u32'], ['totalDaysLate', 'u32'], ['outstanding', 'u64'], ['lifetimeFace', 'u64'], ['noteCount', 'u32'], ['score', 'u16'], ['bump', 'u8'],
@@ -97,6 +100,8 @@ export interface ConfigExt {
   stopOverdueBps: number; stopDilutionBps: number; stopCollectDays: number; stopNewDropBps: number; stopMinNav: bigint;
   /** P4 G-020: 대형 한 곳 한도, 대형 합 한도, 상위 5개 합 한도(bps, 0이면 끔) */
   largeCapBps: number; largeTotalBps: number; top5Bps: number;
+  /** P4 G-024: 선순위 수익 적립 기간(초). 0이면 닫힐 때 바로 순자산에 넣는다 */
+  incomeUnlockSecs: number;
 }
 /** G-020 상위 캐시 한 줄(state.rs 의 TopEntry, 40바이트). outstanding 0이면 빈 줄 */
 export interface TopEntry { groupKey: Buffer; outstanding: bigint }
@@ -121,9 +126,9 @@ function encodeMonth(m: Partial<MonthStat> | undefined): Buffer {
 }
 export const CONFIG_EXT_KEYS = CONFIG_EXT.map(([k]) => k) as (keyof ConfigExt)[];
 /** ConfigExt 의 바이트 수. P1 199 + P2 12 + P3 35 + P4 17(G-019 1, G-021 16) */
-export const CONFIG_EXT_SIZE = 7 + 32 * 6 + 4 + 4 + 4 + 2 + 1 + 32 + 1 + 2 * 4 + 8 + 2 * 3;
-/** 추가 설정 뒤 Config 끝: 30일 칸 4개 + 멈춤 비트(G-021), 대형 합 + 상위 캐시 8줄 + 밀린 값 최대(G-020) */
-export const CONFIG_TAIL_SIZE = 4 * MONTH_STAT_SIZE + 1 + 8 + 8 * TOP_ENTRY_SIZE + 8;
+export const CONFIG_EXT_SIZE = 7 + 32 * 6 + 4 + 4 + 4 + 2 + 1 + 32 + 1 + 2 * 4 + 8 + 2 * 3 + 4;
+/** 추가 설정 뒤 Config 끝: 30일 칸 4개 + 멈춤 비트(G-021), 대형 합 + 상위 캐시 8줄 + 밀린 값 최대(G-020), 잠긴 수익·시작·끝(G-024) */
+export const CONFIG_TAIL_SIZE = 4 * MONTH_STAT_SIZE + 1 + 8 + 8 * TOP_ENTRY_SIZE + 8 + 8 * 3;
 
 export interface Config extends Params, ConfigExt {
   admin: PublicKey; attestors: PublicKey[]; threshold: number; portCode: Buffer; mint: PublicKey; shareMint: PublicKey;
@@ -135,6 +140,8 @@ export interface Config extends Params, ConfigExt {
   months: MonthStat[]; stopFlags: number;
   /** G-020 */
   largeOutstanding: bigint; top: TopEntry[]; evictedMax: bigint;
+  /** G-024 */
+  lockedIncome: bigint; unlockStart: bigint; unlockEnd: bigint;
 }
 export interface Vessel {
   vkey: Buffer; sanctionListed: boolean; listHash: Buffer; screenedAsOf: bigint; screenVotes: number; flagTier: number;

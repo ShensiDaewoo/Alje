@@ -174,6 +174,10 @@ pub struct Config {
     pub top: [TopEntry; 8],
     /// G-020 캐시에서 밀려났거나 들어가지 못한 그룹 값의 최대. 캐시 밖 그룹은 모두 이 값 이하다
     pub evicted_max: u64,
+    /// G-024 아직 순자산에 다 넣지 않은 선순위 수익(`unlock_start`에 잠긴 양). 지금 잠긴 몫은 끝까지 남은 시간에 비례한다
+    pub locked_income: u64,
+    pub unlock_start: i64,
+    pub unlock_end: i64,
 }
 
 /// 7회차 추가 설정. 모두 0(거짓)이면 이 칸이 생기기 전과 같게 돈다. 바꾸는 명령은 없다(설정값 바꾸기는 관리자도 못 한다).
@@ -234,6 +238,9 @@ pub struct ConfigExt {
     pub large_total_bps: u16,
     /// G-020 대형이 아닌 채무자 그룹 상위 5개의 나가 있는 원금 합 한도(bps, 보수적 합). 0이면 보지 않는다
     pub top5_bps: u16,
+    /// G-024 수익 적립: 채권이 닫혀 선순위 수익이 풀 현금이 될 때 그 몫을 이 기간(초)에 걸쳐 고르게 순자산에 넣는다.
+    /// 0이면 지금처럼 바로 넣는다(상환 직전 예치·직후 인출로 기다리지 않은 수익을 가져가는 길, 6회차 G2)
+    pub income_unlock_secs: u32,
 }
 
 /// G-020 상위 채무자 그룹 캐시 한 줄. outstanding 0이면 빈 줄

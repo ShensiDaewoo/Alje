@@ -120,6 +120,11 @@ pub fn sres_pda(supplier: &Pubkey) -> Pubkey { pda(&[SEED_SRES, supplier.as_ref(
 pub fn group_pda(g: &[u8; 32]) -> Pubkey { pda(&[SEED_GROUP, g]) }
 pub fn junior_pda(w: &Pubkey) -> Pubkey { pda(&[SEED_JUNIOR, w.as_ref()]) }
 /// 시험용 채무자 그룹 지문
+/// 7회차 P4 G-024: 시험 전부를 수익 적립을 켠 채로 다시 돌릴 때 쓰는 환경 변수(초). 없으면 끔
+pub fn income_lock_env() -> Option<u32> {
+    std::env::var("HANGJEOK_INCOME_LOCK").ok().and_then(|v| v.parse().ok()).filter(|s| *s > 0)
+}
+
 pub fn gkey(n: u8) -> [u8; 32] { [n.wrapping_mul(31).wrapping_add(1); 32] }
 pub fn note_pda(fp: &[u8; 32]) -> Pubkey { pda(&[SEED_NOTE, fp]) }
 pub fn token_program() -> Pubkey { spl_token_2022::ID }
@@ -254,6 +259,10 @@ impl Env {
     pub async fn with_params(p: Params) -> Self {
         let mut e = Self::bare().await;
         e.initialize(p).await.unwrap();
+        // 7회차 P4 G-024 켬·끔 두 벌: HANGJEOK_INCOME_LOCK=<초>면 추가 설정 없이 만드는 시험도 수익 적립을 켠 채로 돈다
+        if let Some(secs) = income_lock_env() {
+            e.init_config_ext(ConfigExt { income_unlock_secs: secs, ..Default::default() }).await.unwrap();
+        }
         e.init_pool().await.unwrap();
         e
     }
@@ -1192,6 +1201,10 @@ impl Env {
     pub async fn with_ext(p: Params, ext: ConfigExt) -> Self {
         let mut e = Self::bare().await;
         e.initialize(p).await.unwrap();
+        let ext = match income_lock_env() {
+            Some(secs) if ext.income_unlock_secs == 0 => ConfigExt { income_unlock_secs: secs, ..ext },
+            _ => ext,
+        };
         e.init_config_ext(ext).await.unwrap();
         e.init_pool().await.unwrap();
         e

@@ -87,10 +87,10 @@ test('명령은 55개이고 lib.rs 의 #[program] 함수와 같다', () => {
   assert.deepEqual(extra, [], `클라이언트에 없는 명령: ${extra.join(', ')}`);
 });
 
-test('추가 설정 인코딩은 269바이트이고 프로그램이 적는 칸(set, 물러난 키)은 0으로 보낸다', () => {
+test('추가 설정 인코딩은 273바이트이고 프로그램이 적는 칸(set, 물러난 키)은 0으로 보낸다', () => {
   const b = encodeConfigExt({ docAttestorMask: 0b110, requireSupplierConsent: true });
   assert.equal(b.length, CONFIG_EXT_SIZE);
-  assert.equal(b.length, 269);
+  assert.equal(b.length, 273);
   assert.deepEqual([...b.subarray(0, 7)], [0, 0b110, 0, 0, 1, 0, 0]);
   assert.ok(b.subarray(7).every((x) => x === 0));
   // P3 끝 35바이트: 유보금 상한(u16), 업체 부채 상계, 수수료 수령인
@@ -109,6 +109,8 @@ test('추가 설정 인코딩은 269바이트이고 프로그램이 적는 칸(s
   // G-020 한도 셋(u16)
   const lg = encodeConfigExt({ largeCapBps: 1000, largeTotalBps: 5000, top5Bps: 3000 });
   assert.deepEqual([263, 265, 267].map((o) => lg.readUInt16LE(o)), [1000, 5000, 3000]);
+  // G-024 적립 기간(u32)
+  assert.equal(encodeConfigExt({ incomeUnlockSecs: 5_184_000 }).readUInt32LE(269), 5_184_000);
 });
 
 test('상위 캐시 다시 세기: 그룹 계정을 remaining_accounts 로 읽기 전용으로 붙인다(G-020)', () => {

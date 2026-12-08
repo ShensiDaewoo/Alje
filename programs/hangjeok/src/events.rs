@@ -92,3 +92,7 @@ pub struct GroupLargeSet { pub group_key: [u8; 32], pub large: bool, pub rating_
 /// G-020 상위 캐시를 다시 셌다(누구나 `recompute_top`). groups: 받은 그룹 계정 수
 #[event]
 pub struct TopRecomputed { pub groups: u8, pub evicted_max: u64 }
+
+/// G-024 선순위 수익을 적립 기간에 걸쳐 펴 넣기 시작했다. locked: 남은 잠김과 합친 새 잠김, until: 다 풀리는 시각
+#[event]
+pub struct IncomeLocked { pub added: u64, pub locked: u64, pub until: i64 }
