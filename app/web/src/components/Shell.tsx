@@ -5,6 +5,7 @@ import { chainTime, daysLabel, short } from '../lib/format';
 import { useChainNow, useSession } from '../lib/session';
 import { Icon } from './icons';
 import { HeroCtx, HeroView, Logo } from './Hero';
+import { SignNotice, SignPending } from './SignMode';
 
 export type NavItem = { href: string; label: string; icon: string; external?: boolean; short?: string };
 
@@ -161,7 +162,7 @@ export function Shell({ children }: { children: ReactNode }) {
 
   const isOn = (href: string) => (href === home ? loc === href : loc === href || loc.startsWith(href + '/'));
   const current = nav.find((n) => !n.external && isOn(n.href));
-  const fallbackTitle = current?.label ?? (loc.startsWith('/notes/') ? '채권 상세' : '알제');
+  const fallbackTitle = current?.label ?? (loc.startsWith('/notes/') ? '채권 상세' : loc.startsWith('/wallet') ? '지갑' : loc.startsWith('/receipt/') ? '물품 인수 확인' : '알제');
 
   return (
     <HeroCtx.Provider value={heroCtx}>
@@ -197,8 +198,7 @@ export function Shell({ children }: { children: ReactNode }) {
             </nav>
           )}
           <div className="note" role="note">
-            <b>시연: 서버가 역할별 시험 키로 서명합니다</b>
-            자료는 모두 합성입니다. 지갑 서명은 설계 단계입니다.
+            <SignNotice mock={mode === 'mock'} />
             {mode === 'mock' && <span className="mockline"> 오프라인 모의: 이 브라우저 안의 가짜 서버라 체인에 아무것도 보내지 않습니다. 새로 고치면 처음 자료로 돌아갑니다.</span>}
             {mode === 'mock' && mockReason === 'fallback' && <div style={{ marginTop: 8 }}><button type="button" className="btn small secondary" onClick={toServer}>서버로 돌아가기</button></div>}
             {mode === 'http' && healthError && <div style={{ marginTop: 8 }}><button type="button" className="btn small secondary" onClick={toMock}>오프라인 모의로 보기</button></div>}
@@ -226,6 +226,7 @@ export function Shell({ children }: { children: ReactNode }) {
             : <Link key={n.href} href={n.href} aria-current={isOn(n.href) ? 'page' : undefined}><Icon name={n.icon} on={isOn(n.href)} />{n.short ?? n.label}</Link>)}
         </nav>
         <Toasts />
+        <SignPending />
         {start && <Start onGo={() => { try { localStorage.setItem('alje-started', '1'); } catch { /* 저장 못 함 */ } setStart(false); }} />}
       </div>
     </HeroCtx.Provider>

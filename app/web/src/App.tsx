@@ -27,6 +27,8 @@ import { DemoScenePage } from './pages/demo/DemoScene';
 import { Receivables } from './pages/supplier/Receivables';
 import { Notices } from './pages/operator/Notices';
 import { Unallocated } from './pages/operator/Unallocated';
+import { WalletPage } from './pages/wallet/WalletPage';
+import { ReceiptPasskeyPage } from './pages/captain/ReceiptPasskey';
 
 function Home() {
   const { role, roleId } = useSession();
@@ -66,6 +68,8 @@ export function App() {
             <Route path="/demo" component={DemoScenePage} />
             <Route path="/p/debtors/:key">{(p) => <DebtorPage dkey={p.key} />}</Route>
             <Route path="/p/registry" component={RegistryPage} />
+            <Route path="/wallet" component={WalletPage} />
+            <Route path="/receipt/:fp">{(p) => <ReceiptPasskeyPage fp={p.fp} />}</Route>
             <Route><div className="page"><Empty title="없는 화면입니다">왼쪽 메뉴에서 고르세요.</Empty></div></Route>
           </Switch>
         </Shell>

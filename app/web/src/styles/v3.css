@@ -1011,3 +1011,12 @@ dialog.dlg { border-radius: 18px; }
 }
 @media (prefers-reduced-motion: reduce) { .pub-stats:not([hidden]) { animation: none; } }
 @media (min-width: 861px) { .pub-grid.brief .tbl td:nth-child(2), .pub-grid.brief .tbl td:nth-child(2) * { font-size: 22px; font-weight: 800; } }
+
+/* 서명 방식(지갑 갈래) — 상태 상자 안 */
+.statusbox .note .more { display: block; margin-top: 4px; }
+.statusbox .note .signmode { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0 0; }
+.statusbox .note .signmode button { min-height: 44px; padding: 0 12px; border-radius: 10px; border: 1.5px solid var(--line); background: #fff; font: 700 14px/1.2 var(--font); color: var(--ink); cursor: pointer; }
+.statusbox .note .signmode button[aria-pressed="true"] { background: var(--navy); color: #fff; border-color: var(--navy); }
+.statusbox .note .signmode-link { align-self: center; color: var(--blue); font-weight: 700; padding: 0 8px; font-size: 14px; }
+.statusbox .note b[data-mode="wallet"] { background: var(--tint); color: var(--navy); padding: 2px 8px; border-radius: 6px; display: inline-block; }
+.sign-pending { border-radius: 14px; border-color: var(--line); }
