@@ -157,8 +157,97 @@ fn hex32(b: &[u8; 32]) -> String {
     s
 }
 
-fn close_note(sr: &mut SupplierReserve) {
+fn close_note(sr: &mut SupplierReserve, face: u64) {
     sr.open_notes = sr.open_notes.saturating_sub(1);
+    sr.open_face = sr.open_face.saturating_sub(face);
+}
+
+/// 설정 PDA가 서명하는 금고 이체(0이면 하지 않는다)
+fn pda_xfer<'info>(
+    cfg: &Account<'info, Config>,
+    tp: &Interface<'info, TokenInterface>,
+    mint: &InterfaceAccount<'info, Mint>,
+    from: AccountInfo<'info>,
+    to: AccountInfo<'info>,
+    amount: u64,
+) -> Result<()> {
+    if amount == 0 {
+        return Ok(());
+    }
+    let seeds: &[&[u8]] = &[SEED_CONFIG, &[cfg.bump]];
+    token_interface::transfer_checked(
+        CpiContext::new_with_signer(
+            tp.key(),
+            TransferChecked { from, mint: mint.to_account_info(), to, authority: cfg.to_account_info() },
+            &[seeds],
+        ),
+        amount,
+        mint.decimals,
+    )
+}
+
+/// 서명자가 자기 계좌에서 보내는 이체(0이면 하지 않는다)
+fn signer_xfer<'info>(
+    authority: AccountInfo<'info>,
+    tp: &Interface<'info, TokenInterface>,
+    mint: &InterfaceAccount<'info, Mint>,
+    from: AccountInfo<'info>,
+    to: AccountInfo<'info>,
+    amount: u64,
+) -> Result<()> {
+    if amount == 0 {
+        return Ok(());
+    }
+    token_interface::transfer_checked(
+        CpiContext::new(tp.key(), TransferChecked { from, mint: mint.to_account_info(), to, authority }),
+        amount,
+        mint.decimals,
+    )
+}
+
+/// 손실을 되돌리는 돈 `amount`를 채권의 손실 칸에 나눈다. 칸마다 아직 돌아오지 않은 몫(손실 − 이미 되돌린 몫)까지 채운다.
+/// `junior_first`: 되사기 대금·업체 부채 상계(G-010·G-017)는 후순위 → 선순위(기획 추가 0절 "되사기 대금은 준비금 금고로
+/// 받는다". 후순위가 먼저 손실을 졌으므로 후순위 장부로 먼저 돌아간다). 업체 유보금이 진 몫은 채우지 않는다.
+/// 아니면 상각 뒤 회수(G-042): 손실의 역순인 선순위 → 후순위 → 업체 유보금. 반환값은 [선순위, 후순위, 유보금, 남는 몫]
+fn restore_split(n: &Note, amount: u64, junior_first: bool) -> [u64; 4] {
+    let reserve_back = n.recovered.saturating_sub(n.rec_senior).saturating_sub(n.rec_junior);
+    let ls = n.loss_senior.saturating_sub(n.rec_senior);
+    let lj = n.loss_junior.saturating_sub(n.rec_junior);
+    let lr = n.loss_reserve.saturating_sub(reserve_back);
+    let mut left = amount;
+    let mut take = |cap: u64| {
+        let t = left.min(cap);
+        left -= t;
+        t
+    };
+    let (s, j, r) = if junior_first {
+        let j = take(lj);
+        (take(ls), j, 0)
+    } else {
+        let s = take(ls);
+        let j = take(lj);
+        (s, j, take(lr))
+    };
+    [s, j, r, amount - s - j - r]
+}
+
+/// 되돌린 몫을 채권에 적는다(`recovered`는 세 칸의 합, 선순위·후순위 몫은 따로)
+fn note_restored(n: &mut Note, s: u64, j: u64, r: u64) {
+    n.rec_senior += s;
+    n.rec_junior += j;
+    n.recovered += s + j + r;
+}
+
+/// 되돌아온 돈을 장부에 적는다. 선순위 몫은 풀 현금, 후순위 몫은 공동 준비금, 유보금 몫은 그 업체의 유보금이다.
+/// 후순위 지분이 하나도 없으면 후순위 몫도 풀 현금으로 둔다(주인 없는 공동 준비금을 만들지 않는다, 5회차 F4).
+/// 돌려주는 값은 (풀 금고로 갈 돈, 준비금 금고로 갈 돈)
+fn credit_restore(cfg: &mut Config, sr: &mut SupplierReserve, senior: u64, junior: u64, reserve: u64) -> Result<(u64, u64)> {
+    let (to_vault, junior) = if cfg.junior_shares_total > 0 { (senior, junior) } else { (senior + junior, 0) };
+    cfg.pool_cash = cfg.pool_cash.checked_add(to_vault).ok_or(HjError::MathOverflow)?;
+    cfg.junior_cash = cfg.junior_cash.checked_add(junior).ok_or(HjError::MathOverflow)?;
+    cfg.supplier_reserve_total = cfg.supplier_reserve_total.checked_add(reserve).ok_or(HjError::MathOverflow)?;
+    sr.balance = sr.balance.checked_add(reserve).ok_or(HjError::MathOverflow)?;
+    Ok((to_vault, junior + reserve))
 }
 
 /// 취소된 채권의 액면을 허가 건 배정액에서 뺀다. 붙은 채권이 다 취소돼 배정액이 0이 되면 금액합계를 비워
@@ -173,14 +262,14 @@ fn release_permit(pm: &mut Permit, face: u64) {
 }
 
 /// 손실을 3층으로 나눈다: 그 공급업체의 유보금 → 풀 공동 준비금(장부 `junior_cash`) → 선순위.
-/// 반환값은 (준비금 금고에서 풀 금고로 옮길 금액, 선순위 손실)이다.
-fn apply_loss(cfg: &mut Config, sr: &mut SupplierReserve, loss: u64) -> (u64, u64) {
+/// 반환값은 (유보금 몫, 공동 준비금 몫, 선순위 손실)이다. 앞의 둘은 준비금 금고에서 풀 금고로 옮긴다.
+fn apply_loss(cfg: &mut Config, sr: &mut SupplierReserve, loss: u64) -> (u64, u64, u64) {
     let (from_supplier, from_pooled, senior) = logic::cover_loss_layers(loss, sr.balance, cfg.junior_cash);
     sr.balance -= from_supplier;
     cfg.supplier_reserve_total -= from_supplier;
     cfg.junior_cash -= from_pooled;
     cfg.senior_loss_total = cfg.senior_loss_total.saturating_add(senior);
-    (from_supplier + from_pooled, senior)
+    (from_supplier, from_pooled, senior)
 }
 
 /// 예치할 때 쓰는 순자산: 풀 현금 + 돌아오지 않은 선지급 원금.
@@ -264,7 +353,13 @@ fn close_out<'info>(
         require!(full.to_supplier >= face - repaid, HjError::BankChargeExceeded);
     }
     let s = logic::waterfall(face, advance, repaid, fee_total_bps, p.protocol_fee_share_bps, p.reserve_bps);
-    let hold = logic::supplier_hold(s.to_supplier, face, p.supplier_hold_bps);
+    let mut hold = logic::supplier_hold(s.to_supplier, face, p.supplier_hold_bps);
+    // G-022 유보금 상한: 이 채권이 닫힌 뒤의 열린 액면에 대한 비율까지만 쌓고, 넘는 몫은 같은 거래에서 업체에 보낸다
+    let cap_bps = cfg.ext.supplier_hold_cap_bps;
+    if cap_bps > 0 {
+        let cap = logic::vessel_cap(sr.open_face.saturating_sub(face), cap_bps);
+        hold = hold.min(cap.saturating_sub(sr.balance));
+    }
     // 준비금 적립은 후순위 지분이 있을 때만 공동 준비금(`junior_cash`)이 된다. 후순위 지분이 하나도 없으면 적립을 수수료 금고로
     // 보낸다(운영 몫). 주인 없는 적립을 다음 후순위 예치자가 1단위로 다 가져가지 못하게 한다(5회차 F4).
     // 이때 손실은 공급업체 유보금 다음 바로 선순위가 진다
@@ -299,7 +394,12 @@ fn close_out<'info>(
     }
 
     // 원금까지 모자라면 손실을 3층으로 나눈다. 공동 준비금은 금고 잔액이 아니라 장부(`junior_cash`)로 센다.
-    let (from_reserve, senior_loss) = if s.loss > 0 { apply_loss(cfg, sr, s.loss) } else { (0, 0) };
+    let (loss_reserve, loss_junior, senior_loss) = if s.loss > 0 { apply_loss(cfg, sr, s.loss) } else { (0, 0, 0) };
+    let from_reserve = loss_reserve + loss_junior;
+    // G-043 손실 내역을 채권에 남긴다(되사기 대금·상각 뒤 회수가 이 칸까지 되돌린다)
+    n.loss_reserve = loss_reserve;
+    n.loss_junior = loss_junior;
+    n.loss_senior = senior_loss;
     if from_reserve > 0 {
         token_interface::transfer_checked(
             CpiContext::new_with_signer(
@@ -342,7 +442,7 @@ fn close_out<'info>(
     }
     // 상환 때 떼는 준비금 적립은 공동 준비금(후순위의 몫)이 된다(후순위 지분이 없으면 위에서 수수료 금고로 보냈다)
     cfg.junior_cash = cfg.junior_cash.checked_add(to_pooled).ok_or(HjError::MathOverflow)?;
-    close_note(sr);
+    close_note(sr, face);
 
     let was_overdue = n.status == ST_OVERDUE;
     let grace = p.grace_secs as i64;
@@ -550,6 +650,7 @@ pub mod hangjeok {
         // ④·⑦ 정족수 요구는 질문별 서명이 있어야 채울 수 있고, 매입 승인을 요구하면 유효 기간 상한이 있어야 한다
         require!(!(ext.require_q4 || ext.require_q7) || ext.per_question, HjError::BadParams);
         require!(!ext.require_approval || ext.approval_max_secs > 0, HjError::BadParams);
+        require!(ext.supplier_hold_cap_bps <= 10_000, HjError::BadParams);
         let retired = c.ext.retired_attestors;
         c.ext = ConfigExt { set: true, retired_attestors: retired, ..ext };
         Ok(())
@@ -1054,6 +1155,7 @@ pub mod hangjeok {
             sr.bump = ctx.bumps.supplier_reserve;
         }
         sr.open_notes = sr.open_notes.saturating_add(1);
+        sr.open_face = sr.open_face.saturating_add(face);
         emit!(NoteRegistered { fingerprint, vessel_key: v.vkey, supplier: n.supplier, face, due_ts });
         Ok(())
     }
@@ -1357,7 +1459,7 @@ pub mod hangjeok {
             pr.group_key = gk;
             pr.bump = ctx.bumps.pair;
         }
-        close_note(&mut ctx.accounts.supplier_reserve);
+        close_note(&mut ctx.accounts.supplier_reserve, n.face);
         emit!(PaymentReported { fingerprint: n.fingerprint, vessel_key: n.vessel_key, amount, late });
         Ok(())
     }
@@ -1570,7 +1672,7 @@ pub mod hangjeok {
             _ => return err!(HjError::BadStatus),
         }
         release_permit(&mut a.permit, a.note.face);
-        close_note(&mut a.supplier_reserve);
+        close_note(&mut a.supplier_reserve, a.note.face);
         a.note.status = ST_CANCELLED;
         a.note.settled_ts = Clock::get()?.unix_timestamp;
         refresh_score(&mut a.vessel);
@@ -1779,21 +1881,17 @@ pub mod hangjeok {
         let outstanding_after = cfg.outstanding_principal.checked_add(amount).ok_or(HjError::MathOverflow)?;
         require!(junior_value >= logic::vessel_cap(outstanding_after, p.junior_min_bps), HjError::JuniorBelowMinimum);
 
-        let seeds: &[&[u8]] = &[SEED_CONFIG, &[cfg.bump]];
-        token_interface::transfer_checked(
-            CpiContext::new_with_signer(
-                ctx.accounts.token_program.key(),
-                TransferChecked {
-                    from: ctx.accounts.vault.to_account_info(),
-                    mint: ctx.accounts.mint.to_account_info(),
-                    to: ctx.accounts.supplier_token.to_account_info(),
-                    authority: ctx.accounts.config.to_account_info(),
-                },
-                &[seeds],
-            ),
-            amount,
-            ctx.accounts.mint.decimals,
-        )?;
+        // G-017 업체 부채 상계: 업체에 보낼 돈에서 부채를 떼어 되사기 대금과 같은 순서(후순위 몫 → 선순위 몫)로 되돌린다.
+        // 선지급 원금·비율·수수료는 원래 금액이다. 후순위 몫은 준비금 금고로 옮기므로 이때는 준비금 금고를 쓰기 가능으로 넘긴다.
+        // 후순위 지분이 하나도 없으면 후순위 몫도 풀 현금으로 둔다(credit_restore 와 같다)
+        let sr = &ctx.accounts.supplier_reserve;
+        let offset = if cfg.ext.debt_offset { sr.debt.min(amount) } else { 0 };
+        let off_junior_part = offset.min(sr.debt - sr.debt_senior);
+        let off_senior = offset - off_junior_part;
+        let (off_vault, off_junior) = if cfg.junior_shares_total > 0 { (off_senior, off_junior_part) } else { (offset, 0) };
+        let a = &ctx.accounts;
+        pda_xfer(&a.config, &a.token_program, &a.mint, a.vault.to_account_info(), a.supplier_token.to_account_info(), amount - offset)?;
+        pda_xfer(&a.config, &a.token_program, &a.mint, a.vault.to_account_info(), a.reserve_vault.to_account_info(), off_junior)?;
 
         let fee = logic::fee_bps(t, &p.fee_tier_bps);
         let n = &mut ctx.accounts.note;
@@ -1803,7 +1901,13 @@ pub mod hangjeok {
         n.status = ST_ADVANCED;
         let v = &mut ctx.accounts.vessel;
         v.outstanding += amount;
-        ctx.accounts.supplier_reserve.outstanding += amount;
+        let sr = &mut ctx.accounts.supplier_reserve;
+        sr.outstanding += amount;
+        if offset > 0 {
+            sr.debt -= offset;
+            sr.debt_senior -= off_senior;
+            emit!(DebtOffset { fingerprint: n.fingerprint, supplier: sr.supplier, amount: offset, debt_after: sr.debt });
+        }
         let g = &mut ctx.accounts.group;
         if g.group_key != gk || g.bump == 0 {
             g.group_key = gk;
@@ -1820,7 +1924,8 @@ pub mod hangjeok {
             pr.bump = ctx.bumps.pair;
         }
         let cfg = &mut ctx.accounts.config;
-        cfg.pool_cash -= amount;
+        cfg.pool_cash = cfg.pool_cash - amount + off_vault;
+        cfg.junior_cash += off_junior;
         cfg.outstanding_principal += amount;
         emit!(NoteAdvanced { fingerprint: n.fingerprint, vessel_key: n.vessel_key, advance: amount, advance_bps: bps, fee_bps: fee, score });
         Ok(())
@@ -2135,6 +2240,98 @@ pub mod hangjeok {
     }
 
     /// 열린 채권이 하나도 없는 공급업체가 자기 이름으로 쌓인 유보금을 돌려받는다.
+    // ───────────────────────── 7회차 P3 돈의 길 ─────────────────────────
+
+    /// 되사기 대금(G-010). 업체(채권 주인)가 내고 관리자가 함께 서명한다(체인 밖 되사기 계약을 매입 금융회사가 확인했다는 뜻).
+    /// 손실이 난 채 닫힌 채권(감액 종결, 상각, 분쟁 인정 취소)에만. 돈은 업체 계좌에서 후순위 몫(공동 준비금, 준비금 금고) →
+    /// 선순위 몫(풀 현금, 풀 금고) 순으로 그 채권의 손실까지 간다(기획 추가 0절, 넘으면 `BuybackExceedsLoss`).
+    /// 업체 자기 유보금이 진 몫은 받지 않는다.
+    /// 채무자의 상환이 아니므로 점수·부도·감액 기록은 그대로다. `ref_hash`는 되사기 계약·송금 참조의 해시
+    pub fn receive_buyback(ctx: Context<ReceiveBuyback>, amount: u64, ref_hash: [u8; 32]) -> Result<()> {
+        let a = ctx.accounts;
+        require!(a.admin.key() == a.config.admin, HjError::Unauthorized);
+        require!(amount > 0, HjError::ZeroAmount);
+        let n = &a.note;
+        require!(matches!(n.status, ST_REPAID | ST_DEFAULTED | ST_CANCELLED) && !n.debt_booked, HjError::BadStatus);
+        let [s, j, _, rest] = restore_split(n, amount, true);
+        require!(rest == 0, HjError::BuybackExceedsLoss);
+        let (to_vault, to_reserve) = credit_restore(&mut a.config, &mut a.supplier_reserve, s, j, 0)?;
+        let auth = a.supplier.to_account_info();
+        signer_xfer(auth.clone(), &a.token_program, &a.mint, a.supplier_token.to_account_info(), a.vault.to_account_info(), to_vault)?;
+        signer_xfer(auth, &a.token_program, &a.mint, a.supplier_token.to_account_info(), a.reserve_vault.to_account_info(), to_reserve)?;
+        note_restored(&mut a.note, s, j, 0);
+        emit!(BuybackReceived { fingerprint: a.note.fingerprint, amount, to_senior: to_vault, to_junior: to_reserve, ref_hash });
+        Ok(())
+    }
+
+    /// 업체 부채로 옮기기(G-017). 관리자. 업체 부채 설정(`debt_offset`)에서만. 감액 종결·분쟁 인정 취소로 손실이 난 채권에만
+    /// (상각은 지급 불능이라 넣지 않는다). 선순위·후순위가 진 손실 중 아직 돌아오지 않은 몫을 업체 부채에 더하고, 다음 선지급에서
+    /// 뗀다. 한 채권에 한 번이고, 옮긴 뒤에는 그 채권의 되사기 대금을 받지 않는다
+    pub fn book_supplier_debt(ctx: Context<BookSupplierDebt>) -> Result<()> {
+        let a = ctx.accounts;
+        require!(a.config.ext.debt_offset, HjError::FeatureOff);
+        require!(a.admin.key() == a.config.admin, HjError::Unauthorized);
+        let n = &mut a.note;
+        require!(matches!(n.status, ST_REPAID | ST_CANCELLED) && !n.debt_booked, HjError::BadStatus);
+        let [s, j, _, _] = restore_split(n, u64::MAX, true);
+        let amount = s + j;
+        require!(amount > 0, HjError::NothingToRecover);
+        n.debt_booked = true;
+        let sr = &mut a.supplier_reserve;
+        sr.debt = sr.debt.checked_add(amount).ok_or(HjError::MathOverflow)?;
+        sr.debt_senior = sr.debt_senior.checked_add(s).ok_or(HjError::MathOverflow)?;
+        emit!(SupplierDebtBooked { fingerprint: n.fingerprint, supplier: sr.supplier, amount, debt_after: sr.debt });
+        Ok(())
+    }
+
+    /// 수수료 금고 인출(G-040). 관리자. 받는 계좌의 주인이 설정의 수수료 수령인(`fee_recipient`)이어야 한다
+    /// (`FeeRecipientMismatch`). 수령인이 빈 키면 `FeatureOff`. 수령인은 바꾸는 명령이 없다
+    pub fn withdraw_fees(ctx: Context<WithdrawFees>, amount: u64) -> Result<()> {
+        let a = &ctx.accounts;
+        let to = a.config.ext.fee_recipient;
+        require!(to != Pubkey::default(), HjError::FeatureOff);
+        require!(a.admin.key() == a.config.admin, HjError::Unauthorized);
+        require!(a.recipient_token.owner == to, HjError::FeeRecipientMismatch);
+        require!(amount > 0, HjError::ZeroAmount);
+        pda_xfer(&a.config, &a.token_program, &a.mint, a.fee_vault.to_account_info(), a.recipient_token.to_account_info(), amount)?;
+        emit!(FeesWithdrawn { to, amount });
+        Ok(())
+    }
+
+    /// 상각 뒤 회수(G-042). 관리자, 상각한 채권만. 은행 입금 규칙은 `repay_note`와 같다(입금일은 선지급 뒤, 지금 앞. 송금인 대조는
+    /// 운영 규칙). 받은 돈은 손실의 역순(선순위 → 후순위 → 업체 유보금)으로 각 칸의 손실까지 되돌리고, 남으면 업체 몫이다.
+    /// 액면 − 상각 전 받은 돈 − 이미 회수한 돈까지만 받는다(그 위는 받지 않는다, 다 받았으면 `NothingToRecover`).
+    /// 부도 수·점수는 그대로이고, 채무자 그룹의 회수 건수(`recovered`)만 채권마다 한 번 오른다
+    pub fn recover_written_off(ctx: Context<RecoverWrittenOff>, amount: u64, paid_on: i64, remit_ref: [u8; 32]) -> Result<()> {
+        let now = Clock::get()?.unix_timestamp;
+        let a = ctx.accounts;
+        require!(a.payer.key() == a.config.admin, HjError::Unauthorized);
+        require!(a.note.status == ST_DEFAULTED, HjError::BadStatus);
+        require!(paid_on >= a.note.advanced_ts && paid_on <= now, HjError::BadPaidOn);
+        let n = &a.note;
+        let left = n.face.saturating_sub(n.repaid).saturating_sub(n.debtor_recovered);
+        let amount = amount.min(left);
+        require!(amount > 0, HjError::NothingToRecover);
+        let [s, j, r, rest] = restore_split(n, amount, false);
+        let (to_vault, to_reserve) = credit_restore(&mut a.config, &mut a.supplier_reserve, s, j, r)?;
+        let auth = a.payer.to_account_info();
+        let from = a.payer_token.to_account_info();
+        signer_xfer(auth.clone(), &a.token_program, &a.mint, from.clone(), a.vault.to_account_info(), to_vault)?;
+        signer_xfer(auth.clone(), &a.token_program, &a.mint, from.clone(), a.reserve_vault.to_account_info(), to_reserve)?;
+        signer_xfer(auth, &a.token_program, &a.mint, from, a.supplier_token.to_account_info(), rest)?;
+        let n = &mut a.note;
+        if n.debtor_recovered == 0 {
+            a.group.recovered = a.group.recovered.saturating_add(1);
+        }
+        note_restored(n, s, j, r);
+        n.debtor_recovered += amount;
+        n.paid_on = n.paid_on.max(paid_on);
+        n.remit_ref = remit_ref;
+        msg!("송금 참조 해시 {} 입금일 {}", hex32(&remit_ref), paid_on);
+        emit!(WrittenOffRecovered { fingerprint: n.fingerprint, amount, to_senior: s, to_junior: j, to_reserve: r, to_supplier: rest });
+        Ok(())
+    }
+
     pub fn release_supplier_reserve(ctx: Context<ReleaseSupplierReserve>) -> Result<()> {
         let sr = &ctx.accounts.supplier_reserve;
         require!(sr.open_notes == 0, HjError::ReserveLocked);
@@ -2610,6 +2807,81 @@ pub struct ReleaseSupplierReserve<'info> {
     #[account(mut)]
     pub reserve_vault: Box<InterfaceAccount<'info, TokenAccount>>,
     #[account(mut, token::mint = mint, token::authority = supplier, token::token_program = token_program)]
+    pub supplier_token: Box<InterfaceAccount<'info, TokenAccount>>,
+    pub token_program: Interface<'info, TokenInterface>,
+}
+
+/// 되사기 대금(G-010): 업체와 관리자가 함께 서명한다
+#[derive(Accounts)]
+pub struct ReceiveBuyback<'info> {
+    pub supplier: Signer<'info>,
+    /// 관리자여야 한다(명령 안에서 검사)
+    pub admin: Signer<'info>,
+    #[account(mut, seeds = [SEED_CONFIG], bump = config.bump, has_one = mint @ HjError::AccountMismatch, has_one = vault @ HjError::AccountMismatch, has_one = reserve_vault @ HjError::AccountMismatch)]
+    pub config: Box<Account<'info, Config>>,
+    #[account(mut, seeds = [SEED_NOTE, note.fingerprint.as_ref()], bump = note.bump, has_one = supplier @ HjError::Unauthorized)]
+    pub note: Box<Account<'info, Note>>,
+    #[account(mut, seeds = [SEED_SRES, supplier.key().as_ref()], bump = supplier_reserve.bump)]
+    pub supplier_reserve: Box<Account<'info, SupplierReserve>>,
+    pub mint: Box<InterfaceAccount<'info, Mint>>,
+    #[account(mut, token::mint = mint, token::authority = supplier, token::token_program = token_program)]
+    pub supplier_token: Box<InterfaceAccount<'info, TokenAccount>>,
+    #[account(mut)]
+    pub vault: Box<InterfaceAccount<'info, TokenAccount>>,
+    #[account(mut)]
+    pub reserve_vault: Box<InterfaceAccount<'info, TokenAccount>>,
+    pub token_program: Interface<'info, TokenInterface>,
+}
+
+/// 업체 부채로 옮기기(G-017)
+#[derive(Accounts)]
+pub struct BookSupplierDebt<'info> {
+    /// 관리자여야 한다(명령 안에서 검사)
+    pub admin: Signer<'info>,
+    #[account(seeds = [SEED_CONFIG], bump = config.bump)]
+    pub config: Box<Account<'info, Config>>,
+    #[account(mut, seeds = [SEED_NOTE, note.fingerprint.as_ref()], bump = note.bump)]
+    pub note: Box<Account<'info, Note>>,
+    #[account(mut, seeds = [SEED_SRES, note.supplier.as_ref()], bump = supplier_reserve.bump)]
+    pub supplier_reserve: Box<Account<'info, SupplierReserve>>,
+}
+
+/// 수수료 금고 인출(G-040)
+#[derive(Accounts)]
+pub struct WithdrawFees<'info> {
+    /// 관리자여야 한다(명령 안에서 검사)
+    pub admin: Signer<'info>,
+    #[account(seeds = [SEED_CONFIG], bump = config.bump, has_one = mint @ HjError::AccountMismatch, has_one = fee_vault @ HjError::AccountMismatch)]
+    pub config: Box<Account<'info, Config>>,
+    pub mint: Box<InterfaceAccount<'info, Mint>>,
+    #[account(mut)]
+    pub fee_vault: Box<InterfaceAccount<'info, TokenAccount>>,
+    #[account(mut, token::mint = mint, token::token_program = token_program)]
+    pub recipient_token: Box<InterfaceAccount<'info, TokenAccount>>,
+    pub token_program: Interface<'info, TokenInterface>,
+}
+
+/// 상각 뒤 회수(G-042)
+#[derive(Accounts)]
+pub struct RecoverWrittenOff<'info> {
+    /// 관리자(매입 금융회사)여야 한다(명령 안에서 검사). 은행 입금을 맞춘 뒤 자기 계좌에서 넣는다
+    pub payer: Signer<'info>,
+    #[account(mut, seeds = [SEED_CONFIG], bump = config.bump, has_one = mint @ HjError::AccountMismatch, has_one = vault @ HjError::AccountMismatch, has_one = reserve_vault @ HjError::AccountMismatch)]
+    pub config: Box<Account<'info, Config>>,
+    #[account(mut, seeds = [SEED_NOTE, note.fingerprint.as_ref()], bump = note.bump)]
+    pub note: Box<Account<'info, Note>>,
+    #[account(mut, seeds = [SEED_SRES, note.supplier.as_ref()], bump = supplier_reserve.bump)]
+    pub supplier_reserve: Box<Account<'info, SupplierReserve>>,
+    #[account(mut, seeds = [SEED_GROUP, note.group_key.as_ref()], bump = group.bump)]
+    pub group: Box<Account<'info, Group>>,
+    pub mint: Box<InterfaceAccount<'info, Mint>>,
+    #[account(mut, token::mint = mint, token::authority = payer, token::token_program = token_program)]
+    pub payer_token: Box<InterfaceAccount<'info, TokenAccount>>,
+    #[account(mut)]
+    pub vault: Box<InterfaceAccount<'info, TokenAccount>>,
+    #[account(mut)]
+    pub reserve_vault: Box<InterfaceAccount<'info, TokenAccount>>,
+    #[account(mut, token::mint = mint, token::authority = note.supplier, token::token_program = token_program)]
     pub supplier_token: Box<InterfaceAccount<'info, TokenAccount>>,
     pub token_program: Interface<'info, TokenInterface>,
 }

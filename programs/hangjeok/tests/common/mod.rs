@@ -1298,3 +1298,111 @@ impl Env {
         self.note_by_key(who, n, hangjeok::instruction::ClearHold { new_due_ts }).await
     }
 }
+
+// ───────────── 7회차 P3 돈의 길 ─────────────
+
+impl Env {
+    /// 선지급. 준비금 금고를 쓰기 가능으로 넘긴다(업체 부채 상계의 후순위 몫이 그리로 간다, G-017).
+    pub async fn advance_rw(&mut self, sup: &Keypair, sup_token: &Pubkey, n: u8, imo: u32) -> TxResult {
+        let g = self.debtor_group_fp(fp(n), imo).await;
+        let mut i = ix2(
+            hangjeok::accounts::Advance {
+                supplier: sup.pubkey(),
+                member: member_pda(&sup.pubkey()),
+                config: config_pda(),
+                vessel: vessel_pda(imo),
+                note: note_pda(&fp(n)),
+                supplier_reserve: sres_pda(&sup.pubkey()),
+                group: group_pda(&g),
+                pair: pair_pda(&sup.pubkey(), &g),
+                mint: self.mint.pubkey(),
+                vault: vault_pda(),
+                reserve_vault: reserve_pda(),
+                supplier_token: *sup_token,
+                token_program: token_program(),
+                system_program: anchor_lang::system_program::ID,
+            },
+            hangjeok::instruction::Advance {},
+        );
+        for m in i.accounts.iter_mut() {
+            if m.pubkey == reserve_pda() {
+                m.is_writable = true;
+            }
+        }
+        self.send(&[i], &[sup]).await
+    }
+
+    /// 되사기 대금(G-010): 업체와 `admin`이 함께 서명한다.
+    pub async fn receive_buyback(&mut self, sup: &Keypair, sup_token: &Pubkey, admin: &Keypair, n: u8, amount: u64) -> TxResult {
+        let i = ix2(
+            hangjeok::accounts::ReceiveBuyback {
+                supplier: sup.pubkey(),
+                admin: admin.pubkey(),
+                config: config_pda(),
+                note: note_pda(&fp(n)),
+                supplier_reserve: sres_pda(&sup.pubkey()),
+                mint: self.mint.pubkey(),
+                supplier_token: *sup_token,
+                vault: vault_pda(),
+                reserve_vault: reserve_pda(),
+                token_program: token_program(),
+            },
+            hangjeok::instruction::ReceiveBuyback { amount, ref_hash: [8; 32] },
+        );
+        self.send(&[i], &[sup, admin]).await
+    }
+
+    /// 업체 부채로 옮기기(G-017).
+    pub async fn book_supplier_debt(&mut self, who: &Keypair, n: u8) -> TxResult {
+        let nt = self.note(n).await;
+        let i = ix(
+            hangjeok::accounts::BookSupplierDebt {
+                admin: who.pubkey(),
+                config: config_pda(),
+                note: note_pda(&fp(n)),
+                supplier_reserve: sres_pda(&nt.supplier),
+            },
+            hangjeok::instruction::BookSupplierDebt {},
+        );
+        self.send(&[i], &[who]).await
+    }
+
+    /// 수수료 금고 인출(G-040).
+    pub async fn withdraw_fees(&mut self, who: &Keypair, to: &Pubkey, amount: u64) -> TxResult {
+        let i = ix(
+            hangjeok::accounts::WithdrawFees {
+                admin: who.pubkey(),
+                config: config_pda(),
+                mint: self.mint.pubkey(),
+                fee_vault: fee_pda(),
+                recipient_token: *to,
+                token_program: token_program(),
+            },
+            hangjeok::instruction::WithdrawFees { amount },
+        );
+        self.send(&[i], &[who]).await
+    }
+
+    /// 상각 뒤 회수(G-042). 입금일은 지금.
+    pub async fn recover_written_off(&mut self, payer: &Keypair, payer_token: &Pubkey, sup_token: &Pubkey, n: u8, amount: u64) -> TxResult {
+        let nt = self.note(n).await;
+        let paid_on = self.now;
+        let i = ix2(
+            hangjeok::accounts::RecoverWrittenOff {
+                payer: payer.pubkey(),
+                config: config_pda(),
+                note: note_pda(&fp(n)),
+                supplier_reserve: sres_pda(&nt.supplier),
+                group: group_pda(&nt.group_key),
+                mint: self.mint.pubkey(),
+                payer_token: *payer_token,
+                vault: vault_pda(),
+                reserve_vault: reserve_pda(),
+                supplier_token: *sup_token,
+                token_program: token_program(),
+            },
+            hangjeok::instruction::RecoverWrittenOff { amount, paid_on, remit_ref: [6; 32] },
+        );
+        self.send(&[i], &[payer]).await
+    }
+}

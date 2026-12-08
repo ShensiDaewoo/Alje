@@ -57,3 +57,18 @@ pub struct NoFinanceMarked { pub fingerprint: [u8; 32], pub by: Pubkey }
 pub struct NoteHeld { pub fingerprint: [u8; 32], pub kind: u8, pub since: i64 }
 #[event]
 pub struct NoteHoldCleared { pub fingerprint: [u8; 32], pub kind: u8, pub due_ts: i64 }
+/// 되사기 대금(G-010). 업체가 낸 돈이라 채무자의 상환이 아니다. `to_senior`는 풀 현금, `to_junior`는 공동 준비금으로 갔다
+#[event]
+pub struct BuybackReceived { pub fingerprint: [u8; 32], pub amount: u64, pub to_senior: u64, pub to_junior: u64, pub ref_hash: [u8; 32] }
+/// 업체 부채로 옮긴 손실(G-017)
+#[event]
+pub struct SupplierDebtBooked { pub fingerprint: [u8; 32], pub supplier: Pubkey, pub amount: u64, pub debt_after: u64 }
+/// 선지급에서 뗀 업체 부채(G-017)
+#[event]
+pub struct DebtOffset { pub fingerprint: [u8; 32], pub supplier: Pubkey, pub amount: u64, pub debt_after: u64 }
+/// 수수료 금고 인출(G-040)
+#[event]
+pub struct FeesWithdrawn { pub to: Pubkey, pub amount: u64 }
+/// 상각 뒤 회수(G-042). 부도 기록은 남는다
+#[event]
+pub struct WrittenOffRecovered { pub fingerprint: [u8; 32], pub amount: u64, pub to_senior: u64, pub to_junior: u64, pub to_reserve: u64, pub to_supplier: u64 }

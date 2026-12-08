@@ -71,6 +71,9 @@ export const HINTS: Record<string, string> = {
   MarkedNoFinance: '금융을 쓰지 않는다고 표시한 줄입니다. 금융을 쓰려면 취소하고 다시 올리세요.',
   OnHold: '보류 중인 채권입니다(입금 미배분 또는 보완 대기). 매입 금융회사가 보류를 풀어야 합니다.',
   NotOnHold: '보류 중인 채권이 아닙니다.',
+  BuybackExceedsLoss: '되사기 대금은 그 채권에서 선순위·후순위가 진 손실 중 남은 몫까지만 받습니다. 금액을 줄이세요.',
+  NothingToRecover: '되돌릴 손실이나 받을 돈이 남지 않았습니다.',
+  FeeRecipientMismatch: '수수료는 설정에 정한 수령인의 계좌로만 보냅니다.',
 };
 export const GENERIC_HINT = '프로그램이 이 거래를 받지 않았습니다. 오류 이름과 로그를 확인하세요.';
 

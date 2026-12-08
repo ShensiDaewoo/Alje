@@ -4,13 +4,14 @@
 //   G-018 업체의 감액 동의 행동(선지급 전이면 거절)
 //   G-008 은행 입금일을 적는 입금 확인 경로(attest-paid + paidOn)
 //   P2: 보류(G-007, 보류 상한을 켠다)와 금융 미사용 표시(G-009)는 선지급을 막고, 켜지 않은 질문별 서명·매입 승인은 FeatureOff
+//   P3: 켜지 않은 업체 부채·수수료 인출은 FeatureOff, 되사기·상각 뒤 회수는 손실·상태를 본다(손실 흐름 전체는 programs 의 ext_p3 시험)
 // 다른 시험(api·scene)은 추가 설정을 넣지 않는다(모두 꺼짐 = 지금까지와 같다).
 import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { readFileSync, rmSync, statSync } from 'node:fs';
 import { join } from 'node:path';
-import { groupKey } from '@hangjeok/lib';
+import { groupKey, ST } from '@hangjeok/lib';
 import { createApp, type App } from '../src/app.ts';
 import { APP_ROOT, loadConfig } from '../src/config.ts';
 import { DEBTORS } from '../src/bootstrap.ts';
@@ -148,4 +149,23 @@ test('P2: 보류는 선지급을 막고 풀면 된다, 금융 미사용 표시�
   ok(await post(`/api/notes/${fp}/no-finance`, 'supplierA'), '금융 미사용');
   assert.equal((await app.ctx.chain.snapshot(0)).notes.get(fp)!.noFinance, true);
   rejected(await post(`/api/notes/${fp}/advance`, 'admin'), 'MarkedNoFinance');
+});
+
+test('P3: 업체 부채·수수료 인출은 켜지 않으면 FeatureOff, 손실 없는 채권의 되사기·정상 상환 채권의 회수는 거절', async () => {
+  const s = await app.ctx.chain.snapshot(0);
+  const closed = [...s.notes.values()].find((n) => n.status === ST.REPAID)!;
+  assert.ok(closed, '합성 첫 거래(상환 끝)');
+  const fp = closed.fingerprint.toString('hex');
+  assert.equal(closed.lossSenior + closed.lossJunior, 0n);
+  // 되사기 대금: 관리자만(업체 서명은 서버의 업체 시험 키). 진 손실이 없으면 BuybackExceedsLoss
+  assert.equal((await post(`/api/notes/${fp}/buyback`, 'supplierA', { amountUsd: 1 })).status, 403);
+  rejected(await post(`/api/notes/${fp}/buyback`, 'admin', { amountUsd: 1 }), 'BuybackExceedsLoss');
+  // 업체 부채(debtOffset)·수수료 수령인(feeRecipient)은 이 원장에서 꺼져 있다
+  rejected(await post(`/api/notes/${fp}/book-debt`, 'admin'), 'FeatureOff');
+  const w = await post('/api/admin/withdraw-fees', 'admin', { amountUsd: 1 });
+  assert.equal(w.status, 409);
+  rejected(w, 'FeatureOff');
+  assert.equal((await post('/api/admin/withdraw-fees', 'supplierA', { amountUsd: 1 })).status, 403);
+  // 상각 뒤 회수는 상각한 채권에만
+  rejected(await post(`/api/notes/${fp}/recover`, 'admin', { amountUsd: 1 }), 'BadStatus');
 });

@@ -67,4 +67,7 @@ export const PROGRAM_ERRORS: ProgramErrorDef[] = [
   { code: "MarkedNoFinance", number: 6063, message: "금융을 쓰지 않는다고 표시한 채권은 선지급하지 않습니다" },
   { code: "OnHold", number: 6064, message: "보류 중인 채권이라 선지급하지 않습니다(보류 상한 전에는 매입 금융회사만 연체 상태로 바꿉니다)" },
   { code: "NotOnHold", number: 6065, message: "보류 중인 채권이 아닙니다" },
+  { code: "BuybackExceedsLoss", number: 6066, message: "되사기 대금이 이 채권에서 선순위·후순위가 진 손실 중 남은 몫보다 많습니다" },
+  { code: "NothingToRecover", number: 6067, message: "되돌릴 손실이나 받을 돈이 남지 않은 채권입니다" },
+  { code: "FeeRecipientMismatch", number: 6068, message: "수수료를 받는 계좌의 주인이 설정의 수수료 수령인과 다릅니다" },
 ];

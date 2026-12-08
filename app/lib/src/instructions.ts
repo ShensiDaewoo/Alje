@@ -1,4 +1,4 @@
-// 명령 46개의 인코더와 계정 목록. 순서와 쓰기·서명 표시는 programs/hangjeok/src/lib.rs 의 #[derive(Accounts)] 와
+// 명령 50개의 인코더와 계정 목록. 순서와 쓰기·서명 표시는 programs/hangjeok/src/lib.rs 의 #[derive(Accounts)] 와
 // scripts/flow.mjs 의 I.* 를 따른다. 비어 있는 선택 계정(Option<Account>) 자리는 프로그램 주소로 채운다(Anchor 규칙).
 import { PublicKey, SystemProgram, TransactionInstruction, type AccountMeta } from '@solana/web3.js';
 import { NO_GROUP, PROGRAM_ID, TOKEN } from './constants.ts';
@@ -15,7 +15,7 @@ const ix = (name: string, keys: AccountMeta[], ...data: Buffer[]) =>
 type B32 = Uint8Array | Buffer;
 type Int = number | bigint;
 
-/** 명령 이름(프로그램의 함수 이름) 46개. 끝의 열하나는 7회차 추가 설정 명령이다(P1 넷, P2 일곱) */
+/** 명령 이름(프로그램의 함수 이름) 50개. 끝의 열다섯은 7회차 추가 설정 명령이다(P1 넷, P2 일곱, P3 넷) */
 export const INSTRUCTION_NAMES = [
   'initialize', 'init_pool', 'register_member', 'set_member_active', 'set_investor_approved', 'set_paused', 'set_attestor',
   'propose_admin', 'accept_admin', 'open_vessel', 'attest_screening', 'attest_port_call', 'attest_departure', 'enroll_master_key',
@@ -24,15 +24,17 @@ export const INSTRUCTION_NAMES = [
   'repay_note', 'settle_short', 'write_off', 'junior_deposit', 'junior_withdraw', 'write_down_worthless', 'release_supplier_reserve',
   'init_config_ext', 'attest_paid_on', 'set_debtor_key', 'consent_settle_short',
   'attach_question_doc', 'attest_question', 'approve_purchase', 'revoke_purchase_approval', 'mark_no_finance', 'set_hold', 'clear_hold',
+  'receive_buyback', 'book_supplier_debt', 'withdraw_fees', 'recover_written_off',
 ] as const;
 
-/** 7회차 추가 설정(ConfigExt) 인코딩. `extSet`·`retiredAttestors` 는 프로그램이 적는 칸이라 0으로 보낸다(211바이트) */
+/** 7회차 추가 설정(ConfigExt) 인코딩. `extSet`·`retiredAttestors` 는 프로그램이 적는 칸이라 0으로 보낸다(246바이트) */
 export function encodeConfigExt(x: Partial<ConfigExt>): Buffer {
   return Buffer.concat([
     bool(false), u8(x.docAttestorMask ?? 0), bool(Boolean(x.overdueAdminOnly)), bool(Boolean(x.debtorKeyByFinancier)),
     bool(Boolean(x.requireSupplierConsent)), bool(Boolean(x.depositAtExitNav)), bool(Boolean(x.noOwnerHaircutIfConfirmed)), Buffer.alloc(32 * 6),
     bool(Boolean(x.perQuestion)), bool(Boolean(x.requireQ4)), bool(Boolean(x.requireQ7)), bool(Boolean(x.requireApproval)),
     u32(x.approvalMaxSecs ?? 0), u32(x.holdMaxSecs ?? 0),
+    u16(x.supplierHoldCapBps ?? 0), bool(Boolean(x.debtOffset)), x.feeRecipient ? pk(x.feeRecipient) : Buffer.alloc(32),
   ]);
 }
 
@@ -164,6 +166,26 @@ export const setHold = (a: { admin: PublicKey; fp: B32; kind: number }) => noteB
 export const clearHold = (a: { admin: PublicKey; fp: B32; newDueTs?: Int | null }) =>
   noteByKey('clear_hold', a.admin, a.fp, a.newDueTs == null ? u8(0) : Buffer.concat([u8(1), i64(a.newDueTs)]));
 
+// ───────────── 7회차 P3 돈의 길 ─────────────
+/** 되사기 대금(G-010). 업체와 관리자가 함께 서명한다. 손실이 난 채 닫힌 채권에, 선순위 → 후순위 몫의 손실까지 */
+export const receiveBuyback = (a: { supplier: PublicKey; admin: PublicKey; fp: B32; mint: PublicKey; supplierToken: PublicKey; amount: Int; refHash: B32 }) =>
+  ix('receive_buyback', [acc(a.supplier, false, true), acc(a.admin, false, true), acc(CONFIG, true), acc(notePda(a.fp), true), acc(sresPda(a.supplier), true),
+    acc(a.mint), acc(a.supplierToken, true), acc(VAULT, true), acc(RESERVE, true), acc(TOKEN)], u64(a.amount), bytes32(a.refHash));
+/** 업체 부채로 옮기기(G-017, 추가 설정 debtOffset 에서만). 관리자. 감액 종결·분쟁 인정 취소로 손실이 난 채권에 한 번 */
+export const bookSupplierDebt = (a: { admin: PublicKey; supplier: PublicKey; fp: B32 }) =>
+  ix('book_supplier_debt', [acc(a.admin, false, true), acc(CONFIG), acc(notePda(a.fp), true), acc(sresPda(a.supplier), true)]);
+/** 수수료 금고 인출(G-040). 관리자. 받는 계좌의 주인이 설정의 feeRecipient 여야 한다 */
+export const withdrawFees = (a: { admin: PublicKey; mint: PublicKey; recipientToken: PublicKey; amount: Int }) =>
+  ix('withdraw_fees', [acc(a.admin, false, true), acc(CONFIG), acc(a.mint), acc(FEE, true), acc(a.recipientToken, true), acc(TOKEN)], u64(a.amount));
+/** 상각 뒤 회수(G-042). 관리자. 상각한 채권에, 액면 − 받은 돈까지. paidOn: 은행 입금일, remitRef: 송금 참조 해시 */
+export const recoverWrittenOff = (a: {
+  payer: PublicKey; supplier: PublicKey; fp: B32; group: B32; mint: PublicKey; payerToken: PublicKey; supplierToken: PublicKey;
+  amount: Int; paidOn: Int; remitRef: B32;
+}) => ix('recover_written_off',
+  [acc(a.payer, false, true), acc(CONFIG, true), acc(notePda(a.fp), true), acc(sresPda(a.supplier), true), acc(groupPda(a.group), true), acc(a.mint),
+    acc(a.payerToken, true), acc(VAULT, true), acc(RESERVE, true), acc(a.supplierToken, true), acc(TOKEN)],
+  u64(a.amount), i64(a.paidOn), bytes32(a.remitRef));
+
 /** group: 선지급한 채권이면 그 채권의 채무자 그룹(필수), 아니면 null */
 export const markOverdue = (a: { caller: PublicKey; vesselKey: B32; fp: B32; group?: B32 | null }) =>
   ix('mark_overdue', [acc(a.caller, false, true), acc(CONFIG, true), acc(vesselPda(a.vesselKey), true), acc(notePda(a.fp), true),
@@ -209,8 +231,9 @@ export const withdraw = (a: PoolArgs & { shares: Int }) => ix('withdraw', poolKe
 /** group: 확인된 발주 회사가 있으면 그 회사, 없으면 배의 확정 그룹(프로그램의 debtor_group) */
 export const advance = (a: { supplier: PublicKey; vesselKey: B32; fp: B32; group: B32; mint: PublicKey; supplierToken: PublicKey }) =>
   ix('advance', [acc(a.supplier, true, true), acc(memberPda(a.supplier)), acc(CONFIG, true), acc(vesselPda(a.vesselKey), true), acc(notePda(a.fp), true),
-    acc(sresPda(a.supplier), true), acc(groupPda(a.group), true), acc(pairPda(a.supplier, a.group), true), acc(a.mint), acc(VAULT, true), acc(RESERVE),
-    acc(a.supplierToken, true), acc(TOKEN), acc(SYS)]);
+    acc(sresPda(a.supplier), true), acc(groupPda(a.group), true), acc(pairPda(a.supplier, a.group), true), acc(a.mint), acc(VAULT, true),
+    // 준비금 금고는 쓰기 가능으로 넘긴다: 업체 부채 상계(G-017)의 후순위 몫이 그리로 간다(프로그램은 쓰기를 요구하지 않는다)
+    acc(RESERVE, true), acc(a.supplierToken, true), acc(TOKEN), acc(SYS)]);
 
 /** 상환(관리자만). paidOn: 은행 입금일, remitRef: 송금 참조 해시, bankCharge: 허용폭 안의 은행 수수료 부족분 */
 export const repayNote = (a: {

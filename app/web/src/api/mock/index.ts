@@ -21,9 +21,9 @@ import { renderSamplePermit } from '../../lib/samplePermit';
 
 const DOC_LABEL: Record<SupplementDoc, string> = { permit: '적재허가서', receipt: '인수증', po: '발주서', invoice: '송장', debtor: '발주 회사 칸', other: '그 밖' };
 
-// 'debtor-key'·'consent-short'(P1)와 질문별 서명·매입 승인·금융 미사용·보류(P2)는 7회차 추가 설정 행동이라 오프라인 모의는 흉내 내지 않는다
-type ExtPath = 'debtor-key' | 'consent-short' | 'question-doc' | 'attest-question' | 'approve' | 'revoke-approval' | 'no-finance' | 'hold' | 'clear-hold';
-const EXT_PATHS: readonly string[] = ['debtor-key', 'consent-short', 'question-doc', 'attest-question', 'approve', 'revoke-approval', 'no-finance', 'hold', 'clear-hold'];
+// 'debtor-key'·'consent-short'(P1), 질문별 서명·매입 승인·금융 미사용·보류(P2), 되사기·업체 부채·상각 뒤 회수(P3)는 7회차 추가 설정 행동이라 오프라인 모의는 흉내 내지 않는다
+type ExtPath = 'debtor-key' | 'consent-short' | 'question-doc' | 'attest-question' | 'approve' | 'revoke-approval' | 'no-finance' | 'hold' | 'clear-hold' | 'buyback' | 'book-debt' | 'recover';
+const EXT_PATHS: readonly string[] = ['debtor-key', 'consent-short', 'question-doc', 'attest-question', 'approve', 'revoke-approval', 'no-finance', 'hold', 'clear-hold', 'buyback', 'book-debt', 'recover'];
 const isExtPath = (p: NoteActionPath): p is ExtPath => EXT_PATHS.includes(p);
 const PATH_TO_ACTION: Record<Exclude<NoteActionPath, ExtPath>, ActionId> = {
   countersign: 'countersign', verify: 'verifyDocument', advance: 'advance', payment: 'recordPayment', 'attest-paid': 'attestPaid',

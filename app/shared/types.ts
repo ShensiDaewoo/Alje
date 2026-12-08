@@ -219,7 +219,9 @@ export type NoteActionPath =
   // 7회차 추가 설정에서만 쓰는 행동: 발주 회사 지문(매입 금융회사, G-013), 업체의 감액 종결 동의(G-018)
   | 'debtor-key' | 'consent-short'
   // 7회차 P2 심사 칸(추가 설정이 꺼져 있으면 FeatureOff): 질문별 서류·서명(G-003), 매입 승인·거두기(G-004·005), 금융 미사용(G-009), 보류(G-007)
-  | 'question-doc' | 'attest-question' | 'approve' | 'revoke-approval' | 'no-finance' | 'hold' | 'clear-hold';
+  | 'question-doc' | 'attest-question' | 'approve' | 'revoke-approval' | 'no-finance' | 'hold' | 'clear-hold'
+  // 7회차 P3: 되사기 대금(G-043·G-010), 업체 부채로 옮기기(G-017), 상각 뒤 회수(G-042)
+  | 'buyback' | 'book-debt' | 'recover';
 // 본문: payment {amountUsd?}(기본 액면), resolve {upheld: boolean}, repay {amountUsd, paidOn?, ref?, bankChargeUsd?}(운영자 수동 상환)
 //       attest-paid {paidOn?, ref?}(paidOn 이 있으면 은행 입금일을 적는 attest_paid_on), debtor-key {debtorName?, companyNo?}, consent-short {minRepaidUsd}
 //       question-doc {q: 0|4|5|7, sha256}, attest-question {q: 2|3|4|5|7}, approve {validDays?}, hold {kind: 1|2}, clear-hold {newDueTs?}

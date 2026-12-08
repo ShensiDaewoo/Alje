@@ -189,6 +189,13 @@ pub struct ConfigExt {
     pub approval_max_secs: u32,
     /// G-007: 보류 상한(초). 0이면 보류 명령(`set_hold`, `clear_hold`)을 쓰지 않는다. 권장 30일
     pub hold_max_secs: u32,
+    // ── P3 돈의 길(G-010~G-042). 0·false·빈 키면 지금 동작 ──
+    /// G-022: 업체 유보금 상한(그 업체의 열린 채권 액면에 대한 bps). 0이면 상한 없음. 권장 500
+    pub supplier_hold_cap_bps: u16,
+    /// G-017: 업체 부채(`book_supplier_debt`)를 다음 선지급에서 뗀다
+    pub debt_offset: bool,
+    /// G-040: 수수료 금고 인출(`withdraw_fees`)을 받는 계좌의 주인. 빈 키면 인출하지 않는다
+    pub fee_recipient: Pubkey,
 }
 
 /// 채무자 그룹별 미상환 선지급 원금. 그룹 지문이 없는(확인되지 않은) 배들은 모두 '미확인' 그룹 하나로 묶인다.
@@ -206,6 +213,8 @@ pub struct Group {
     pub overdue_open: u32,
     pub defaults: u32,
     pub score: u16,
+    /// G-042: 상각 뒤 회수(`recover_written_off`)가 들어온 채권 수. 부도 수·점수는 그대로 둔다
+    pub recovered: u32,
 }
 
 /// 세관 적재허가 한 건. 허가서 한 장에 발주 회사가 다른 품목이 함께 적힐 수 있으므로,
@@ -262,6 +271,13 @@ pub struct SupplierReserve {
     pub bump: u8,
     /// 이 공급업체 채권으로 선지급했고 아직 돌아오지 않은 원금
     pub outstanding: u64,
+    // ── 7회차 P3(끝에 덧붙임) ──
+    /// G-017 업체 부채: 감액 종결·분쟁 인정으로 선순위·후순위가 진 손실 중 아직 돌아오지 않은 몫(`book_supplier_debt`).
+    /// `debt_senior`는 그중 선순위 몫(후순위 몫을 먼저 되돌리고 나중에 되돌린다)
+    pub debt: u64,
+    pub debt_senior: u64,
+    /// G-022 이 업체의 열린 채권 액면 합(등록 때 더하고 닫히거나 취소될 때 뺀다). 유보금 상한의 바탕
+    pub open_face: u64,
 }
 
 #[account]
@@ -427,4 +443,19 @@ pub struct Note {
     /// 보류 종류(G-007): 0 없음, 1 입금 미배분, 2 보완 대기. 보류를 둔 시각
     pub hold: u8,
     pub hold_since: i64,
+    // ── 7회차 P3 돈의 길(끝에 덧붙임) ──
+    /// G-043 손실 내역: 닫을 때 모자란 원금을 업체 유보금·공동 준비금(후순위)·선순위가 얼마씩 졌나
+    pub loss_reserve: u64,
+    pub loss_junior: u64,
+    pub loss_senior: u64,
+    /// 그 손실 중 되돌아온 돈의 합(되사기 대금 `receive_buyback`, 상각 뒤 회수 `recover_written_off`). 칸별로는
+    /// `rec_senior`·`rec_junior`와 나머지(업체 유보금 몫)
+    pub recovered: u64,
+    /// G-042 상각 뒤 채무자에게서 받은 돈의 합(손실을 다 채우고 남은 몫은 업체에 간다). 액면 − 받은 돈까지만 받는다
+    pub debtor_recovered: u64,
+    /// G-017 이 채권의 남은 손실을 업체 부채로 옮겼다(되사기 대금은 더 받지 않는다)
+    pub debt_booked: bool,
+    /// 되돌아온 돈 중 선순위·후순위 칸 몫. 되사기는 후순위부터, 상각 뒤 회수는 선순위부터 채우므로 칸별로 센다
+    pub rec_senior: u64,
+    pub rec_junior: u64,
 }

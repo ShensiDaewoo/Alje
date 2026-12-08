@@ -136,4 +136,11 @@ pub enum HjError {
     OnHold,
     #[msg("보류 중인 채권이 아닙니다")]
     NotOnHold,
+    // ── 7회차 P3 돈의 길 ──
+    #[msg("되사기 대금이 이 채권에서 선순위·후순위가 진 손실 중 남은 몫보다 많습니다")]
+    BuybackExceedsLoss,
+    #[msg("되돌릴 손실이나 받을 돈이 남지 않은 채권입니다")]
+    NothingToRecover,
+    #[msg("수수료를 받는 계좌의 주인이 설정의 수수료 수령인과 다릅니다")]
+    FeeRecipientMismatch,
 }

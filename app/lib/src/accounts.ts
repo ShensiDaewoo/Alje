@@ -20,6 +20,8 @@ const CONFIG_EXT: Schema = [
   ['requireSupplierConsent', 'bool'], ['depositAtExitNav', 'bool'], ['noOwnerHaircutIfConfirmed', 'bool'], ['retiredAttestors', 'pk6'],
   // P2 심사 칸
   ['perQuestion', 'bool'], ['requireQ4', 'bool'], ['requireQ7', 'bool'], ['requireApproval', 'bool'], ['approvalMaxSecs', 'u32'], ['holdMaxSecs', 'u32'],
+  // P3 돈의 길
+  ['supplierHoldCapBps', 'u16'], ['debtOffset', 'bool'], ['feeRecipient', 'pk'],
 ];
 
 export const SCHEMAS: Record<string, Schema> = {
@@ -43,11 +45,15 @@ export const SCHEMAS: Record<string, Schema> = {
     ['bankCharge', 'u64'], ['paidOn', 'i64'], ['remitRef', 'b32'], ['paidVotesOn', 'i64'], ['shortConsent', 'u64'],
     // P2 심사 칸(G-001~G-009)
     ['qVotes', 'b8'], ['poHash', 'b32'], ['loadingHash', 'b32'], ['termsHash', 'b32'], ['noticeHash', 'b32'],
-    ['approveVotes', 'u8'], ['approveUntil', 'i64'], ['noFinance', 'bool'], ['hold', 'u8'], ['holdSince', 'i64']],
+    ['approveVotes', 'u8'], ['approveUntil', 'i64'], ['noFinance', 'bool'], ['hold', 'u8'], ['holdSince', 'i64'],
+    // P3 돈의 길(G-043 손실 내역, G-010·042 되돌아온 돈, G-017 업체 부채로 옮김)
+    ['lossReserve', 'u64'], ['lossJunior', 'u64'], ['lossSenior', 'u64'], ['recovered', 'u64'], ['debtorRecovered', 'u64'], ['debtBooked', 'bool'],
+    ['recSenior', 'u64'], ['recJunior', 'u64']],
   Permit: [['permitKey', 'b32'], ['vesselKey', 'b32'], ['supplier', 'pk'], ['totalFace', 'u64'], ['allocated', 'u64'], ['lines', 'u16'], ['bump', 'u8']],
-  SupplierReserve: [['supplier', 'pk'], ['balance', 'u64'], ['openNotes', 'u32'], ['bump', 'u8'], ['outstanding', 'u64']],
+  SupplierReserve: [['supplier', 'pk'], ['balance', 'u64'], ['openNotes', 'u32'], ['bump', 'u8'], ['outstanding', 'u64'],
+    ['debt', 'u64'], ['debtSenior', 'u64'], ['openFace', 'u64']],
   Group: [['groupKey', 'b32'], ['outstanding', 'u64'], ['bump', 'u8'],
-    ['onTime', 'u32'], ['late', 'u32'], ['shortPaid', 'u32'], ['overdueOpen', 'u32'], ['defaults', 'u32'], ['score', 'u16']],
+    ['onTime', 'u32'], ['late', 'u32'], ['shortPaid', 'u32'], ['overdueOpen', 'u32'], ['defaults', 'u32'], ['score', 'u16'], ['recovered', 'u32']],
   JuniorPosition: [['owner', 'pk'], ['shares', 'u64'], ['bump', 'u8']],
   PairRecord: [['supplier', 'pk'], ['groupKey', 'b32'], ['closedPaid', 'u32'], ['bump', 'u8']],
   Member: [['wallet', 'pk'], ['role', 'u8'], ['active', 'bool'], ['idHash', 'b32'], ['bump', 'u8']],
@@ -71,10 +77,12 @@ export interface ConfigExt {
   extSet: boolean; docAttestorMask: number; overdueAdminOnly: boolean; debtorKeyByFinancier: boolean;
   requireSupplierConsent: boolean; depositAtExitNav: boolean; noOwnerHaircutIfConfirmed: boolean; retiredAttestors: PublicKey[];
   perQuestion: boolean; requireQ4: boolean; requireQ7: boolean; requireApproval: boolean; approvalMaxSecs: number; holdMaxSecs: number;
+  /** P3: 유보금 상한(열린 액면 bps, 0 없음), 업체 부채 상계, 수수료 받는 계좌 주인(빈 키면 인출 끔) */
+  supplierHoldCapBps: number; debtOffset: boolean; feeRecipient: PublicKey;
 }
 export const CONFIG_EXT_KEYS = CONFIG_EXT.map(([k]) => k) as (keyof ConfigExt)[];
-/** ConfigExt 의 바이트 수(Config 맨 끝). P1 199 + P2 12 */
-export const CONFIG_EXT_SIZE = 7 + 32 * 6 + 4 + 4 + 4;
+/** ConfigExt 의 바이트 수(Config 맨 끝). P1 199 + P2 12 + P3 35 */
+export const CONFIG_EXT_SIZE = 7 + 32 * 6 + 4 + 4 + 4 + 2 + 1 + 32;
 
 export interface Config extends Params, ConfigExt {
   admin: PublicKey; attestors: PublicKey[]; threshold: number; portCode: Buffer; mint: PublicKey; shareMint: PublicKey;
@@ -106,11 +114,23 @@ export interface Note {
   approveVotes: number; approveUntil: bigint; noFinance: boolean;
   /** 0 없음, 1 입금 미배분, 2 보완 대기 */
   hold: number; holdSince: bigint;
+  /**
+   * 닫을 때 손실을 진 몫(업체 유보금·후순위·선순위)과 되돌아온 돈(`recovered`는 합, `recSenior`·`recJunior`는 칸별. 되사기는 후순위부터,
+   * 상각 뒤 회수는 선순위부터 채운다). `debtorRecovered`는 상각 뒤 채무자에게서 받은 돈
+   */
+  lossReserve: bigint; lossJunior: bigint; lossSenior: bigint; recovered: bigint; debtorRecovered: bigint; debtBooked: boolean;
+  recSenior: bigint; recJunior: bigint;
 }
 export interface Permit { permitKey: Buffer; vesselKey: Buffer; supplier: PublicKey; totalFace: bigint; allocated: bigint; lines: number; bump: number }
-export interface SupplierReserve { supplier: PublicKey; balance: bigint; openNotes: number; bump: number; outstanding: bigint }
+export interface SupplierReserve {
+  supplier: PublicKey; balance: bigint; openNotes: number; bump: number; outstanding: bigint;
+  /** 업체 부채(G-017)와 그중 선순위 몫, 열린 채권 액면 합(G-022) */
+  debt: bigint; debtSenior: bigint; openFace: bigint;
+}
 export interface Group {
   groupKey: Buffer; outstanding: bigint; bump: number; onTime: number; late: number; shortPaid: number; overdueOpen: number; defaults: number; score: number;
+  /** 상각 뒤 회수가 들어온 채권 수(G-042) */
+  recovered: number;
 }
 export interface JuniorPosition { owner: PublicKey; shares: bigint; bump: number }
 export interface PairRecord { supplier: PublicKey; groupKey: Buffer; closedPaid: number; bump: number }

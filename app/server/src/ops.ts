@@ -427,6 +427,34 @@ export async function noteAction(ctx: Ctx, role: RoleId, fp: string, path: NoteA
       const ref = String(body.ref ?? `MANUAL|${fp}|${s.now}`);
       return repay(ctx, role, n, { amount, paidOn, remitRef: sha256(Buffer.from(ref)), bankCharge: charge, label: `상환 반영(수동) $${Number(amount) / 1e6}` });
     }
+    // 7회차 P3(추가 설정에서만): 업체 되사기 대금(G-043·G-010), 업체 부채로 옮기기(G-017), 상각 뒤 회수(G-042)
+    case 'buyback': {
+      needKind(ctx, role, ['admin'], '되사기 대금 받기');
+      if (!supplierRole) fail(409, 'NoSupplierKey', '이 채권 업체의 시험 키가 서버에 없습니다.');
+      const sk = ctx.signer(supplierRole!.id);
+      const amount = usd(body.amountUsd ?? Number(n.lossSenior + n.lossJunior - n.recSenior - n.recJunior) / 1e6, '금액');
+      const ref = String(body.ref ?? `BUYBACK|${fp}|${s.now}`);
+      return go('receive_buyback', `되사기 대금 $${Number(amount) / 1e6}(후순위 → 선순위 손실을 채움. 업체 서명은 서버의 업체 시험 키로)`,
+        [ix.receiveBuyback({ supplier: sk.publicKey, admin: me.publicKey, fp: fpb, mint, supplierToken: ctx.usdAta(sk.publicKey), amount, refHash: sha256(Buffer.from(ref)) })], [sk, me]);
+    }
+    case 'book-debt':
+      needKind(ctx, role, ['admin'], '업체 부채로 옮기기');
+      return go('book_supplier_debt', '손실을 업체 부채로 옮기기(다음 선지급에서 뗌)', [ix.bookSupplierDebt({ admin: me.publicKey, supplier: n.supplier, fp: fpb })], [me]);
+    case 'recover': {
+      needKind(ctx, role, ['admin'], '상각 뒤 회수');
+      // 프로그램도 BadStatus 로 거절한다. 선지급하지 않은 채권은 채무자 그룹 계정이 없어 계정 오류가 먼저 나므로 서버에서 먼저 거른다
+      if (n.status !== ST.DEFAULTED) failProgram(422, 'BadStatus', { message: '상각한 채권에만 회수를 넣습니다.' });
+      const amount = usd(body.amountUsd ?? Number(n.face - n.repaid - n.debtorRecovered) / 1e6, '금액');
+      const paidOn = body.paidOn !== undefined ? Math.floor(Number(body.paidOn)) : s.now;
+      if (!Number.isFinite(paidOn)) fail(400, 'BadInput', 'paidOn(은행 입금일, 초)이 숫자가 아닙니다.');
+      const ref = String(body.ref ?? `RECOVER|${fp}|${paidOn}`);
+      const payerToken = ctx.usdAta(me.publicKey);
+      // 은행 입금은 repay 와 같이 시험 민트 발행으로 흉내 낸다
+      const ixs: TransactionInstruction[] = amount > 0n ? [createMintToCheckedInstruction(mint, payerToken, ctx.keys.admin.publicKey, amount, 6, [], TOKEN)] : [];
+      ixs.push(ix.recoverWrittenOff({ payer: me.publicKey, supplier: n.supplier, fp: fpb, group: n.groupKey, mint, payerToken, supplierToken: ctx.usdAta(n.supplier),
+        amount, paidOn, remitRef: sha256(Buffer.from(ref)) }));
+      return go('recover_written_off', `상각 뒤 회수 $${Number(amount) / 1e6}(선순위 → 후순위 → 유보금 차례로 채움)`, ixs, [me]);
+    }
     default:
       return fail(404, 'NoSuchAction', `모르는 행동입니다: ${path}`);
   }
@@ -601,6 +629,22 @@ export async function members(ctx: Ctx, role: RoleId, op: MemberOp) {
     default:
       return fail(400, 'BadInput', "op 는 'register' | 'setActive' | 'setInvestorApproved' 중 하나입니다.");
   }
+}
+
+/** 수수료 금고 인출(G-040, 추가 설정 feeRecipient 에서만). 받는 계좌는 설정에 적힌 수령인의 달러 계좌 */
+export async function withdrawFees(ctx: Ctx, role: RoleId, body: { amountUsd?: unknown } = {}) {
+  needKind(ctx, role, ['admin'], '수수료 금고 인출');
+  const me = ctx.signer(role);
+  const s = await ctx.chain.snapshot(0);
+  const c = s.config;
+  if (!c || !c.extSet || c.feeRecipient.equals(PublicKey.default)) fail(409, 'FeatureOff', '추가 설정에 수수료 수령인이 없습니다.');
+  const amount = usd(body.amountUsd, '금액');
+  const r = await run(ctx, {
+    role, action: 'withdraw_fees', label: `수수료 금고 인출 $${Number(amount) / 1e6}`,
+    ixs: [ix.withdrawFees({ admin: me.publicKey, mint: ctx.usdMint(), recipientToken: ctx.usdAta(c!.feeRecipient), amount })], signers: [me], subject: 'pool',
+  });
+  ctx.emit({ type: 'pool' });
+  return r;
 }
 
 export async function pause(ctx: Ctx, role: RoleId, paused: boolean) {
