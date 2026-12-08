@@ -90,6 +90,172 @@ fn refresh_score(v: &mut Vessel) {
     });
 }
 
+/// G-019 닫는 명령(`settle_short`, `write_off`, `resolve_dispute`)이 `remaining_accounts` 첫 자리에서 받는 쌍 기록의
+/// 미상환 원금을 줄인다. 계정 목록을 바꾸지 않으려고 고른 길이다. 쌍 계정은 이 채권의 공급업체·채무자 그룹 것이어야 하고
+/// 쓰기 가능이어야 한다. `pair_limit_required`면 없을 때 `AccountMismatch`(없으면 쌍의 미상환이 남아 한도가 보수적으로 막힌다)
+fn pair_release<'r>(cfg: &Config, n: &Note, rest: &'r [AccountInfo<'r>], amount: u64) -> Result<()> {
+    let Some(info) = rest.first() else {
+        require!(!cfg.ext.pair_limit_required || n.advance == 0, HjError::AccountMismatch);
+        return Ok(());
+    };
+    require!(info.is_writable, HjError::AccountMismatch);
+    let mut pr: Account<PairRecord> = Account::try_from(info)?;
+    require!(pr.supplier == n.supplier && pr.group_key == n.group_key, HjError::AccountMismatch);
+    pr.outstanding = pr.outstanding.saturating_sub(amount);
+    pr.exit(&crate::ID)
+}
+
+/// G-021 지금 시각의 30일 칸 통계. 칸이 지난 칸이면 비우고 새 번호를 적는다
+fn month_stat(cfg: &mut Config, now: i64) -> &mut MonthStat {
+    let m = (now.max(0) / MONTH_SECS) as u32;
+    let s = &mut cfg.months[(m % 4) as usize];
+    if s.month != m {
+        *s = MonthStat { month: m, ..Default::default() };
+    }
+    s
+}
+
+/// G-021 칸 번호 `cur - from ..= cur - to`의 합(번호가 맞는 칸만)
+fn month_sum(cfg: &Config, cur: u32, from: u32, to: u32) -> MonthStat {
+    let mut t = MonthStat::default();
+    for k in from..=to {
+        let Some(m) = cur.checked_sub(k) else { continue };
+        let s = &cfg.months[(m % 4) as usize];
+        if s.month != m {
+            continue;
+        }
+        t.advanced_face = t.advanced_face.saturating_add(s.advanced_face);
+        t.overdue_principal = t.overdue_principal.saturating_add(s.overdue_principal);
+        t.short_loss = t.short_loss.saturating_add(s.short_loss);
+        t.closed = t.closed.saturating_add(s.closed);
+        t.collect_days = t.collect_days.saturating_add(s.collect_days);
+        t.new_notes = t.new_notes.saturating_add(s.new_notes);
+    }
+    t
+}
+
+/// G-021 지금 넘은 멈춤 사유 비트. 기준값이 0인 사유는 보지 않는다. 비율은 최근 3칸(이번 칸 포함)으로 센다
+fn stop_reasons(cfg: &Config, now: i64) -> Result<u8> {
+    let x = &cfg.ext;
+    let cur = (now.max(0) / MONTH_SECS) as u32;
+    let w = month_sum(cfg, cur, 0, 2);
+    let over = |num: u64, den: u64, bps: u16| bps > 0 && den > 0 && num as u128 * 10_000 > bps as u128 * den as u128;
+    let mut f = 0u8;
+    if over(w.overdue_principal, w.advanced_face, x.stop_overdue_bps) {
+        f |= STOP_OVERDUE;
+    }
+    if over(w.short_loss, w.advanced_face, x.stop_dilution_bps) {
+        f |= STOP_DILUTION;
+    }
+    if x.stop_collect_days > 0 && w.closed > 0 && w.collect_days > x.stop_collect_days as u64 * w.closed as u64 {
+        f |= STOP_COLLECT;
+    }
+    if x.stop_new_drop_bps > 0 {
+        let prev = month_sum(cfg, cur, 1, 3).new_notes as u128;
+        let this = month_sum(cfg, cur, 0, 0).new_notes as u128;
+        // 이번 칸 < 지난 3칸 평균 × 비율. 지난 3칸이 비어 있으면(막 시작한 풀) 보지 않는다
+        if prev > 0 && this * 3 * 10_000 < prev * x.stop_new_drop_bps as u128 {
+            f |= STOP_NEW_DROP;
+        }
+    }
+    if x.stop_min_nav > 0 && nav_full(cfg)? < x.stop_min_nav {
+        f |= STOP_MIN_NAV;
+    }
+    Ok(f)
+}
+
+/// G-020 상위 캐시에서 이 그룹 줄을 지금 값으로 맞춘다. 대형이거나 0이면 뺀다. 캐시에 없으면 빈 줄에 넣고, 꽉 찼으면 가장 작은
+/// 줄보다 클 때 그 줄을 밀어낸다. 밀려난 값이나 들어가지 못한 값은 `evicted_max`에 남는다(캐시 밖 그룹은 모두 그 값 이하)
+fn top_touch(cfg: &mut Config, gk: &[u8; 32], outstanding: u64, large: bool) {
+    let pos = cfg.top.iter().position(|t| t.outstanding > 0 && t.group_key == *gk);
+    if large || outstanding == 0 {
+        if let Some(i) = pos {
+            cfg.top[i] = TopEntry::default();
+        }
+        return;
+    }
+    let entry = TopEntry { group_key: *gk, outstanding };
+    if let Some(i) = pos.or_else(|| cfg.top.iter().position(|t| t.outstanding == 0)) {
+        cfg.top[i] = entry;
+        return;
+    }
+    let (i, min) = cfg.top.iter().enumerate().map(|(i, t)| (i, t.outstanding)).min_by_key(|&(_, o)| o).unwrap_or((0, 0));
+    if outstanding > min {
+        cfg.evicted_max = cfg.evicted_max.max(min);
+        cfg.top[i] = entry;
+    } else {
+        cfg.evicted_max = cfg.evicted_max.max(outstanding);
+    }
+}
+
+/// G-020 그룹의 나가 있는 원금이 줄었다(상환·닫힘). 대형 합과, 캐시에 있으면 그 줄만 줄인다
+fn group_shrunk(cfg: &mut Config, g: &Group, by: u64) {
+    if by == 0 {
+        return;
+    }
+    if g.large {
+        cfg.large_outstanding = cfg.large_outstanding.saturating_sub(by);
+    }
+    if let Some(i) = cfg.top.iter().position(|t| t.outstanding > 0 && t.group_key == g.group_key) {
+        cfg.top[i].outstanding = g.outstanding;
+        if g.outstanding == 0 {
+            cfg.top[i] = TopEntry::default();
+        }
+    }
+}
+
+/// G-020 상위 5개 합의 보수적 값: 캐시 8줄과 `evicted_max` 다섯 개 중 큰 다섯의 합(실제 합보다 작지 않다)
+fn top5_bound(cfg: &Config) -> u64 {
+    let mut v = [cfg.evicted_max; 13];
+    for (i, t) in cfg.top.iter().enumerate() {
+        v[i] = t.outstanding;
+    }
+    v.sort_unstable_by(|a, b| b.cmp(a));
+    v[..5].iter().fold(0u64, |a, x| a.saturating_add(*x))
+}
+
+/// G-020 상위 캐시를 그룹 계정 묶음으로 다시 센다. 대형이 아닌 그룹의 나가 있는 원금 합이 장부(`outstanding_principal −
+/// large_outstanding`)와 같아야 한다(빠진 그룹이 없다는 뜻). 같은 그룹을 두 번 넣으면 `AccountMismatch`
+fn rebuild_top<'r>(cfg: &mut Config, rest: &'r [AccountInfo<'r>]) -> Result<u8> {
+    let mut seen: Vec<([u8; 32], u64)> = Vec::with_capacity(rest.len());
+    let mut sum: u64 = 0;
+    for info in rest {
+        let g: Account<Group> = Account::try_from(info)?;
+        require!(!seen.iter().any(|(k, _)| *k == g.group_key), HjError::AccountMismatch);
+        let o = if g.large { 0 } else { g.outstanding };
+        sum = sum.checked_add(o).ok_or(HjError::MathOverflow)?;
+        seen.push((g.group_key, o));
+    }
+    require!(sum == cfg.outstanding_principal.saturating_sub(cfg.large_outstanding), HjError::AccountMismatch);
+    seen.sort_unstable_by(|a, b| b.1.cmp(&a.1));
+    cfg.top = [TopEntry::default(); 8];
+    for (i, (k, o)) in seen.iter().filter(|(_, o)| *o > 0).take(8).enumerate() {
+        cfg.top[i] = TopEntry { group_key: *k, outstanding: *o };
+    }
+    cfg.evicted_max = seen.get(8).map(|x| x.1).unwrap_or(0);
+    Ok(rest.len().min(255) as u8)
+}
+
+/// 채권의 돈 낼 회사(발주 회사)가 서류 대조로 확인되지 않았는가
+fn debtor_unconfirmed(n: &Note) -> bool {
+    !(n.debtor_confirmed && n.debtor_key != [0u8; 32])
+}
+
+/// 배의 미결 연체 한 건을 더하거나 뺀다. 채무자가 확인되지 않은 채권이면 미확인 연체 칸도 함께 움직인다(G-045)
+fn vessel_overdue(v: &mut Vessel, unconfirmed: bool, up: bool) {
+    if up {
+        v.overdue_open = v.overdue_open.saturating_add(1);
+        if unconfirmed {
+            v.overdue_open_unconfirmed = v.overdue_open_unconfirmed.saturating_add(1);
+        }
+    } else {
+        v.overdue_open = v.overdue_open.saturating_sub(1);
+        if unconfirmed {
+            v.overdue_open_unconfirmed = v.overdue_open_unconfirmed.saturating_sub(1);
+        }
+    }
+}
+
 fn refresh_group(g: &mut Group) {
     g.score = group_score(g);
 }
@@ -272,9 +438,26 @@ fn apply_loss(cfg: &mut Config, sr: &mut SupplierReserve, loss: u64) -> (u64, u6
     (from_supplier, from_pooled, senior)
 }
 
-/// 예치할 때 쓰는 순자산: 풀 현금 + 돌아오지 않은 선지급 원금.
-fn nav_full(cfg: &Config) -> Result<u64> {
+/// 풀 현금 + 돌아오지 않은 선지급 원금(잠긴 수익을 빼기 전).
+fn nav_gross(cfg: &Config) -> Result<u64> {
     Ok(cfg.pool_cash.checked_add(cfg.outstanding_principal).ok_or(HjError::MathOverflow)?)
+}
+
+/// G-024 지금 아직 잠긴 선순위 수익. 잠김은 `unlock_start`부터 `unlock_end`까지 고르게 풀린다
+fn locked_income_at(cfg: &Config, now: i64) -> u64 {
+    if cfg.locked_income == 0 || now >= cfg.unlock_end {
+        return 0;
+    }
+    let span = (cfg.unlock_end - cfg.unlock_start).max(1) as u128;
+    let left = (cfg.unlock_end - now.max(cfg.unlock_start)) as u128;
+    (cfg.locked_income as u128 * left / span) as u64
+}
+
+/// 예치할 때 쓰는 순자산: 풀 현금 + 돌아오지 않은 선지급 원금 − 아직 잠긴 선순위 수익(G-024, 끄면 0).
+/// 예치·인출·한도·멈춤 사유가 모두 이 값을 쓴다
+fn nav_full(cfg: &Config) -> Result<u64> {
+    let now = Clock::get()?.unix_timestamp;
+    Ok(nav_gross(cfg)?.saturating_sub(locked_income_at(cfg, now)))
 }
 
 /// 인출할 때 쓰는 순자산: 연체 원금(`impaired_principal`)은 뺀다. 연체 원금은 만기+유예가 지난 선지급 채권(입금 반영 기간
@@ -417,6 +600,16 @@ fn close_out<'info>(
         )?;
     }
 
+    // G-024 수익 적립: 선순위 수익을 남은 잠김과 합쳐 적립 기간에 걸쳐 다시 편다(풀 현금에는 지금 들어간다)
+    let lock_secs = cfg.ext.income_unlock_secs;
+    if lock_secs > 0 && s.senior_yield > 0 {
+        let at = Clock::get()?.unix_timestamp;
+        let locked = locked_income_at(cfg, at).checked_add(s.senior_yield).ok_or(HjError::MathOverflow)?;
+        cfg.locked_income = locked;
+        cfg.unlock_start = at;
+        cfg.unlock_end = at + lock_secs as i64;
+        emit!(IncomeLocked { added: s.senior_yield, locked, until: cfg.unlock_end });
+    }
     // 원금 회수분은 들어올 때마다 이미 풀 현금에 더했다. 여기서는 선순위 수익과 준비금이 메운 돈만 더한다.
     cfg.pool_cash = cfg
         .pool_cash
@@ -427,6 +620,7 @@ fn close_out<'info>(
     v.outstanding = v.outstanding.saturating_sub(s.loss);
     sr.outstanding = sr.outstanding.saturating_sub(s.loss);
     g.outstanding = g.outstanding.saturating_sub(s.loss);
+    group_shrunk(cfg, g, s.loss);
     // 입금일 소급: 연체 원금에 잡힌(연체로 표시됐거나 입금 반영 기간 안에 연체 원금만 반영된) 채권이 만기+유예 안의
     // 은행 입금일로 전액 입금·감액 종결되면 정상으로 센다. 그런 채권 수를 채권마다 한 번 센다(입금을 나눠 넣어도 한 번)
     if (kind == CLOSE_FULL || kind == CLOSE_SHORT) && n.impaired && now <= n.due_ts + p.grace_secs as i64 {
@@ -447,11 +641,11 @@ fn close_out<'info>(
     let was_overdue = n.status == ST_OVERDUE;
     let grace = p.grace_secs as i64;
     let days_late = match kind {
-        CLOSE_FULL => record_settlement(v, g, was_overdue, now, n.due_ts, grace, false),
-        CLOSE_SHORT => record_settlement(v, g, was_overdue, now, n.due_ts, grace, true),
+        CLOSE_FULL => record_settlement(v, g, was_overdue, debtor_unconfirmed(n), now, n.due_ts, grace, false),
+        CLOSE_SHORT => record_settlement(v, g, was_overdue, debtor_unconfirmed(n), now, n.due_ts, grace, true),
         CLOSE_WRITEOFF => {
             if was_overdue {
-                v.overdue_open = v.overdue_open.saturating_sub(1);
+                vessel_overdue(v, debtor_unconfirmed(n), false);
             }
             v.defaults = v.defaults.saturating_add(1);
             refresh_score(v);
@@ -469,6 +663,19 @@ fn close_out<'info>(
             0
         }
     };
+    // G-021 통계: 칸은 체인 시각으로 고르고, 회수 일수는 이 닫힘의 입금일(`now`)로 센다
+    if advance > 0 {
+        let at = Clock::get()?.unix_timestamp;
+        let days = ((now - n.advanced_ts).max(0) / 86_400) as u64;
+        let ms = month_stat(cfg, at);
+        if kind == CLOSE_FULL || kind == CLOSE_SHORT {
+            ms.closed = ms.closed.saturating_add(1);
+            ms.collect_days = ms.collect_days.saturating_add(days);
+        }
+        if kind == CLOSE_SHORT || kind == CLOSE_CANCEL {
+            ms.short_loss = ms.short_loss.saturating_add(s.loss);
+        }
+    }
     n.fee_periods = periods;
     n.settled_ts = now;
     n.status = match kind {
@@ -481,9 +688,10 @@ fn close_out<'info>(
 
 /// 상환이 들어왔을 때 선박과 채무자 그룹의 이력을 갱신하고 지연 일수를 돌려준다.
 /// 금고를 거친 상환(선지급한 채권)에서만 불린다.
-fn record_settlement(v: &mut Vessel, g: &mut Group, was_overdue: bool, now: i64, due: i64, grace: i64, short: bool) -> u32 {
+#[allow(clippy::too_many_arguments)]
+fn record_settlement(v: &mut Vessel, g: &mut Group, was_overdue: bool, unconfirmed: bool, now: i64, due: i64, grace: i64, short: bool) -> u32 {
     if was_overdue {
-        v.overdue_open = v.overdue_open.saturating_sub(1);
+        vessel_overdue(v, unconfirmed, false);
         g.overdue_open = g.overdue_open.saturating_sub(1);
     }
     // 유예를 넘겼으면 지연이다. 지연 일수는 올림 없이 세되 최소 1일로 적는다.
@@ -541,7 +749,7 @@ fn paid_vote<'r>(a: &mut AttestPaid<'_>, rest: &'r [AccountInfo<'r>], paid_at: i
             require!(info.is_writable, HjError::AccountMismatch);
             let mut v: Account<Vessel> = Account::try_from(info)?;
             require!(v.vkey == n.vessel_key, HjError::AccountMismatch);
-            v.overdue_open = v.overdue_open.saturating_sub(1);
+            vessel_overdue(&mut v, debtor_unconfirmed(n), false);
             refresh_score(&mut v);
             v.exit(&crate::ID)?;
             n.prev_status = ST_REPAID;
@@ -651,6 +859,13 @@ pub mod hangjeok {
         require!(!(ext.require_q4 || ext.require_q7) || ext.per_question, HjError::BadParams);
         require!(!ext.require_approval || ext.approval_max_secs > 0, HjError::BadParams);
         require!(ext.supplier_hold_cap_bps <= 10_000, HjError::BadParams);
+        // 7회차 P4: 비율 칸은 100% 이하
+        require!(
+            [ext.large_cap_bps, ext.large_total_bps, ext.top5_bps, ext.stop_overdue_bps, ext.stop_dilution_bps]
+                .iter()
+                .all(|b| *b <= 10_000),
+            HjError::BadParams
+        );
         let retired = c.ext.retired_attestors;
         c.ext = ConfigExt { set: true, retired_attestors: retired, ..ext };
         Ok(())
@@ -996,8 +1211,15 @@ pub mod hangjeok {
             v.calls_confirmed = v.calls_confirmed.saturating_add(1);
             pc.overdue_at_arrival = v.overdue_open;
             pc.outstanding_at_arrival = v.outstanding;
+            pc.overdue_unconfirmed_at_arrival = v.overdue_open_unconfirmed;
             if v.overdue_open > 0 {
-                emit!(ArrivalAlert { vessel_key, arrival, overdue_open: v.overdue_open, outstanding: v.outstanding });
+                emit!(ArrivalAlert {
+                    vessel_key,
+                    arrival,
+                    overdue_open: v.overdue_open,
+                    outstanding: v.outstanding,
+                    overdue_unconfirmed: v.overdue_open_unconfirmed,
+                });
             }
         }
         Ok(())
@@ -1149,6 +1371,8 @@ pub mod hangjeok {
         v.note_count = v.note_count.saturating_add(1);
         v.lifetime_face = v.lifetime_face.saturating_add(face);
         cfg.note_count = cfg.note_count.saturating_add(1);
+        let ms = month_stat(cfg, now);
+        ms.new_notes = ms.new_notes.saturating_add(1);
         let sr = &mut ctx.accounts.supplier_reserve;
         if sr.supplier == Pubkey::default() {
             sr.supplier = ctx.accounts.supplier.key();
@@ -1555,10 +1779,15 @@ pub mod hangjeok {
         }
         // 돌아오지 않은 원금을 인출용 순자산에서 뺀다(입금 반영 기간 안에 이미 뺐으면 그대로).
         impair(cfg, n);
+        if n.advance > 0 {
+            let u = unrecovered(n);
+            let ms = month_stat(cfg, now);
+            ms.overdue_principal = ms.overdue_principal.saturating_add(u);
+        }
         n.prev_status = n.status;
         n.status = ST_OVERDUE;
         let v = &mut ctx.accounts.vessel;
-        v.overdue_open = v.overdue_open.saturating_add(1);
+        vessel_overdue(v, debtor_unconfirmed(n), true);
         refresh_score(v);
         if n.advance > 0 {
             // 선지급한 채권의 연체는 그 채무자 그룹의 이력에도 남는다. 그래서 그룹 계정이 꼭 와야 한다.
@@ -1586,7 +1815,7 @@ pub mod hangjeok {
         }
         let v = &mut ctx.accounts.vessel;
         if n.status == ST_OVERDUE {
-            v.overdue_open = v.overdue_open.saturating_sub(1);
+            vessel_overdue(v, debtor_unconfirmed(n), false);
             if n.advance > 0 {
                 // 연체로 적어 둔 채무자 그룹 이력도 함께 되돌린다.
                 let g = ctx.accounts.group.as_mut().ok_or(HjError::AccountMismatch)?;
@@ -1630,7 +1859,7 @@ pub mod hangjeok {
                 unimpair(&mut a.config, &mut a.note);
             }
             if a.note.status == ST_OVERDUE {
-                a.vessel.overdue_open = a.vessel.overdue_open.saturating_add(1);
+                vessel_overdue(&mut a.vessel, debtor_unconfirmed(&a.note), true);
                 if a.note.advance > 0 {
                     a.group.overdue_open = a.group.overdue_open.saturating_add(1);
                     refresh_group(&mut a.group);
@@ -1643,10 +1872,11 @@ pub mod hangjeok {
             // 상환·감액·상각으로 닫힌 채권은 그대로 남는다.
             let pm = a.permit.as_mut().ok_or(HjError::AccountMismatch)?;
             release_permit(pm, a.note.face);
-            close_out(
+            let c = close_out(
                 &mut a.config, &mut a.vessel, &mut a.note, &mut a.supplier_reserve, &mut a.group, &a.mint, &a.vault,
                 &a.reserve_vault, &a.fee_vault, &a.supplier_token, &a.token_program, CLOSE_CANCEL, now,
             )?;
+            pair_release(&a.config, &a.note, ctx.remaining_accounts, c.loss)?;
         }
         emit!(DisputeResolved { fingerprint: a.note.fingerprint, vessel_key: a.note.vessel_key, upheld });
         Ok(())
@@ -1690,7 +1920,7 @@ pub mod hangjeok {
         a.vessel.disputes_open = a.vessel.disputes_open.saturating_sub(1);
         a.note.status = a.note.prev_status;
         if a.note.status == ST_OVERDUE {
-            a.vessel.overdue_open = a.vessel.overdue_open.saturating_add(1);
+            vessel_overdue(&mut a.vessel, debtor_unconfirmed(&a.note), true);
         }
         refresh_score(&mut a.vessel);
         emit!(DisputeResolved { fingerprint: a.note.fingerprint, vessel_key: a.note.vessel_key, upheld: false });
@@ -1752,11 +1982,13 @@ pub mod hangjeok {
     pub fn withdraw(ctx: Context<PoolMove>, shares: u64) -> Result<()> {
         require!(shares > 0, HjError::ZeroAmount);
         let cfg = &ctx.accounts.config;
-        let nav = nav_for_exit(cfg)?;
         let supply = ctx.accounts.share_mint.supply;
+        // 마지막 지분이면 잠긴 수익(G-024)도 그 지분의 몫이다(나눌 다른 지분이 없다). 잠김이 없으면 지금과 같다
+        let last = shares >= supply;
+        let nav = if last { nav_gross(cfg)?.saturating_sub(cfg.impaired_principal) } else { nav_for_exit(cfg)? };
         let amount = logic::amount_for_shares(shares, supply, nav).ok_or(HjError::MathOverflow)?;
         require!(amount <= cfg.pool_cash, HjError::InsufficientLiquidity);
-        require!(shares < supply || nav_full(cfg)? == amount, HjError::LastSharesHoldRecovery);
+        require!(!last || nav_gross(cfg)? == amount, HjError::LastSharesHoldRecovery);
         token_interface::burn(
             CpiContext::new(
                 ctx.accounts.share_token_program.key(),
@@ -1788,6 +2020,9 @@ pub mod hangjeok {
         }
         let cfg = &mut ctx.accounts.config;
         cfg.pool_cash -= amount;
+        if last {
+            cfg.locked_income = 0;
+        }
         emit!(Withdrawn { investor: ctx.accounts.investor.key(), amount, shares });
         Ok(())
     }
@@ -1799,6 +2034,8 @@ pub mod hangjeok {
         let cfg = &ctx.accounts.config;
         let p = cfg.params;
         require!(!cfg.paused, HjError::Paused);
+        // G-021 새 매입 멈춤(누구나 `check_stop`으로 켜고 관리자가 `clear_stop`으로 푼다). 관리자 멈춤(`paused`)과 따로다
+        require!(cfg.stop_flags == 0, HjError::PurchasesStopped);
         let m = &ctx.accounts.member;
         require!(m.active, HjError::MemberInactive);
         let n = &ctx.accounts.note;
@@ -1869,11 +2106,31 @@ pub mod hangjeok {
             HjError::SupplierCapExceeded
         );
         // 채무자 그룹 한도: 같은 회사가 낼 돈은 배가 달라도 합쳐서 센다. 채무자를 모르는 건들은 한 그룹으로 묶인다.
-        require!(
-            ctx.accounts.group.outstanding.checked_add(amount).ok_or(HjError::MathOverflow)?
-                <= logic::vessel_cap(nav, p.group_cap_bps),
-            HjError::GroupCapExceeded
-        );
+        // G-020 대형 채무자(신용등급을 확인한 그룹)는 `large_cap_bps`를 쓰고(0이면 그대로), 대형 전체 합도 본다
+        let group_after = ctx.accounts.group.outstanding.checked_add(amount).ok_or(HjError::MathOverflow)?;
+        let large = ctx.accounts.group.large;
+        if large && cfg.ext.large_cap_bps > 0 {
+            require!(group_after <= logic::vessel_cap(nav, cfg.ext.large_cap_bps), HjError::LargeCapExceeded);
+        } else {
+            require!(group_after <= logic::vessel_cap(nav, p.group_cap_bps), HjError::GroupCapExceeded);
+        }
+        if large && cfg.ext.large_total_bps > 0 {
+            require!(
+                cfg.large_outstanding.checked_add(amount).ok_or(HjError::MathOverflow)?
+                    <= logic::vessel_cap(nav, cfg.ext.large_total_bps),
+                HjError::LargeTotalExceeded
+            );
+        }
+        // G-019 쌍별 약정 한도: 심사 단위는 공급업체–채무자 쌍이다(7.5절). 정한 한도가 있으면 넘지 않고, 한도 필수 설정이면
+        // 정하지 않은 쌍에는 선지급하지 않는다
+        {
+            let pr = &ctx.accounts.pair;
+            require!(!cfg.ext.pair_limit_required || pr.limit > 0, HjError::PairLimitNotSet);
+            require!(
+                pr.limit == 0 || pr.outstanding.checked_add(amount).ok_or(HjError::MathOverflow)? <= pr.limit,
+                HjError::PairCapExceeded
+            );
+        }
         // 후순위 비율: 이 선지급까지 더한 미상환 원금에 대해 후순위 값(장부 `junior_cash` − 연체 원금)이 최소 비율
         // 이상이어야 한다. 후순위 인출 바닥(연체 원금 + 미상환 원금 × 최소 비율)과 같은 값이다. 연체 원금은 곧 공동
         // 준비금에서 나갈 돈이라, 빼지 않으면 후순위가 이미 다 쓰인 풀에서도 새 선지급이 나간다(6회차 G6)
@@ -1923,10 +2180,22 @@ pub mod hangjeok {
             pr.group_key = gk;
             pr.bump = ctx.bumps.pair;
         }
+        pr.outstanding = pr.outstanding.saturating_add(amount);
         let cfg = &mut ctx.accounts.config;
         cfg.pool_cash = cfg.pool_cash - amount + off_vault;
         cfg.junior_cash += off_junior;
         cfg.outstanding_principal += amount;
+        let ms = month_stat(cfg, now);
+        ms.advanced_face = ms.advanced_face.saturating_add(n.face);
+        // G-020 대형 합과 상위 캐시. 상위 5개 합(보수적)은 이 선지급까지 넣고 본다
+        let (g_large, g_out) = (ctx.accounts.group.large, ctx.accounts.group.outstanding);
+        if g_large {
+            cfg.large_outstanding = cfg.large_outstanding.saturating_add(amount);
+        }
+        top_touch(cfg, &gk, g_out, g_large);
+        if !g_large && cfg.ext.top5_bps > 0 {
+            require!(top5_bound(cfg) <= logic::vessel_cap(nav, cfg.ext.top5_bps), HjError::Top5Exceeded);
+        }
         emit!(NoteAdvanced { fingerprint: n.fingerprint, vessel_key: n.vessel_key, advance: amount, advance_bps: bps, fee_bps: fee, score });
         Ok(())
     }
@@ -1992,6 +2261,8 @@ pub mod hangjeok {
         a.vessel.outstanding = a.vessel.outstanding.saturating_sub(principal);
         a.supplier_reserve.outstanding = a.supplier_reserve.outstanding.saturating_sub(principal);
         a.group.outstanding = a.group.outstanding.saturating_sub(principal);
+        group_shrunk(&mut a.config, &a.group, principal);
+        a.pair.outstanding = a.pair.outstanding.saturating_sub(principal);
         a.note.repaid = total;
         emit!(NotePayment { fingerprint: a.note.fingerprint, vessel_key: a.note.vessel_key, amount, repaid_total: total });
 
@@ -2035,6 +2306,7 @@ pub mod hangjeok {
             &mut a.config, &mut a.vessel, &mut a.note, &mut a.supplier_reserve, &mut a.group, &a.mint, &a.vault,
             &a.reserve_vault, &a.fee_vault, &a.supplier_token, &a.token_program, CLOSE_SHORT, last_paid_on,
         )?;
+        pair_release(&a.config, &a.note, ctx.remaining_accounts, c.loss)?;
         emit!(NoteSettled { fingerprint: a.note.fingerprint, vessel_key: a.note.vessel_key, repaid: a.note.repaid, days_late: c.days_late, loss: c.loss, score_after: a.vessel.score });
         Ok(())
     }
@@ -2069,6 +2341,7 @@ pub mod hangjeok {
             &mut a.config, &mut a.vessel, &mut a.note, &mut a.supplier_reserve, &mut a.group, &a.mint, &a.vault,
             &a.reserve_vault, &a.fee_vault, &a.supplier_token, &a.token_program, CLOSE_WRITEOFF, now,
         )?;
+        pair_release(&a.config, &a.note, ctx.remaining_accounts, c.loss)?;
         emit!(NoteWrittenOff { fingerprint: a.note.fingerprint, vessel_key: a.note.vessel_key, from_reserve: c.from_reserve, senior_loss: c.senior_loss, score_after: a.vessel.score });
         Ok(())
     }
@@ -2240,6 +2513,83 @@ pub mod hangjeok {
     }
 
     /// 열린 채권이 하나도 없는 공급업체가 자기 이름으로 쌓인 유보금을 돌려받는다.
+    // ───────────────────────── 7회차 P4 한도·멈춤·수익 ─────────────────────────
+
+    /// 쌍별 약정 한도(G-019). 관리자. 심사 단위는 공급업체–채무자 쌍이다(7.5절). 0이면 한도 없음. 쌍 기록이 아직 없으면
+    /// 만든다(관리자가 임대료를 낸다). 지금 나가 있는 원금보다 낮게 정해도 되고, 그러면 그 쌍의 새 선지급만 막힌다.
+    /// 채무자 그룹을 모르는 건들은 빈 그룹 키(0) 한 쌍으로 묶인다(`debtor_group`과 같다). 그 쌍에도 한도를 정할 수 있다
+    pub fn set_pair_limit(ctx: Context<SetPairLimit>, supplier: Pubkey, group_key: [u8; 32], limit: u64) -> Result<()> {
+        require!(ctx.accounts.admin.key() == ctx.accounts.config.admin, HjError::Unauthorized);
+        require!(supplier != Pubkey::default(), HjError::BadParams);
+        let pr = &mut ctx.accounts.pair;
+        if pr.supplier == Pubkey::default() {
+            pr.supplier = supplier;
+            pr.group_key = group_key;
+            pr.bump = ctx.bumps.pair;
+        }
+        pr.limit = limit;
+        emit!(PairLimitSet { supplier, group_key, limit });
+        Ok(())
+    }
+
+    /// 대형 채무자 표시(G-020). 관리자. rating_hash: 신용등급 확인 자료의 해시(대형이면 0이 아니어야 한다). 그룹 계정이 없으면
+    /// 만든다. 표시를 바꾸면 그 그룹의 나가 있는 원금이 대형 합으로 들어가거나 빠지고, 상위 캐시에서 빠지거나 들어간다
+    pub fn set_group_large(ctx: Context<SetGroupLarge>, group_key: [u8; 32], large: bool, rating_hash: [u8; 32]) -> Result<()> {
+        require!(ctx.accounts.admin.key() == ctx.accounts.config.admin, HjError::Unauthorized);
+        require!(!large || rating_hash != [0u8; 32], HjError::BadParams);
+        let g = &mut ctx.accounts.group;
+        if g.group_key != group_key || g.bump == 0 {
+            g.group_key = group_key;
+            g.bump = ctx.bumps.group;
+            refresh_group(g);
+        }
+        let cfg = &mut ctx.accounts.config;
+        if g.large != large {
+            cfg.large_outstanding = if large {
+                cfg.large_outstanding.checked_add(g.outstanding).ok_or(HjError::MathOverflow)?
+            } else {
+                cfg.large_outstanding.saturating_sub(g.outstanding)
+            };
+        }
+        g.large = large;
+        g.rating_hash = rating_hash;
+        top_touch(cfg, &group_key, g.outstanding, large);
+        emit!(GroupLargeSet { group_key, large, rating_hash });
+        Ok(())
+    }
+
+    /// 상위 캐시 다시 세기(G-020). 누구나. `remaining_accounts`에 나가 있는 원금이 있는 대형 아닌 그룹 계정을 모두 넣는다
+    /// (빠지면 `AccountMismatch`). 캐시가 밀려난 값 때문에 너무 보수적으로 막을 때 쓴다. 한 거래에 들어가는 계정 수가 한계다
+    pub fn recompute_top(ctx: Context<CheckStop>) -> Result<()> {
+        let groups = rebuild_top(&mut ctx.accounts.config, ctx.remaining_accounts)?;
+        emit!(TopRecomputed { groups, evicted_max: ctx.accounts.config.evicted_max });
+        Ok(())
+    }
+
+    /// 새 매입 멈춤 사유 검사(G-021). 누구나. 기준값을 넘은 사유의 비트를 켠다(끄지 않는다). 넘은 것이 없으면 `StopNotTriggered`.
+    /// 켜지면 `advance`가 `PurchasesStopped`로 막힌다. 상환·인출·연체 표시·상각은 그대로 된다
+    pub fn check_stop(ctx: Context<CheckStop>) -> Result<()> {
+        let now = Clock::get()?.unix_timestamp;
+        let cfg = &mut ctx.accounts.config;
+        let found = stop_reasons(cfg, now)?;
+        require!(found != 0, HjError::StopNotTriggered);
+        cfg.stop_flags |= found;
+        emit!(PurchasesStoppedEvent { found, flags: cfg.stop_flags, at: now });
+        Ok(())
+    }
+
+    /// 새 매입 멈춤 풀기(G-021). 관리자. 넘는 값이 다 없어진 뒤에만(`PurchasesStopped`). evidence_hash: 푼 근거 자료의 해시
+    pub fn clear_stop(ctx: Context<AdminOnly>, evidence_hash: [u8; 32]) -> Result<()> {
+        let now = Clock::get()?.unix_timestamp;
+        let cfg = &mut ctx.accounts.config;
+        require!(cfg.stop_flags != 0, HjError::StopNotTriggered);
+        require!(stop_reasons(cfg, now)? == 0, HjError::PurchasesStopped);
+        let prev_flags = cfg.stop_flags;
+        cfg.stop_flags = 0;
+        emit!(StopCleared { prev_flags, evidence_hash, at: now });
+        Ok(())
+    }
+
     // ───────────────────────── 7회차 P3 돈의 길 ─────────────────────────
 
     /// 되사기 대금(G-010). 업체(채권 주인)가 내고 관리자가 함께 서명한다(체인 밖 되사기 계약을 매입 금융회사가 확인했다는 뜻).
@@ -2510,13 +2860,13 @@ pub struct RegisterNote<'info> {
     #[account(mut, seeds = [SEED_CONFIG], bump = config.bump)]
     pub config: Box<Account<'info, Config>>,
     #[account(mut, seeds = [SEED_VESSEL, vessel.vkey.as_ref()], bump = vessel.bump)]
-    pub vessel: Account<'info, Vessel>,
+    pub vessel: Box<Account<'info, Vessel>>,
     #[account(seeds = [SEED_CALL, port_call.vkey.as_ref(), &port_call.arrival.to_le_bytes()], bump = port_call.bump)]
     pub port_call: Account<'info, PortCall>,
     #[account(init_if_needed, payer = supplier, space = 8 + SupplierReserve::INIT_SPACE, seeds = [SEED_SRES, supplier.key().as_ref()], bump)]
     pub supplier_reserve: Box<Account<'info, SupplierReserve>>,
     #[account(init, payer = supplier, space = 8 + Note::INIT_SPACE, seeds = [SEED_NOTE, fingerprint.as_ref()], bump)]
-    pub note: Account<'info, Note>,
+    pub note: Box<Account<'info, Note>>,
     /// 이 채권이 붙는 세관 적재허가 건. 첫 채권이 만들고, 같은 허가 건의 다른 줄은 여기에 더해진다.
     #[account(init_if_needed, payer = supplier, space = 8 + Permit::INIT_SPACE, seeds = [SEED_PERMIT, permit_key.as_ref()], bump)]
     pub permit: Box<Account<'info, Permit>>,
@@ -2579,9 +2929,9 @@ pub struct RecordPayment<'info> {
     #[account(seeds = [SEED_CONFIG], bump = config.bump)]
     pub config: Box<Account<'info, Config>>,
     #[account(mut, seeds = [SEED_VESSEL, note.vessel_key.as_ref()], bump = vessel.bump)]
-    pub vessel: Account<'info, Vessel>,
+    pub vessel: Box<Account<'info, Vessel>>,
     #[account(mut, seeds = [SEED_NOTE, note.fingerprint.as_ref()], bump = note.bump, has_one = supplier @ HjError::Unauthorized)]
-    pub note: Account<'info, Note>,
+    pub note: Box<Account<'info, Note>>,
     #[account(mut, seeds = [SEED_SRES, note.supplier.as_ref()], bump = supplier_reserve.bump)]
     pub supplier_reserve: Box<Account<'info, SupplierReserve>>,
     /// 이 채권의 공급업체–채무자 쌍 기록(채무자는 선지급 때와 같은 방식으로 정한다)
@@ -2809,6 +3159,42 @@ pub struct ReleaseSupplierReserve<'info> {
     #[account(mut, token::mint = mint, token::authority = supplier, token::token_program = token_program)]
     pub supplier_token: Box<InterfaceAccount<'info, TokenAccount>>,
     pub token_program: Interface<'info, TokenInterface>,
+}
+
+/// 대형 채무자 표시(G-020)
+#[derive(Accounts)]
+#[instruction(group_key: [u8; 32])]
+pub struct SetGroupLarge<'info> {
+    /// 관리자여야 한다(명령 안에서 검사). 그룹 계정이 없으면 만들고 임대료를 낸다
+    #[account(mut)]
+    pub admin: Signer<'info>,
+    #[account(mut, seeds = [SEED_CONFIG], bump = config.bump)]
+    pub config: Box<Account<'info, Config>>,
+    #[account(init_if_needed, payer = admin, space = 8 + Group::INIT_SPACE, seeds = [SEED_GROUP, group_key.as_ref()], bump)]
+    pub group: Box<Account<'info, Group>>,
+    pub system_program: Program<'info, System>,
+}
+
+/// 새 매입 멈춤 사유 검사(G-021). 누구나. 상위 캐시 다시 세기(G-020)도 같은 계정 묶음을 쓴다
+#[derive(Accounts)]
+pub struct CheckStop<'info> {
+    pub caller: Signer<'info>,
+    #[account(mut, seeds = [SEED_CONFIG], bump = config.bump)]
+    pub config: Box<Account<'info, Config>>,
+}
+
+/// 쌍별 약정 한도(G-019)
+#[derive(Accounts)]
+#[instruction(supplier: Pubkey, group_key: [u8; 32])]
+pub struct SetPairLimit<'info> {
+    /// 관리자여야 한다(명령 안에서 검사). 쌍 기록이 없으면 만들고 임대료를 낸다
+    #[account(mut)]
+    pub admin: Signer<'info>,
+    #[account(seeds = [SEED_CONFIG], bump = config.bump)]
+    pub config: Box<Account<'info, Config>>,
+    #[account(init_if_needed, payer = admin, space = 8 + PairRecord::INIT_SPACE, seeds = [SEED_PAIR, supplier.as_ref(), group_key.as_ref()], bump)]
+    pub pair: Box<Account<'info, PairRecord>>,
+    pub system_program: Program<'info, System>,
 }
 
 /// 되사기 대금(G-010): 업체와 관리자가 함께 서명한다

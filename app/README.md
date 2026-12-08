@@ -6,7 +6,7 @@
 ```
 app/
   shared/types.ts   서버–화면 계약
-  lib/              프로그램 클라이언트: 명령 50개, PDA, 계정 해독, 오류 표(errors.rs 에서 생성), 지문, 거래 보내기
+  lib/              프로그램 클라이언트: 명령 55개, PDA, 계정 해독, 오류 표(errors.rs 에서 생성), 지문, 거래 보내기
   server/           Node 22 + TypeScript(tsx). HTTP API, 검증기 관리, 체인 밖 저장소(node:sqlite), 파이썬 도구 호출
   web/              화면(React + Vite). VITE_API=http(서버) · mock(브라우저 안 모의)
   e2e/              화면 시험(Playwright 라이브러리 + node:test). `npm run e2e`
@@ -265,7 +265,7 @@ node e2e/run.mjs --keep     # 시험 뒤에도 서버를 띄워 둔다(Ctrl-C �
 
 ## 시험
 
-`npm test` 는 lib 단위 시험 105개(명령 계정 목록을 `lib.rs` 와, 오류 표를 `errors.rs` 와 맞춰 본다. 공용 등록부 클라이언트 포함. secp256r1 쪽은 5개)와 API 시험 55개를 돈다. API 시험은 시험 포트(18899)에 검증기를 띄우고 `.data/test-api` 를 쓰며 끝나면 검증기를 끈다.
+`npm test` 는 lib 단위 시험 115개(명령 계정 목록을 `lib.rs` 와, 오류 표를 `errors.rs` 와 맞춰 본다. 공용 등록부 클라이언트 포함. secp256r1 쪽은 5개)와 API 시험 55개를 돈다. API 시험은 시험 포트(18899)에 검증기를 띄우고 `.data/test-api` 를 쓰며 끝나면 검증기를 끈다.
 - `api.test.ts`(7): 흐름(허가서 → 송장 줄 → 인수증 → 심사 담당 두 사람 대조 → 매입 금융회사 선지급 → 은행 CSV 대조·반영 → 닫힘, 풀 현금 증가, 배·채무자 점수 540), 거절(대조 전 선지급 `NoEvidence`, 같은 줄 두 번 `AlreadyInUse`, 반영 기간 전 남의 연체 표시: 첫 호출은 연체 원금에만 넣고 상태는 `advanced`·`impaired`, 다시 부르면 `PostingLagNotOver`, 승인 전 투자자의 예치 `AccountFrozen`), 관리자 키와 운영자 자리 0 키의 분리, 보완 요청 왕복.
 - `bundles.test.ts`(7): 한 허가 건 두 줄을 선지급한 뒤 외상 장부(④ 미확인, 업체 은행 내역으로 맞추기, 역할), 영세율 목록·묶음, 연체 묶음, 일곱 질문 묶음(머리말, 대조 자리, 역할), 당사자 기록(`tools/export_party.py` 가 다시 셈, 고친 파일은 거절), 양도 통지서(쌍마다 한 장, 확정일자 빈칸), 입금 미배분(합이 다르면 `SumMismatch`, 같으면 두 송장 닫힘, 같은 송금 참조 다시 못 씀).
 - `gate1.test.ts`(6): 업체 장부 대조, 장부에서 양식 7, 제재 명단 확인, 합성 IMO, 시연 측정.

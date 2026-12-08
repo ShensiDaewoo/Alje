@@ -8,7 +8,7 @@ pub struct PortCallAttested { pub vessel_key: [u8; 32], pub arrival: i64, pub vo
 pub struct DepartureAttested { pub vessel_key: [u8; 32], pub arrival: i64, pub departure: i64, pub votes: u8 }
 /// 연체가 남아 있는 배가 다시 입항했다.
 #[event]
-pub struct ArrivalAlert { pub vessel_key: [u8; 32], pub arrival: i64, pub overdue_open: u32, pub outstanding: u64 }
+pub struct ArrivalAlert { pub vessel_key: [u8; 32], pub arrival: i64, pub overdue_open: u32, pub outstanding: u64, pub overdue_unconfirmed: u32 }
 #[event]
 pub struct NoteRegistered { pub fingerprint: [u8; 32], pub vessel_key: [u8; 32], pub supplier: Pubkey, pub face: u64, pub due_ts: i64 }
 #[event]
@@ -72,3 +72,27 @@ pub struct FeesWithdrawn { pub to: Pubkey, pub amount: u64 }
 /// 상각 뒤 회수(G-042). 부도 기록은 남는다
 #[event]
 pub struct WrittenOffRecovered { pub fingerprint: [u8; 32], pub amount: u64, pub to_senior: u64, pub to_junior: u64, pub to_reserve: u64, pub to_supplier: u64 }
+
+/// G-019 쌍별 약정 한도를 정했다
+#[event]
+pub struct PairLimitSet { pub supplier: Pubkey, pub group_key: [u8; 32], pub limit: u64 }
+
+/// G-021 새 매입 멈춤 비트를 켰다(누구나 `check_stop`). found: 이번에 넘은 사유, flags: 켜진 뒤 전체
+#[event]
+pub struct PurchasesStoppedEvent { pub found: u8, pub flags: u8, pub at: i64 }
+
+/// G-021 관리자가 멈춤을 풀었다(넘는 값이 없어진 뒤). evidence_hash: 푼 근거 자료의 해시
+#[event]
+pub struct StopCleared { pub prev_flags: u8, pub evidence_hash: [u8; 32], pub at: i64 }
+
+/// G-020 대형 채무자 표시를 바꿨다
+#[event]
+pub struct GroupLargeSet { pub group_key: [u8; 32], pub large: bool, pub rating_hash: [u8; 32] }
+
+/// G-020 상위 캐시를 다시 셌다(누구나 `recompute_top`). groups: 받은 그룹 계정 수
+#[event]
+pub struct TopRecomputed { pub groups: u8, pub evicted_max: u64 }
+
+/// G-024 선순위 수익을 적립 기간에 걸쳐 펴 넣기 시작했다. locked: 남은 잠김과 합친 새 잠김, until: 다 풀리는 시각
+#[event]
+pub struct IncomeLocked { pub added: u64, pub locked: u64, pub until: i64 }

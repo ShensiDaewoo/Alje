@@ -74,6 +74,13 @@ export const HINTS: Record<string, string> = {
   BuybackExceedsLoss: '되사기 대금은 그 채권에서 선순위·후순위가 진 손실 중 남은 몫까지만 받습니다. 금액을 줄이세요.',
   NothingToRecover: '되돌릴 손실이나 받을 돈이 남지 않았습니다.',
   FeeRecipientMismatch: '수수료는 설정에 정한 수령인의 계좌로만 보냅니다.',
+  PairCapExceeded: '이 공급업체와 돈 낼 회사 쌍에 나가 있는 원금이 약정 한도에 닿았습니다. 상환을 기다리거나 매입 금융회사가 한도를 다시 정해야 합니다.',
+  PairLimitNotSet: '이 공급업체와 돈 낼 회사 쌍의 약정 한도가 아직 없습니다. 매입 금융회사가 한도를 정해야 선지급합니다.',
+  PurchasesStopped: '새 매입이 멈춰 있습니다(연체율·감액률·회수 일수·새 등록·선순위 순자산 중 기준을 넘은 것이 있습니다). 넘는 값이 없어진 뒤 매입 금융회사가 풀어야 합니다.',
+  StopNotTriggered: '지금은 새 매입을 멈출 사유가 없습니다.',
+  LargeCapExceeded: '이 대형 채무자 한 곳에 나가 있는 원금이 대형 한도에 닿았습니다.',
+  LargeTotalExceeded: '대형 채무자 전체에 나가 있는 원금이 합계 한도에 닿았습니다.',
+  Top5Exceeded: '상위 5개 채무자 그룹 합계가 한도에 닿았습니다. 캐시가 너무 보수적이면 누구나 상위 캐시를 다시 셀 수 있습니다.',
 };
 export const GENERIC_HINT = '프로그램이 이 거래를 받지 않았습니다. 오류 이름과 로그를 확인하세요.';
 

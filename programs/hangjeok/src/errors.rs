@@ -143,4 +143,19 @@ pub enum HjError {
     NothingToRecover,
     #[msg("수수료를 받는 계좌의 주인이 설정의 수수료 수령인과 다릅니다")]
     FeeRecipientMismatch,
+    // ── 7회차 P4 한도·멈춤·수익 ──
+    #[msg("이 공급업체–채무자 쌍의 약정 한도를 넘습니다")]
+    PairCapExceeded,
+    #[msg("이 공급업체–채무자 쌍의 약정 한도가 정해지지 않아 선지급하지 않습니다")]
+    PairLimitNotSet,
+    #[msg("새 매입 멈춤 사유가 켜져 있거나 아직 넘는 값이 남아 있어 선지급하지 않습니다")]
+    PurchasesStopped,
+    #[msg("새 매입을 멈출 사유가 없습니다")]
+    StopNotTriggered,
+    #[msg("대형 채무자 한 곳의 한도를 넘습니다")]
+    LargeCapExceeded,
+    #[msg("대형 채무자 전체 합계 한도를 넘습니다")]
+    LargeTotalExceeded,
+    #[msg("상위 5개 채무자 그룹 합계 한도를 넘습니다")]
+    Top5Exceeded,
 }

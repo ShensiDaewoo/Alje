@@ -1,0 +1,41 @@
+항적 바이트코드 시험 기록(로컬 실행, CI는 네이티브 시험만 돌린다). 7회차 P4 G-045(배 기록 나누기) 판
+날짜: 2026-12-08T09:47:10Z
+소스: 이 기록을 넣은 커밋의 programs/
+도구: solana-cli 4.1.2 (src:182084b8; feat:c763ae0a, client:Agave) / cargo-build-sbf 4.1.0 / cargo 1.100.1 (3acc79c0c 2026-11-05)
+
+굽기: cargo build-sbf --manifest-path programs/hangjeok/Cargo.toml --sbf-out-dir target/deploy (CARGO_TARGET_DIR=작업 폴더의 target)
+결과: BUILD_EXIT=0, hangjeok.so 952104바이트, sha256 cacf731276f73c8e0d87fccd2a1fc7b9251990165fed8dd18844de3e2343badb
+
+시험: HANGJEOK_SBF=1 SBF_OUT_DIR=$PWD/target/deploy cargo test -p hangjeok --tests
+요약: 155개 통과, 0개 실패(순수 계산 16, 통합 139. 그중 ext_p4 1)
+아래는 시험 로그의 줄을 그대로 옮긴 것이다(빌드 경로만 지웠다).
+Running unittests src/lib.rs 
+test result: ok. 16 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+Running tests/debtor.rs 
+test result: ok. 13 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 4.82s
+Running tests/ext_p1.rs 
+test result: ok. 14 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 4.30s
+Running tests/ext_p2.rs 
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.64s
+Running tests/ext_p3.rs 
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.32s
+Running tests/ext_p4.rs 
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.03s
+Running tests/flow.rs 
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.78s
+Running tests/hardening.rs 
+test result: ok. 27 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 6.68s
+Running tests/history.rs 
+test result: ok. 13 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 4.09s
+Running tests/permit.rs 
+test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.62s
+Running tests/reject.rs 
+test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.09s
+Running tests/replay_busan.rs 
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.01s
+Running tests/rules.rs 
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.34s
+Running tests/shares.rs 
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.94s
+Running tests/structure.rs 
+test result: ok. 19 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 5.62s

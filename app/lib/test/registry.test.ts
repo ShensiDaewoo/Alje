@@ -56,9 +56,12 @@ test('등록부: 계정 해독', () => {
 test('입항 경보 이벤트: events.rs 배치로 해독', () => {
   const src = readFileSync(join(PROGRAMS, 'hangjeok', 'src', 'events.rs'), 'utf8');
   const ev = /pub struct ArrivalAlert \{([^}]*)\}/.exec(src)![1];
-  assert.deepEqual([...ev.matchAll(/pub (\w+):/g)].map((m) => m[1]), ['vessel_key', 'arrival', 'overdue_open', 'outstanding']);
-  const e = { vesselKey: Buffer.alloc(32, 3), arrival: 1_700_000_000n, overdueOpen: 2, outstanding: 6_000_000_000n };
+  assert.deepEqual([...ev.matchAll(/pub (\w+):/g)].map((m) => m[1]), ['vessel_key', 'arrival', 'overdue_open', 'outstanding', 'overdue_unconfirmed']);
+  const e = { vesselKey: Buffer.alloc(32, 3), arrival: 1_700_000_000n, overdueOpen: 2, outstanding: 6_000_000_000n, overdueUnconfirmed: 1 };
   const got = arrivalAlertsFromLogs(['Program log: x', encodeArrivalAlertLog(e), 'Program data: AAAA']);
   assert.equal(got.length, 1);
   assert.deepEqual(got[0], e);
+  // P4 전 판의 로그(60바이트)는 미확인 칸 없이 읽힌다
+  const old = arrivalAlertsFromLogs([encodeArrivalAlertLog({ ...e, overdueUnconfirmed: null })]);
+  assert.equal(old[0].overdueUnconfirmed, null);
 });

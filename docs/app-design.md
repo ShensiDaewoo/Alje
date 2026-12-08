@@ -24,7 +24,7 @@
 ```
 app/
   shared/types.ts     서버–화면 계약(이 문서 3절)
-  lib/                프로그램 클라이언트: 명령 50개 인코더, PDA, 계정 해독, 오류 69개 표(errors.rs에서 생성), 지문(HMAC) — flow.mjs에서 뽑아 정리
+  lib/                프로그램 클라이언트: 명령 55개 인코더, PDA, 계정 해독, 오류 76개 표(errors.rs에서 생성), 지문(HMAC) — flow.mjs에서 뽑아 정리
   server/             Node 22 + TypeScript(tsx로 실행). HTTP API, 검증기 관리, 체인 밖 저장소(node:sqlite), 파이썬 도구 호출
   web/                React + Vite + TypeScript. 역할별 화면
   e2e/                Playwright 라이브러리 + node:test. 로컬 검증기를 띄워 화면 시험 15개 묶음을 실제로 돈다
@@ -168,10 +168,10 @@ app/
 - 공용 등록부 시연은 `registry.so` 를 검증기에 함께 올릴 때만 돈다. 선지급과 연결 안 됨.
 - 실제 기록 한 줄은 체류 시간만 낸다. 날짜·선석·선명·대리점은 내보내지 않는다.
 - demo/reset 과 `demo/scene` 의 `fresh` 는 서버가 띄운 검증기일 때만 된다.
-- 클라이언트(`app/lib`)는 명령 50개(`write_down_worthless`와 7회차 추가 설정 명령 열다섯 포함)와 오류 69개, 공용 등록부 명령을 덮는다. 오류 표는 `errors.rs` 에서 만든다(`npm run gen`).
+- 클라이언트(`app/lib`)는 명령 55개(`write_down_worthless`와 7회차 추가 설정 명령 열다섯 포함)와 오류 76개, 공용 등록부 명령을 덮는다. 오류 표는 `errors.rs` 에서 만든다(`npm run gen`).
 - 체인 밖 기록(`records.ts`): 점수 이력, 고객확인·그룹 근거, 감액 종결 업체 동의, 등록 연체정보, 다섯 이름(은행 대조 줄에 "지급 대리인 확인"), 선장 이름 지우기, 서류 첫 열람, ⑥ 해시 대조, 채무자 여섯 경우, 수납 계좌 조회 동의, 송장 판본(체인 상태와 감사 줄에서 읽어 엮음), 측정 세 지표. 프로그램은 이 칸을 읽지 않는다. 회원 등록 때 합성 업체의 사업자등록번호 해시를 `id_hash` 로 넣는다.
 - 합성 자료(`HJ_SEED_HISTORY=1`) 끝에 합성선 S-07 재입항으로 입항 경보 한 건을 만든다(`seedAlert.ts`). 실제 배 V-01 에는 넣지 않는다.
-- 시험: lib 단위 105개, API 55개(실제 검증기. `api` 7, `bundles` 7, `gate1` 6, `records` 15, `s3-public` 4, `scene` 1, `signing` 5, `sources` 6, `ext-p1` 4: P1 둘, P2 하나, P3 하나).
+- 시험: lib 단위 115개, API 55개(실제 검증기. `api` 7, `bundles` 7, `gate1` 6, `records` 15, `s3-public` 4, `scene` 1, `signing` 5, `sources` 6, `ext-p1` 4: P1 둘, P2 하나, P3 하나).
 - 지갑 서명 모드(`server/src/walletTx.ts`, `walletScope.ts`): 지갑 모드 요청은 AsyncLocalStorage 로 고른 역할의 서명자를 지갑 자리로 바꾸고, `Chain.send` 가 거래를 보내는 대신 수수료 키로 먼저 서명한 거래를 202 로 돌려준다. 기존 명령 코드(`ops.ts`)는 그대로다. `/api/tx/submit` 은 메시지가 같은지 보고(`TxMismatch`) 지갑 서명만 옮겨 붙인다.
 - 선장 패스키(`server/src/passkey.ts`): 등록·인수 확인을 `@simplewebauthn/server` 로 검증, 도전값 한 번 쓰기, 같은 확인 응답 거절. 사전 컴파일 명령은 `lib/src/secp256r1.ts`.
 - 남은 것: 실제 지갑 앱으로 시험하기, 패스키 서명의 프로그램 검증(설계).
