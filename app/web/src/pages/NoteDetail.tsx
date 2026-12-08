@@ -15,6 +15,7 @@ import { readFileForUpload } from '../lib/files';
 import { chainTime, pct, relDays, short, usd } from '../lib/format';
 import { useChainNow, useData, useSession } from '../lib/session';
 import { PasskeyReceiptPanel } from './captain/ReceiptPasskey';
+import { RealOnchain } from '../components/RealOnchain';
 
 export const EVIDENCE_LABEL = ['증빙 없음(대조 전)', '서류 대조(두 사람)', '선장 서명'];
 export const RECIPIENT_LABEL = { buyer: '발주 법인', owner: '선장 및 선주', charterer: '용선자, 관리회사' } as const;
@@ -104,6 +105,8 @@ export function NoteDetailPage({ fp }: { fp: string }) {
         <Sec title="가능한 업무" meta={`${role?.label ?? '역할'} 기준`} />
         <div className="card nd-acts"><ActionBar note={n} /></div>
       </section>
+
+      <RealOnchain n={n} />
 
       <Sec title="채권 및 증빙 상세" meta="합성 데이터" />
       <Ledger cols={5}>

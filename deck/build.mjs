@@ -1,5 +1,5 @@
 // 프로젝트 소개서(PDF, 발표 장표 형태)를 굽는다.
-//   node deck/build.mjs            → deck/항적_소개서.pdf
+//   node deck/build.mjs            → deck/알제_소개서.pdf
 //   node deck/build.mjs --png      → 장마다 deck/.preview-NN.png 도 만든다
 // 팀 이름과 링크는 deck/config.json에 적으면 표지와 마지막 장에 들어간다(없으면 그 줄을 비운다).
 //   { "team": "팀 이름", "links": { "repo": "", "demo": "", "pitch": "", "live": "" } }
@@ -13,7 +13,7 @@ import { createRequire } from 'node:module';
 const DIR = dirname(fileURLToPath(import.meta.url));
 const require = createRequire(import.meta.url);
 const { chromium } = require('playwright');
-const W = 1600, H = 900, FOOT = 64;
+const W = 1600, H = 900, FOOT = 84;
 
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 const cfg = existsSync(join(DIR, 'config.json')) ? JSON.parse(readFileSync(join(DIR, 'config.json'), 'utf8')) : {};
@@ -25,7 +25,7 @@ const fmt = (n) => n.toLocaleString('en-US');
 // 체류 시간 분포: 4시간 칸, 중앙값 선, 24시간 안의 칸은 진하게
 function stayChart() {
   const d = JSON.parse(readFileSync(join(DIR, 'data/stay_hist.json'), 'utf8'));
-  const cw = 1408, ch = 420, padL = 64, padB = 44, padT = 56;
+  const cw = 1350, ch = 420, padL = 96, padB = 44, padT = 56;
   const plotW = cw - padL, plotH = ch - padB - padT;
   const yMax = 3500, n = d.bins.length, gap = 4, bw = plotW / n - gap;
   const x = (h) => padL + (h / d.top) * plotW;
@@ -60,21 +60,22 @@ function lossChart() {
     ['대형 채무자 2곳(20%)', 4.8],
     ['대형 채무자 3곳(30%)', 7.2],
   ];
-  const cw = 1408, rowH = 76, top = 60, labW = 520, max = 8, plotW = cw - labW - 300;
+  const cw = 1350, rowH = 72, top = 56, labW = 520, max = 8, plotW = cw - labW - 300;
   const ch = top + rows.length * rowH + 8;
   const x = (v) => labW + (v / max) * plotW;
   const won = (v) => (v < 1 ? `${Math.round(v * 10000).toLocaleString('en-US')}만 원` : `${v}억 원`);
   let s = `<svg class="chart" viewBox="0 0 ${cw} ${ch}" role="img" aria-label="전액 미지급 경우별 잃은 선지급 원금과 손실을 지는 순서">`;
+  s += `<defs><pattern id="hatch" width="10" height="10" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="10" stroke="var(--ink)" stroke-width="3"/></pattern></defs>`;
   s += `<line x1="${x(6)}" x2="${x(6)}" y1="${top - 34}" y2="${ch}" stroke="var(--ink)" stroke-width="1.5" stroke-dasharray="4 5"/>`;
-  s += `<text x="${x(6) - 12}" y="${top - 16}" text-anchor="end" class="ax">여기까지 후순위 6억 원이 집니다</text>`;
-  s += `<text x="${x(6) + 12}" y="${top - 16}" class="ax acc-t">넘친 몫은 선순위</text>`;
+  s += `<text x="${x(6) - 12}" y="${top - 16}" text-anchor="end" class="lbl" style="font-size:20px;fill:var(--muted)">여기까지 후순위 6억 원이 집니다</text>`;
+  s += `<text x="${x(6) + 12}" y="${top - 16}" class="lbl acc-t" style="font-size:20px">넘친 몫은 선순위</text>`;
   rows.forEach(([label, v], i) => {
     const cy = top + i * rowH + rowH / 2;
     const last = i === rows.length - 1;
     s += `<text x="0" y="${cy + 8}" class="row${last ? ' b' : ''}">${label}</text>`;
     const jr = Math.min(v, 6);
     s += `<rect x="${labW}" y="${cy - 19}" width="${x(jr) - labW}" height="38" fill="var(--fill)"/>`;
-    if (v > 6) s += `<rect x="${x(6)}" y="${cy - 19}" width="${x(v) - x(6)}" height="38" fill="var(--accent)"/>`;
+    if (v > 6) s += `<rect x="${x(6)}" y="${cy - 19}" width="${x(v) - x(6)}" height="38" fill="url(#hatch)" stroke="var(--ink)" stroke-width="1.5"/>`;
     s += `<rect x="${x(v) + 8}" y="${cy - 20}" width="${last ? 290 : 150}" height="40" fill="var(--paper)"/>`;
     s += `<text x="${x(v) + 16}" y="${cy + 8}" class="row b${last ? ' acc-t' : ''}">${won(v)}${last ? ', 선순위 1.2억 원' : ''}</text>`;
     if (!last) s += `<line x1="0" x2="${cw}" y1="${cy + rowH / 2}" y2="${cy + rowH / 2}" stroke="var(--rule)"/>`;
@@ -85,11 +86,15 @@ function lossChart() {
 let html = readFileSync(join(DIR, 'deck.html'), 'utf8');
 html = html.replace('<!--TEAM-->', cfg.team ? `, 팀 <b>${esc(cfg.team)}</b>` : '');
 html = html.replace('<!--LINKS-->', links.length ? `<table class="links"><tbody>${links.join('')}</tbody></table>` : '');
-html = html.replace(/<div class="pg"><span>항적 航跡<\/span><span>(\d+)<\/span><\/div>/g, (_, k) => {
-  const n = Number(k), total = 12;
-  const ticks = Array.from({ length: total - 1 }, (_, i) => `<i class="${i + 2 <= n ? 'on' : ''}${i + 2 === n ? ' here' : ''}"></i>`).join('');
-  return `<div class="pg"><span>항적 航跡</span><span class="track">${ticks}<span class="no"><b>${n}</b> / ${total}</span></span></div>`;
-});
+// 장마다 도면 표제란: 이름, 장 제목, 자료 구분, 장 번호
+{
+  let k = 0;
+  const total = (html.match(/<section class="s/g) || []).length;
+  html = html.replace(/<section class="s([^"]*)" data-sheet="([^"]*)" data-kind="([^"]*)">/g, (m, cls, title, kind) => {
+    k += 1;
+    return `${m}\n  <div class="tb"><span>알제 <span class="en">ALJE</span></span><span>${esc(title)}</span><span>${esc(kind)}</span><span class="no">${String(k).padStart(2, '0')} / ${String(total).padStart(2, '0')}</span></div>`;
+  });
+}
 html = html.replace('<!--CHART:stay-->', stayChart());
 html = html.replace('<!--CHART:loss-->', lossChart());
 
@@ -102,16 +107,16 @@ try {
   await page.evaluate(() => document.fonts.ready);
   const over = await page.evaluate(([H, FOOT]) => [...document.querySelectorAll('section.s')].map((s, i) => {
     const r = s.getBoundingClientRect();
-    const els = [...s.querySelectorAll('*')].filter((e) => !e.closest('.pg, .grid'));
+    const els = [...s.querySelectorAll('*')].filter((e) => !e.closest('.tb'));
     const bottom = Math.max(...els.map((e) => e.getBoundingClientRect().bottom));
     const right = Math.max(...els.map((e) => e.getBoundingClientRect().right));
     const out = [];
     if (bottom > r.top + H - FOOT) out.push(`장 ${i + 1}: 아래로 ${Math.round(bottom - (r.top + H - FOOT))}px 넘침`);
-    if (right > r.left + r.width - 64) out.push(`장 ${i + 1}: 오른쪽으로 ${Math.round(right - (r.left + r.width - 64))}px 넘침`);
+    if (right > r.left + r.width - 40) out.push(`장 ${i + 1}: 오른쪽으로 ${Math.round(right - (r.left + r.width - 40))}px 넘침`);
     return out.join('\n') || null;
   }).filter(Boolean), [H, FOOT]);
   if (over.length) { console.error(over.join('\n')); process.exitCode = 1; }
-  const out = join(DIR, '항적_소개서.pdf');
+  const out = join(DIR, '알제_소개서.pdf');
   await page.pdf({ path: out, width: `${W}px`, height: `${H}px`, printBackground: true, margin: { top: 0, right: 0, bottom: 0, left: 0 } });
   const n = await page.locator('section.s').count();
   if (process.argv.includes('--png')) {
@@ -120,5 +125,5 @@ try {
   console.log(`${out} (${n}장)`);
 } finally {
   await browser.close();
-  unlinkSync(tmp);
+  if (!process.argv.includes('--keep')) unlinkSync(tmp);
 }

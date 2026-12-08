@@ -9,6 +9,7 @@ import { useData } from '../../lib/session';
 import { RealRecordCard } from './VesselPage';
 import { CaseFilter, useDebtorCases } from '../../components/Records';
 import { DEBTOR_CASES } from '@shared/records';
+import { PortNotesSummary } from '../../components/RealOnchain';
 
 /** 누구나 보는 화면: 풀 상태, 배와 채무자의 결제 이력 */
 const lastBerth = (v: { calls?: { arrival: number; publicRecord?: { berth?: string } }[] }) => {
@@ -20,6 +21,7 @@ export function PublicOverview() {
   const { data: pool, error } = useData((a) => a.pool());
   const { data: vessels } = useData((a) => a.vessels());
   const { data: debtors } = useData((a) => a.debtors());
+  const { data: notes } = useData((a) => a.notes());
   const [by, setBy] = useState<'vessel' | 'debtor'>('vessel');
   const [full, setFull] = useState(false);
   const [q, setQ] = useState('');
@@ -36,6 +38,7 @@ export function PublicOverview() {
       <Sec title={<><span className="m-only">{full ? '공개 조회' : '조회 대상'}</span><span className="web-only">{full ? '결제 이력 기준' : '결제 이력 조회'}</span></>} meta={full ? '합성 데이터' : <><span className="m-only">합성 데이터</span><button type="button" className="btn secondary pub-full web-only" aria-expanded="false" onClick={() => setFull(true)}>금융, 조회 상세 ›</button></>} />
       <p className={`sec-lead${full ? '' : ' pub-lead-brief'}`}><span className="m-only">선박과 채무자의 결제 이력을 확인하세요.</span><span className="web-only">선박 점수는 기록용, 채무자 점수는 선지급 비율 산정용</span></p>
       <ErrorBox error={error} />
+      <PortNotesSummary notes={notes} calls={(vessels ?? []).reduce((t, v) => t + v.callsConfirmed, 0)} pool={pool} />
       <label className="searchbox pub-search"><Icon name="search" size={22} stroke={2.2} /><span className="sr-only">선박이나 회사 이름으로 찾기</span>
         <input type="search" placeholder="선박 이름, 회사 이름 검색" aria-label="선박이나 회사 이름으로 찾기" value={q} onChange={(e) => setQ(e.target.value)} data-testid="pub-search" />
       </label>

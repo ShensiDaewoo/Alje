@@ -1,4 +1,4 @@
-# 항적 앱 설계 (2026-12-03, 상태는 2026-12-07)
+# 알제 앱 설계 (2026-12-03, 상태는 2026-12-07)
 
 `web/index.html`은 실행 기록을 재생하는 한 장짜리 시연 화면이다. 이 앱은 그 위에 실제로 쓰는 앱을 만든다.
 역할마다 화면이 있고, 같은 솔라나 프로그램(`programs/hangjeok`)에 실제 거래를 보낸다. 체인 밖 서류와 은행 내역은 앱 서버의 저장소에 둔다.
@@ -101,7 +101,7 @@ app/
 | GET | /api/metrics/supplier · /api/metrics/summary | 업체·심사 담당·매입 금융회사 | 시연 측정 모음 |
 | GET | /api/public/real-record | 누구나 | 실제 기록 한 줄(시연선 V-01, 체류 시간만) |
 | GET | /api/registry | 누구나 | 공용 등록부(설계 시연) 상태 |
-| POST | /api/registry/claim · /release | 누구나(합성 금융회사 키) | 등록부 잡기·놓기. 항적의 선지급과 이어져 있지 않다 |
+| POST | /api/registry/claim · /release | 누구나(합성 금융회사 키) | 등록부 잡기·놓기. 알제의 선지급과 이어져 있지 않다 |
 | GET | /api/records/score-history · /records/vessel/:key | 누구나 | 점수 이력(거래 뒤 바뀐 때만 남긴 체인 밖 기록), 배의 당사자(신고 대리점·선주·계약 채무자)와 기항 줄의 출처·기준 시각·식별자·못 맞춘 까닭 |
 | GET·POST | /api/records/kyc · /records/debtor/:key · /records/group-basis/:key | 매입 금융회사 쪽(공개는 날짜만) | 채무자 고객확인(채무자당 한 번)과 그룹 근거. 체인 밖, 막지 않고 표시만 |
 | GET·POST | /api/records/consent/:fp · /records/credit/:fp · /records/parties/:fp | 그 채권의 업체·매입 금융회사 쪽 | 감액 종결 업체 동의(없으면 화면이 단추를 막음), 등록 연체정보 기록(만기 뒤 90일), 다섯 이름 |

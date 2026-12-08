@@ -1270,3 +1270,22 @@ dl.kv dd.kv-wide { grid-column: 1 / -1; text-align: left; padding-top: 4px; }
 .wallet-off { max-width: 672px; }
 .wallet-off .sub { margin: 4px 0 18px; }
 .nd-meta.nd-debtor .kv-item { white-space: normal; }
+
+/* 실물과 온체인 기록(채권 상세), 부산항 납품 채권(공개 조회) */
+.roc-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px 40px; }
+.roc-grid h3 { font-size: var(--fs-sub); font-weight: 700; color: var(--ink); margin: 0 0 4px; }
+.roc-note { margin: 14px 0 0; padding-top: 14px; border-top: 1px solid var(--line); font-size: var(--fs-sub); line-height: 1.6; color: var(--sub); }
+.pns { padding: 18px 22px 16px; margin: 0 0 22px; }
+.pns-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+.pns-head h2 { font-size: var(--fs-h3); font-weight: 800; color: var(--ink); margin: 0; }
+.pns-meta { font-size: var(--fs-sub); color: var(--sub); white-space: nowrap; }
+.pns-figs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px 24px; margin: 12px 0 0; }
+.pns-figs dt { font-size: var(--fs-body); color: var(--sub); }
+.pns-figs dd { margin: 2px 0 0; font-size: var(--fs-h2); font-weight: 800; color: var(--ink); letter-spacing: -0.02em; white-space: nowrap; }
+.pns-note { margin: 12px 0 0; font-size: var(--fs-body); line-height: 1.6; color: var(--sub); }
+@media (max-width: 860px) {
+  .roc-grid { grid-template-columns: minmax(0, 1fr); gap: 18px; }
+  .pns { padding: 16px 16px 14px; margin: 0 0 16px; }
+  .pns-figs { gap: 10px 12px; }
+  .pns-figs dd { font-size: var(--fs-h3); }
+}
