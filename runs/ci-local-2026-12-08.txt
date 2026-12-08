@@ -1,0 +1,64 @@
+# ci_local 2026-12-08 05:15:05 +0000  HJ_PORT_BASE=41000  묶음: program checks app app-chain
+# git e92d2f8
+통과  72초  프로그램 시험(네이티브)
+통과  81초  공용 등록부 시험
+통과  0초  도구 시험
+통과  3초  공개 원천 도구 시험
+통과  461초  모의실험 재현(결과 파일이 그대로)
+통과  0초  사업성 숫자
+통과  1초  문서와 코드 대조
+통과  0초  재생 화면 다시 굽기
+통과  1초  오류 표 생성
+통과  11초  형 검사(lib·server)
+통과  14초  형 검사(화면)
+통과  7초  lib 단위 시험
+통과  1초  프로그램 굽기(SBPF v3)
+실패  283초  API 시험(로컬 검증기)
+        - 'advanced'
+        
+            at TestContext.<anonymous> (/home/user/hangjeok/.claude/worktrees/agent-afc7167d6a45e54a6/app/server/test/api.test.ts:258:12)
+            at process.processTicksAndRejections (node:internal/process/task_queues:103:5)
+            at async Test.run (node:internal/test_runner/test:1054:7)
+            at async Test.processPendingSubtests (node:internal/test_runner/test:744:7) {
+          generatedMessage: true,
+          code: 'ERR_ASSERTION',
+          actual: 'overdue',
+          expected: 'advanced',
+          operator: 'strictEqual',
+          diff: 'simple'
+        }
+      npm error Lifecycle script `test` failed with error:
+      npm error code 1
+      npm error path /home/user/hangjeok/.claude/worktrees/agent-afc7167d6a45e54a6/app/server
+      npm error workspace @hangjeok/server@0.1.0
+      npm error location /home/user/hangjeok/.claude/worktrees/agent-afc7167d6a45e54a6/app/server
+      npm error command failed
+      npm error command sh -c node --import tsx --test --test-concurrency=1 --test-reporter=spec test/*.test.ts
+실패  285초  화면 e2e
+           438ms  합성 예시로 맞춰 보기
+           275ms  장부에서 양식 7 초안 내려받기
+           267ms  앱에 올린 채권으로 채우기
+           286ms  배 제재 명단 확인(명단 해시)
+            86ms  대시보드에 내려받기가 세어짐
+      91 공개 원천과 경보 (7.7s)
+          1887ms  운영자: 입항 확인 화면과 가져오기 칸
+          1337ms  운영자: 합성 예시 가져오기 → 후보가 둘(스크립트는 하나로 정하지 않음)
+           682ms  운영자: 실제 줄(V-01)은 체류 시간만 보인다
+           146ms  운영자: 실제 줄의 출처(키가 없으면 파일 갱신)와 마지막 갱신 시각
+           916ms  운영자: 합성선과 호출부호가 같은 실제 줄은 받지 않는다
+           568ms  매입 금융회사: 경보 화면(채무자 단위, 합성 선석 표)
+           105ms  심사 담당: 채무자 경보는 금융회사 화면에만
+          2088ms  합성 예시 대조 → 입항 경보
+      ── 합계 ──
+        준비(화면 만들기·검증기·합성 자료)  60.8s
+        시험                                223.2s
+        전체                                284.0s
+      [e2e 284s] 실패. 실패한 화면: /home/user/hangjeok/.claude/worktrees/agent-afc7167d6a45e54a6/app/.data/e2e-out/fail, 서버 기록: /home/user/hangjeok/.claude/worktrees/agent-afc7167d6a45e54a6/app/.data/e2e-out/server.log
+      [e2e 284s] 서버와 검증기를 끈다
+통과  68초  모의 모드 빌드와 둘러보기
+통과  1초  재생 화면 열어 보기
+# 실패한 단계가 있다
+# 05:15 실행 때 다른 작업들의 검증기·e2e가 함께 돌아 부하 평균 24~28(4코어)이었다. 실패 둘은 압축 시간 시험이 늦어진 것이다.
+# 다시 돌림(05:36~05:41, 부하 13~24): 화면 e2e 21 심사 → 통과. API 시험 → "거절: 반영 기간 전 남의 연체 표시"(api.test.ts) 다시 실패,
+#   나머지 통과. 같은 시험이 04:44 실행(API 시험 통과 251초)에서는 통과했다. 이 가지는 그 시험과 연체·반영 기간 코드를 바꾸지 않았다.
+# 04:44 실행: 시연 장면(11) e2e가 같은 까닭(BadPaidOn, 화면이 셈한 체인 시각이 앞섬)으로 한 번 실패했고 혼자 다시 돌려 통과했다.

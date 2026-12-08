@@ -1,4 +1,4 @@
-# 사용: python3 tools/reconcile.py --permits 허가.csv --invoices 송장.csv --bank 입금.csv [--aliases 별칭.csv] [--bank-charge 금액] --asof YYYY-MM-DD [--csv 결과.csv]
+# 사용: python3 tools/reconcile.py --permits 허가.csv --invoices 송장.csv --bank 입금.csv [--aliases 별칭.csv] [--bank-charge 금액] --asof YYYY-MM-DD [--csv 결과.csv] [--json 결과.json]
 """공급업체의 수금 대조(관문 1, 금융 없음). 적재허가서의 줄, 송장, 은행 입금 내역을 서로 맞춰 본다.
 
   python3 tools/reconcile.py --permits tools/samples/reconcile_permits.csv --invoices tools/samples/reconcile_invoices.csv \\
@@ -276,10 +276,20 @@ def write_csv(res, path):
                         paid_text(r), fmt(r["rem"]), " / ".join(r["reasons"])])
 
 
+def write_json(res, path):
+    """송장별 결과를 JSON으로 쓴다(tools/own_alerts.py 가 읽는다). 배 칸은 허가 줄 파일의 vessel 이다."""
+    import json
+    rows = [dict(invoice_no=r["no"], permit_no=r["permit"], line_no=r["line"], debtor=r["debtor"], vessel=((r.get("p") or {}).get("vessel") or "").strip(),
+                 amount=fmt(r["amount"]), due_on=str(r["due"]), status=r["status"], remaining=fmt(r["rem"])) for r in res["rows"]]
+    with open(path, "w", encoding="utf-8") as f:
+        json.dump(dict(asof=str(res["asof"]), rows=rows), f, ensure_ascii=False, indent=1)
+
+
 if __name__ == "__main__":
     ap = argparse.ArgumentParser(description="허가 줄·송장·은행 입금 대조(관문 1)")
     ap.add_argument("--permits", required=True); ap.add_argument("--invoices", required=True); ap.add_argument("--bank", required=True)
     ap.add_argument("--aliases"); ap.add_argument("--asof", required=True, help="기준일(YYYY-MM-DD)"); ap.add_argument("--csv", help="송장별 결과를 CSV로도 쓴다")
+    ap.add_argument("--json", help="송장별 결과를 JSON으로도 쓴다(배 칸 포함, tools/own_alerts.py 입력)")
     ap.add_argument("--bank-charge", default="0",
                     help="은행 수수료로 볼 부족분 상한(통화 단위, 기본 0). 실제 허용폭은 이것과 남은 금액의 0.5%% 중 작은 쪽이고, 맞춘 송장은 사람이 확인한다")
     a = ap.parse_args()
@@ -290,4 +300,6 @@ if __name__ == "__main__":
     print(render(res))
     if a.csv:
         write_csv(res, a.csv)
+    if a.json:
+        write_json(res, a.json)
     sys.exit(0)

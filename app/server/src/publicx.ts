@@ -12,6 +12,7 @@ import { fail, type Ctx } from './ctx.ts';
 import type { RoleId } from './keys.ts';
 import { HEX64, run } from './ops.ts';
 import { money, navFull } from './views.ts';
+import { assertNotRealVessel } from './sources.ts';
 
 const kindOf = (ctx: Ctx, role: RoleId) => ctx.role(role).kind;
 /** 운영자는 입항 기록 대조 자리(0)의 키로 서명한다(ops.ts 와 같은 규칙) */
@@ -52,6 +53,7 @@ export async function addPublicCall(ctx: Ctx, role: RoleId, key: string, body: P
   const vkey = vkeyOf(ctx, key);
   const row = ctx.store.vessel(vkey);
   if (!row) fail(404, 'VesselNotFound', '그런 배가 없습니다.');
+  assertNotRealVessel(ctx, vkey); // 실제 공개 기록으로 들어온 배에는 합성 줄을 넣지 않는다(RealVesselSynthetic)
   const s = await ctx.chain.snapshot(0);
   const now = s.now;
   const pub = ctx.store.publicCalls(vkey);

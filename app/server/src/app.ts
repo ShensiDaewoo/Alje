@@ -24,6 +24,7 @@ import { registerBundles } from './bundles.ts';
 import { WalletTx, walletRoutes } from './walletTx.ts';
 import { passkeyRoutes } from './passkey.ts';
 import { registerRecordRoutes } from './records.ts';
+import { registerSources } from './sources.ts';
 
 type Req = { method: string; path: string; params: Record<string, string>; query: URLSearchParams; body: any; role: RoleId; raw: IncomingMessage; res: ServerResponse };
 type Out = { status?: number; json?: unknown; text?: string; contentType?: string; headers?: Record<string, string>; handled?: boolean };
@@ -188,6 +189,7 @@ export function createApp(cfg: AppConfig, opts: { log?: Log; seed?: boolean; ser
 
   const resolveVessel = (k: string) => ctx.store.vesselByAny(k)?.key ?? k;
   registerRecordRoutes(route, ctx); // 점수 이력·고객확인·감액 동의·등록 연체정보·배의 당사자(체인 밖, server/src/records.ts)
+  registerSources(route, ctx, notSeeding); // 공개 원천 대역과 경보(체인 밖, server/src/sources.ts)
   gate1Routes(ctx, route); // 관문 1 업체 도구·제재 대조·시연 측정(체인 밖, server/src/gate1.ts)
   registerBundles(route, ctx, { notSeeding, tx }); // 체인 밖 묶음과 장부(server/src/bundles.ts)
   const wallet = new WalletTx(ctx);

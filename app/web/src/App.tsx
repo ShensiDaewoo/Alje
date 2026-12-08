@@ -29,6 +29,7 @@ import { Notices } from './pages/operator/Notices';
 import { Unallocated } from './pages/operator/Unallocated';
 import { WalletPage } from './pages/wallet/WalletPage';
 import { ReceiptPasskeyPage } from './pages/captain/ReceiptPasskey';
+import { FinancierAlerts } from './pages/financier/Alerts';
 
 function Home() {
   const { role, roleId } = useSession();
@@ -62,6 +63,7 @@ export function App() {
             <Route path="/o/measure" component={MeasurePage} />
             <Route path="/o/notices" component={Notices} />
             <Route path="/o/unallocated" component={Unallocated} />
+            <Route path="/o/alerts" component={FinancierAlerts} />
             <Route path="/i" component={PoolPage} />
             <Route path="/p" component={PublicOverview} />
             <Route path="/p/vessels/:key">{(p) => <VesselPage vkey={p.key} />}</Route>

@@ -2,6 +2,7 @@
 // 매출 장부와 은행 입금 내역을 tools/reconcile.py 로 맞춰 보고 입금됨/입금 대기/만기 지남을 보인다.
 // 체인에 보내지 않고 점수에 들어가지 않는다. 여기서 양식 7 초안도 내려받는다(tools/form7.py).
 import { useState } from 'react';
+import { OwnAlerts } from './OwnAlerts';
 import { RoleHint } from '../../components/Shell';
 import { ErrorBox, Panel, Spinner, Tag } from '../../components/ui';
 import {
@@ -123,6 +124,7 @@ export function SupplierLedger() {
       </Panel>
 
       {res && <LedgerResultView res={res} onDl={dl} />}
+      {res && <OwnAlerts inp={inp} />}
       <ScreenPanel />
       <MyRecords pubkey={role?.pubkey ?? undefined} label={role?.label} load={async (pk) => {
         const notes = await api.notes({ supplier: pk });

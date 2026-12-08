@@ -53,6 +53,7 @@ export function navFor(kind: RoleKind | undefined): NavItem[] {
         { href: '/o', label: '선지급', icon: 'advance' }, { href: '/o/bank', label: '은행 내역 대조', icon: 'bank' },
         { href: '/o/notes', label: '채권 관리', icon: 'list' },
         { href: '/o/unallocated', label: '입금 미배분', icon: 'bank' }, { href: '/o/notices', label: '양도 통지서', icon: 'file' },
+        { href: '/o/alerts', label: '경보(체인 밖)', icon: 'eye' },
         { href: '/o/members', label: '회원·투자자', icon: 'users' }, { href: '/o/settings', label: '설정·멈춤', icon: 'gear' }, { href: '/o/measure', label: '시연 측정', icon: 'pool' }, pub,
       ];
     case 'operator':

@@ -19,8 +19,9 @@
 //    docs/app-design.md는 docs/라 원래대로 다 본다)와 2번을 본다. 앱 화면 문구(app/web/src, 화면에 나가는 서버 문구 app/server/src)는
 //    2번만 본다. 여기에 더해 앱·데모 화면에서 쓰지 않는 말(UI_BANNED, 부록_하지않는말에서 기계로 볼 수 있는 것)을
 //    app/README.md, docs/app-design.md, 앱 화면 코드, web/template.html에서 본다. 같은 줄이 "설계"라고 밝히면 넘어가는 규칙이 있다.
-// 5. 사업성 숫자: sim/unit_economics.py가 만든 sim/results/unit_economics.json의 글이 기획서 사본(docs/plan.md)의 그 절에
-//    그대로 있어야 한다(기획서의 손 계산을 스크립트가 다시 셈한 값). JSON이 낡았는지는 CI가 스크립트를 다시 돌려 git diff로 본다.
+// 5. 사업성·모의 숫자: 스크립트가 만든 JSON(sim/results/unit_economics.json, pilot_v6_firstyear.json, stop_triggers.json)의 글이
+//    기획서 사본(docs/plan.md)의 그 절에 그대로 있어야 한다(기획서의 숫자를 스크립트가 다시 셈한 값). JSON이 낡았는지는 CI가
+//    스크립트를 다시 돌려 git diff로 본다.
 // 미룬 것: DEFER에 적은 파일·규칙의 어긋남은 목록에 찍되 실패로 세지 않는다(이 검사를 고치는 쪽이 손댈 수 없는
 //       문서를 다른 작업이 고칠 때까지만 둔다). 그 어긋남이 없어지면 "지울 것"으로 알린다.
 // 건너뛰기: 근거 있는 비교 언급(예: "선장 서명 85%면 연 19.8%")은 같은 줄에 <!-- check:skip -->를 단다(코드에서는 // check:skip, # check:skip).
@@ -40,8 +41,8 @@ const testFiles = readdirSync(join(ROOT, prog, 'tests')).filter((f) => f.endsWit
 const integration = testFiles.reduce((n, f) => n + (read(`${prog}/tests/${f}`).match(/#\[tokio::test\]/g) ?? []).length, 0);
 const programTests = unitTests + integration;
 const attack = ['hardening.rs', 'structure.rs'].reduce((n, f) => n + (read(`${prog}/tests/${f}`).match(/#\[tokio::test\]/g) ?? []).length, 0);
-// 도구 시험: tools/test_tools.py(지문·제재·양식 7·대조 등)와 tools/test_bundles.py(체인 밖 묶음 도구)
-const toolTests = ['tools/test_tools.py', 'tools/test_bundles.py'].reduce((n, f) => n + (read(f).match(/def test_/g) ?? []).length, 0);
+// 도구 시험: tools/test_tools.py(지문·제재·양식 7·대조 등), tools/test_bundles.py(체인 밖 묶음 도구), tools/test_sources.py(공개 원천 대역·경보·PORT-MIS 실시간 어댑터)
+const toolTests = ['tools/test_tools.py', 'tools/test_bundles.py', 'tools/test_sources.py'].filter((f) => existsSync(join(ROOT, f))).reduce((n, f) => n + (read(f).match(/def test_/g) ?? []).length, 0);
 const errors = (read(`${prog}/src/errors.rs`).match(/#\[msg\(/g) ?? []).length;
 const runs = readdirSync(join(ROOT, 'runs')).filter((f) => /^local-.*\.json$/.test(f)).sort();
 const latestRun = runs[runs.length - 1];
@@ -130,6 +131,10 @@ const STALE = [
   ['후순위의 "알려진 경계(고치지 않음)"(→ 6회차 G3·G4로 막았다. 마지막 지분은 장부 값이 남은 동안 다 태우지 못한다, LastSharesHoldRecovery)', /알려진\s*경계[^\n]{0,120}고치지\s*않|지분\s*없이\s*남고,?\s*회수되면/],
   ['지운 오류 MintFreezeAuthority(→ 동결 권한은 운영 전제로 받는다. 멈춤 등 다섯 확장만 MintExtensionNotAllowed)', /MintFreezeAuthority/],
   ['AI 코드 검토 두 번(→ 세 번. 6회차가 셋째다)', /검토자가\s*두\s*번\s*코드/],
+  // 7회차 S3: 자리 0의 대조 스크립트(tools/portcall_match.py)와 체인 밖 경보 셋이 생겼다
+  ['대조 스크립트가 없다·설계라는 옛 문장(→ 대조 스크립트가 공개 입항 기록에서 후보와 이유를 찾고, 서명은 운영자가 한다)', /자동\s*대조\s*(?:스크립트|코드)(?:는|를)?\s*(?:설계|없다|만들지)|자리 0의 (?:공개 입항 기록 )?자동 대조 스크립트/],
+  ['체인 밖 경보 셋이 설계라는 옛 문장(→ 앱 서버에 체인 밖으로 있다. 선석 경보는 합성 선석 표 위에서만)', /자기 채권 경보는 체인 밖에서 만든다\(설계\)|채무자 단위 경보\([^)]*\)도 설계다|경보를 선석 배정 단계로 당기는 것은 설계/],
+  ['고정 선순위 배분 모형을 첫해 조건으로 돌리지 않았다는 옛 문장(→ pilot_v6.md 4-2절)', /첫해 조건으로 다시 돌리지 않아/],
 ];
 
 // 앱·데모 화면과 앱 문서에서 쓰지 않는 말(부록_하지않는말 중 기계로 볼 수 있는 것): [이름, 정규식, 이 말이 있으면 넘어가는 줄(없으면 null)]
@@ -231,8 +236,13 @@ for (const f of ['README.md', 'web/template.html']) {
   if (!seen) problems.push(`${f} 흐름 한 번의 SOL: "흐름 한 번에 약 X SOL" 표현이 없다(실제 ${solPerFlow})`);
 }
 
-// 5. 사업성 숫자: 스크립트가 셈한 글이 기획서 사본의 그 절에 있어야 한다
-const UE = 'sim/results/unit_economics.json';
+// 5. 사업성·모의 숫자: 스크립트가 셈한 글이 기획서 사본의 그 절에 있어야 한다
+const SIM_JSON = [
+  ['sim/results/unit_economics.json', 'python3 sim/unit_economics.py', '사업성 숫자'],
+  ['sim/results/pilot_v6_firstyear.json', 'python3 sim/pilot_v6.py', '모의 숫자'],
+  ['sim/results/stop_triggers.json', 'python3 sim/stop_triggers.py', '모의 숫자'],
+];
+const UE = SIM_JSON[0][0];
 let ueRows = 0;
 if (existsSync(join(ROOT, UE)) && existsSync(join(ROOT, 'docs/plan.md'))) {
   const plan = read('docs/plan.md').split('\n');
@@ -241,11 +251,14 @@ if (existsSync(join(ROOT, UE)) && existsSync(join(ROOT, 'docs/plan.md'))) {
     const k = heads.findIndex(([, n]) => n === sec);
     return k < 0 ? [0, 0] : [heads[k][0], k + 1 < heads.length ? heads[k + 1][0] : plan.length];
   };
-  for (const row of JSON.parse(read(UE)).rows) {
-    ueRows++;
-    const [a, b] = range(row.section);
-    if (!plan.slice(a, b).some((l) => l.includes(row.text)))
-      report('docs/plan.md', '사업성 숫자', `docs/plan.md ${row.section}절 사업성 숫자(${row.what}): 스크립트가 셈한 글 「${row.text}」이 그 절에 없다(${UE}, python3 sim/unit_economics.py)`);
+  for (const [file, cmd, kind] of SIM_JSON) {
+    if (!existsSync(join(ROOT, file))) { problems.push(`${file}가 없다. ${cmd}로 만든다`); continue; }
+    for (const row of JSON.parse(read(file)).rows) {
+      ueRows++;
+      const [a, b] = range(row.section);
+      if (!plan.slice(a, b).some((l) => l.includes(row.text)))
+        report('docs/plan.md', kind, `docs/plan.md ${row.section}절 ${kind}(${row.what}): 스크립트가 셈한 글 「${row.text}」이 그 절에 없다(${file}, ${cmd})`);
+    }
   }
 } else problems.push(`${UE}가 없다. python3 sim/unit_economics.py로 만든다`);
 truth.unitEconomicsRows = ueRows;
