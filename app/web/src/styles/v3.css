@@ -700,9 +700,11 @@ dialog.dlg { border-radius: 18px; }
   .f7-btns .btn { min-width: 0; min-height: 40px; font-size: 14px; }
   .f7-table { padding: 10px 9px 12px; }
   .f7-file { font-size: 14px; padding: 2px 2px 0; }
-  .f7-table .tbl { font-size: 11.5px; }
-  .f7-table .tbl th { font-size: 10.5px; padding: 8px 8px; }
-  .f7-table .tbl td { padding: 6px 8px; }
+  .f7-table .tbl { font-size: 10.5px; }
+  .f7-table .tbl-wrap { margin-top: 6px; }
+  .f7-table .tbl th { font-size: 10px; padding: 5px 8px; }
+  .f7-table .tbl td { padding: 2px 8px; line-height: 17px; }
+  .f7-table .tbl td:first-child, .f7-table .tbl th:first-child { text-align: left; padding-left: 10px; }
 }
 
 @media (max-width: 860px) {
@@ -1020,3 +1022,32 @@ dialog.dlg { border-radius: 18px; }
 .statusbox .note .signmode-link { align-self: center; color: var(--blue); font-weight: 700; padding: 0 8px; font-size: 14px; }
 .statusbox .note b[data-mode="wallet"] { background: var(--tint); color: var(--navy); padding: 2px 8px; border-radius: 6px; display: inline-block; }
 .sign-pending { border-radius: 14px; border-color: var(--line); }
+
+/* 채무자 상세: 시안 18(휴대폰) */
+.debtor-m { display: none; }
+.f7-make .f7-card { display: contents; }
+@media (max-width: 860px) {
+  .debtor-w { display: none !important; }
+  .debtor-m { display: block; }
+  .debtor-m .sec { margin: 11px 0 6px; }
+  .debtor-m > .sec:first-child, .page.f7 > .sec:first-of-type { margin: 16px 0 8px; }
+  .dm-name { font-size: 15px; font-weight: 800; color: var(--ink); margin: -4px 0 10px; }
+  .dm-score { display: flex; flex-direction: column; gap: 0; padding: 8px 11px 6px; }
+  .dm-score .k { font-size: 11px; line-height: 15px; color: var(--ink-2); }
+  .dm-score .row { margin-top: 3px; }
+  .dm-score .v { font-size: 26px; line-height: 34px; font-weight: 800; color: var(--ink); letter-spacing: -0.02em; }
+  .dm-score .rate { font-size: 13.5px; line-height: 19px; color: var(--blue); margin-top: 11px; }
+  .dm-score .s { font-size: 10.5px; line-height: 15px; color: var(--ink-2); }
+  .dm-kv { list-style: none; margin: 0; padding: 4px 11px 10px; }
+  .dm-kv li { display: flex; justify-content: space-between; align-items: center; min-height: 24.4px; border-bottom: 1px solid var(--line-2); font-size: 12px; line-height: 1.2; color: var(--ink-2); }
+  .dm-kv li:last-child { border-bottom: 0; }
+  .dm-kv b { color: var(--ink); font-size: 13px; }
+  .dm-cap { display: flex; flex-direction: column; gap: 0; padding: 9px 11px 13px; font-size: 12px; line-height: 20px; color: var(--ink-2); }
+  .dm-cap b { font-size: 13px; line-height: 17px; color: var(--ink); margin-bottom: 4px; }
+  .dm-back { display: flex; margin-top: 25px; min-height: 42px; font-size: 13px; }
+  /* 양식 7 기본: 시안 09 */
+  .f7-make { background: transparent; border: 0; box-shadow: none; padding: 0; align-items: stretch; margin-bottom: 28px; }
+  .f7-make .f7-card { display: flex; flex-direction: column; align-items: center; text-align: center; background: #fff; border: 1px solid var(--line); border-radius: 10px; box-shadow: var(--shadow); padding: 13px 12px 48px; margin-bottom: 20px; }
+  .f7-make .f7-card .empty-ico { margin-bottom: 14px; }
+  .f7-make .btn { width: 100%; min-height: 49px; margin-top: 0; font-size: 13.5px; }
+}

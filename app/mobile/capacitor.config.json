@@ -1,0 +1,6 @@
+{
+  "appId": "kr.alje.demo",
+  "appName": "알제",
+  "webDir": "../web/dist-mock",
+  "android": { "backgroundColor": "#032957" }
+}

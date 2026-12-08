@@ -62,7 +62,7 @@ export function SupplierDashboard() {
               <Sec title="내 채권 현황" id="d-stats-h" meta={<span className="web-only">합성 데이터</span>} />
               <div className="stat3">
                 <div className="st"><span className="ico-sq"><Icon name="coins" /></span><div><div className="k">선지급 받은 돈</div><div className="v num"><span className="web-only">USD </span><span className="m-only">$</span>{Math.round(advanced).toLocaleString('en-US')}</div></div></div>
-                <div className="st"><span className="ico-sq"><Icon name="coins" /></span><div><div className="k">유보금</div><div className="v num"><span className="web-only">USD </span><span className="m-only">$</span>{Math.round(role?.member?.reserve?.usd ?? 0).toLocaleString('en-US')}</div></div></div>
+                <div className="st"><span className="ico-sq"><Icon name="coins" /></span><div><div className="k">유보금</div><div className="v num"><span className="web-only">USD </span><span className="m-only">$</span>{(role?.member?.reserve?.usd ?? 0).toLocaleString('en-US', { maximumFractionDigits: 2 })}</div></div></div>
                 <div className="st"><span className="ico-sq"><Icon name="sheet" /></span><div><div className="k">7일 안 만기</div><div className="v num">{week.length}건</div></div></div>
               </div>
             </section>

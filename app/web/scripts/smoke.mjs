@@ -38,7 +38,7 @@ const results = [];
 const shots = [];
 
 function watch(page, tag) {
-  page.on('console', (m) => { if (m.type() === 'error' || m.type() === 'warning') consoleErrors.push(`[${tag}] ${m.type()}: ${m.text()}`); });
+  page.on('console', (m) => { if (m.type() === 'error' || m.type() === 'warning') consoleErrors.push(`[${tag}] ${m.type()}: ${m.text()} ${m.location()?.url ?? ''}`); });
   page.on('pageerror', (e) => consoleErrors.push(`[${tag}] pageerror: ${e.message}`));
 }
 async function step(name, fn) {

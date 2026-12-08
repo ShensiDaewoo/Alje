@@ -210,7 +210,10 @@ export const dollars = (s) => Number(String(s).replace(/[^0-9.\-−]/g, '').repl
 
 /** 숫자판(Fig)의 값 글자 */
 export async function figValue(page, label) {
-  return (await page.locator('.fig', { has: page.locator('.k', { hasText: label }) }).first().locator('.v').innerText()).trim();
+  // 업체 대시보드의 기본 화면은 요약만 보인다(시안 11). 줄을 눌러 펼친 뒤 읽는다
+  const brief = page.locator('.dash-brief .briefrow').first();
+  if (await brief.count()) await brief.click();
+  return (await page.locator('.fig, .stat3 .st', { has: page.locator('.k', { hasText: label }) }).first().locator('.v').innerText()).trim();
 }
 
 /** 떠 있는 알림을 닫는다(오른쪽 아래 알림이 단추를 가릴 때 사람이 하는 일) */

@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">알제</string>
+    <string name="title_activity_main">알제</string>
+    <string name="package_name">kr.alje.demo</string>
+    <string name="custom_url_scheme">kr.alje.demo</string>
+</resources>

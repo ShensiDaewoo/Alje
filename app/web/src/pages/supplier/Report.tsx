@@ -38,9 +38,11 @@ export function Report() {
       <ErrorBox error={error} />
       {!has && (
         <div className="card f7-make">
-          <span className="empty-ico"><Icon name="sheet" size={30} /></span>
-          <h3>허가서 기록으로 실적표 만들기</h3>
-          <p className="muted">생성한 뒤 CSV를 내려받을 수 있습니다.</p>
+          <div className="f7-card">
+            <span className="empty-ico"><Icon name="sheet" size={30} /></span>
+            <h3>허가서 기록으로 실적표 만들기</h3>
+            <p className="muted">생성한 뒤 CSV를 내려받을 수 있습니다.</p>
+          </div>
           <button type="button" className="btn route" onClick={make} disabled={busy} data-testid="form7-make">{busy && <Spinner />}실적표 만들기</button>
           {out && rows.length <= 1 && <p className="muted" style={{ marginTop: 10 }}>채울 허가서가 없습니다. 허가서를 올리면 여기에 줄이 생깁니다.</p>}
         </div>

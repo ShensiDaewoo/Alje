@@ -7,7 +7,7 @@ import { ErrorBox, Loading, Panel, Spinner, Tag } from '../../components/ui';
 import { chainTime, short } from '../../lib/format';
 import { useData, useSession } from '../../lib/session';
 
-/** 공용 등록부(설계 시연). 같은 송장 지문을 두 금융회사가 잡으면 먼저 잡은 쪽만 된다. 항적의 선지급과는 아직 이어져 있지 않다 */
+/** 공용 등록부(설계 시연). 같은 송장 지문을 두 금융회사가 잡으면 먼저 잡은 쪽만 된다. 알제의 선지급과는 아직 이어져 있지 않다 */
 export function RegistryPage() {
   const { api, roleId, txToast, bump } = useSession();
   const x = extraOf(api, roleId);
@@ -42,7 +42,7 @@ export function RegistryPage() {
       <div className="callout warn" data-testid="registry-label">
         <div className="t">시연: 선지급과 아직 연결되지 않음(설계)</div>
         <p className="small" style={{ marginTop: 4 }}>
-          이 등록부는 로컬 시험망에서만 도는 설계 시연입니다. 항적의 선지급은 이 등록부를 부르지 않습니다. 배포한 곳이 없고, 둘째 금융회사도 없습니다.
+          이 등록부는 로컬 시험망에서만 도는 설계 시연입니다. 알제의 선지급은 이 등록부를 부르지 않습니다. 배포한 곳이 없고, 둘째 금융회사도 없습니다.
           금융회사 두 곳과 목록에 없는 키는 모두 합성입니다. 송장 지문을 무엇으로 만들지(지문 키)는 아직 정하지 않았습니다. 여기서는 항적 체인의 채권 지문을 빌려 씁니다.
         </p>
       </div>

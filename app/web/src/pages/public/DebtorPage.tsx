@@ -1,5 +1,5 @@
 import { Link } from 'wouter';
-import { Hero } from '../../components/Hero';
+import { Hero, Sec } from '../../components/Hero';
 import type { DebtorS3 } from '../../api/types';
 import { CapBar, ScoreGauge } from '../../components/charts';
 import { NoteList } from '../../components/NoteList';
@@ -23,7 +23,33 @@ export function DebtorPage({ dkey }: { dkey: string }) {
   const capBps = Number(params?.find((p) => p.key === 'groupCapBps')?.value ?? NaN);
   return (
     <div className="page stack">
-      <Hero title={<>{d.label ?? short(d.key, 8, 6)} <Tag kind="synthetic" /> {d.noHistory && <span className="chip warn" data-testid="no-history">신규·자료 부족</span>}</>} />
+      <Hero title={<><span className="m-only">공개조회</span><span className="web-only">{d.label ?? short(d.key, 8, 6)} <Tag kind="synthetic" /> {d.noHistory && <span className="chip warn" data-testid="no-history">신규·자료 부족</span>}</span></>} sub={<span className="m-only">선박·채무자의 결제 이력을 확인하세요.</span>} />
+      <div className="debtor-m">
+        <Sec title="채무자 결제 이력" meta="합성 데이터" />
+        <p className="dm-name">{d.label ?? short(d.key, 8, 6)}{d.noHistory ? ' · 신규·자료 부족' : ''}</p>
+        <div className="card dm-score">
+          <span className="k">결제 이력 점수</span>
+          <div className="row between"><b className="v num">{d.score}점</b><span className={`pill pill-grade g-${d.grade}`}>{d.grade}등급</span></div>
+          <b className="rate">{base ? `기본 선지급 비율 ${pct(base)}` : 'D등급은 사지 않습니다'}</b>
+          <span className="s">증빙 및 조건에 따라 차감될 수 있습니다.</span>
+        </div>
+        <Sec title="결제 이력 집계" />
+        <ul className="card dm-kv">
+          <li><span>제때</span><b className="num">{d.onTime}건</b></li>
+          <li><span>지연</span><b className="num">{d.late}건</b></li>
+          <li><span>감액 종결</span><b className="num">{d.shortPaid}건</b></li>
+          <li><span>열린 연체</span><b className="num">{d.overdueOpen}건</b></li>
+          <li><span>상각</span><b className="num">{d.defaults}건</b></li>
+        </ul>
+        <Sec title="한도" />
+        <div className="card dm-cap">
+          <b>{Number.isFinite(capBps) ? `한 채무자 그룹에 풀의 ${pct(capBps)}까지` : '한 채무자 그룹 한도'}</b>
+          <span>사용액 <span className="num">USD {d.capUsed.usd.toLocaleString('en-US', { maximumFractionDigits: 2 })}</span></span>
+          <span>한도액 <span className="num">USD {d.capLimit.usd.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span></span>
+        </div>
+        <Link href="/p" className="btn secondary wide dm-back">공개 조회로 돌아가기</Link>
+      </div>
+      <div className="debtor-w stack">
       <div className="page-head">
         <div>
           <div className="crumb"><Link href="/p">공개 조회</Link><span>/</span><span>채무자</span></div>
@@ -74,6 +100,7 @@ export function DebtorPage({ dkey }: { dkey: string }) {
         <NoteList notes={notes ?? []} filterable={false} />
         <p className="small sub" style={{ padding: '8px 18px 14px' }}>화면에서 가려도 공개 체인에 남은 것(지문, 금액, 상태)은 누구나 읽습니다. 가리는 것은 보호가 아닙니다.</p>
       </Panel>
+      </div>
     </div>
   );
 }

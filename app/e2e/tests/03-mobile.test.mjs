@@ -64,7 +64,7 @@ test('c. 휴대폰(390px)에서 업체가 허가서 마법사를 끝냄', async 
     });
     await T.step('내 채권 목록에 두 줄이 보임', async () => {
       await page.getByRole('link', { name: '내 채권으로' }).click();
-      await page.locator('main .page h1').first().waitFor();
+      await page.locator('main h1').first().waitFor();
       await page.locator('a.nrow', { hasText: vesselName }).first().waitFor();
       await noSideScroll(page, '내 채권');
     });

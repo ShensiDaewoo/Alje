@@ -276,7 +276,7 @@ function MyRecords({ pubkey, label, load }: { pubkey?: string; label?: string; l
     try {
       const notes = await load(pubkey);
       const at = new Date().toISOString();
-      const body = { kind: '항적 업체 기록 내보내기(합성 시연)', exportedAt: at, supplier: pubkey, label, notes,
+      const body = { kind: '알제 업체 기록 내보내기(합성 시연)', exportedAt: at, supplier: pubkey, label, notes,
         note: '내 채권, 올린 파일의 sha256, 체인 거래 서명입니다. 운영 종료 절차는 시험하지 않았습니다.' };
       downloadText(`내기록_${at.slice(0, 10)}.json`, JSON.stringify(body, null, 2), 'application/json;charset=utf-8');
       setMsg(`채권 ${notes.length}건을 담았습니다.`);

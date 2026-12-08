@@ -30,15 +30,17 @@ const apiErr = (e: unknown): ApiError => (e as { api?: ApiError }).api ?? { code
 const isIp = () => /^\d+\.\d+\.\d+\.\d+$|^\[/.test(location.hostname);
 
 function usePasskeyStatus(fp: string) {
-  const { version } = useSession();
+  const { version, mode } = useSession();
   const [st, setSt] = useState<Status | null>(null);
   const [err, setErr] = useState<ApiError | null>(null);
   const [n, setN] = useState(0);
   useEffect(() => {
+    // 모의 모드에는 패스키를 검증할 서버가 없다. 네트워크를 부르지 않는다.
+    if (mode === 'mock') { setSt(null); setErr({ code: 'MockMode', message: '모의 모드에는 패스키를 검증할 서버가 없습니다. 서버에 연결하면 쓸 수 있습니다.' }); return; }
     let alive = true;
     call<Status>('GET', fp).then((s) => { if (alive) { setSt(s); setErr(null); } }, (e) => { if (alive) setErr(apiErr(e)); });
     return () => { alive = false; };
-  }, [fp, version, n]);
+  }, [fp, version, n, mode]);
   return { st, err, reload: useCallback(() => setN((x) => x + 1), []) };
 }
 
@@ -170,6 +172,12 @@ export function ReceiptPasskeyPage({ fp }: { fp: string }) {
 /** 채권 화면에 붙는 작은 칸: 인수 확인 화면으로 가는 길과 남은 기록 수 */
 export function PasskeyReceiptPanel({ fp }: { fp: string }) {
   const { st } = usePasskeyStatus(fp);
+  const { mode } = useSession();
+  if (mode === 'mock') return (
+    <Panel title={<>선장 인수 확인(패스키) <Tag kind="demo" /></>} meta="체인 밖 검증(서버). 프로그램 검증은 설계">
+      <p className="small" data-testid="passkey-mock-note">모의 모드에서는 쓸 수 없습니다. 패스키 서명은 서버가 검증해야 합니다.</p>
+    </Panel>
+  );
   return (
     <Panel title={<>선장 인수 확인(패스키) <Tag kind="demo" /></>} meta="체인 밖 검증(서버). 프로그램 검증은 설계">
       <p className="small">

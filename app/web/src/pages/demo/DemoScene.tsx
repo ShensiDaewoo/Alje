@@ -169,7 +169,7 @@ export function DemoScenePage() {
         links={<Link href="/p" className="btn">공개 조회 열기</Link>}>
         <ul className="small" style={{ margin: 0, paddingLeft: 18 }}>
           <li>부산항 외항선 체류 중앙값 20시간, 컨테이너선 22.4시간</li>
-          <li>적재허가서 실적만 인정. 항적은 그 허가서 한 장에서 시작합니다.</li>
+          <li>적재허가서 실적만 인정. 알제는 그 허가서 한 장에서 시작합니다.</li>
         </ul>
       </Beat>
 

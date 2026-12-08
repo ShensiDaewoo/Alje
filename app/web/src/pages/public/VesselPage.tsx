@@ -47,7 +47,7 @@ export function VesselPage({ vkey }: { vkey: string }) {
               </li>
             ))}
           </ul>
-          <p className="small sub" style={{ marginTop: 6 }}>연체가 남은 배가 다시 들어오면 프로그램이 이벤트를 남깁니다. 항적이 누구에게 따로 알리지는 않습니다. 이 배와 기록은 합성입니다.</p>
+          <p className="small sub" style={{ marginTop: 6 }}>연체가 남은 배가 다시 들어오면 프로그램이 이벤트를 남깁니다. 알제가 누구에게 따로 알리지는 않습니다. 이 배와 기록은 합성입니다.</p>
         </div>
       )}
       <div className="grid-2">
