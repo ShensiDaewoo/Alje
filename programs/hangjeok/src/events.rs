@@ -76,3 +76,11 @@ pub struct WrittenOffRecovered { pub fingerprint: [u8; 32], pub amount: u64, pub
 /// G-019 쌍별 약정 한도를 정했다
 #[event]
 pub struct PairLimitSet { pub supplier: Pubkey, pub group_key: [u8; 32], pub limit: u64 }
+
+/// G-021 새 매입 멈춤 비트를 켰다(누구나 `check_stop`). found: 이번에 넘은 사유, flags: 켜진 뒤 전체
+#[event]
+pub struct PurchasesStoppedEvent { pub found: u8, pub flags: u8, pub at: i64 }
+
+/// G-021 관리자가 멈춤을 풀었다(넘는 값이 없어진 뒤). evidence_hash: 푼 근거 자료의 해시
+#[event]
+pub struct StopCleared { pub prev_flags: u8, pub evidence_hash: [u8; 32], pub at: i64 }

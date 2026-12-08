@@ -105,6 +105,65 @@ fn pair_release<'r>(cfg: &Config, n: &Note, rest: &'r [AccountInfo<'r>], amount:
     pr.exit(&crate::ID)
 }
 
+/// G-021 지금 시각의 30일 칸 통계. 칸이 지난 칸이면 비우고 새 번호를 적는다
+fn month_stat(cfg: &mut Config, now: i64) -> &mut MonthStat {
+    let m = (now.max(0) / MONTH_SECS) as u32;
+    let s = &mut cfg.months[(m % 4) as usize];
+    if s.month != m {
+        *s = MonthStat { month: m, ..Default::default() };
+    }
+    s
+}
+
+/// G-021 칸 번호 `cur - from ..= cur - to`의 합(번호가 맞는 칸만)
+fn month_sum(cfg: &Config, cur: u32, from: u32, to: u32) -> MonthStat {
+    let mut t = MonthStat::default();
+    for k in from..=to {
+        let Some(m) = cur.checked_sub(k) else { continue };
+        let s = &cfg.months[(m % 4) as usize];
+        if s.month != m {
+            continue;
+        }
+        t.advanced_face = t.advanced_face.saturating_add(s.advanced_face);
+        t.overdue_principal = t.overdue_principal.saturating_add(s.overdue_principal);
+        t.short_loss = t.short_loss.saturating_add(s.short_loss);
+        t.closed = t.closed.saturating_add(s.closed);
+        t.collect_days = t.collect_days.saturating_add(s.collect_days);
+        t.new_notes = t.new_notes.saturating_add(s.new_notes);
+    }
+    t
+}
+
+/// G-021 지금 넘은 멈춤 사유 비트. 기준값이 0인 사유는 보지 않는다. 비율은 최근 3칸(이번 칸 포함)으로 센다
+fn stop_reasons(cfg: &Config, now: i64) -> Result<u8> {
+    let x = &cfg.ext;
+    let cur = (now.max(0) / MONTH_SECS) as u32;
+    let w = month_sum(cfg, cur, 0, 2);
+    let over = |num: u64, den: u64, bps: u16| bps > 0 && den > 0 && num as u128 * 10_000 > bps as u128 * den as u128;
+    let mut f = 0u8;
+    if over(w.overdue_principal, w.advanced_face, x.stop_overdue_bps) {
+        f |= STOP_OVERDUE;
+    }
+    if over(w.short_loss, w.advanced_face, x.stop_dilution_bps) {
+        f |= STOP_DILUTION;
+    }
+    if x.stop_collect_days > 0 && w.closed > 0 && w.collect_days > x.stop_collect_days as u64 * w.closed as u64 {
+        f |= STOP_COLLECT;
+    }
+    if x.stop_new_drop_bps > 0 {
+        let prev = month_sum(cfg, cur, 1, 3).new_notes as u128;
+        let this = month_sum(cfg, cur, 0, 0).new_notes as u128;
+        // 이번 칸 < 지난 3칸 평균 × 비율. 지난 3칸이 비어 있으면(막 시작한 풀) 보지 않는다
+        if prev > 0 && this * 3 * 10_000 < prev * x.stop_new_drop_bps as u128 {
+            f |= STOP_NEW_DROP;
+        }
+    }
+    if x.stop_min_nav > 0 && nav_full(cfg)? < x.stop_min_nav {
+        f |= STOP_MIN_NAV;
+    }
+    Ok(f)
+}
+
 /// 채권의 돈 낼 회사(발주 회사)가 서류 대조로 확인되지 않았는가
 fn debtor_unconfirmed(n: &Note) -> bool {
     !(n.debtor_confirmed && n.debtor_key != [0u8; 32])
@@ -504,6 +563,19 @@ fn close_out<'info>(
             0
         }
     };
+    // G-021 통계: 칸은 체인 시각으로 고르고, 회수 일수는 이 닫힘의 입금일(`now`)로 센다
+    if advance > 0 {
+        let at = Clock::get()?.unix_timestamp;
+        let days = ((now - n.advanced_ts).max(0) / 86_400) as u64;
+        let ms = month_stat(cfg, at);
+        if kind == CLOSE_FULL || kind == CLOSE_SHORT {
+            ms.closed = ms.closed.saturating_add(1);
+            ms.collect_days = ms.collect_days.saturating_add(days);
+        }
+        if kind == CLOSE_SHORT || kind == CLOSE_CANCEL {
+            ms.short_loss = ms.short_loss.saturating_add(s.loss);
+        }
+    }
     n.fee_periods = periods;
     n.settled_ts = now;
     n.status = match kind {
@@ -1192,6 +1264,8 @@ pub mod hangjeok {
         v.note_count = v.note_count.saturating_add(1);
         v.lifetime_face = v.lifetime_face.saturating_add(face);
         cfg.note_count = cfg.note_count.saturating_add(1);
+        let ms = month_stat(cfg, now);
+        ms.new_notes = ms.new_notes.saturating_add(1);
         let sr = &mut ctx.accounts.supplier_reserve;
         if sr.supplier == Pubkey::default() {
             sr.supplier = ctx.accounts.supplier.key();
@@ -1598,6 +1672,11 @@ pub mod hangjeok {
         }
         // 돌아오지 않은 원금을 인출용 순자산에서 뺀다(입금 반영 기간 안에 이미 뺐으면 그대로).
         impair(cfg, n);
+        if n.advance > 0 {
+            let u = unrecovered(n);
+            let ms = month_stat(cfg, now);
+            ms.overdue_principal = ms.overdue_principal.saturating_add(u);
+        }
         n.prev_status = n.status;
         n.status = ST_OVERDUE;
         let v = &mut ctx.accounts.vessel;
@@ -1843,6 +1922,8 @@ pub mod hangjeok {
         let cfg = &ctx.accounts.config;
         let p = cfg.params;
         require!(!cfg.paused, HjError::Paused);
+        // G-021 새 매입 멈춤(누구나 `check_stop`으로 켜고 관리자가 `clear_stop`으로 푼다). 관리자 멈춤(`paused`)과 따로다
+        require!(cfg.stop_flags == 0, HjError::PurchasesStopped);
         let m = &ctx.accounts.member;
         require!(m.active, HjError::MemberInactive);
         let n = &ctx.accounts.note;
@@ -1982,6 +2063,8 @@ pub mod hangjeok {
         cfg.pool_cash = cfg.pool_cash - amount + off_vault;
         cfg.junior_cash += off_junior;
         cfg.outstanding_principal += amount;
+        let ms = month_stat(cfg, now);
+        ms.advanced_face = ms.advanced_face.saturating_add(n.face);
         emit!(NoteAdvanced { fingerprint: n.fingerprint, vessel_key: n.vessel_key, advance: amount, advance_bps: bps, fee_bps: fee, score });
         Ok(())
     }
@@ -2314,6 +2397,30 @@ pub mod hangjeok {
         }
         pr.limit = limit;
         emit!(PairLimitSet { supplier, group_key, limit });
+        Ok(())
+    }
+
+    /// 새 매입 멈춤 사유 검사(G-021). 누구나. 기준값을 넘은 사유의 비트를 켠다(끄지 않는다). 넘은 것이 없으면 `StopNotTriggered`.
+    /// 켜지면 `advance`가 `PurchasesStopped`로 막힌다. 상환·인출·연체 표시·상각은 그대로 된다
+    pub fn check_stop(ctx: Context<CheckStop>) -> Result<()> {
+        let now = Clock::get()?.unix_timestamp;
+        let cfg = &mut ctx.accounts.config;
+        let found = stop_reasons(cfg, now)?;
+        require!(found != 0, HjError::StopNotTriggered);
+        cfg.stop_flags |= found;
+        emit!(PurchasesStoppedEvent { found, flags: cfg.stop_flags, at: now });
+        Ok(())
+    }
+
+    /// 새 매입 멈춤 풀기(G-021). 관리자. 넘는 값이 다 없어진 뒤에만(`PurchasesStopped`). evidence_hash: 푼 근거 자료의 해시
+    pub fn clear_stop(ctx: Context<AdminOnly>, evidence_hash: [u8; 32]) -> Result<()> {
+        let now = Clock::get()?.unix_timestamp;
+        let cfg = &mut ctx.accounts.config;
+        require!(cfg.stop_flags != 0, HjError::StopNotTriggered);
+        require!(stop_reasons(cfg, now)? == 0, HjError::PurchasesStopped);
+        let prev_flags = cfg.stop_flags;
+        cfg.stop_flags = 0;
+        emit!(StopCleared { prev_flags, evidence_hash, at: now });
         Ok(())
     }
 
@@ -2886,6 +2993,14 @@ pub struct ReleaseSupplierReserve<'info> {
     #[account(mut, token::mint = mint, token::authority = supplier, token::token_program = token_program)]
     pub supplier_token: Box<InterfaceAccount<'info, TokenAccount>>,
     pub token_program: Interface<'info, TokenInterface>,
+}
+
+/// 새 매입 멈춤 사유 검사(G-021). 누구나
+#[derive(Accounts)]
+pub struct CheckStop<'info> {
+    pub caller: Signer<'info>,
+    #[account(mut, seeds = [SEED_CONFIG], bump = config.bump)]
+    pub config: Box<Account<'info, Config>>,
 }
 
 /// 쌍별 약정 한도(G-019)

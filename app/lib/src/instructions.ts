@@ -1,4 +1,4 @@
-// 명령 51개의 인코더와 계정 목록. 순서와 쓰기·서명 표시는 programs/hangjeok/src/lib.rs 의 #[derive(Accounts)] 와
+// 명령 53개의 인코더와 계정 목록. 순서와 쓰기·서명 표시는 programs/hangjeok/src/lib.rs 의 #[derive(Accounts)] 와
 // scripts/flow.mjs 의 I.* 를 따른다. 비어 있는 선택 계정(Option<Account>) 자리는 프로그램 주소로 채운다(Anchor 규칙).
 import { PublicKey, SystemProgram, TransactionInstruction, type AccountMeta } from '@solana/web3.js';
 import { NO_GROUP, PROGRAM_ID, TOKEN } from './constants.ts';
@@ -15,7 +15,7 @@ const ix = (name: string, keys: AccountMeta[], ...data: Buffer[]) =>
 type B32 = Uint8Array | Buffer;
 type Int = number | bigint;
 
-/** 명령 이름(프로그램의 함수 이름) 51개. 끝의 열여섯은 7회차 추가 설정 명령이다(P1 넷, P2 일곱, P3 넷, P4 하나) */
+/** 명령 이름(프로그램의 함수 이름) 53개. 끝의 열여덟은 7회차 추가 설정 명령이다(P1 넷, P2 일곱, P3 넷, P4 셋) */
 export const INSTRUCTION_NAMES = [
   'initialize', 'init_pool', 'register_member', 'set_member_active', 'set_investor_approved', 'set_paused', 'set_attestor',
   'propose_admin', 'accept_admin', 'open_vessel', 'attest_screening', 'attest_port_call', 'attest_departure', 'enroll_master_key',
@@ -25,10 +25,10 @@ export const INSTRUCTION_NAMES = [
   'init_config_ext', 'attest_paid_on', 'set_debtor_key', 'consent_settle_short',
   'attach_question_doc', 'attest_question', 'approve_purchase', 'revoke_purchase_approval', 'mark_no_finance', 'set_hold', 'clear_hold',
   'receive_buyback', 'book_supplier_debt', 'withdraw_fees', 'recover_written_off',
-  'set_pair_limit',
+  'set_pair_limit', 'check_stop', 'clear_stop',
 ] as const;
 
-/** 7회차 추가 설정(ConfigExt) 인코딩. `extSet`·`retiredAttestors` 는 프로그램이 적는 칸이라 0으로 보낸다(247바이트) */
+/** 7회차 추가 설정(ConfigExt) 인코딩. `extSet`·`retiredAttestors` 는 프로그램이 적는 칸이라 0으로 보낸다(263바이트) */
 export function encodeConfigExt(x: Partial<ConfigExt>): Buffer {
   return Buffer.concat([
     bool(false), u8(x.docAttestorMask ?? 0), bool(Boolean(x.overdueAdminOnly)), bool(Boolean(x.debtorKeyByFinancier)),
@@ -37,6 +37,7 @@ export function encodeConfigExt(x: Partial<ConfigExt>): Buffer {
     u32(x.approvalMaxSecs ?? 0), u32(x.holdMaxSecs ?? 0),
     u16(x.supplierHoldCapBps ?? 0), bool(Boolean(x.debtOffset)), x.feeRecipient ? pk(x.feeRecipient) : Buffer.alloc(32),
     bool(Boolean(x.pairLimitRequired)),
+    u16(x.stopOverdueBps ?? 0), u16(x.stopDilutionBps ?? 0), u16(x.stopCollectDays ?? 0), u16(x.stopNewDropBps ?? 0), u64(x.stopMinNav ?? 0n),
   ]);
 }
 
@@ -193,6 +194,10 @@ export const recoverWrittenOff = (a: {
 export const setPairLimit = (a: { admin: PublicKey; supplier: PublicKey; group: B32; limit: Int }) =>
   ix('set_pair_limit', [acc(a.admin, true, true), acc(CONFIG), acc(pairPda(a.supplier, a.group), true), acc(SYS)],
     pk(a.supplier), bytes32(a.group), u64(a.limit));
+/** 새 매입 멈춤 사유 검사(G-021). 누구나. 넘은 사유가 없으면 StopNotTriggered */
+export const checkStop = (a: { caller: PublicKey }) => ix('check_stop', [acc(a.caller, false, true), acc(CONFIG, true)]);
+/** 새 매입 멈춤 풀기(G-021). 관리자. 넘는 값이 없어진 뒤에만. evidenceHash: 푼 근거 자료의 해시 */
+export const clearStop = (a: { admin: PublicKey; evidenceHash: B32 }) => ix('clear_stop', [acc(a.admin, false, true), acc(CONFIG, true)], bytes32(a.evidenceHash));
 
 /** group: 선지급한 채권이면 그 채권의 채무자 그룹(필수), 아니면 null */
 export const markOverdue = (a: { caller: PublicKey; vesselKey: B32; fp: B32; group?: B32 | null }) =>

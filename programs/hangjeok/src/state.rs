@@ -27,6 +27,14 @@ pub const ROLE_JUNIOR: u8 = 3;
 
 pub const ST_REGISTERED: u8 = 0;
 pub const ST_ADVANCED: u8 = 1;
+/// G-021 새 매입 멈춤 비트
+pub const STOP_OVERDUE: u8 = 1;
+pub const STOP_DILUTION: u8 = 2;
+pub const STOP_COLLECT: u8 = 4;
+pub const STOP_NEW_DROP: u8 = 8;
+pub const STOP_MIN_NAV: u8 = 16;
+/// G-021 통계 칸의 길이(30일)
+pub const MONTH_SECS: i64 = 2_592_000;
 pub const ST_REPAID: u8 = 2;
 pub const ST_OVERDUE: u8 = 3;
 pub const ST_DISPUTED: u8 = 4;
@@ -155,6 +163,11 @@ pub struct Config {
     /// 7회차 추가 설정(보충 기획 3.0절). `Params`를 늘리지 않으려고 맨 끝에 둔다(가운데 칸이 밀리면 해독기가 깨진다).
     /// `init_config_ext`로 풀을 만들기 전에 한 번만 정하고, 부르지 않으면 모든 칸이 0이며 0은 이 칸이 생기기 전 동작이다
     pub ext: ConfigExt,
+    // ── 7회차 P4(추가 설정 뒤에 덧붙임) ──
+    /// G-021 30일 칸 통계(고리 4칸)
+    pub months: [MonthStat; 4],
+    /// G-021 새 매입 멈춤 비트(1 연체율, 2 감액률, 4 회수 일수, 8 새 등록 감소, 16 선순위 순자산). 0이 아니면 선지급하지 않는다
+    pub stop_flags: u8,
 }
 
 /// 7회차 추가 설정. 모두 0(거짓)이면 이 칸이 생기기 전과 같게 돈다. 바꾸는 명령은 없다(설정값 바꾸기는 관리자도 못 한다).
@@ -199,6 +212,34 @@ pub struct ConfigExt {
     // ── P4 한도·멈춤·수익(G-019~G-024). 0·false면 지금 동작 ──
     /// G-019: 쌍별 약정 한도를 정하지 않은 쌍(`limit == 0`)에는 선지급하지 않는다(`PairLimitNotSet`). 닫는 명령은 쌍 계정을 받아야 한다
     pub pair_limit_required: bool,
+    /// G-021 새 매입 멈춤 사유(`check_stop`). 0이면 그 사유는 보지 않는다. 연체율: 최근 3칸(30일 칸) 연체 표시 원금 / 선지급 액면(bps)
+    pub stop_overdue_bps: u16,
+    /// G-021 감액률: 최근 3칸 감액 종결·이의 인용 손실 / 선지급 액면(bps)
+    pub stop_dilution_bps: u16,
+    /// G-021 평균 회수 일수: 최근 3칸에 전액·감액으로 닫힌 채권의 선지급부터 입금일까지 평균 일수
+    pub stop_collect_days: u16,
+    /// G-021 새 등록 감소: 이번 칸 새 등록이 지난 3칸 평균의 이 비율(bps) 아래면
+    pub stop_new_drop_bps: u16,
+    /// G-021 선순위 순자산(`nav_full`, 한도와 같은 값)이 이 값 아래면
+    pub stop_min_nav: u64,
+}
+
+/// G-021 30일 칸 하나의 통계. 칸 번호는 유닉스 초 / 2,592,000(달력 달이 아니다). 고리 4칸을 돌려 쓴다
+#[derive(AnchorSerialize, AnchorDeserialize, Clone, Copy, InitSpace, Debug, Default, PartialEq)]
+pub struct MonthStat {
+    pub month: u32,
+    /// 이 칸에 선지급한 채권의 액면 합
+    pub advanced_face: u64,
+    /// 이 칸에 연체로 표시된(상태가 연체로 바뀐) 선지급 채권의 돌아오지 않은 원금 합
+    pub overdue_principal: u64,
+    /// 이 칸에 감액 종결·이의 인용 취소로 닫힌 선지급 채권의 손실 합
+    pub short_loss: u64,
+    /// 이 칸에 전액 상환·감액 종결로 닫힌 선지급 채권 수
+    pub closed: u32,
+    /// 그 채권들의 선지급부터 (마지막) 입금일까지 일수 합
+    pub collect_days: u64,
+    /// 이 칸에 새로 등록된 채권 수
+    pub new_notes: u32,
 }
 
 /// 채무자 그룹별 미상환 선지급 원금. 그룹 지문이 없는(확인되지 않은) 배들은 모두 '미확인' 그룹 하나로 묶인다.

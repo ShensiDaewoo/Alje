@@ -2,7 +2,7 @@
 import { PublicKey } from '@solana/web3.js';
 import { accountDisc } from './encode.ts';
 
-type FieldType = 'pk' | 'pk3' | 'pk6' | 'b32' | 'b5' | 'b8' | 'bool' | 'u8' | 'u16' | 'u32' | 'u64' | 'i64' | 'i64x4' | 'u16x4';
+type FieldType = 'pk' | 'pk3' | 'pk6' | 'b32' | 'b5' | 'b8' | 'bool' | 'u8' | 'u16' | 'u32' | 'u64' | 'i64' | 'i64x4' | 'u16x4' | 'month4';
 type Schema = [string, FieldType][];
 
 const PARAMS: Schema = [
@@ -24,6 +24,7 @@ const CONFIG_EXT: Schema = [
   ['supplierHoldCapBps', 'u16'], ['debtOffset', 'bool'], ['feeRecipient', 'pk'],
   // P4(G-019~G-024)
   ['pairLimitRequired', 'bool'],
+  ['stopOverdueBps', 'u16'], ['stopDilutionBps', 'u16'], ['stopCollectDays', 'u16'], ['stopNewDropBps', 'u16'], ['stopMinNav', 'u64'],
 ];
 
 export const SCHEMAS: Record<string, Schema> = {
@@ -31,7 +32,9 @@ export const SCHEMAS: Record<string, Schema> = {
     ['vault', 'pk'], ['reserveVault', 'pk'], ['feeVault', 'pk'], ...PARAMS,
     ['outstandingPrincipal', 'u64'], ['seniorLossTotal', 'u64'], ['noteCount', 'u64'], ['supplierReserveTotal', 'u64'], ['bump', 'u8'],
     ['poolCash', 'u64'], ['impairedPrincipal', 'u64'], ['paused', 'bool'], ['pendingAdmin', 'pk'], ['juniorSharesTotal', 'u64'], ['juniorCash', 'u64'],
-    ['backdatedRepayments', 'u64'], ...CONFIG_EXT],
+    ['backdatedRepayments', 'u64'], ...CONFIG_EXT,
+    // 7회차 P4 G-021: 추가 설정 뒤에 붙는 30일 칸 통계(고리 4칸)와 새 매입 멈춤 비트
+    ['months', 'month4'], ['stopFlags', 'u8']],
   Vessel: [['vkey', 'b32'], ['sanctionListed', 'bool'], ['listHash', 'b32'], ['screenedAsOf', 'i64'], ['screenVotes', 'u8'], ['flagTier', 'u8'],
     ['callsConfirmed', 'u32'], ['onTime', 'u32'], ['late', 'u32'], ['shortPaid', 'u32'], ['overdueOpen', 'u32'], ['defaults', 'u32'],
     ['disputesOpen', 'u32'], ['totalDaysLate', 'u32'], ['outstanding', 'u64'], ['lifetimeFace', 'u64'], ['noteCount', 'u32'], ['score', 'u16'], ['bump', 'u8'],
@@ -85,10 +88,32 @@ export interface ConfigExt {
   supplierHoldCapBps: number; debtOffset: boolean; feeRecipient: PublicKey;
   /** P4: 쌍별 약정 한도 필수(G-019) */
   pairLimitRequired: boolean;
+  /** P4 G-021: 새 매입 멈춤 기준(0이면 그 사유는 보지 않는다). 연체율·감액률 bps, 평균 회수 일수, 새 등록 감소 bps, 선순위 순자산 하한 */
+  stopOverdueBps: number; stopDilutionBps: number; stopCollectDays: number; stopNewDropBps: number; stopMinNav: bigint;
+}
+/** G-021 30일 칸 하나(state.rs 의 MonthStat, 44바이트). month 는 유닉스 초 / 2,592,000 */
+export interface MonthStat {
+  month: number; advancedFace: bigint; overduePrincipal: bigint; shortLoss: bigint; closed: number; collectDays: bigint; newNotes: number;
+}
+const MONTH_STAT_SIZE = 44;
+function decodeMonth(b: Buffer, o: number): MonthStat {
+  return {
+    month: b.readUInt32LE(o), advancedFace: b.readBigUInt64LE(o + 4), overduePrincipal: b.readBigUInt64LE(o + 12), shortLoss: b.readBigUInt64LE(o + 20),
+    closed: b.readUInt32LE(o + 28), collectDays: b.readBigUInt64LE(o + 32), newNotes: b.readUInt32LE(o + 40),
+  };
+}
+function encodeMonth(m: Partial<MonthStat> | undefined): Buffer {
+  const b = Buffer.alloc(MONTH_STAT_SIZE);
+  b.writeUInt32LE(m?.month ?? 0, 0); b.writeBigUInt64LE(BigInt(m?.advancedFace ?? 0), 4); b.writeBigUInt64LE(BigInt(m?.overduePrincipal ?? 0), 12);
+  b.writeBigUInt64LE(BigInt(m?.shortLoss ?? 0), 20); b.writeUInt32LE(m?.closed ?? 0, 28); b.writeBigUInt64LE(BigInt(m?.collectDays ?? 0), 32);
+  b.writeUInt32LE(m?.newNotes ?? 0, 40);
+  return b;
 }
 export const CONFIG_EXT_KEYS = CONFIG_EXT.map(([k]) => k) as (keyof ConfigExt)[];
-/** ConfigExt 의 바이트 수(Config 맨 끝). P1 199 + P2 12 + P3 35 + P4 1 */
-export const CONFIG_EXT_SIZE = 7 + 32 * 6 + 4 + 4 + 4 + 2 + 1 + 32 + 1;
+/** ConfigExt 의 바이트 수. P1 199 + P2 12 + P3 35 + P4 17(G-019 1, G-021 16) */
+export const CONFIG_EXT_SIZE = 7 + 32 * 6 + 4 + 4 + 4 + 2 + 1 + 32 + 1 + 2 * 4 + 8;
+/** 추가 설정 뒤 Config 끝(G-021): 30일 칸 4개 + 멈춤 비트 */
+export const CONFIG_TAIL_SIZE = 4 * MONTH_STAT_SIZE + 1;
 
 export interface Config extends Params, ConfigExt {
   admin: PublicKey; attestors: PublicKey[]; threshold: number; portCode: Buffer; mint: PublicKey; shareMint: PublicKey;
@@ -96,6 +121,8 @@ export interface Config extends Params, ConfigExt {
   outstandingPrincipal: bigint; seniorLossTotal: bigint; noteCount: bigint; supplierReserveTotal: bigint; bump: number;
   poolCash: bigint; impairedPrincipal: bigint; paused: boolean; pendingAdmin: PublicKey; juniorSharesTotal: bigint; juniorCash: bigint;
   backdatedRepayments: bigint;
+  /** G-021 */
+  months: MonthStat[]; stopFlags: number;
 }
 export interface Vessel {
   vkey: Buffer; sanctionListed: boolean; listHash: Buffer; screenedAsOf: bigint; screenVotes: number; flagTier: number;
@@ -180,6 +207,7 @@ export function decodeAccount<K extends keyof AccountTypes>(name: K, data: Uint8
       case 'i64': r[field] = buf.readBigInt64LE(o); o += 8; break;
       case 'i64x4': r[field] = [0, 1, 2, 3].map((i) => buf.readBigInt64LE(o + 8 * i)); o += 32; break;
       case 'u16x4': r[field] = [0, 1, 2, 3].map((i) => buf.readUInt16LE(o + 2 * i)); o += 8; break;
+      case 'month4': r[field] = [0, 1, 2, 3].map((i) => decodeMonth(buf, o + MONTH_STAT_SIZE * i)); o += 4 * MONTH_STAT_SIZE; break;
     }
   }
   if (o > buf.length) throw new Error(`${name} 계정 데이터가 짧다(${buf.length} < ${o})`);
@@ -188,7 +216,7 @@ export function decodeAccount<K extends keyof AccountTypes>(name: K, data: Uint8
 
 /** 해독에 필요한 최소 바이트 수(구분자 포함) */
 export function accountSize(name: keyof AccountTypes): number {
-  const w: Record<FieldType, number> = { pk: 32, pk3: 96, pk6: 192, b32: 32, b5: 5, b8: 8, bool: 1, u8: 1, u16: 2, u32: 4, u64: 8, i64: 8, i64x4: 32, u16x4: 8 };
+  const w: Record<FieldType, number> = { pk: 32, pk3: 96, pk6: 192, b32: 32, b5: 5, b8: 8, bool: 1, u8: 1, u16: 2, u32: 4, u64: 8, i64: 8, i64x4: 32, u16x4: 8, month4: 4 * MONTH_STAT_SIZE };
   return 8 + SCHEMAS[name].reduce((a, [, t]) => a + w[t], 0);
 }
 
@@ -214,6 +242,7 @@ export function encodeAccount<K extends keyof AccountTypes>(name: K, value: Part
       case 'i64': { const q = b(8); q.writeBigInt64LE(BigInt((x as bigint) ?? 0)); parts.push(q); break; }
       case 'i64x4': { const q = b(32); for (let i = 0; i < 4; i++) q.writeBigInt64LE(BigInt((x as bigint[] | undefined)?.[i] ?? 0), 8 * i); parts.push(q); break; }
       case 'u16x4': { const q = b(8); for (let i = 0; i < 4; i++) q.writeUInt16LE(Number((x as number[] | undefined)?.[i] ?? 0), 2 * i); parts.push(q); break; }
+      case 'month4': parts.push(Buffer.concat([0, 1, 2, 3].map((i) => encodeMonth((x as Partial<MonthStat>[] | undefined)?.[i])))); break;
     }
   }
   return Buffer.concat(parts);

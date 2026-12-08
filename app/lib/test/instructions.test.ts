@@ -68,6 +68,8 @@ const BUILT: Record<string, TransactionInstruction> = {
   receive_buyback: ix.receiveBuyback({ supplier: k(), admin: k(), fp: b32(2), mint: k(), supplierToken: k(), amount: 5n, refHash: b32(8) }),
   book_supplier_debt: ix.bookSupplierDebt({ admin: k(), supplier: k(), fp: b32(2) }),
   withdraw_fees: ix.withdrawFees({ admin: k(), mint: k(), recipientToken: k(), amount: 5n }),
+  check_stop: ix.checkStop({ caller: k() }),
+  clear_stop: ix.clearStop({ admin: k(), evidenceHash: b32(9) }),
   set_pair_limit: ix.setPairLimit({ admin: k(), supplier: k(), group: b32(3), limit: 5n }),
   recover_written_off: ix.recoverWrittenOff({ payer: k(), supplier: k(), fp: b32(2), group: b32(3), mint: k(), payerToken: k(), supplierToken: k(), amount: 5n, paidOn: 100, remitRef: b32(6) }),
 };
@@ -75,18 +77,18 @@ const BUILT: Record<string, TransactionInstruction> = {
 BUILT.settle_short = ix.settleShort(close);
 BUILT.write_off = ix.writeOff(close);
 
-test('명령은 51개이고 lib.rs 의 #[program] 함수와 같다', () => {
+test('명령은 53개이고 lib.rs 의 #[program] 함수와 같다', () => {
   const sigs = instructionSigs(undefined, encodeParams(DEMO_PARAMS).length, CONFIG_EXT_SIZE);
-  assert.equal(INSTRUCTION_NAMES.length, 51);
+  assert.equal(INSTRUCTION_NAMES.length, 53);
   for (const name of INSTRUCTION_NAMES) assert.ok(sigs[name], `lib.rs 에 ${name} 이 없다`);
   const extra = Object.keys(sigs).filter((n) => !(INSTRUCTION_NAMES as readonly string[]).includes(n));
   assert.deepEqual(extra, [], `클라이언트에 없는 명령: ${extra.join(', ')}`);
 });
 
-test('추가 설정 인코딩은 247바이트이고 프로그램이 적는 칸(set, 물러난 키)은 0으로 보낸다', () => {
+test('추가 설정 인코딩은 263바이트이고 프로그램이 적는 칸(set, 물러난 키)은 0으로 보낸다', () => {
   const b = encodeConfigExt({ docAttestorMask: 0b110, requireSupplierConsent: true });
   assert.equal(b.length, CONFIG_EXT_SIZE);
-  assert.equal(b.length, 247);
+  assert.equal(b.length, 263);
   assert.deepEqual([...b.subarray(0, 7)], [0, 0b110, 0, 0, 1, 0, 0]);
   assert.ok(b.subarray(7).every((x) => x === 0));
   // P3 끝 35바이트: 유보금 상한(u16), 업체 부채 상계, 수수료 수령인
@@ -98,6 +100,10 @@ test('추가 설정 인코딩은 247바이트이고 프로그램이 적는 칸(s
   // P4 끝 1바이트: 쌍별 약정 한도 필수(G-019)
   assert.equal(c[246], 0);
   assert.equal(encodeConfigExt({ pairLimitRequired: true })[246], 1);
+  // G-021 멈춤 기준 16바이트: u16 넷, u64 하나
+  const st = encodeConfigExt({ stopOverdueBps: 500, stopDilutionBps: 300, stopCollectDays: 90, stopNewDropBps: 5000, stopMinNav: 7n });
+  assert.deepEqual([247, 249, 251, 253].map((o) => st.readUInt16LE(o)), [500, 300, 90, 5000]);
+  assert.equal(st.readBigUInt64LE(255), 7n);
 });
 
 test('닫는 명령: pair 를 주면 쌍 기록을 remaining_accounts 첫 자리(쓰기 가능)로 붙인다(G-019)', () => {

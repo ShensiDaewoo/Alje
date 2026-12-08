@@ -1435,4 +1435,30 @@ impl Env {
         i.accounts.push(AccountMeta::new(pair_pda(&nt.supplier, &nt.group_key), false));
         self.send(&[i], &[&admin]).await
     }
+
+    /// 새 매입 멈춤 사유 검사(G-021). 누구나
+    pub async fn check_stop(&mut self, who: &Keypair) -> TxResult {
+        let i = ix2(
+            hangjeok::accounts::CheckStop { caller: who.pubkey(), config: config_pda() },
+            hangjeok::instruction::CheckStop {},
+        );
+        self.send(&[i], &[who]).await
+    }
+
+    /// 새 매입 멈춤 풀기(G-021). 관리자
+    pub async fn clear_stop(&mut self, who: &Keypair) -> TxResult {
+        let i = ix2(
+            hangjeok::accounts::AdminOnly { admin: who.pubkey(), config: config_pda() },
+            hangjeok::instruction::ClearStop { evidence_hash: [9u8; 32] },
+        );
+        self.send(&[i], &[who]).await
+    }
+
+    /// 지금 칸 번호의 통계(G-021). 칸이 지났으면 빈 칸
+    pub async fn month_now(&mut self) -> MonthStat {
+        let m = (self.now / MONTH_SECS) as u32;
+        let c = self.config().await;
+        let st = c.months[(m % 4) as usize];
+        if st.month == m { st } else { MonthStat::default() }
+    }
 }

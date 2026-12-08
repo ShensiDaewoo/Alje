@@ -76,6 +76,8 @@ export const HINTS: Record<string, string> = {
   FeeRecipientMismatch: '수수료는 설정에 정한 수령인의 계좌로만 보냅니다.',
   PairCapExceeded: '이 공급업체와 돈 낼 회사 쌍에 나가 있는 원금이 약정 한도에 닿았습니다. 상환을 기다리거나 매입 금융회사가 한도를 다시 정해야 합니다.',
   PairLimitNotSet: '이 공급업체와 돈 낼 회사 쌍의 약정 한도가 아직 없습니다. 매입 금융회사가 한도를 정해야 선지급합니다.',
+  PurchasesStopped: '새 매입이 멈춰 있습니다(연체율·감액률·회수 일수·새 등록·선순위 순자산 중 기준을 넘은 것이 있습니다). 넘는 값이 없어진 뒤 매입 금융회사가 풀어야 합니다.',
+  StopNotTriggered: '지금은 새 매입을 멈출 사유가 없습니다.',
 };
 export const GENERIC_HINT = '프로그램이 이 거래를 받지 않았습니다. 오류 이름과 로그를 확인하세요.';
 
