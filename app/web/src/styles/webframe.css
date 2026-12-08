@@ -1,0 +1,21 @@
+/* 넓은 화면의 기본 모습: 휴대폰 앱 화면 한 대와 이름, 역할 고르기 */
+body.wf-body { margin: 0; background: #DCE9EC; }
+.wf { min-height: 100vh; display: grid; place-items: center; background: linear-gradient(180deg, #E4EEF0 0%, #D3E4E7 100%); position: relative; overflow: hidden; font-family: 'Inter', 'Noto Sans KR', sans-serif; color: #14273D; }
+.wf::before { content: ''; position: absolute; inset: 0; background: url('/brand/mint_hero.jpg') right bottom / min(72vw, 1100px) auto no-repeat; opacity: .5; -webkit-mask-image: linear-gradient(100deg, transparent 18%, #000 78%); mask-image: linear-gradient(100deg, transparent 18%, #000 78%); pointer-events: none; }
+.wf-in { position: relative; display: grid; grid-template-columns: minmax(0, 440px) auto; align-items: center; gap: clamp(40px, 8vw, 128px); padding: 32px 40px; max-width: 1180px; width: 100%; box-sizing: border-box; justify-content: center; }
+.wf-mark { display: block; width: 150px; height: auto; margin: 0 0 28px -6px; }
+.wf-copy h1 { margin: 0; font-size: 52px; line-height: 1.24; font-weight: 700; letter-spacing: -0.02em; }
+.wf-bar { display: block; width: 48px; height: 4px; border-radius: 2px; background: linear-gradient(90deg, #F3A9BB, #DE7592); margin: 26px 0 22px; }
+.wf-lead { margin: 0; font-size: 18px; line-height: 1.7; color: #46596A; }
+.wf-roles { display: flex; flex-wrap: wrap; gap: 8px; margin: 36px 0 0; }
+.wf-roles button { height: 44px; padding: 0 18px; border-radius: 22px; border: 1px solid #C3D6DA; background: rgba(255, 255, 255, .86); color: #14273D; font: 600 15px/1 inherit; font-family: inherit; cursor: pointer; }
+.wf-roles button:hover { border-color: #DE7592; }
+.wf-roles button.on { border-color: transparent; color: #C65174; background: linear-gradient(180deg, #FCE7ED, #F8D3DD); }
+.wf-roles button:focus-visible, .wf-foot button:focus-visible, .wf-back:focus-visible { outline: 2px solid #C65174; outline-offset: 2px; }
+.wf-foot { margin: 40px 0 0; font-size: 13px; color: #5E7280; display: flex; align-items: center; gap: 16px; }
+.wf-foot button { border: 0; background: none; padding: 0; font: 600 13px/1 inherit; font-family: inherit; color: #1F6F82; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.wf-stage { width: 412px; display: flex; align-items: flex-start; justify-content: center; }
+.wf-phone { box-sizing: content-box; width: 390px; height: 844px; padding: 11px; border-radius: 50px; background: #0C151A; box-shadow: 0 40px 80px rgba(20, 39, 61, .28), 0 0 0 1px rgba(255, 255, 255, .5) inset; transform-origin: 50% 0; }
+.wf-phone iframe { display: block; width: 390px; height: 844px; border: 0; border-radius: 39px; background: #E4EEF0; }
+@media (max-width: 1020px) { .wf-in { grid-template-columns: minmax(0, 340px) auto; gap: 32px; } .wf-copy h1 { font-size: 40px; } }
+.wf-back { position: fixed; right: 20px; bottom: 20px; z-index: 50; height: 40px; padding: 0 16px; border-radius: 20px; border: 1px solid #C3D6DA; background: #fff; color: #C65174; font: 600 14px/1 'Inter', 'Noto Sans KR', sans-serif; cursor: pointer; box-shadow: 0 6px 18px rgba(20, 39, 61, .14); }

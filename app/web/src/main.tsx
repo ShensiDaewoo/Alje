@@ -24,12 +24,19 @@ import './styles/mint.css';
 import './styles/m-supplier.css';
 import './styles/m-attestor.css';
 import './styles/m-operator.css';
+import './styles/webframe.css';
+import { WebFrame, isFramed, mountBackPill } from './WebFrame';
 
 // 지갑 서명 모드(기본은 꺼짐): /api 호출에 지갑 머리글을 붙이고 서버의 서명 요청을 지갑에 넘긴다
 installWalletBridge();
 
+// 넓은 화면은 기본으로 휴대폰 앱 화면 그대로를 띄운다(웹과 앱이 같다). 너비가 860px 선을 넘나들면 다시 연다
+const framed = isFramed();
+try { window.matchMedia('(min-width: 861px)').addEventListener('change', () => { if (window.self === window.top && !window.navigator.webdriver) location.reload(); }); } catch { /* 옛 브라우저는 그대로 둔다 */ }
+if (!framed) mountBackPill();
+
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <App />
+    {framed ? <WebFrame /> : <App />}
   </StrictMode>,
 );

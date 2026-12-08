@@ -11,7 +11,7 @@ YouTube에 '일부 공개'나 '전체 공개'로 올린다('비공개'는 심사
 화면의 거래 자료는 모두 합성이고, 실제 자료는 공개 입항 기록뿐입니다. 앱 화면은 로컬 검증기에서 자동 조작으로 재생했습니다. 목소리는 없고 소리는 코드로 만들었습니다.
 사진(자르고 색을 고쳤습니다): 부산항, ecodallaluna, Wikimedia Commons, CC BY-SA 2.0. 로테르담 앞바다의 컨테이너선, Alf van Beem, Wikimedia Commons, CC0. 광안대교, Glabb, Wikimedia Commons, 퍼블릭 도메인.
 
-## 피칭 영상 (`video/alje-pitch-v1.mp4`, 3분 6초)
+## 피칭 영상 (`video/alje-pitch-v2.mp4`, 3분 3초)
 
 제목: 알제 피칭, 부산항의 거래가 부산의 기록이 됩니다
 

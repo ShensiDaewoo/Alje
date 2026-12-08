@@ -3,7 +3,7 @@
 지금 쓰는 판(3판, 차분한 광고 톤)
 - 틀: `film2.js`(장면을 겹쳐 녹이고 글을 천천히 띄운다. 흔들림, 번쩍임, 튀는 자막, 도장, 효과음 없음)
 - 데모 영상: 장면 `demo.js`, 화면 `film2.html`. `FILM=film2 SOUND=sound2.py OUT=alje-demo-v3 node video/render2.cjs full 30`
-- 피칭 영상: 장면 `pitch.js`, 화면 `film2p.html`. `FILM=film2p SOUND=sound2.py OUT=alje-pitch-v1 node video/render2.cjs full 30`
+- 피칭 영상: 장면 `pitch.js`, 화면 `film2p.html`. `FILM=film2p SOUND=sound2.py OUT=alje-pitch-v2 node video/render2.cjs full 30`
 - 대표 장면만 보기: `FILM=film2 node video/render2.cjs sheet 3,30,80`
 - 소리: `sound2.py`가 코드로 만든다(저작권 있는 음원 없음).
 - 사진: `img/NN.jpg`와 `img/credits.json`(저장소에 넣지 않는다). 장면마다 출처가 화면에 나온다.
