@@ -29,17 +29,21 @@ async function call<T>(method: 'GET' | 'POST', path: string, body?: unknown): Pr
 const apiErr = (e: unknown): ApiError => (e as { api?: ApiError }).api ?? { code: (e as Error)?.name === 'NotAllowedError' ? 'PasskeyCancelled' : 'Passkey', message: `패스키: ${e instanceof Error ? e.message : String(e)}` };
 const isIp = () => /^\d+\.\d+\.\d+\.\d+$|^\[/.test(location.hostname);
 
+/** 모의 모드에는 서버가 없다. 패스키 검증은 서버의 일이라 모의로 흉내 내지 않고, 서버를 부르지도 않는다 */
+const MOCK_ERR: ApiError = { code: 'MockMode', message: '모의 모드에는 서버가 없어 선장 패스키 인수 확인을 쓸 수 없습니다. 서버에 이어서 여세요.' };
+
 function usePasskeyStatus(fp: string) {
-  const { version } = useSession();
+  const { version, mode } = useSession();
   const [st, setSt] = useState<Status | null>(null);
   const [err, setErr] = useState<ApiError | null>(null);
   const [n, setN] = useState(0);
   useEffect(() => {
+    if (mode === 'mock') { setSt(null); setErr(MOCK_ERR); return; }
     let alive = true;
     call<Status>('GET', fp).then((s) => { if (alive) { setSt(s); setErr(null); } }, (e) => { if (alive) setErr(apiErr(e)); });
     return () => { alive = false; };
-  }, [fp, version, n]);
-  return { st, err, reload: useCallback(() => setN((x) => x + 1), []) };
+  }, [fp, version, n, mode]);
+  return { st, err, mock: mode === 'mock', reload: useCallback(() => setN((x) => x + 1), []) };
 }
 
 const ServerCheck = () => (
@@ -169,7 +173,12 @@ export function ReceiptPasskeyPage({ fp }: { fp: string }) {
 
 /** 채권 화면에 붙는 작은 칸: 인수 확인 화면으로 가는 길과 남은 기록 수 */
 export function PasskeyReceiptPanel({ fp }: { fp: string }) {
-  const { st } = usePasskeyStatus(fp);
+  const { st, mock } = usePasskeyStatus(fp);
+  if (mock) return (
+    <Panel title={<>선장 인수 확인(패스키) <Tag kind="demo" /></>} meta="체인 밖 검증(서버). 프로그램 검증은 설계">
+      <p className="small sub" data-testid="passkey-mock-note">{MOCK_ERR.message}</p>
+    </Panel>
+  );
   return (
     <Panel title={<>선장 인수 확인(패스키) <Tag kind="demo" /></>} meta="체인 밖 검증(서버). 프로그램 검증은 설계">
       <p className="small">
