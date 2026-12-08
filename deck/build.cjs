@@ -1,5 +1,6 @@
 // 프로젝트 소개서(PDF, 발표 장표 13장)를 굽는다.
-//   node deck/build.cjs            → deck/알제_소개서.pdf (R43, 제출본)
+//   node deck/build.cjs            → deck/알제_소개서.pdf (제출본, 큰 글씨. src/final.cjs)
+//   node deck/build.cjs r43        → deck/알제_소개서_R43.pdf (앞선 작은 글씨 판)
 //   node deck/build.cjs r42        → deck/알제_소개서_R42.pdf (다른 시안)
 //   --png 를 붙이면 장마다 deck/.preview/<시안>-pNN.png 도 만든다
 // 체류 시간 막대는 deck/data/stay_hist.json(deck/stay_hist.py 가 PORT-MIS 집계에서 만든다)에서 그린다.
@@ -12,6 +13,7 @@ const APPW = 'img/app-web.png';
 const APPM = 'img/app-phone.png';
 
 const THEMES = {
+  final: { full: require('./src/final.cjs') },
   r43: {
     base: require('./src/r43.cjs'),
     vars: `--accent:#1E44E0;--deep:#0F1E66;--light:#B9C6F8;--rule:#D3D6DE;--tint:#EEF1FD;--dark:#17181C;--hl:#1E44E0;--h2size:46px;--cardbg:#fff;`,
@@ -264,20 +266,24 @@ function slides(T) {
 
 (async () => {
   const args = process.argv.slice(2);
-  const name = args.find(a => !a.startsWith('--')) || 'r43';
+  const name = args.find(a => !a.startsWith('--')) || 'final';
   const png = args.includes('--png');
   const T = THEMES[name];
-  const B = T.base.slides;
-  const S = slides(T);
-  const all = [B[0], B[1], S.why, S[0], S[1], B[2], S[2], S[3], S[4], S.rwa, S[5], S[6], S[7]];
+  let all, css;
+  if (T.full) { all = T.full.slides; css = T.full.css; } else {
+    const B = T.base.slides;
+    const S = slides(T);
+    all = [B[0], B[1], S.why, S[0], S[1], B[2], S[2], S[3], S[4], S.rwa, S[5], S[6], S[7]];
+    css = `${T.base.css}
+    .s{${T.vars}}
+    ${shared}${T.extra}`;
+  }
   const html = `<!doctype html><html lang="ko"><head><meta charset="utf8">${fonts}<style>
     @page{size:1600px 900px;margin:0}
     html,body{margin:0}
     .s{position:relative;width:1600px;height:900px;overflow:hidden;box-sizing:border-box;break-after:page}
     .s *{box-sizing:border-box}
-    ${T.base.css}
-    .s{${T.vars}}
-    ${shared}${T.extra}</style></head><body>${all.join('\n')}</body></html>`;
+    ${css}</style></head><body>${all.join('\n')}</body></html>`;
   const file = path.join(DIR, '.deck.build.html');
   fs.writeFileSync(file, html);
   const browser = await chromium.launch();
@@ -291,7 +297,7 @@ function slides(T) {
       if (e.closest('svg') && e.tagName !== 'text') return;
       if (!e.textContent.trim() || e.children.length) return;
       const r = e.getBoundingClientRect();
-      if (r.right > R.right - 30 || r.bottom > R.bottom - 20) bad.push(e.textContent.trim().slice(0, 20) + ` [${Math.round(r.right - R.left)},${Math.round(r.bottom - R.top)}]`);
+      if (r.right > R.right - 60 || r.bottom > R.bottom - 44) bad.push(e.textContent.trim().slice(0, 20) + ` [${Math.round(r.right - R.left)},${Math.round(r.bottom - R.top)}]`);
       // 부모 상자를 넘는 글
       const p = e.parentElement.closest('.card,.box,.band');
       if (p) { const q = p.getBoundingClientRect(); if (r.bottom > q.bottom + 1 || r.right > q.right + 1) bad.push('상자 넘침: ' + e.textContent.trim().slice(0, 20)); }
@@ -300,7 +306,7 @@ function slides(T) {
   over.forEach((b, k) => b.length && console.log(`slide ${k + 1}:`, b.slice(0, 5)));
   const secs = await page.$$('section.s');
   if (png) { fs.mkdirSync(path.join(DIR, '.preview'), { recursive: true }); for (let i = 0; i < secs.length; i++) await secs[i].screenshot({ path: path.join(DIR, '.preview', `${name}-p${String(i + 1).padStart(2, '0')}.png`) }); }
-  await page.pdf({ path: path.join(DIR, name === 'r43' ? '알제_소개서.pdf' : `알제_소개서_${name.toUpperCase()}.pdf`), width: '1600px', height: '900px', printBackground: true });
+  await page.pdf({ path: path.join(DIR, name === 'final' ? '알제_소개서.pdf' : `알제_소개서_${name.toUpperCase()}.pdf`), width: '1600px', height: '900px', printBackground: true });
   await browser.close();
   fs.unlinkSync(file);
   console.log(name, all.length, 'slides');
