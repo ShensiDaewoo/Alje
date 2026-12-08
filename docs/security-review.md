@@ -225,13 +225,16 @@
 | G | 칸(기본) | 동작 |
 |---|---|---|
 | G-045 | 늘(세기만) | 배의 미결 연체 중 채무자(발주 회사)가 확인되지 않은 것만 따로 센다(`Vessel::overdue_open_unconfirmed`). 입항이 확정되면 기항 기록(`overdue_unconfirmed_at_arrival`)과 입항 경보(`ArrivalAlert::overdue_unconfirmed`)에 남는다. 점수·한도는 바꾸지 않는다 |
+| G-019 | 끔(`pair_limit_required`) | 쌍 기록(`PairRecord`)에 약정 한도(`limit`)와 나가 있는 원금(`outstanding`)을 붙였다. 관리자 `set_pair_limit`가 정한다(쌍 기록이 없으면 만든다. 채무자를 모르는 건은 빈 그룹 키 한 쌍). 한도가 있으면 선지급은 그 안에서만(`PairCapExceeded`), 켜면 한도 없는 쌍에는 선지급하지 않는다(`PairLimitNotSet`). 나가 있는 원금은 선지급 때 늘고, 상환(`repay_note`)과 닫는 명령(`settle_short`·`write_off`·`resolve_dispute` 인용)에서 준다. 닫는 명령은 계정 목록을 바꾸지 않고 `remaining_accounts` 첫 자리로 쌍 기록을 받는다. 켜면 선지급한 채권을 닫을 때 쌍 기록이 없으면 `AccountMismatch` |
 
 | ID | 심각도 | 재현 | 발견 | 처리 | 시험 | 남은 것 |
 |---|---|---|---|---|---|---|
 | J-1 | 하 | 코드 추적 | 미확인 연체 칸은 연체가 생기고 풀리는 순간의 채권 확인 여부로 더하고 뺀다. 연체 중에 채무자 확인이 바뀌면 칸이 어긋날 수 있다 | 채무자 확인을 바꾸는 명령(서류·지문 바꾸기, 대조 서명)은 등록 상태에서만 돈다. 연체·분쟁 중에는 바뀌지 않는다. 빼기는 0에서 멈춘다 | `ext_p4.rs`: `g045_the_vessel_keeps_unconfirmed_overdue_apart_and_the_arrival_records_it` | |
 | J-2 | 하 | 코드 추적 | 배·기항 계정이 4바이트씩 늘었고 입항 경보 이벤트가 4바이트 길어졌다. P3 판 원장의 배·기항 계정은 읽히지 않는다 | `app/lib`의 경보 해독기는 옛 60바이트 로그도 읽는다(미확인 칸 null) | `app/lib/test/registry.test.ts` | 공유 화면의 배 경보를 미확인 칸으로 바꾸는 것은 설계(앱 화면은 아직 전체 연체를 보인다) |
+| J-3 | 중 | 코드 추적 | 끈 설정에서는 닫는 명령에 쌍 기록이 없어도 된다. 그때는 쌍의 나가 있는 원금이 줄지 않아, 나중에 한도를 켜거나 정하면 실제보다 많이 나가 있다고 본다 | 보수 쪽으로 틀린다(더 막는다). `app/lib`의 닫는 명령 빌더는 `pair: true`로 붙일 수 있다 | `ext_p4.rs`: `g019_off_by_default_the_pair_is_counted_but_never_blocks` | 앱 서버의 닫는 명령은 아직 쌍 기록을 붙이지 않는다. 켜기 전에 서버를 고치고, 이미 어긋난 쌍은 고칠 명령이 없다(관리자가 한도를 그만큼 올려 잡아야 한다) |
+| J-4 | 하 | 코드 추적 | 쌍 기록을 남의 것으로 바꿔 넣어 다른 쌍의 원금을 줄이는 길 | 쌍 기록의 공급업체·그룹 키가 그 채권의 것과 같아야 하고 이 프로그램 소유여야 한다(`Account::try_from`). 아니면 `AccountMismatch` | `ext_p4.rs`: `g019_a_pair_limit_caps_the_open_advances_and_closing_releases_it`(없을 때) | 남의 쌍을 넣는 경우와 이의 인용 경로는 시험이 없다(코드 추적만) |
 
-**수정 뒤 개수(7회차 P4 G-045 뒤).** 명령 50개, 오류 코드 69개, 프로그램 시험 155개(순수 계산 16, 통합 139), 그중 추가 설정 시험 29개(`ext_p1.rs` 14, `ext_p2.rs` 8, `ext_p3.rs` 6, `ext_p4.rs` 1). 통합 139개는 실제 바이트코드로도 통과했다(`runs/bytecode-tests-2026-12-08-p4a.txt`, .so 952,104바이트). <!-- check:skip -->
+**수정 뒤 개수(7회차 P4 G-019 뒤).** 명령 51개, 오류 코드 71개, 프로그램 시험 157개(순수 계산 16, 통합 141), 그중 추가 설정 시험 31개(`ext_p1.rs` 14, `ext_p2.rs` 8, `ext_p3.rs` 6, `ext_p4.rs` 3). 통합 141개는 실제 바이트코드로도 통과했다(`runs/bytecode-tests-2026-12-08-p4b.txt`, .so 969,040바이트). <!-- check:skip -->
 
 ## 남은 위험
 

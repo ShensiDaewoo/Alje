@@ -59,7 +59,7 @@ test('Config: 설정값과 장부가 제자리에 해독된다', () => {
   assert.equal(c.paused, true);
 });
 
-test('Config: 추가 설정(246바이트)은 맨 끝이고 앞 칸의 자리는 그대로다', () => {
+test('Config: 추가 설정(247바이트)은 맨 끝이고 앞 칸의 자리는 그대로다', () => {
   // 7회차 전 Config 는 backdatedRepayments 로 끝났다. 그 길이 + 211 = 지금 길이
   const fields = SCHEMAS.Config.map(([f]) => f);
   const extStart = fields.indexOf('extSet');
@@ -89,7 +89,10 @@ test('Config: 추가 설정(246바이트)은 맨 끝이고 앞 칸의 자리는 
   assert.equal(p3.supplierHoldCapBps, 500);
   assert.equal(p3.debtOffset, true);
   assert.ok(p3.feeRecipient.equals(fr));
-  assert.ok(encodeAccount('Config', { feeRecipient: fr }).subarray(before + 211 + 3).equals(fr.toBuffer()));
+  assert.ok(encodeAccount('Config', { feeRecipient: fr }).subarray(before + 211 + 3, before + 246).equals(fr.toBuffer()));
+  // P4 칸(쌍별 약정 한도 필수, G-019)은 그 뒤 1바이트
+  assert.equal(encodeAccount('Config', { pairLimitRequired: true })[before + 246], 1);
+  assert.equal(decodeAccount('Config', encodeAccount('Config', { pairLimitRequired: true })).pairLimitRequired, true);
   // 추가 설정 칸이 없는 옛 길이의 데이터는 조용히 0으로 읽지 않고 거절한다(원장을 새로 시작해야 한다)
   assert.throws(() => decodeAccount('Config', data.subarray(0, before)), /짧다/);
 });

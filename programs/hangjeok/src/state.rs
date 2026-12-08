@@ -196,6 +196,9 @@ pub struct ConfigExt {
     pub debt_offset: bool,
     /// G-040: 수수료 금고 인출(`withdraw_fees`)을 받는 계좌의 주인. 빈 키면 인출하지 않는다
     pub fee_recipient: Pubkey,
+    // ── P4 한도·멈춤·수익(G-019~G-024). 0·false면 지금 동작 ──
+    /// G-019: 쌍별 약정 한도를 정하지 않은 쌍(`limit == 0`)에는 선지급하지 않는다(`PairLimitNotSet`). 닫는 명령은 쌍 계정을 받아야 한다
+    pub pair_limit_required: bool,
 }
 
 /// 채무자 그룹별 미상환 선지급 원금. 그룹 지문이 없는(확인되지 않은) 배들은 모두 '미확인' 그룹 하나로 묶인다.
@@ -249,6 +252,11 @@ pub struct PairRecord {
     /// 검증 키 정족수가 은행 입금을 확인한 것. 공급업체 자신의 신고만으로는 세지 않는다
     pub closed_paid: u32,
     pub bump: u8,
+    // ── 7회차 P4(끝에 덧붙임) ──
+    /// G-019 쌍별 약정 한도(관리자 `set_pair_limit`). 0이면 한도 없음(`pair_limit_required`면 선지급하지 않는다)
+    pub limit: u64,
+    /// 이 쌍으로 선지급했고 아직 돌아오지 않은 원금(선지급 때 더하고, 상환·감액 종결·상각·분쟁 인정 취소 때 뺀다)
+    pub outstanding: u64,
 }
 
 /// 후순위 지분. 토큰이 아니라 장부다(후순위는 여전사·정책 자금처럼 소수의 기관이 대는 돈이라 유통할 이유가 없다).

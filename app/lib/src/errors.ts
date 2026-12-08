@@ -74,6 +74,8 @@ export const HINTS: Record<string, string> = {
   BuybackExceedsLoss: '되사기 대금은 그 채권에서 선순위·후순위가 진 손실 중 남은 몫까지만 받습니다. 금액을 줄이세요.',
   NothingToRecover: '되돌릴 손실이나 받을 돈이 남지 않았습니다.',
   FeeRecipientMismatch: '수수료는 설정에 정한 수령인의 계좌로만 보냅니다.',
+  PairCapExceeded: '이 공급업체와 돈 낼 회사 쌍에 나가 있는 원금이 약정 한도에 닿았습니다. 상환을 기다리거나 매입 금융회사가 한도를 다시 정해야 합니다.',
+  PairLimitNotSet: '이 공급업체와 돈 낼 회사 쌍의 약정 한도가 아직 없습니다. 매입 금융회사가 한도를 정해야 선지급합니다.',
 };
 export const GENERIC_HINT = '프로그램이 이 거래를 받지 않았습니다. 오류 이름과 로그를 확인하세요.';
 

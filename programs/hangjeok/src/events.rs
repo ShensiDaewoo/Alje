@@ -72,3 +72,7 @@ pub struct FeesWithdrawn { pub to: Pubkey, pub amount: u64 }
 /// 상각 뒤 회수(G-042). 부도 기록은 남는다
 #[event]
 pub struct WrittenOffRecovered { pub fingerprint: [u8; 32], pub amount: u64, pub to_senior: u64, pub to_junior: u64, pub to_reserve: u64, pub to_supplier: u64 }
+
+/// G-019 쌍별 약정 한도를 정했다
+#[event]
+pub struct PairLimitSet { pub supplier: Pubkey, pub group_key: [u8; 32], pub limit: u64 }

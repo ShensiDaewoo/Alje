@@ -22,6 +22,8 @@ const CONFIG_EXT: Schema = [
   ['perQuestion', 'bool'], ['requireQ4', 'bool'], ['requireQ7', 'bool'], ['requireApproval', 'bool'], ['approvalMaxSecs', 'u32'], ['holdMaxSecs', 'u32'],
   // P3 돈의 길
   ['supplierHoldCapBps', 'u16'], ['debtOffset', 'bool'], ['feeRecipient', 'pk'],
+  // P4(G-019~G-024)
+  ['pairLimitRequired', 'bool'],
 ];
 
 export const SCHEMAS: Record<string, Schema> = {
@@ -57,7 +59,7 @@ export const SCHEMAS: Record<string, Schema> = {
   Group: [['groupKey', 'b32'], ['outstanding', 'u64'], ['bump', 'u8'],
     ['onTime', 'u32'], ['late', 'u32'], ['shortPaid', 'u32'], ['overdueOpen', 'u32'], ['defaults', 'u32'], ['score', 'u16'], ['recovered', 'u32']],
   JuniorPosition: [['owner', 'pk'], ['shares', 'u64'], ['bump', 'u8']],
-  PairRecord: [['supplier', 'pk'], ['groupKey', 'b32'], ['closedPaid', 'u32'], ['bump', 'u8']],
+  PairRecord: [['supplier', 'pk'], ['groupKey', 'b32'], ['closedPaid', 'u32'], ['bump', 'u8'], ['limit', 'u64'], ['outstanding', 'u64']],
   Member: [['wallet', 'pk'], ['role', 'u8'], ['active', 'bool'], ['idHash', 'b32'], ['bump', 'u8']],
 };
 
@@ -81,10 +83,12 @@ export interface ConfigExt {
   perQuestion: boolean; requireQ4: boolean; requireQ7: boolean; requireApproval: boolean; approvalMaxSecs: number; holdMaxSecs: number;
   /** P3: 유보금 상한(열린 액면 bps, 0 없음), 업체 부채 상계, 수수료 받는 계좌 주인(빈 키면 인출 끔) */
   supplierHoldCapBps: number; debtOffset: boolean; feeRecipient: PublicKey;
+  /** P4: 쌍별 약정 한도 필수(G-019) */
+  pairLimitRequired: boolean;
 }
 export const CONFIG_EXT_KEYS = CONFIG_EXT.map(([k]) => k) as (keyof ConfigExt)[];
-/** ConfigExt 의 바이트 수(Config 맨 끝). P1 199 + P2 12 + P3 35 */
-export const CONFIG_EXT_SIZE = 7 + 32 * 6 + 4 + 4 + 4 + 2 + 1 + 32;
+/** ConfigExt 의 바이트 수(Config 맨 끝). P1 199 + P2 12 + P3 35 + P4 1 */
+export const CONFIG_EXT_SIZE = 7 + 32 * 6 + 4 + 4 + 4 + 2 + 1 + 32 + 1;
 
 export interface Config extends Params, ConfigExt {
   admin: PublicKey; attestors: PublicKey[]; threshold: number; portCode: Buffer; mint: PublicKey; shareMint: PublicKey;
@@ -139,7 +143,11 @@ export interface Group {
   recovered: number;
 }
 export interface JuniorPosition { owner: PublicKey; shares: bigint; bump: number }
-export interface PairRecord { supplier: PublicKey; groupKey: Buffer; closedPaid: number; bump: number }
+export interface PairRecord {
+  supplier: PublicKey; groupKey: Buffer; closedPaid: number; bump: number;
+  /** P4 G-019: 쌍별 약정 한도(0 없음)와 이 쌍으로 나가 있는 원금 */
+  limit: bigint; outstanding: bigint;
+}
 export interface Member { wallet: PublicKey; role: number; active: boolean; idHash: Buffer; bump: number }
 
 export interface AccountTypes {

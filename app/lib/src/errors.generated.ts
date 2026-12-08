@@ -70,4 +70,6 @@ export const PROGRAM_ERRORS: ProgramErrorDef[] = [
   { code: "BuybackExceedsLoss", number: 6066, message: "되사기 대금이 이 채권에서 선순위·후순위가 진 손실 중 남은 몫보다 많습니다" },
   { code: "NothingToRecover", number: 6067, message: "되돌릴 손실이나 받을 돈이 남지 않은 채권입니다" },
   { code: "FeeRecipientMismatch", number: 6068, message: "수수료를 받는 계좌의 주인이 설정의 수수료 수령인과 다릅니다" },
+  { code: "PairCapExceeded", number: 6069, message: "이 공급업체–채무자 쌍의 약정 한도를 넘습니다" },
+  { code: "PairLimitNotSet", number: 6070, message: "이 공급업체–채무자 쌍의 약정 한도가 정해지지 않아 선지급하지 않습니다" },
 ];

@@ -90,6 +90,21 @@ fn refresh_score(v: &mut Vessel) {
     });
 }
 
+/// G-019 닫는 명령(`settle_short`, `write_off`, `resolve_dispute`)이 `remaining_accounts` 첫 자리에서 받는 쌍 기록의
+/// 미상환 원금을 줄인다. 계정 목록을 바꾸지 않으려고 고른 길이다. 쌍 계정은 이 채권의 공급업체·채무자 그룹 것이어야 하고
+/// 쓰기 가능이어야 한다. `pair_limit_required`면 없을 때 `AccountMismatch`(없으면 쌍의 미상환이 남아 한도가 보수적으로 막힌다)
+fn pair_release<'r>(cfg: &Config, n: &Note, rest: &'r [AccountInfo<'r>], amount: u64) -> Result<()> {
+    let Some(info) = rest.first() else {
+        require!(!cfg.ext.pair_limit_required || n.advance == 0, HjError::AccountMismatch);
+        return Ok(());
+    };
+    require!(info.is_writable, HjError::AccountMismatch);
+    let mut pr: Account<PairRecord> = Account::try_from(info)?;
+    require!(pr.supplier == n.supplier && pr.group_key == n.group_key, HjError::AccountMismatch);
+    pr.outstanding = pr.outstanding.saturating_sub(amount);
+    pr.exit(&crate::ID)
+}
+
 /// 채권의 돈 낼 회사(발주 회사)가 서류 대조로 확인되지 않았는가
 fn debtor_unconfirmed(n: &Note) -> bool {
     !(n.debtor_confirmed && n.debtor_key != [0u8; 32])
@@ -1671,10 +1686,11 @@ pub mod hangjeok {
             // 상환·감액·상각으로 닫힌 채권은 그대로 남는다.
             let pm = a.permit.as_mut().ok_or(HjError::AccountMismatch)?;
             release_permit(pm, a.note.face);
-            close_out(
+            let c = close_out(
                 &mut a.config, &mut a.vessel, &mut a.note, &mut a.supplier_reserve, &mut a.group, &a.mint, &a.vault,
                 &a.reserve_vault, &a.fee_vault, &a.supplier_token, &a.token_program, CLOSE_CANCEL, now,
             )?;
+            pair_release(&a.config, &a.note, ctx.remaining_accounts, c.loss)?;
         }
         emit!(DisputeResolved { fingerprint: a.note.fingerprint, vessel_key: a.note.vessel_key, upheld });
         Ok(())
@@ -1902,6 +1918,16 @@ pub mod hangjeok {
                 <= logic::vessel_cap(nav, p.group_cap_bps),
             HjError::GroupCapExceeded
         );
+        // G-019 쌍별 약정 한도: 심사 단위는 공급업체–채무자 쌍이다(7.5절). 정한 한도가 있으면 넘지 않고, 한도 필수 설정이면
+        // 정하지 않은 쌍에는 선지급하지 않는다
+        {
+            let pr = &ctx.accounts.pair;
+            require!(!cfg.ext.pair_limit_required || pr.limit > 0, HjError::PairLimitNotSet);
+            require!(
+                pr.limit == 0 || pr.outstanding.checked_add(amount).ok_or(HjError::MathOverflow)? <= pr.limit,
+                HjError::PairCapExceeded
+            );
+        }
         // 후순위 비율: 이 선지급까지 더한 미상환 원금에 대해 후순위 값(장부 `junior_cash` − 연체 원금)이 최소 비율
         // 이상이어야 한다. 후순위 인출 바닥(연체 원금 + 미상환 원금 × 최소 비율)과 같은 값이다. 연체 원금은 곧 공동
         // 준비금에서 나갈 돈이라, 빼지 않으면 후순위가 이미 다 쓰인 풀에서도 새 선지급이 나간다(6회차 G6)
@@ -1951,6 +1977,7 @@ pub mod hangjeok {
             pr.group_key = gk;
             pr.bump = ctx.bumps.pair;
         }
+        pr.outstanding = pr.outstanding.saturating_add(amount);
         let cfg = &mut ctx.accounts.config;
         cfg.pool_cash = cfg.pool_cash - amount + off_vault;
         cfg.junior_cash += off_junior;
@@ -2020,6 +2047,7 @@ pub mod hangjeok {
         a.vessel.outstanding = a.vessel.outstanding.saturating_sub(principal);
         a.supplier_reserve.outstanding = a.supplier_reserve.outstanding.saturating_sub(principal);
         a.group.outstanding = a.group.outstanding.saturating_sub(principal);
+        a.pair.outstanding = a.pair.outstanding.saturating_sub(principal);
         a.note.repaid = total;
         emit!(NotePayment { fingerprint: a.note.fingerprint, vessel_key: a.note.vessel_key, amount, repaid_total: total });
 
@@ -2063,6 +2091,7 @@ pub mod hangjeok {
             &mut a.config, &mut a.vessel, &mut a.note, &mut a.supplier_reserve, &mut a.group, &a.mint, &a.vault,
             &a.reserve_vault, &a.fee_vault, &a.supplier_token, &a.token_program, CLOSE_SHORT, last_paid_on,
         )?;
+        pair_release(&a.config, &a.note, ctx.remaining_accounts, c.loss)?;
         emit!(NoteSettled { fingerprint: a.note.fingerprint, vessel_key: a.note.vessel_key, repaid: a.note.repaid, days_late: c.days_late, loss: c.loss, score_after: a.vessel.score });
         Ok(())
     }
@@ -2097,6 +2126,7 @@ pub mod hangjeok {
             &mut a.config, &mut a.vessel, &mut a.note, &mut a.supplier_reserve, &mut a.group, &a.mint, &a.vault,
             &a.reserve_vault, &a.fee_vault, &a.supplier_token, &a.token_program, CLOSE_WRITEOFF, now,
         )?;
+        pair_release(&a.config, &a.note, ctx.remaining_accounts, c.loss)?;
         emit!(NoteWrittenOff { fingerprint: a.note.fingerprint, vessel_key: a.note.vessel_key, from_reserve: c.from_reserve, senior_loss: c.senior_loss, score_after: a.vessel.score });
         Ok(())
     }
@@ -2268,6 +2298,25 @@ pub mod hangjeok {
     }
 
     /// 열린 채권이 하나도 없는 공급업체가 자기 이름으로 쌓인 유보금을 돌려받는다.
+    // ───────────────────────── 7회차 P4 한도·멈춤·수익 ─────────────────────────
+
+    /// 쌍별 약정 한도(G-019). 관리자. 심사 단위는 공급업체–채무자 쌍이다(7.5절). 0이면 한도 없음. 쌍 기록이 아직 없으면
+    /// 만든다(관리자가 임대료를 낸다). 지금 나가 있는 원금보다 낮게 정해도 되고, 그러면 그 쌍의 새 선지급만 막힌다.
+    /// 채무자 그룹을 모르는 건들은 빈 그룹 키(0) 한 쌍으로 묶인다(`debtor_group`과 같다). 그 쌍에도 한도를 정할 수 있다
+    pub fn set_pair_limit(ctx: Context<SetPairLimit>, supplier: Pubkey, group_key: [u8; 32], limit: u64) -> Result<()> {
+        require!(ctx.accounts.admin.key() == ctx.accounts.config.admin, HjError::Unauthorized);
+        require!(supplier != Pubkey::default(), HjError::BadParams);
+        let pr = &mut ctx.accounts.pair;
+        if pr.supplier == Pubkey::default() {
+            pr.supplier = supplier;
+            pr.group_key = group_key;
+            pr.bump = ctx.bumps.pair;
+        }
+        pr.limit = limit;
+        emit!(PairLimitSet { supplier, group_key, limit });
+        Ok(())
+    }
+
     // ───────────────────────── 7회차 P3 돈의 길 ─────────────────────────
 
     /// 되사기 대금(G-010). 업체(채권 주인)가 내고 관리자가 함께 서명한다(체인 밖 되사기 계약을 매입 금융회사가 확인했다는 뜻).
@@ -2837,6 +2886,20 @@ pub struct ReleaseSupplierReserve<'info> {
     #[account(mut, token::mint = mint, token::authority = supplier, token::token_program = token_program)]
     pub supplier_token: Box<InterfaceAccount<'info, TokenAccount>>,
     pub token_program: Interface<'info, TokenInterface>,
+}
+
+/// 쌍별 약정 한도(G-019)
+#[derive(Accounts)]
+#[instruction(supplier: Pubkey, group_key: [u8; 32])]
+pub struct SetPairLimit<'info> {
+    /// 관리자여야 한다(명령 안에서 검사). 쌍 기록이 없으면 만들고 임대료를 낸다
+    #[account(mut)]
+    pub admin: Signer<'info>,
+    #[account(seeds = [SEED_CONFIG], bump = config.bump)]
+    pub config: Box<Account<'info, Config>>,
+    #[account(init_if_needed, payer = admin, space = 8 + PairRecord::INIT_SPACE, seeds = [SEED_PAIR, supplier.as_ref(), group_key.as_ref()], bump)]
+    pub pair: Box<Account<'info, PairRecord>>,
+    pub system_program: Program<'info, System>,
 }
 
 /// 되사기 대금(G-010): 업체와 관리자가 함께 서명한다

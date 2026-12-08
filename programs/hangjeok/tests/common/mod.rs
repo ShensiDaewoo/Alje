@@ -1405,4 +1405,34 @@ impl Env {
         );
         self.send(&[i], &[payer]).await
     }
+
+    // ───────────── 7회차 P4 ─────────────
+
+    /// 쌍별 약정 한도(G-019)
+    pub async fn set_pair_limit(&mut self, who: &Keypair, supplier: &Pubkey, g: [u8; 32], limit: u64) -> TxResult {
+        let i = ix2(
+            hangjeok::accounts::SetPairLimit {
+                admin: who.pubkey(),
+                config: config_pda(),
+                pair: pair_pda(supplier, &g),
+                system_program: anchor_lang::system_program::ID,
+            },
+            hangjeok::instruction::SetPairLimit { supplier: *supplier, group_key: g, limit },
+        );
+        self.send(&[i], &[who]).await
+    }
+
+    /// 닫는 명령(감액 종결 0, 상각 1, 이의 인용 2)에 쌍 계정을 `remaining_accounts` 첫 자리로 붙여 보낸다(G-019)
+    pub async fn close_with_pair(&mut self, kind: u8, n: u8, imo: u32, sup_token: &Pubkey) -> TxResult {
+        let admin = self.admin.insecure_clone();
+        let nt = self.note_of(n).await;
+        let acc = self.close_accounts(&admin.pubkey(), n, imo, sup_token, kind == 2).await;
+        let mut i = match kind {
+            0 => ix2(acc, hangjeok::instruction::SettleShort {}),
+            1 => ix2(acc, hangjeok::instruction::WriteOff {}),
+            _ => ix2(acc, hangjeok::instruction::ResolveDispute { upheld: true }),
+        };
+        i.accounts.push(AccountMeta::new(pair_pda(&nt.supplier, &nt.group_key), false));
+        self.send(&[i], &[&admin]).await
+    }
 }

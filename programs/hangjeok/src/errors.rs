@@ -143,4 +143,9 @@ pub enum HjError {
     NothingToRecover,
     #[msg("수수료를 받는 계좌의 주인이 설정의 수수료 수령인과 다릅니다")]
     FeeRecipientMismatch,
+    // ── 7회차 P4 한도·멈춤·수익 ──
+    #[msg("이 공급업체–채무자 쌍의 약정 한도를 넘습니다")]
+    PairCapExceeded,
+    #[msg("이 공급업체–채무자 쌍의 약정 한도가 정해지지 않아 선지급하지 않습니다")]
+    PairLimitNotSet,
 }

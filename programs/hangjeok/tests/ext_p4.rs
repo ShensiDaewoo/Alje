@@ -2,10 +2,18 @@
 //! 대형 채무자와 상위 5개(G-020). 모든 칸이 0이면 지금 동작이라는 것은 기존 시험이 본다.
 mod common;
 use common::*;
+use hangjeok::errors::HjError;
 use hangjeok::state::*;
+use solana_signer::Signer;
 
 const IMO: u32 = 9074729;
 const FACE: u64 = 10_000 * USDC;
+
+fn ext(f: impl FnOnce(&mut ConfigExt)) -> ConfigExt {
+    let mut x = ConfigExt::default();
+    f(&mut x);
+    x
+}
 
 // ───────────── G-045 배 기록 나누기 ─────────────
 
@@ -43,4 +51,72 @@ async fn g045_the_vessel_keeps_unconfirmed_overdue_apart_and_the_arrival_records
     e.repay(&owner, &owner_token, &s_token, 1, IMO, FACE).await.unwrap();
     let v = e.vessel(IMO).await;
     assert_eq!((v.overdue_open, v.overdue_open_unconfirmed), (0, 0));
+}
+
+// ───────────── G-019 쌍별 약정 한도 ─────────────
+
+#[tokio::test]
+async fn g019_a_pair_limit_caps_the_open_advances_and_closing_releases_it() {
+    let mut e = Env::with_ext(default_params(), ext(|x| x.pair_limit_required = true)).await;
+    let arrival = e.vessel_in_port(IMO).await;
+    e.investor(100_000 * USDC).await;
+    let (s, s_token) = e.supplier().await;
+    let admin = e.admin.insecure_clone();
+    for n in 1..=3u8 {
+        e.register60(&s, n, IMO, arrival, FACE).await.unwrap();
+        e.receipt(&s, n).await.unwrap();
+    }
+    let g = e.debtor_group_of(1, IMO).await;
+    // 한도 필수 설정: 정하지 않은 쌍에는 선지급하지 않는다. 한도는 관리자만 정한다
+    assert_err(e.advance(&s, &s_token, 1, IMO).await, HjError::PairLimitNotSet);
+    assert_err(e.set_pair_limit(&s, &s.pubkey(), g, 10_000 * USDC).await, HjError::Unauthorized);
+    e.set_pair_limit(&admin, &s.pubkey(), g, 10_000 * USDC).await.unwrap();
+    assert_eq!(e.pair(&s.pubkey(), &g).await.limit, 10_000 * USDC);
+    // 7,500 + 7,500 > 10,000
+    e.advance(&s, &s_token, 1, IMO).await.unwrap();
+    assert_err(e.advance(&s, &s_token, 2, IMO).await, HjError::PairCapExceeded);
+    assert_eq!(e.pair(&s.pubkey(), &g).await.outstanding, 7_500 * USDC);
+    // 상환으로 원금이 돌아오면 쌍의 미상환도 준다
+    let (owner, owner_token) = e.admin_wallet(2 * FACE).await;
+    e.repay(&owner, &owner_token, &s_token, 1, IMO, FACE).await.unwrap();
+    assert_eq!(e.pair(&s.pubkey(), &g).await.outstanding, 0);
+    e.advance(&s, &s_token, 2, IMO).await.unwrap();
+    // 나가 있는 원금보다 낮게 정해도 된다. 그러면 새 선지급만 막힌다
+    e.set_pair_limit(&admin, &s.pubkey(), g, 7_000 * USDC).await.unwrap();
+    assert_err(e.advance(&s, &s_token, 3, IMO).await, HjError::PairCapExceeded);
+    assert_eq!(e.note_of(2).await.status, ST_ADVANCED);
+
+    // 상각: 한도 필수 설정에서는 쌍 계정을 붙여야 닫힌다. 돌아오지 않은 원금만큼 쌍의 미상환이 준다
+    e.advance_days(66).await;
+    e.mark_overdue(2, IMO).await.unwrap();
+    e.advance_days(90).await;
+    assert_err(e.write_off(2, IMO, &s_token).await, HjError::AccountMismatch);
+    e.close_with_pair(1, 2, IMO, &s_token).await.unwrap();
+    let pr = e.pair(&s.pubkey(), &g).await;
+    assert_eq!((pr.limit, pr.outstanding), (7_000 * USDC, 0));
+}
+
+#[tokio::test]
+async fn g019_off_by_default_the_pair_is_counted_but_never_blocks() {
+    let mut e = Env::new().await;
+    let arrival = e.vessel_in_port(IMO).await;
+    e.investor(100_000 * USDC).await;
+    let (s, s_token) = e.supplier().await;
+    for n in 1..=2u8 {
+        e.register60(&s, n, IMO, arrival, FACE).await.unwrap();
+        e.receipt(&s, n).await.unwrap();
+        e.advance(&s, &s_token, n, IMO).await.unwrap();
+    }
+    let g = e.debtor_group_of(1, IMO).await;
+    let pr = e.pair(&s.pubkey(), &g).await;
+    assert_eq!((pr.limit, pr.outstanding), (0, 15_000 * USDC));
+    // 끈 설정에서는 닫는 명령에 쌍 계정이 없어도 된다(옛 클라이언트). 그러면 쌍의 미상환은 그대로 남는다
+    let (owner, owner_token) = e.admin_wallet(FACE).await;
+    e.repay(&owner, &owner_token, &s_token, 1, IMO, 3_000 * USDC).await.unwrap();
+    e.settle_short(1, IMO, &s_token).await.unwrap();
+    assert_eq!(e.pair(&s.pubkey(), &g).await.outstanding, 7_500 * USDC + 4_500 * USDC);
+    // 쌍 계정을 붙이면 끈 설정에서도 줄인다. 남는 4,500은 1번을 쌍 계정 없이 닫은 몫이다
+    e.repay(&owner, &owner_token, &s_token, 2, IMO, 3_000 * USDC).await.unwrap();
+    e.close_with_pair(0, 2, IMO, &s_token).await.unwrap();
+    assert_eq!(e.pair(&s.pubkey(), &g).await.outstanding, 4_500 * USDC);
 }
