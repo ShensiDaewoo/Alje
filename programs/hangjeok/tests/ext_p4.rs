@@ -9,6 +9,12 @@ use solana_signer::Signer;
 const IMO: u32 = 9074729;
 const FACE: u64 = 10_000 * USDC;
 
+fn params(f: impl FnOnce(&mut Params)) -> Params {
+    let mut p = default_params();
+    f(&mut p);
+    p
+}
+
 fn ext(f: impl FnOnce(&mut ConfigExt)) -> ConfigExt {
     let mut x = ConfigExt::default();
     f(&mut x);
@@ -204,4 +210,139 @@ async fn g021_slow_collection_and_a_thin_senior_pool_each_stop() {
     e.check_stop(&s).await.unwrap();
     assert_eq!(e.config().await.stop_flags, STOP_MIN_NAV);
     assert_err(e.advance(&s, &s_token, 1, IMO).await, HjError::PurchasesStopped);
+}
+
+// ───────────── G-020 대형 채무자와 상위 5개 ─────────────
+
+/// 채무자 그룹 gkey(g)의 채권 n을 하나 올려 받은 증빙까지 붙인다
+async fn debtor_note(e: &mut Env, s: &solana_keypair::Keypair, n: u8, g: u8, arrival: i64) {
+    e.register_debtor(s, n, IMO, arrival, FACE, gkey(g)).await.unwrap();
+    e.receipt(s, n).await.unwrap();
+}
+
+#[tokio::test]
+async fn g020_a_large_debtor_gets_its_own_cap_and_the_large_total_is_capped() {
+    // 순자산 100,000. 보통 그룹 10%(10,000), 대형 한 곳 20%, 대형 합 15%
+    let mut e = Env::with_ext(
+        params(|p| p.group_cap_bps = 1_000),
+        ext(|x| {
+            x.large_cap_bps = 2_000;
+            x.large_total_bps = 1_500;
+        }),
+    )
+    .await;
+    let admin = e.admin.insecure_clone();
+    let arrival = e.vessel_in_port(IMO).await;
+    e.investor(100_000 * USDC).await;
+    let (s, s_token) = e.supplier().await;
+    for (n, g) in [(1u8, 1u8), (2, 1), (3, 2)] {
+        debtor_note(&mut e, &s, n, g, arrival).await;
+    }
+    e.advance(&s, &s_token, 1, IMO).await.unwrap();
+    let a1 = e.note_of(1).await.advance;
+    assert_err(e.advance(&s, &s_token, 2, IMO).await, HjError::GroupCapExceeded);
+    // 대형 표시는 관리자만, 확인 자료 해시가 있어야 한다
+    assert_err(e.set_group_large(&s, gkey(1), true, [7; 32]).await, HjError::Unauthorized);
+    assert_err(e.set_group_large(&admin, gkey(1), true, [0; 32]).await, HjError::BadParams);
+    e.set_group_large(&admin, gkey(1), true, [7; 32]).await.unwrap();
+    let c = e.config().await;
+    assert_eq!(c.large_outstanding, a1);
+    assert!(c.top.iter().all(|t| t.outstanding == 0), "대형은 상위 캐시에서 빠진다");
+    e.advance(&s, &s_token, 2, IMO).await.unwrap();
+    let a2 = e.note_of(2).await.advance;
+    assert_eq!(e.config().await.large_outstanding, a1 + a2);
+    // 아직 없는 그룹도 대형으로 표시할 수 있다(계정을 만든다). 대형 합 15,000을 넘는다
+    e.set_group_large(&admin, gkey(2), true, [8; 32]).await.unwrap();
+    assert!(e.group(&gkey(2)).await.large);
+    assert_err(e.advance(&s, &s_token, 3, IMO).await, HjError::LargeTotalExceeded);
+    // 상환하면 대형 합도 준다
+    let (owner, owner_token) = e.admin_wallet(FACE).await;
+    e.repay(&owner, &owner_token, &s_token, 1, IMO, FACE).await.unwrap();
+    assert_eq!(e.config().await.large_outstanding, a2);
+    e.advance(&s, &s_token, 3, IMO).await.unwrap();
+    // 대형 표시를 끄면 그 그룹 원금이 대형 합에서 빠지고 상위 캐시로 간다
+    e.set_group_large(&admin, gkey(1), false, [0; 32]).await.unwrap();
+    let c = e.config().await;
+    assert_eq!(c.large_outstanding, e.note_of(3).await.advance);
+    assert!(c.top.iter().any(|t| t.group_key == gkey(1) && t.outstanding == a2));
+}
+
+#[tokio::test]
+async fn g020_the_top_five_sum_is_capped_and_the_cache_can_be_recounted() {
+    // 상위 5개 합 20%(20,000). 그룹 셋에 한 건씩
+    let mut e = Env::with_ext(default_params(), ext(|x| x.top5_bps = 2_000)).await;
+    let admin = e.admin.insecure_clone();
+    let arrival = e.vessel_in_port(IMO).await;
+    e.investor(100_000 * USDC).await;
+    let (s, s_token) = e.supplier().await;
+    for g in 1..=3u8 {
+        debtor_note(&mut e, &s, g, g, arrival).await;
+    }
+    e.advance(&s, &s_token, 1, IMO).await.unwrap();
+    e.advance(&s, &s_token, 2, IMO).await.unwrap();
+    assert_err(e.advance(&s, &s_token, 3, IMO).await, HjError::Top5Exceeded);
+    // 대형으로 표시한 그룹은 상위 5개 합에서 빠진다
+    e.set_group_large(&admin, gkey(1), true, [7; 32]).await.unwrap();
+    e.advance(&s, &s_token, 3, IMO).await.unwrap();
+
+    // 다시 세기: 대형 아닌 그룹이 빠지거나 겹치면 받지 않는다
+    assert_err(e.recompute_top(&s, &[gkey(2)]).await, HjError::AccountMismatch);
+    assert_err(e.recompute_top(&s, &[gkey(2), gkey(2), gkey(3)]).await, HjError::AccountMismatch);
+    e.recompute_top(&s, &[gkey(1), gkey(2), gkey(3)]).await.unwrap();
+    let c = e.config().await;
+    let mut tracked: Vec<_> = c.top.iter().filter(|t| t.outstanding > 0).map(|t| t.group_key).collect();
+    tracked.sort();
+    let mut want = vec![gkey(2), gkey(3)];
+    want.sort();
+    assert_eq!((tracked, c.evicted_max), (want, 0));
+}
+
+#[tokio::test]
+async fn g020_off_by_default_large_marks_are_kept_but_nothing_blocks() {
+    let mut e = Env::new().await;
+    let admin = e.admin.insecure_clone();
+    let arrival = e.vessel_in_port(IMO).await;
+    e.investor(100_000 * USDC).await;
+    let (s, s_token) = e.supplier().await;
+    for (n, g) in [(1u8, 1u8), (2, 1), (3, 2)] {
+        debtor_note(&mut e, &s, n, g, arrival).await;
+        e.advance(&s, &s_token, n, IMO).await.unwrap();
+    }
+    e.set_group_large(&admin, gkey(1), true, [7; 32]).await.unwrap();
+    let g1 = e.group(&gkey(1)).await;
+    assert_eq!((g1.large, g1.rating_hash), (true, [7; 32]));
+    let c = e.config().await;
+    assert_eq!(c.large_outstanding, g1.outstanding);
+    let a3 = e.note_of(3).await.advance;
+    assert!(c.top.iter().any(|t| t.group_key == gkey(2) && t.outstanding == a3));
+}
+
+#[tokio::test]
+async fn g020_the_cache_keeps_eight_and_bounds_the_rest_until_recounted() {
+    // 그룹 g마다 액면 g×1,000 한 건. 아홉째 그룹이 들어오면 가장 작은 그룹(1)이 밀려나고 그 값이 밀린 값의 최대가 된다
+    let mut e = Env::new().await;
+    let arrival = e.vessel_in_port(IMO).await;
+    e.investor(100_000 * USDC).await;
+    let (s, s_token) = e.supplier().await;
+    for g in 1..=9u8 {
+        e.register_debtor(&s, g, IMO, arrival, g as u64 * 1_000 * USDC, gkey(g)).await.unwrap();
+        e.receipt(&s, g).await.unwrap();
+        e.advance(&s, &s_token, g, IMO).await.unwrap();
+    }
+    let a1 = e.note_of(1).await.advance;
+    let c = e.config().await;
+    assert!(c.top.iter().all(|t| t.group_key != gkey(1)));
+    assert!(c.top.iter().any(|t| t.group_key == gkey(9)));
+    assert_eq!(c.evicted_max, a1);
+    // 9를 다 받으면 그 줄만 빈다. 밀린 값의 최대는 다시 세기 전까지 그대로다
+    let (owner, owner_token) = e.admin_wallet(9_000 * USDC).await;
+    e.repay(&owner, &owner_token, &s_token, 9, IMO, 9_000 * USDC).await.unwrap();
+    let c = e.config().await;
+    assert!(c.top.iter().all(|t| t.group_key != gkey(9) || t.outstanding == 0));
+    assert_eq!(c.evicted_max, a1);
+    let all: Vec<[u8; 32]> = (1..=9u8).map(gkey).collect();
+    e.recompute_top(&s, &all).await.unwrap();
+    let c = e.config().await;
+    assert_eq!(c.evicted_max, 0);
+    assert!(c.top.iter().any(|t| t.group_key == gkey(1) && t.outstanding == a1));
 }

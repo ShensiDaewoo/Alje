@@ -1461,4 +1461,30 @@ impl Env {
         let st = c.months[(m % 4) as usize];
         if st.month == m { st } else { MonthStat::default() }
     }
+
+    /// 대형 채무자 표시(G-020). 관리자
+    pub async fn set_group_large(&mut self, who: &Keypair, g: [u8; 32], large: bool, rating_hash: [u8; 32]) -> TxResult {
+        let i = ix2(
+            hangjeok::accounts::SetGroupLarge {
+                admin: who.pubkey(),
+                config: config_pda(),
+                group: group_pda(&g),
+                system_program: anchor_lang::system_program::ID,
+            },
+            hangjeok::instruction::SetGroupLarge { group_key: g, large, rating_hash },
+        );
+        self.send(&[i], &[who]).await
+    }
+
+    /// 상위 캐시 다시 세기(G-020). 누구나. 그룹 계정을 `remaining_accounts`로 붙인다
+    pub async fn recompute_top(&mut self, who: &Keypair, groups: &[[u8; 32]]) -> TxResult {
+        let mut i = ix2(
+            hangjeok::accounts::CheckStop { caller: who.pubkey(), config: config_pda() },
+            hangjeok::instruction::RecomputeTop {},
+        );
+        for g in groups {
+            i.accounts.push(AccountMeta::new_readonly(group_pda(g), false));
+        }
+        self.send(&[i], &[who]).await
+    }
 }

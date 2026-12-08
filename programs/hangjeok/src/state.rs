@@ -168,6 +168,12 @@ pub struct Config {
     pub months: [MonthStat; 4],
     /// G-021 새 매입 멈춤 비트(1 연체율, 2 감액률, 4 회수 일수, 8 새 등록 감소, 16 선순위 순자산). 0이 아니면 선지급하지 않는다
     pub stop_flags: u8,
+    /// G-020 대형 채무자 그룹들의 나가 있는 원금 합
+    pub large_outstanding: u64,
+    /// G-020 대형이 아닌 그룹 중 나가 있는 원금이 큰 그룹 캐시(최대 8줄, 정확한 값)
+    pub top: [TopEntry; 8],
+    /// G-020 캐시에서 밀려났거나 들어가지 못한 그룹 값의 최대. 캐시 밖 그룹은 모두 이 값 이하다
+    pub evicted_max: u64,
 }
 
 /// 7회차 추가 설정. 모두 0(거짓)이면 이 칸이 생기기 전과 같게 돈다. 바꾸는 명령은 없다(설정값 바꾸기는 관리자도 못 한다).
@@ -222,6 +228,19 @@ pub struct ConfigExt {
     pub stop_new_drop_bps: u16,
     /// G-021 선순위 순자산(`nav_full`, 한도와 같은 값)이 이 값 아래면
     pub stop_min_nav: u64,
+    /// G-020 대형 채무자(관리자 `set_group_large`, 신용등급 확인 자료 해시)의 그룹 한도(bps). 0이면 대형도 `group_cap_bps`
+    pub large_cap_bps: u16,
+    /// G-020 대형 채무자 전체의 나가 있는 원금 합 한도(bps). 0이면 보지 않는다
+    pub large_total_bps: u16,
+    /// G-020 대형이 아닌 채무자 그룹 상위 5개의 나가 있는 원금 합 한도(bps, 보수적 합). 0이면 보지 않는다
+    pub top5_bps: u16,
+}
+
+/// G-020 상위 채무자 그룹 캐시 한 줄. outstanding 0이면 빈 줄
+#[derive(AnchorSerialize, AnchorDeserialize, Clone, Copy, InitSpace, Debug, Default, PartialEq)]
+pub struct TopEntry {
+    pub group_key: [u8; 32],
+    pub outstanding: u64,
 }
 
 /// G-021 30일 칸 하나의 통계. 칸 번호는 유닉스 초 / 2,592,000(달력 달이 아니다). 고리 4칸을 돌려 쓴다
@@ -259,6 +278,11 @@ pub struct Group {
     pub score: u16,
     /// G-042: 상각 뒤 회수(`recover_written_off`)가 들어온 채권 수. 부도 수·점수는 그대로 둔다
     pub recovered: u32,
+    // ── 7회차 P4(끝에 덧붙임) ──
+    /// G-020 대형 채무자(관리자 `set_group_large`). 켜져 있으면 그룹 한도가 `large_cap_bps`이고 상위 5개 합에서 빠진다
+    pub large: bool,
+    /// G-020 신용등급 확인 자료의 해시
+    pub rating_hash: [u8; 32],
 }
 
 /// 세관 적재허가 한 건. 허가서 한 장에 발주 회사가 다른 품목이 함께 적힐 수 있으므로,

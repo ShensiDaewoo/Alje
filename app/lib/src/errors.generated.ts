@@ -74,4 +74,7 @@ export const PROGRAM_ERRORS: ProgramErrorDef[] = [
   { code: "PairLimitNotSet", number: 6070, message: "이 공급업체–채무자 쌍의 약정 한도가 정해지지 않아 선지급하지 않습니다" },
   { code: "PurchasesStopped", number: 6071, message: "새 매입 멈춤 사유가 켜져 있거나 아직 넘는 값이 남아 있어 선지급하지 않습니다" },
   { code: "StopNotTriggered", number: 6072, message: "새 매입을 멈출 사유가 없습니다" },
+  { code: "LargeCapExceeded", number: 6073, message: "대형 채무자 한 곳의 한도를 넘습니다" },
+  { code: "LargeTotalExceeded", number: 6074, message: "대형 채무자 전체 합계 한도를 넘습니다" },
+  { code: "Top5Exceeded", number: 6075, message: "상위 5개 채무자 그룹 합계 한도를 넘습니다" },
 ];

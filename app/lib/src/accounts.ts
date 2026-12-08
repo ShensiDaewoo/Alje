@@ -2,7 +2,7 @@
 import { PublicKey } from '@solana/web3.js';
 import { accountDisc } from './encode.ts';
 
-type FieldType = 'pk' | 'pk3' | 'pk6' | 'b32' | 'b5' | 'b8' | 'bool' | 'u8' | 'u16' | 'u32' | 'u64' | 'i64' | 'i64x4' | 'u16x4' | 'month4';
+type FieldType = 'pk' | 'pk3' | 'pk6' | 'b32' | 'b5' | 'b8' | 'bool' | 'u8' | 'u16' | 'u32' | 'u64' | 'i64' | 'i64x4' | 'u16x4' | 'month4' | 'top8';
 type Schema = [string, FieldType][];
 
 const PARAMS: Schema = [
@@ -25,6 +25,7 @@ const CONFIG_EXT: Schema = [
   // P4(G-019~G-024)
   ['pairLimitRequired', 'bool'],
   ['stopOverdueBps', 'u16'], ['stopDilutionBps', 'u16'], ['stopCollectDays', 'u16'], ['stopNewDropBps', 'u16'], ['stopMinNav', 'u64'],
+  ['largeCapBps', 'u16'], ['largeTotalBps', 'u16'], ['top5Bps', 'u16'],
 ];
 
 export const SCHEMAS: Record<string, Schema> = {
@@ -34,7 +35,9 @@ export const SCHEMAS: Record<string, Schema> = {
     ['poolCash', 'u64'], ['impairedPrincipal', 'u64'], ['paused', 'bool'], ['pendingAdmin', 'pk'], ['juniorSharesTotal', 'u64'], ['juniorCash', 'u64'],
     ['backdatedRepayments', 'u64'], ...CONFIG_EXT,
     // 7회차 P4 G-021: 추가 설정 뒤에 붙는 30일 칸 통계(고리 4칸)와 새 매입 멈춤 비트
-    ['months', 'month4'], ['stopFlags', 'u8']],
+    ['months', 'month4'], ['stopFlags', 'u8'],
+    // 7회차 P4 G-020: 대형 채무자 합, 대형 아닌 그룹 상위 캐시(8줄), 캐시 밖 그룹 값의 최대
+    ['largeOutstanding', 'u64'], ['top', 'top8'], ['evictedMax', 'u64']],
   Vessel: [['vkey', 'b32'], ['sanctionListed', 'bool'], ['listHash', 'b32'], ['screenedAsOf', 'i64'], ['screenVotes', 'u8'], ['flagTier', 'u8'],
     ['callsConfirmed', 'u32'], ['onTime', 'u32'], ['late', 'u32'], ['shortPaid', 'u32'], ['overdueOpen', 'u32'], ['defaults', 'u32'],
     ['disputesOpen', 'u32'], ['totalDaysLate', 'u32'], ['outstanding', 'u64'], ['lifetimeFace', 'u64'], ['noteCount', 'u32'], ['score', 'u16'], ['bump', 'u8'],
@@ -60,7 +63,9 @@ export const SCHEMAS: Record<string, Schema> = {
   SupplierReserve: [['supplier', 'pk'], ['balance', 'u64'], ['openNotes', 'u32'], ['bump', 'u8'], ['outstanding', 'u64'],
     ['debt', 'u64'], ['debtSenior', 'u64'], ['openFace', 'u64']],
   Group: [['groupKey', 'b32'], ['outstanding', 'u64'], ['bump', 'u8'],
-    ['onTime', 'u32'], ['late', 'u32'], ['shortPaid', 'u32'], ['overdueOpen', 'u32'], ['defaults', 'u32'], ['score', 'u16'], ['recovered', 'u32']],
+    ['onTime', 'u32'], ['late', 'u32'], ['shortPaid', 'u32'], ['overdueOpen', 'u32'], ['defaults', 'u32'], ['score', 'u16'], ['recovered', 'u32'],
+    // 7회차 P4 G-020
+    ['large', 'bool'], ['ratingHash', 'b32']],
   JuniorPosition: [['owner', 'pk'], ['shares', 'u64'], ['bump', 'u8']],
   PairRecord: [['supplier', 'pk'], ['groupKey', 'b32'], ['closedPaid', 'u32'], ['bump', 'u8'], ['limit', 'u64'], ['outstanding', 'u64']],
   Member: [['wallet', 'pk'], ['role', 'u8'], ['active', 'bool'], ['idHash', 'b32'], ['bump', 'u8']],
@@ -90,12 +95,17 @@ export interface ConfigExt {
   pairLimitRequired: boolean;
   /** P4 G-021: 새 매입 멈춤 기준(0이면 그 사유는 보지 않는다). 연체율·감액률 bps, 평균 회수 일수, 새 등록 감소 bps, 선순위 순자산 하한 */
   stopOverdueBps: number; stopDilutionBps: number; stopCollectDays: number; stopNewDropBps: number; stopMinNav: bigint;
+  /** P4 G-020: 대형 한 곳 한도, 대형 합 한도, 상위 5개 합 한도(bps, 0이면 끔) */
+  largeCapBps: number; largeTotalBps: number; top5Bps: number;
 }
+/** G-020 상위 캐시 한 줄(state.rs 의 TopEntry, 40바이트). outstanding 0이면 빈 줄 */
+export interface TopEntry { groupKey: Buffer; outstanding: bigint }
 /** G-021 30일 칸 하나(state.rs 의 MonthStat, 44바이트). month 는 유닉스 초 / 2,592,000 */
 export interface MonthStat {
   month: number; advancedFace: bigint; overduePrincipal: bigint; shortLoss: bigint; closed: number; collectDays: bigint; newNotes: number;
 }
 const MONTH_STAT_SIZE = 44;
+const TOP_ENTRY_SIZE = 40;
 function decodeMonth(b: Buffer, o: number): MonthStat {
   return {
     month: b.readUInt32LE(o), advancedFace: b.readBigUInt64LE(o + 4), overduePrincipal: b.readBigUInt64LE(o + 12), shortLoss: b.readBigUInt64LE(o + 20),
@@ -111,9 +121,9 @@ function encodeMonth(m: Partial<MonthStat> | undefined): Buffer {
 }
 export const CONFIG_EXT_KEYS = CONFIG_EXT.map(([k]) => k) as (keyof ConfigExt)[];
 /** ConfigExt 의 바이트 수. P1 199 + P2 12 + P3 35 + P4 17(G-019 1, G-021 16) */
-export const CONFIG_EXT_SIZE = 7 + 32 * 6 + 4 + 4 + 4 + 2 + 1 + 32 + 1 + 2 * 4 + 8;
-/** 추가 설정 뒤 Config 끝(G-021): 30일 칸 4개 + 멈춤 비트 */
-export const CONFIG_TAIL_SIZE = 4 * MONTH_STAT_SIZE + 1;
+export const CONFIG_EXT_SIZE = 7 + 32 * 6 + 4 + 4 + 4 + 2 + 1 + 32 + 1 + 2 * 4 + 8 + 2 * 3;
+/** 추가 설정 뒤 Config 끝: 30일 칸 4개 + 멈춤 비트(G-021), 대형 합 + 상위 캐시 8줄 + 밀린 값 최대(G-020) */
+export const CONFIG_TAIL_SIZE = 4 * MONTH_STAT_SIZE + 1 + 8 + 8 * TOP_ENTRY_SIZE + 8;
 
 export interface Config extends Params, ConfigExt {
   admin: PublicKey; attestors: PublicKey[]; threshold: number; portCode: Buffer; mint: PublicKey; shareMint: PublicKey;
@@ -123,6 +133,8 @@ export interface Config extends Params, ConfigExt {
   backdatedRepayments: bigint;
   /** G-021 */
   months: MonthStat[]; stopFlags: number;
+  /** G-020 */
+  largeOutstanding: bigint; top: TopEntry[]; evictedMax: bigint;
 }
 export interface Vessel {
   vkey: Buffer; sanctionListed: boolean; listHash: Buffer; screenedAsOf: bigint; screenVotes: number; flagTier: number;
@@ -168,6 +180,8 @@ export interface Group {
   groupKey: Buffer; outstanding: bigint; bump: number; onTime: number; late: number; shortPaid: number; overdueOpen: number; defaults: number; score: number;
   /** 상각 뒤 회수가 들어온 채권 수(G-042) */
   recovered: number;
+  /** G-020 대형 채무자 표시와 신용등급 확인 자료 해시 */
+  large: boolean; ratingHash: Buffer;
 }
 export interface JuniorPosition { owner: PublicKey; shares: bigint; bump: number }
 export interface PairRecord {
@@ -208,6 +222,7 @@ export function decodeAccount<K extends keyof AccountTypes>(name: K, data: Uint8
       case 'i64x4': r[field] = [0, 1, 2, 3].map((i) => buf.readBigInt64LE(o + 8 * i)); o += 32; break;
       case 'u16x4': r[field] = [0, 1, 2, 3].map((i) => buf.readUInt16LE(o + 2 * i)); o += 8; break;
       case 'month4': r[field] = [0, 1, 2, 3].map((i) => decodeMonth(buf, o + MONTH_STAT_SIZE * i)); o += 4 * MONTH_STAT_SIZE; break;
+      case 'top8': r[field] = Array.from({ length: 8 }, (_, i) => ({ groupKey: Buffer.from(buf.subarray(o + 40 * i, o + 40 * i + 32)), outstanding: buf.readBigUInt64LE(o + 40 * i + 32) })); o += 8 * TOP_ENTRY_SIZE; break;
     }
   }
   if (o > buf.length) throw new Error(`${name} 계정 데이터가 짧다(${buf.length} < ${o})`);
@@ -216,7 +231,7 @@ export function decodeAccount<K extends keyof AccountTypes>(name: K, data: Uint8
 
 /** 해독에 필요한 최소 바이트 수(구분자 포함) */
 export function accountSize(name: keyof AccountTypes): number {
-  const w: Record<FieldType, number> = { pk: 32, pk3: 96, pk6: 192, b32: 32, b5: 5, b8: 8, bool: 1, u8: 1, u16: 2, u32: 4, u64: 8, i64: 8, i64x4: 32, u16x4: 8, month4: 4 * MONTH_STAT_SIZE };
+  const w: Record<FieldType, number> = { pk: 32, pk3: 96, pk6: 192, b32: 32, b5: 5, b8: 8, bool: 1, u8: 1, u16: 2, u32: 4, u64: 8, i64: 8, i64x4: 32, u16x4: 8, month4: 4 * MONTH_STAT_SIZE, top8: 8 * TOP_ENTRY_SIZE };
   return 8 + SCHEMAS[name].reduce((a, [, t]) => a + w[t], 0);
 }
 
@@ -243,6 +258,15 @@ export function encodeAccount<K extends keyof AccountTypes>(name: K, value: Part
       case 'i64x4': { const q = b(32); for (let i = 0; i < 4; i++) q.writeBigInt64LE(BigInt((x as bigint[] | undefined)?.[i] ?? 0), 8 * i); parts.push(q); break; }
       case 'u16x4': { const q = b(8); for (let i = 0; i < 4; i++) q.writeUInt16LE(Number((x as number[] | undefined)?.[i] ?? 0), 2 * i); parts.push(q); break; }
       case 'month4': parts.push(Buffer.concat([0, 1, 2, 3].map((i) => encodeMonth((x as Partial<MonthStat>[] | undefined)?.[i])))); break;
+      case 'top8': {
+        const q = b(8 * TOP_ENTRY_SIZE);
+        for (let i = 0; i < 8; i++) {
+          const t = (x as Partial<TopEntry>[] | undefined)?.[i];
+          if (t?.groupKey) Buffer.from(t.groupKey).copy(q, 40 * i);
+          q.writeBigUInt64LE(BigInt(t?.outstanding ?? 0), 40 * i + 32);
+        }
+        parts.push(q); break;
+      }
     }
   }
   return Buffer.concat(parts);

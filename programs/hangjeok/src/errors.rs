@@ -152,4 +152,10 @@ pub enum HjError {
     PurchasesStopped,
     #[msg("새 매입을 멈출 사유가 없습니다")]
     StopNotTriggered,
+    #[msg("대형 채무자 한 곳의 한도를 넘습니다")]
+    LargeCapExceeded,
+    #[msg("대형 채무자 전체 합계 한도를 넘습니다")]
+    LargeTotalExceeded,
+    #[msg("상위 5개 채무자 그룹 합계 한도를 넘습니다")]
+    Top5Exceeded,
 }

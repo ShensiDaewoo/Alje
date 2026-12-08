@@ -84,3 +84,11 @@ pub struct PurchasesStoppedEvent { pub found: u8, pub flags: u8, pub at: i64 }
 /// G-021 관리자가 멈춤을 풀었다(넘는 값이 없어진 뒤). evidence_hash: 푼 근거 자료의 해시
 #[event]
 pub struct StopCleared { pub prev_flags: u8, pub evidence_hash: [u8; 32], pub at: i64 }
+
+/// G-020 대형 채무자 표시를 바꿨다
+#[event]
+pub struct GroupLargeSet { pub group_key: [u8; 32], pub large: bool, pub rating_hash: [u8; 32] }
+
+/// G-020 상위 캐시를 다시 셌다(누구나 `recompute_top`). groups: 받은 그룹 계정 수
+#[event]
+pub struct TopRecomputed { pub groups: u8, pub evicted_max: u64 }

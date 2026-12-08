@@ -52,6 +52,8 @@ const SIZES: Record<string, number> = {
   u8: 1, bool: 1, u16: 2, u32: 4, u64: 8, i64: 8, Pubkey: 32, '[Pubkey; 3]': 96, '[Pubkey; 6]': 192, '[u8; 5]': 5, '[u8; 8]': 8, '[u8; 32]': 32, 'Option<i64>': 1, '[i64; 4]': 32, '[u16; 4]': 8,
   // G-021 MonthStat(u32, u64, u64, u64, u32, u64, u32 = 44바이트) 4칸
   '[MonthStat; 4]': 176,
+  // G-020 TopEntry([u8; 32], u64 = 40바이트) 8줄
+  '[TopEntry; 8]': 320,
 };
 
 /** 명령마다 (계정 구조체 이름, 인자 바이트 수) */

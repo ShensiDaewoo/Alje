@@ -69,6 +69,8 @@ const BUILT: Record<string, TransactionInstruction> = {
   book_supplier_debt: ix.bookSupplierDebt({ admin: k(), supplier: k(), fp: b32(2) }),
   withdraw_fees: ix.withdrawFees({ admin: k(), mint: k(), recipientToken: k(), amount: 5n }),
   check_stop: ix.checkStop({ caller: k() }),
+  recompute_top: ix.recomputeTop({ caller: k(), groups: [] }),
+  set_group_large: ix.setGroupLarge({ admin: k(), group: b32(3), large: true, ratingHash: b32(7) }),
   clear_stop: ix.clearStop({ admin: k(), evidenceHash: b32(9) }),
   set_pair_limit: ix.setPairLimit({ admin: k(), supplier: k(), group: b32(3), limit: 5n }),
   recover_written_off: ix.recoverWrittenOff({ payer: k(), supplier: k(), fp: b32(2), group: b32(3), mint: k(), payerToken: k(), supplierToken: k(), amount: 5n, paidOn: 100, remitRef: b32(6) }),
@@ -77,18 +79,18 @@ const BUILT: Record<string, TransactionInstruction> = {
 BUILT.settle_short = ix.settleShort(close);
 BUILT.write_off = ix.writeOff(close);
 
-test('명령은 53개이고 lib.rs 의 #[program] 함수와 같다', () => {
+test('명령은 55개이고 lib.rs 의 #[program] 함수와 같다', () => {
   const sigs = instructionSigs(undefined, encodeParams(DEMO_PARAMS).length, CONFIG_EXT_SIZE);
-  assert.equal(INSTRUCTION_NAMES.length, 53);
+  assert.equal(INSTRUCTION_NAMES.length, 55);
   for (const name of INSTRUCTION_NAMES) assert.ok(sigs[name], `lib.rs 에 ${name} 이 없다`);
   const extra = Object.keys(sigs).filter((n) => !(INSTRUCTION_NAMES as readonly string[]).includes(n));
   assert.deepEqual(extra, [], `클라이언트에 없는 명령: ${extra.join(', ')}`);
 });
 
-test('추가 설정 인코딩은 263바이트이고 프로그램이 적는 칸(set, 물러난 키)은 0으로 보낸다', () => {
+test('추가 설정 인코딩은 269바이트이고 프로그램이 적는 칸(set, 물러난 키)은 0으로 보낸다', () => {
   const b = encodeConfigExt({ docAttestorMask: 0b110, requireSupplierConsent: true });
   assert.equal(b.length, CONFIG_EXT_SIZE);
-  assert.equal(b.length, 263);
+  assert.equal(b.length, 269);
   assert.deepEqual([...b.subarray(0, 7)], [0, 0b110, 0, 0, 1, 0, 0]);
   assert.ok(b.subarray(7).every((x) => x === 0));
   // P3 끝 35바이트: 유보금 상한(u16), 업체 부채 상계, 수수료 수령인
@@ -104,6 +106,15 @@ test('추가 설정 인코딩은 263바이트이고 프로그램이 적는 칸(s
   const st = encodeConfigExt({ stopOverdueBps: 500, stopDilutionBps: 300, stopCollectDays: 90, stopNewDropBps: 5000, stopMinNav: 7n });
   assert.deepEqual([247, 249, 251, 253].map((o) => st.readUInt16LE(o)), [500, 300, 90, 5000]);
   assert.equal(st.readBigUInt64LE(255), 7n);
+  // G-020 한도 셋(u16)
+  const lg = encodeConfigExt({ largeCapBps: 1000, largeTotalBps: 5000, top5Bps: 3000 });
+  assert.deepEqual([263, 265, 267].map((o) => lg.readUInt16LE(o)), [1000, 5000, 3000]);
+});
+
+test('상위 캐시 다시 세기: 그룹 계정을 remaining_accounts 로 읽기 전용으로 붙인다(G-020)', () => {
+  const t = ix.recomputeTop({ caller: k(), groups: [b32(1), b32(2)] });
+  assert.equal(t.keys.length, 4);
+  assert.ok(t.keys.slice(2).every((x) => !x.isWritable && !x.isSigner));
 });
 
 test('닫는 명령: pair 를 주면 쌍 기록을 remaining_accounts 첫 자리(쓰기 가능)로 붙인다(G-019)', () => {
