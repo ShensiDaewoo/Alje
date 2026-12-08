@@ -38,6 +38,8 @@ E2E_README_SHOTS=web/screens npm run e2e   # README 화면 사진(http-*.png)도
 | `3a-public-registry.test.mjs` | 공개 화면의 단서와 실제 기록 한 줄(체류 시간만), 업체 이름 가림 → 공용 등록부(설계 시연)의 둘째 잡기 `AlreadyClaimed`, 목록 밖 키 `NotFinancier` → 값 0인 지분 정리의 막힘(`BadStatus`) → 연체가 남은 합성선 S-03의 재입항 확정과 입항 경보(ArrivalAlert) → 출항 서명 |
 | `41-supplier-paste.test.mjs` | 업체 A가 엑셀에서 복사한 한 줄을 붙여 넣어 허가서 칸을 채움 → 칸 출처와 걸린 시간(시연 측정) → 등록 결과 아래 양식 7 한 행 미리보기 → 대시보드 측정 칸, 양식 7 초안 화면의 표기 |
 | `42-supplier-ledger.test.mjs` | 390px에서 업체 장부 대조(`tools/reconcile.py`, 체인 밖, 점수에 안 들어감) → 장부에서 양식 7 초안 내려받기 → 앱에 올린 채권으로 채우기 → 배 제재 명단 확인(명단 해시) |
+| `51-wallet-sign.test.mjs` | 모의 지갑(시험이 `addInitScript` 로 넣은 Wallet Standard 지갑. 서명은 Node 의 web3.js 가 시험이 만든 Ed25519 키로 한다): 기본 시연 키 표시 → 관리자가 `#/wallet` 에서 모의 지갑을 업체 A 자리로 회원 등록 → 업체 A 가 「지갑으로 서명」, 위 띠에 모의 지갑과 주소 → 허가서 마법사로 한 줄 등록(서버 수수료 키가 먼저 서명, 모의 지갑이 서명) → 채권 화면의 업체 이름표 「모의 지갑」 → 대역 키를 이으면 「대역 키」 표시. 실제 지갑 앱은 쓰지 않는다 |
+| `52-captain-passkey.test.mjs` | Chromium 가상 인증기(CDP `WebAuthn.addVirtualAuthenticator`, ctap2·internal·UV): 업체 A 한 줄 등록 → 채권 화면에서 인수 확인 화면 → IP 주소에서는 안내만 → `localhost` 에서 선장 패스키 등록 → 물품 인수 확인 → 「체인 밖 검증(서버)」와 해시 → 채권 항적에 기록. 실제 선장·휴대전화는 쓰지 않는다 |
 
 거절은 모두 화면의 거절 상자에 한국어 문장과 오류 이름이 함께 나오는지 본다. 막힌 단추는 눌러서 「그래도 보내서 거절 보기」로 보낸다.
 
