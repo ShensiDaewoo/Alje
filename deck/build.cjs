@@ -16,8 +16,8 @@ const THEMES = {
     base: require('./src/r43.cjs'),
     vars: `--accent:#1E44E0;--deep:#0F1E66;--light:#B9C6F8;--rule:#D3D6DE;--tint:#EEF1FD;--dark:#17181C;--hl:#1E44E0;--h2size:46px;--cardbg:#fff;`,
     extra: `
-      .card{background:#fff;border-radius:20px;box-shadow:0 10px 30px rgba(40,52,90,.08)}
-      .ttl{top:160px}
+      .card{background:#fff;border-radius:20px;border:1px solid #E2E5EC}
+      .ttl{top:168px}
       .band{border-radius:14px}`,
     chrome: (no, title, kind, en) => `
       <div class="head"><span class="logo"><i>알제</i> ALJE</span><span class="ln"></span><span>${kind}&emsp;&emsp;${no} / 13</span></div>
@@ -76,17 +76,19 @@ function slides(T) {
 
 
   // 3 왜 부산항에 필요한가
-  const WHY = [['배는 하루 안팎 머물고 떠납니다', '납품한 증빙을 세관 적재허가서 한 장으로 바로 남깁니다', '부산항 외항선 체류 중앙값 20시간. 해양수산부 공개 입항 기록'], ['대금은 배가 떠난 뒤에 받습니다', '돈 낼 회사별로 받을 돈과 수금을 끝까지 추적합니다', '돈 낼 곳은 배가 아니라 발주한 회사입니다. 같은 배라도 회사별로 따로 남깁니다'], ['부산항만공사는 실적을 적재허가서로만 인정합니다', '올린 허가서로 실적표(양식 7)를 바로 만듭니다', '영도 국제선용품유통센터 입찰 기준. 공고 제2026-142호']];
+  const WHY = [['배는 하루 안팎 머물고 떠납니다', '납품한 증빙을 세관 적재허가서 한 장으로 바로 남깁니다', '부산항 외항선 체류 중앙값 20시간.<br>해양수산부 공개 입항 기록'], ['대금은 배가 떠난 뒤에 받습니다', '돈 낼 회사별로 받을 돈과 수금을 끝까지 추적합니다', '돈 낼 곳은 배가 아니라 발주한 회사입니다.<br>같은 배라도 회사별로 따로 남깁니다'], ['부산항만공사는 실적을 적재허가서로만 인정합니다', '올린 허가서로 실적표(양식 7)를 바로 만듭니다', '영도 국제선용품유통센터 입찰 기준.<br>공고 제2026-142호']];
+  const N = T === THEMES.r43;
+  const WH = N ? 104 : 110, WY = (i) => (N ? 300 + i * 120 : 286 + i * 126);
   const WHYS = `<section class="s">${C('03', '부산항', '공개 기록과 공고, 은행의 답', 'Why Busan')}
   <div class="ttl"><h2>왜 <em>부산항</em>에 필요한가</h2></div>
-  <div class="box" style="left:64px;top:250px;width:440px"><div class="lab2">부산항의 사정</div></div>
-  <div class="box" style="left:532px;top:250px;width:560px"><div class="lab2" style="color:var(--accent)">그래서 알제가 하는 일</div></div>
-  <div class="box" style="left:1120px;top:250px;width:416px"><div class="lab2">근거</div></div>
+  <div class="box" style="left:64px;top:${N ? 252 : 250}px;width:440px"><div class="lab2">부산항의 사정</div></div>
+  <div class="box" style="left:532px;top:${N ? 252 : 250}px;width:560px"><div class="lab2" style="color:var(--accent)">그래서 알제가 하는 일</div></div>
+  <div class="box" style="left:1120px;top:${N ? 252 : 250}px;width:416px"><div class="lab2">근거</div></div>
   ${WHY.map(([a, b, c], i) => `
-    <div class="box" style="left:64px;top:${286 + i * 126}px;width:440px;height:110px;border-radius:14px;background:var(--deep);color:#fff;font-size:22px;font-weight:700;line-height:1.4;padding:0 28px;display:flex;align-items:center">${a}</div>
-    <div class="card box" style="left:532px;top:${286 + i * 126}px;width:560px;height:110px;padding:0 28px;display:flex;align-items:center;gap:16px;font-size:21px;font-weight:600;line-height:1.45">${ok}<span>${b}</span></div>
-    <div class="box" style="left:1120px;top:${286 + i * 126}px;width:416px;height:110px;border-radius:14px;background:#E6E8ED;padding:0 24px;display:flex;align-items:center;font-size:17.5px;color:#4C5260;line-height:1.5">${c}</div>`).join('')}
-  <div class="card box" style="left:64px;top:680px;width:1472px;height:${T === THEMES.r43 ? 152 : 170}px;display:flex;align-items:center;gap:36px;padding:0 36px">
+    <div class="box" style="left:64px;top:${WY(i)}px;width:440px;height:${WH}px;border-radius:14px;background:var(--deep);color:#fff;font-size:22px;font-weight:700;line-height:1.4;padding:0 28px;display:flex;align-items:center">${a}</div>
+    <div class="card box" style="left:532px;top:${WY(i)}px;width:560px;height:${WH}px;padding:0 28px;display:flex;align-items:center;gap:16px;font-size:21px;font-weight:600;line-height:1.45">${ok}<span>${b}</span></div>
+    <div class="box" style="left:1120px;top:${WY(i)}px;width:416px;height:${WH}px;border-radius:14px;background:#E6E8ED;padding:0 24px;display:flex;align-items:center;font-size:17.5px;color:#4C5260;line-height:1.5">${c}</div>`).join('')}
+  <div class="card box" style="left:64px;top:${N ? 684 : 680}px;width:1472px;height:${N ? 148 : 170}px;display:flex;align-items:center;gap:36px;padding:0 36px">
     <div style="flex:none;width:190px;height:88px;border-radius:14px;background:var(--accent);color:#fff;font-size:21px;font-weight:700;display:flex;align-items:center;justify-content:center">경남은행의 답</div>
     <div class="t2">외국 선주(또는 선박관리회사)를 채무자로 하는 단기 외화 매출채권 팩토링을 취급한 사례가 현재 없다고 답했습니다.<br><span style="color:var(--mute);font-size:18px">저희 문의의 첫 질문에 대한 답이고, 은행 한 곳이 자기 사례를 말한 것입니다.</span></div></div>
   </section>`;
@@ -94,17 +96,17 @@ function slides(T) {
   // 10 Busan RWA
   const STG = [['단계 1', '증빙', '허가서 한 장에서 채권 기록을 만들고 수금까지 추적합니다', '앱과 프로그램이 돕니다. 자료는 합성입니다'], ['단계 2', '매입', '금융회사가 규칙대로 사고, 나누고, 갚습니다', '프로그램 규칙과 모의 풀로 돌렸습니다'], ['단계 3', '증권', '인가받은 회사가 유동화해 발행합니다', '설계. 2027-02-04 시행 법령의 하위 규정을 기다립니다']];
   const sx = [64, 560, 1056];
-  const kv = (rows) => rows.map(([k, v, m]) => `<div style="display:flex;justify-content:space-between;align-items:baseline;gap:16px;padding:9px 0;border-top:1px solid var(--rule)"><span class="k2">${k}</span><span style="font-size:19px;font-weight:700;text-align:right;${m ? 'font-family:\'IBM Plex Mono\';font-weight:600;font-size:17px' : ''}">${v}</span></div>`).join('');
-  const RWAS = `<section class="s">${C('10', 'Busan RWA', '구현과 설계', 'Busan RWA')}
-  <div class="ttl"><h2>부산항의 실물자산은<br>배에 실은 납품의 <em>대금 채권</em>입니다</h2><p class="sub">알제는 그 채권을 업체가 만들지 않은 서류로 증빙해 온체인 기록으로 만듭니다.</p></div>
-  ${STG.map(([s, t], i) => `<div class="chev2" style="left:${sx[i]}px;top:${T === THEMES.r43 ? 292 : 272}px;width:494px;height:52px;background:${i === 0 ? 'var(--accent)' : i === 1 ? 'var(--deep)' : '#8C93A3'}">${s}, ${t}</div>`).join('')}
-  ${STG.map(([, , d, st], i) => `<div class="card box" style="left:${sx[i]}px;top:${T === THEMES.r43 ? 360 : 340}px;width:480px;height:150px;padding:22px 26px"><div style="font-size:20px;font-weight:700;line-height:1.45">${d}</div><p class="k2" style="margin-top:10px">${st}</p></div>`).join('')}
-  <div class="card box" style="left:64px;top:${T === THEMES.r43 ? 534 : 514}px;width:600px;height:204px;padding:20px 28px">
+  const kv = (rows) => rows.map(([k, v, m]) => `<div style="display:flex;justify-content:space-between;align-items:baseline;gap:16px;padding:${N ? 8 : 9}px 0;border-top:1px solid var(--rule)"><span class="k2">${k}</span><span style="font-size:19px;font-weight:700;text-align:right;${m ? 'font-family:\'IBM Plex Mono\';font-weight:600;font-size:17px' : ''}">${v}</span></div>`).join('');
+  const RWAS = `<section class="s">${C('10', '실물자산', '구현과 설계', 'Busan RWA')}
+  <div class="ttl"><h2>부산항의 실물자산은<br>배에 실은 납품의 <em>대금 채권</em>입니다</h2><p class="sub" style="${N ? 'max-width:none;white-space:nowrap' : ''}">알제는 그 채권을 업체가 만들지 않은 서류로 증빙해 온체인 기록으로 만듭니다.</p></div>
+  ${STG.map(([s, t], i) => `<div class="chev2" style="left:${sx[i]}px;top:${N ? 318 : 272}px;width:494px;height:52px;background:${i === 0 ? 'var(--accent)' : i === 1 ? 'var(--deep)' : '#8C93A3'}">${s}, ${t}</div>`).join('')}
+  ${STG.map(([, , d, st], i) => `<div class="card box" style="left:${sx[i]}px;top:${N ? 386 : 340}px;width:480px;height:${N ? 136 : 150}px;padding:${N ? 20 : 22}px 26px"><div style="font-size:20px;font-weight:700;line-height:1.45">${d}</div><p class="k2" style="margin-top:10px">${st}</p></div>`).join('')}
+  <div class="card box" style="left:64px;top:${N ? 546 : 514}px;width:600px;height:${N ? 192 : 204}px;padding:${N ? 16 : 20}px 28px">
     <div style="display:flex;justify-content:space-between;align-items:baseline;padding-bottom:10px"><b style="font-size:21px">실물 서류</b><span class="k2">체인 밖에 둡니다</span></div>
     ${kv([['적재허가서', '2026-030C0112-01-*****', 1], ['송장', 'INV-40784-1', 1], ['사본', '허가서 1, 인수증 1']])}</div>
-  <div class="box" style="left:664px;top:${T === THEMES.r43 ? 534 : 514}px;width:272px;height:204px;display:flex;align-items:center;justify-content:center">
+  <div class="box" style="left:664px;top:${N ? 546 : 514}px;width:272px;height:${N ? 192 : 204}px;display:flex;align-items:center;justify-content:center">
     <div style="border-radius:99px;background:var(--accent);color:#fff;font-size:19px;font-weight:700;padding:12px 28px">같은 지문</div></div>
-  <div class="card box" style="left:936px;top:${T === THEMES.r43 ? 534 : 514}px;width:600px;height:204px;padding:20px 28px">
+  <div class="card box" style="left:936px;top:${N ? 546 : 514}px;width:600px;height:${N ? 192 : 204}px;padding:${N ? 16 : 20}px 28px">
     <div style="display:flex;justify-content:space-between;align-items:baseline;padding-bottom:10px"><b style="font-size:21px;color:var(--accent)">온체인 기록</b><span class="k2">솔라나 프로그램 계정</span></div>
     ${kv([['허가 지문', '0ad6dfe4…0762f4', 1], ['액면', '5,200 USD', 1], ['상태', '등록됨, 수금까지 추적']])}</div>
   <div class="band" style="font-size:19px">채권을 증권으로 싣는 일은 법령 조건이 찬 뒤 인가받은 회사가 합니다. 알제는 그 앞 단계인 증빙과 규칙을 지금 돌립니다.</div>
@@ -113,20 +115,20 @@ function slides(T) {
   // 4 누구
   S.push(`<section class="s">${C('04', '누구', '공개 조사와 보도', 'Who')}
   <div class="ttl"><h2>영도의 <em>선용품 업체 한 곳</em>에서 시작합니다</h2></div>
-  <p class="t2 box" style="left:64px;top:${T === THEMES.r43 ? 236 : 204}px;width:1100px;color:var(--mute)">첫 실증은 거래 한 건입니다. 영도 국제선용품유통센터 입주업체가 신항 컨테이너선에 외상으로 납품한 선용품 한 건.</p>
-  <div class="card box" style="left:64px;top:300px;width:472px;height:250px;padding:34px 36px">
+  <p class="t2 box" style="left:64px;top:${N ? 246 : 204}px;width:1100px;color:var(--mute)">첫 실증은 거래 한 건입니다. 영도 국제선용품유통센터 입주업체가 신항 컨테이너선에 외상으로 납품한 선용품 한 건.</p>
+  <div class="card box" style="left:64px;top:${N ? 310 : 300}px;width:472px;height:${N ? 244 : 250}px;padding:${N ? 30 : 34}px 36px">
     <div class="lab2">선용품공급업체 수</div><div class="big" style="margin-top:18px">1,395<small>개사</small></div>
     <p class="k2" style="margin-top:22px">부산항만공사 실태조사. 부산, 창원 밖 업체가 섞여 있습니다.</p></div>
-  <div class="card box" style="left:564px;top:300px;width:472px;height:250px;padding:34px 36px">
+  <div class="card box" style="left:564px;top:${N ? 310 : 300}px;width:472px;height:${N ? 244 : 250}px;padding:${N ? 30 : 34}px 36px">
     <div class="lab2">융자 등 지원 확대를 고른 업체</div>
     <div style="display:flex;align-items:center;gap:26px;margin-top:14px">
       <svg width="112" height="112" viewBox="-56 -56 112 112" style="flex:none"><circle r="44" fill="none" stroke="var(--tint)" stroke-width="18"/><path d="${arc(0, 0, 44, 0, 0.545)}" fill="none" stroke="var(--accent)" stroke-width="18"/></svg>
       <div class="big">54.5<small>%</small></div></div>
     <p class="k2" style="margin-top:14px">같은 조사, 세 개까지 고른 응답.</p></div>
-  <div class="card box" style="left:1064px;top:300px;width:472px;height:250px;padding:34px 36px">
+  <div class="card box" style="left:1064px;top:${N ? 310 : 300}px;width:472px;height:${N ? 244 : 250}px;padding:${N ? 30 : 34}px 36px">
     <div class="lab2">부산항 선용품 공급액, 한 해 어림</div><div class="big" style="margin-top:18px">0.7<small>조 원</small></div>
     <p class="k2" style="margin-top:22px">유류를 뺀 값. 언론 보도에서 옮겼습니다.</p></div>
-  <div class="card box" style="left:64px;top:578px;width:1472px;height:152px;display:flex;align-items:center;gap:40px;padding:0 40px">
+  <div class="card box" style="left:64px;top:578px;width:1472px;height:${N ? 160 : 152}px;display:flex;align-items:center;gap:40px;padding:0 40px">
     <div style="flex:none;width:190px;height:88px;border-radius:14px;background:var(--dark);color:#fff;font-size:21px;font-weight:700;display:flex;align-items:center;justify-content:center">실증에서 재는 것</div>
     <div class="t2">업체가 수수료를 내고 채권을 팔 의사가 있는지를 먼저 잽니다.<br>부산 선용품의 실제 외상 기간과 대손율도 실증에서 모읍니다.</div></div>
   <div class="band">그래서 금융 없이 쓰는 증빙 도구부터 엽니다. 실증 기간은 무료입니다.</div>
@@ -144,14 +146,14 @@ function slides(T) {
   ];
   S.push(`<section class="s">${C('05', '일곱 질문', '설계와 구현', 'Evidence')}
   <div class="ttl"><h2>증빙 한 장은 <em>질문 하나</em>에만 답합니다</h2><p class="sub">질문마다 답하는 서류와 만든 쪽이 다릅니다.<br>확인은 질문별로 따로 남깁니다.</p></div>
-  <div class="card box" style="left:64px;top:268px;width:1472px;height:${T === THEMES.r43 ? 570 : 590}px;padding:28px 28px 0">
+  <div class="card box" style="left:64px;top:${N ? 272 : 268}px;width:1472px;height:${N ? 566 : 590}px;padding:28px 28px 0">
     <table class="q"><thead><tr><th style="width:70px">번호</th><th style="width:300px">심사자의 질문</th><th style="width:300px">답하는 서류</th><th style="width:170px">만든 쪽</th><th>지금 프로그램에 남는가</th></tr></thead>
     <tbody>${rows.map((r, i) => `<tr><td><span class="no">0${i + 1}</span></td><td style="font-weight:700">${r[0]}</td><td>${r[1]}</td><td style="color:var(--mute)">${r[2]}</td><td>${r[3]}</td></tr>`).join('')}</tbody></table>
   </div></section>`);
 
   // 6 장면 2
   const ringCard = (x, who, how, pct, frac, grade, score, fee, col) => `
-  <div class="card box" style="left:${x}px;top:290px;width:560px;height:440px;padding:36px 40px">
+  <div class="card box" style="left:${x}px;top:${N ? 318 : 290}px;width:${N ? 540 : 560}px;height:${N ? 420 : 440}px;padding:${N ? 32 : 36}px 40px">
     <div class="lab2" style="color:var(--ink);font-size:22px">${who}</div><p class="k2" style="margin-top:6px">${how}</p>
     <div style="display:flex;align-items:center;gap:40px;margin-top:30px">
       <svg width="220" height="220" viewBox="-110 -110 220 220" style="flex:none"><circle r="86" fill="none" stroke="var(--tint)" stroke-width="30"/><path d="${arc(0, 0, 86, 0, frac)}" fill="none" stroke="${col}" stroke-width="30"/>
@@ -159,21 +161,21 @@ function slides(T) {
       <div><div style="display:inline-flex;border-radius:12px;background:${col};color:#fff;font-size:26px;font-weight:800;padding:10px 22px">${grade}등급</div>
         <div class="big" style="font-size:60px;margin-top:20px">${score}<small>점</small></div>
         <p class="t2" style="margin-top:14px">수수료 ${fee}%</p></div></div></div>`;
-  S.push(`<section class="s">${C('07', '장면 2, 다음 송장', '거래는 합성 자료', 'Scene 2')}
-  <div class="ttl"><h2>연체는 <em>늦게 낸 회사</em>와<br>그 배에만 남습니다</h2><p class="sub">매입 금융회사가 은행 내역에서 송금인을 맞춰 상환을 넣습니다. 같은 배의 다음 송장은 회사마다 값이 다릅니다.</p></div>
+  S.push(`<section class="s">${C('07', '다음 송장', '거래는 합성 자료', 'Scene 2')}
+  <div class="ttl"><h2>연체는 <em>늦게 낸 회사</em>와<br>그 배에만 남습니다</h2><p class="sub" style="${N ? 'max-width:none;white-space:nowrap' : ''}">매입 금융회사가 은행 내역에서 송금인을 맞춰 상환을 넣습니다.${N ? '<br>' : ' '}같은 배의 다음 송장은 회사마다 값이 다릅니다.</p></div>
   ${ringCard(64, '발주 회사 A 앞 송장', '연체됐다가 늦게 입금', 65, 0.65, 'C', 440, '1.8', 'var(--dark)')}
-  ${ringCard(648, '외국 법인 B 앞 송장', '만기 전에 입금', 70, 0.70, 'B', 540, '1.2', 'var(--accent)')}
-  <div class="box" style="left:1232px;top:290px;width:304px;height:440px;border-radius:20px;background:var(--deep);color:#fff;padding:36px 34px">
+  ${ringCard(N ? 628 : 648, '외국 법인 B 앞 송장', '만기 전에 입금', 70, 0.70, 'B', 540, '1.2', 'var(--accent)')}
+  <div class="box" style="left:${N ? 1192 : 1232}px;top:${N ? 318 : 290}px;width:${N ? 344 : 304}px;height:${N ? 420 : 440}px;border-radius:20px;background:var(--deep);color:#fff;padding:${N ? 32 : 36}px 34px">
     <div style="font-size:22px;font-weight:700">돈 낼 회사를 확인하지 못한 송장</div>
     <div style="font-size:52px;font-weight:800;letter-spacing:-.03em;margin-top:28px">사지 않음</div>
     <p style="margin-top:22px"><span class="code" style="background:rgba(255,255,255,.14);color:#fff">DebtorNotConfirmed</span></p>
-    <p style="position:absolute;left:34px;right:34px;bottom:34px;font-size:17px;line-height:1.5;opacity:.8">프로그램이 매입 요청을 돌려보냅니다.</p></div>
+    <p style="${N ? 'margin-top:22px;white-space:nowrap' : 'position:absolute;left:34px;right:34px;bottom:34px'};font-size:17px;line-height:1.5;opacity:.8">프로그램이 매입 요청을 돌려보냅니다.</p></div>
   <div class="band">점수와 값은 합성 이력으로 매긴 예시입니다. 연체는 낸 회사와 그 배에만 남습니다.</div>
   </section>`);
 
   // 7 손실
   const L = [['그 밖의 채무자 1곳(한도 2%)', 0.48], ['공급업체 1곳의 채권이 전부 허위(5%)', 1.2], ['대형 채무자 1곳(10%)', 2.4], ['허위 1곳과 대형 1곳', 3.6], ['대형 채무자 2곳(20%)', 4.8], ['대형 채무자 3곳(30%)', 7.2]];
-  const cw = 1000, labW = 340, max = 8, plotW = 480, top = 54, rh = 50;
+  const cw = 1000, labW = 340, max = 8, plotW = 480, top = 54, rh = N ? 48 : 50;
   const X = v => labW + (v / max) * plotW;
   const won = v => (v < 1 ? `${Math.round(v * 10000).toLocaleString('en-US')}만 원` : `${v}억 원`);
   let ch = `<line x1="${X(6)}" x2="${X(6)}" y1="${top - 30}" y2="${top + L.length * rh}" stroke="var(--ink)" stroke-width="1.5" stroke-dasharray="3 5"/>
@@ -187,14 +189,14 @@ function slides(T) {
     ch += `<rect x="${X(v) + 8}" y="${cy - 16}" width="${last ? 200 : 100}" height="32" fill="var(--cardbg)"/><text x="${X(v) + 14}" y="${cy + 6}" style="font-size:18px;font-weight:700;fill:var(--ink)">${won(v)}${last ? ', 선순위 1.2억 원' : ''}</text>`;
   });
   S.push(`<section class="s">${C('08', '손실', '모의실험', 'Loss')}
-  <div class="ttl"><h2>손실은 업체 유보금, <em>후순위, 선순위</em><br>순서로 집니다</h2><p class="sub">시범 풀 30억 원을 선순위 24억 원과 후순위 6억 원으로 나눈 모의입니다. 약정 자금은 0원입니다.</p></div>
-  <div class="card box" style="left:64px;top:300px;width:400px;height:430px;padding:34px 36px">
+  <div class="ttl"><h2>손실은 업체 유보금, <em>후순위, 선순위</em><br>순서로 집니다</h2><p class="sub" style="${N ? 'max-width:none;white-space:nowrap' : ''}">시범 풀 30억 원을 선순위 24억 원과 후순위 6억 원으로 나눈 모의입니다.${N ? '<br>' : ' '}약정 자금은 0원입니다.</p></div>
+  <div class="card box" style="left:64px;top:${N ? 318 : 300}px;width:400px;height:${N ? 420 : 430}px;padding:${N ? 30 : 34}px 36px">
     <div class="lab2">시범 풀</div><div class="big" style="font-size:60px;margin-top:10px">30<small>억 원</small></div>
     <div style="position:absolute;left:36px;right:36px;bottom:36px;height:228px;display:flex;flex-direction:column;gap:6px">
       <div style="flex:6;border-radius:12px;background:var(--accent);color:#fff;padding:0 18px;display:flex;align-items:center;justify-content:space-between;font-size:18px;font-weight:700"><span>후순위</span><span>6억 원</span></div>
       <div style="flex:24;border-radius:12px;background:var(--tint);color:var(--ink);padding:16px 18px;display:flex;justify-content:space-between;font-size:18px;font-weight:700"><span>선순위</span><span>24억 원</span></div>
     </div></div>
-  <div class="card box" style="left:492px;top:300px;width:1044px;height:430px;padding:26px 22px 0 22px">
+  <div class="card box" style="left:492px;top:${N ? 318 : 300}px;width:1044px;height:${N ? 420 : 430}px;padding:26px 22px 0 22px">
     <div class="lab2" style="color:var(--ink);padding-left:0">전액 미지급 경우별로 잃는 선지급 원금</div>
     <svg width="${cw}" height="${top + L.length * rh + 10}" viewBox="0 0 ${cw} ${top + L.length * rh + 10}" style="margin-top:4px;font-family:Pretendard">${ch}</svg></div>
   <div class="band" style="font-size:18px">회수 0, 상환청구 없음, 유보금 0으로 본 가장 나쁜 경우입니다. 한도와 분배 순서는 프로그램이 강제하고, 숫자는 모의실험에서 옮겼습니다.</div>
@@ -202,57 +204,58 @@ function slides(T) {
 
   // 8 솔라나
   const R = [['같은 허가서의 같은 줄은 한 번만 올린다', 'NoteExists'], ['송장 액면의 합은 허가서 금액합계를 넘지 못한다', 'PermitOverAllocated'], ['돈 낼 회사를 확인하지 못한 송장은 사지 않는다', 'DebtorNotConfirmed'], ['상환은 매입 금융회사만 넣는다', 'Unauthorized'], ['채무자, 선박, 공급업체마다 한도가 있다', 'GroupCapExceeded']];
-  const N = [['프로그램 명령', '55', ''], ['통과한 프로그램 시험', '167', 'ac'], ['그중 공격과 구조 시험', '46', ''], ['로컬 흐름의 의도한 거절', '31', '']];
+  const NUM = [['프로그램 명령', '55', ''], ['통과한 프로그램 시험', '167', 'ac'], ['그중 공격과 구조 시험', '46', ''], ['로컬 흐름의 의도한 거절', '31', '']];
   S.push(`<section class="s">${C('09', '솔라나', '저장소의 시험 결과', 'Solana')}
   <div class="ttl"><h2>거절과 분배는 서버가 아니라<br><em>솔라나 프로그램</em>이 합니다</h2></div>
-  ${N.map(([l, v, a], i) => `<div class="card box" style="left:${64 + i * 375}px;top:${T === THEMES.r43 ? 290 : 262}px;width:347px;height:128px;padding:24px 30px;${a ? 'background:var(--accent);color:#fff' : ''}">
+  ${NUM.map(([l, v, a], i) => `<div class="card box" style="left:${64 + i * 375}px;top:${N ? 318 : 262}px;width:347px;height:${N ? 120 : 128}px;padding:${N ? 20 : 24}px 30px;${a ? 'background:var(--accent);color:#fff' : ''}">
     <div class="lab2" style="${a ? 'color:#fff;opacity:.85' : ''}">${l}</div><div class="big" style="font-size:52px;margin-top:10px;${a ? 'color:#fff' : ''}">${v}</div></div>`).join('')}
-  <div class="card box" style="left:64px;top:${T === THEMES.r43 ? 442 : 414}px;width:960px;height:${T === THEMES.r43 ? 396 : 424}px;padding:18px 34px">
+  <div class="card box" style="left:64px;top:${N ? 462 : 414}px;width:960px;height:${N ? 376 : 424}px;padding:${N ? 16 : 18}px 34px">
     <div style="display:flex;justify-content:space-between;padding:8px 0 10px;border-bottom:2px solid var(--rule)" class="lab2"><span>프로그램이 지키는 규칙</span><span>돌려주는 오류</span></div>
-    ${R.map(([r, e], i) => `<div style="display:flex;justify-content:space-between;align-items:center;height:${T === THEMES.r43 ? 64 : 70}px;${i < 4 ? 'border-bottom:1px solid var(--rule)' : ''}"><span class="t2">${r}</span><span class="code">${e}</span></div>`).join('')}
+    ${R.map(([r, e], i) => `<div style="display:flex;justify-content:space-between;align-items:center;height:${N ? 60 : 70}px;${i < 4 ? 'border-bottom:1px solid var(--rule)' : ''}"><span class="t2">${r}</span><span class="code">${e}</span></div>`).join('')}
   </div>
-  <div class="box" style="left:1052px;top:${T === THEMES.r43 ? 442 : 414}px;width:484px;height:${T === THEMES.r43 ? 396 : 424}px;border-radius:20px;background:var(--deep);color:#fff;padding:36px 36px">
+  <div class="box" style="left:1052px;top:${N ? 462 : 414}px;width:484px;height:${N ? 376 : 424}px;border-radius:20px;background:var(--deep);color:#fff;padding:36px 36px">
     <div style="font-size:26px;font-weight:800;line-height:1.35">체인이 꼭 필요한 자리는<br>공용 등록부입니다</div>
     <p style="margin-top:22px;font-size:19px;line-height:1.6;opacity:.9">금융회사가 둘 이상이 되면, 서로 믿지 않는 회사들 사이에서 같은 허가서의 이중 매입을 걸러야 합니다. 별도 프로그램으로 만들어 로컬 시험까지 마쳤습니다.</p>
   </div></section>`);
 
   // 9 앱
-  const A = [['역할 다섯', '공급업체, 심사 담당, 운영자, 매입 금융회사, 공개 조회'], ['실제와 합성을 화면마다 표시', '공개 입항 기록은 실제, 거래는 합성'], ['웹과 안드로이드 앱', '인터넷 없이 여는 모의 화면도 있습니다'], ['지갑 서명', '모의 지갑으로 서명 흐름을 시험했습니다']];
+  const A = [['역할 다섯', '공급업체, 심사, 운영, 매입 금융회사, 공개 조회'], ['실제와 합성을 화면마다 표시', '공개 입항 기록은 실제, 거래는 합성'], ['웹과 안드로이드 앱', '인터넷 없이 여는 모의 화면도 있습니다'], ['지갑 서명', '모의 지갑으로 서명 흐름을 시험했습니다']];
   S.push(`<section class="s">${C('11', '앱', '로컬 검증기 화면', 'App')}
   <div class="ttl"><h2>앱은 <em>로컬 검증기</em> 위에서<br>실제 거래로 돕니다</h2></div>
-  <div class="card box" style="left:64px;top:300px;width:730px;height:470px;padding:12px;overflow:hidden">
-    <img src="${APPW}" style="display:block;width:706px;height:446px;object-fit:cover;object-position:top left;border-radius:10px"></div>
-  <div class="card box" style="left:822px;top:300px;width:242px;height:${T === THEMES.r43 ? 538 : 562}px;padding:12px;overflow:hidden">
-    <img src="${APPM}" style="display:block;width:218px;height:${T === THEMES.r43 ? 514 : 538}px;object-fit:cover;object-position:top left;border-radius:14px"></div>
-  <p class="k2 box" style="left:64px;top:786px;width:730px">웹 대시보드와 안드로이드 앱의 같은 화면입니다. 자료는 합성입니다.</p>
-  ${A.map(([a, b], i) => `<div class="card box" style="left:1092px;top:${300 + i * (T === THEMES.r43 ? 138 : 144)}px;width:444px;height:${T === THEMES.r43 ? 124 : 128}px;padding:22px 26px;display:flex;gap:18px;align-items:flex-start">
+  <div class="card box" style="left:64px;top:${N ? 318 : 300}px;width:730px;height:${N ? 452 : 470}px;padding:12px;overflow:hidden">
+    <img src="${APPW}" style="display:block;width:704px;height:${N ? 426 : 446}px;object-fit:cover;object-position:top left;border-radius:10px"></div>
+  <div class="card box" style="left:822px;top:${N ? 318 : 300}px;width:242px;height:${N ? 520 : 562}px;padding:12px;overflow:hidden">
+    <img src="${APPM}" style="display:block;width:216px;height:${N ? 494 : 538}px;object-fit:cover;object-position:top left;border-radius:14px"></div>
+  <p class="k2 box" style="left:64px;top:${N ? 794 : 786}px;width:730px">웹 대시보드와 안드로이드 앱의 같은 화면입니다. 자료는 합성입니다.</p>
+  ${A.map(([a, b], i) => `<div class="card box" style="left:1092px;top:${N ? 318 + i * 134 : 300 + i * 144}px;width:444px;height:${N ? 118 : 128}px;padding:${N ? 20 : 22}px 26px;display:flex;gap:18px;align-items:flex-start">
     <span class="no" style="flex:none;margin-top:2px">${i + 1}</span><div><div style="font-size:21px;font-weight:700">${a}</div><p class="k2" style="margin-top:6px">${b}</p></div></div>`).join('')}
   </section>`);
 
   // 10 차이
-  const D = [['증빙', '선박회사가 확인한 전자인수증', '세관이 허가한 적재허가서의 그 줄과 공개 입항 기록. 업체가 만들지 않은 증빙입니다'], ['돈 낼 회사', '구매한 선박회사를 지불자로 봅니다', '같은 배라도 송장마다 채무자를 확인하고 이력을 나눕니다'], ['값의 근거', '외부 신용등급이나 보증서', '약정일과 은행이 확인한 입금일을 대조해 쌓은 채무자 이력']];
+  const D = [['증빙', '선박회사가 확인한 전자인수증', '세관이 허가한 적재허가서의 그 줄과 공개 입항 기록.<br>업체가 만들지 않은 증빙입니다'], ['돈 낼 회사', '구매한 선박회사를 지불자로 봅니다', '같은 배라도 송장마다 채무자를 확인하고 이력을 나눕니다'], ['값의 근거', '외부 신용등급이나 보증서', '약정일과 은행이 확인한 입금일을 대조해 쌓은 채무자 이력']];
+  const DH = N ? 100 : 104, DY = (i) => (N ? 358 + i * 116 : 324 + i * 120);
   S.push(`<section class="s">${C('12', '차이', '공개 특허와 기사', 'Difference')}
   <div class="ttl"><h2>이미 있는 선지급과<br><em>다른 점은 세 가지</em>입니다</h2></div>
-  <div class="box" style="left:304px;top:288px;width:500px" ><div class="lab2">이미 있는 방식 (2016년 국내 출원)</div></div>
-  <div class="box" style="left:832px;top:288px;width:704px"><div class="lab2" style="color:var(--accent)">알제</div></div>
+  <div class="box" style="left:304px;top:${N ? 312 : 288}px;width:500px" ><div class="lab2">이미 있는 방식 (2016년 국내 출원)</div></div>
+  <div class="box" style="left:832px;top:${N ? 312 : 288}px;width:704px"><div class="lab2" style="color:var(--accent)">알제</div></div>
   ${D.map(([a, b, c], i) => `
-    <div class="box" style="left:64px;top:${324 + i * 120}px;width:212px;height:104px;border-radius:14px;background:var(--deep);color:#fff;font-size:22px;font-weight:700;display:flex;align-items:center;justify-content:center">${a}</div>
-    <div class="box" style="left:304px;top:${324 + i * 120}px;width:500px;height:104px;border-radius:14px;background:#E6E8ED;padding:0 28px;display:flex;align-items:center;font-size:19px;color:#4C5260;line-height:1.45">${b}</div>
-    <div class="card box" style="left:832px;top:${324 + i * 120}px;width:704px;height:104px;padding:0 30px;display:flex;align-items:center;gap:18px;font-size:20px;font-weight:600;line-height:1.45">${ok}<span>${c}</span></div>`).join('')}
-  <div class="box" style="left:64px;top:694px;width:1472px;border-left:4px solid var(--accent);padding:4px 0 4px 22px">
+    <div class="box" style="left:64px;top:${DY(i)}px;width:212px;height:${DH}px;border-radius:14px;background:var(--deep);color:#fff;font-size:22px;font-weight:700;display:flex;align-items:center;justify-content:center">${a}</div>
+    <div class="box" style="left:304px;top:${DY(i)}px;width:500px;height:${DH}px;border-radius:14px;background:#E6E8ED;padding:0 28px;display:flex;align-items:center;font-size:19px;color:#4C5260;line-height:1.45">${b}</div>
+    <div class="card box" style="left:832px;top:${DY(i)}px;width:704px;height:${DH}px;padding:0 30px;display:flex;align-items:center;gap:18px;font-size:20px;font-weight:600;line-height:1.45">${ok}<span>${c}</span></div>`).join('')}
+  <div class="box" style="left:64px;top:${N ? 742 : 694}px;width:1472px;border-left:4px solid var(--accent);padding:4px 0 4px 22px">
     <p class="k2" style="font-size:17.5px">회사 신용으로 값을 매기는 기항, 벙커 인보이스 금융(빌헬름센과 라운드포트, 트레이드윈드)과, 선박별 수리 이력을 블록체인에 기록하는 부산 회사의 등록특허(KR102103553B1)도 이미 있습니다.</p></div>
   </section>`);
 
   // 13 로드맵
-  const P = [['단계 1', '증빙 도구', '실증 기간 무료. 둘째 달에도 건이 올라오고, 허가서, 송장, 입금을 맞추는 시간이 줄어드는지 봅니다.'], ['단계 2', '매입', '금융회사 한 곳이 실제 송장을 심사해 사거나 보완 사유를 돌려줍니다.'], ['단계 3', '증권', '시범 풀의 손실 실적이 쌓인 뒤. 토큰증권은 제도 조건이 차면 허가받은 쪽이 발행합니다.'], ['단계 4', '공용 등록부', '매입 금융회사가 둘이 되는 때. 같은 허가서의 이중 매입을 거릅니다.']];
+  const P = [['단계 1', '증빙 도구', '실증 기간은 무료입니다.<br>둘째 달에도 건이 올라오는지 봅니다.<br>서류 맞추는 시간이 줄어드는지 봅니다.'], ['단계 2', '매입', '금융회사 한 곳이 실제 송장을 심사합니다.<br>사거나 보완 사유를 돌려줍니다.'], ['단계 3', '증권', '시범 풀의 손실 실적이 쌓인 뒤에 봅니다.<br>토큰증권은 제도 조건이 차면<br>허가받은 쪽이 발행합니다.'], ['단계 4', '공용 등록부', '매입 금융회사가 둘이 되는 때입니다.<br>같은 허가서의 이중 매입을 거릅니다.']];
   const xs = [64, 436, 808, 1180];
   S.push(`<section class="s">${C('13', '로드맵', '계획', 'Roadmap')}
-  <div class="ttl"><h2>증빙에서 시작해<br><em>매입과 증권</em>으로 넓힙니다</h2><p class="sub">단계마다 다음으로 가는 기준을<br>정해 두었습니다.</p></div>
-  ${P.map(([s, t], i) => `<div class="chev2" style="left:${xs[i]}px;top:300px;width:370px;background:${i === 0 ? 'var(--accent)' : i === 1 ? 'var(--deep)' : '#8C93A3'}">${s}</div>`).join('')}
-  ${P.map(([, t, d], i) => `<div class="card box" style="left:${xs[i]}px;top:384px;width:356px;height:220px;padding:24px 26px"><div style="font-size:22px;font-weight:800;${i === 0 ? 'color:var(--accent)' : ''}">${t}</div><p class="k2" style="margin-top:10px;font-size:17.5px">${d}</p></div>`).join('')}
-  <div class="box" style="left:64px;top:636px;width:722px;height:176px;border-radius:18px;background:var(--accent);color:#fff;padding:28px 34px">
+  <div class="ttl"><h2>증빙에서 시작해<br><em>매입과 증권</em>으로 넓힙니다</h2><p class="sub" style="white-space:nowrap">단계마다 다음으로 가는 기준을 정해 두었습니다.</p></div>
+  ${P.map(([s, t], i) => `<div class="chev2" style="left:${xs[i]}px;top:${N ? 318 : 300}px;width:370px;background:${i === 0 ? 'var(--accent)' : i === 1 ? 'var(--deep)' : '#8C93A3'}">${s}</div>`).join('')}
+  ${P.map(([, t, d], i) => `<div class="card box" style="left:${xs[i]}px;top:${N ? 402 : 384}px;width:356px;height:${N ? 196 : 220}px;padding:24px 26px"><div style="font-size:22px;font-weight:800;${i === 0 ? 'color:var(--accent)' : ''}">${t}</div><p class="k2" style="margin-top:10px;font-size:17.5px">${d}</p></div>`).join('')}
+  <div class="box" style="left:64px;top:${N ? 628 : 636}px;width:722px;height:${N ? 184 : 176}px;border-radius:18px;background:var(--accent);color:#fff;padding:28px 34px">
     <div style="font-size:15px;font-weight:700;opacity:.8">첫 실증의 업체</div><div style="font-size:30px;font-weight:800;margin-top:10px">선용품 업체 한 곳</div><p style="font-size:20px;margin-top:12px;opacity:.92">외항선에 외상으로 납품한 한 건의 허가서, 송장, 입금 내역</p></div>
-  <div class="box" style="left:814px;top:636px;width:722px;height:176px;border-radius:18px;background:var(--dark);color:#fff;padding:28px 34px">
+  <div class="box" style="left:814px;top:${N ? 628 : 636}px;width:722px;height:${N ? 184 : 176}px;border-radius:18px;background:var(--dark);color:#fff;padding:28px 34px">
     <div style="font-size:15px;font-weight:700;opacity:.7">첫 실증의 금융회사</div><div style="font-size:30px;font-weight:800;margin-top:10px">금융회사 한 곳</div><p style="font-size:20px;margin-top:12px;opacity:.9">그 건을 심사해 사거나 보완 사유를 돌려줍니다</p></div>
   </section>`);
   S.why = WHYS; S.rwa = RWAS;
