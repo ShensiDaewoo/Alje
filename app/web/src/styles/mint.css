@@ -526,10 +526,38 @@ p.brief-note { margin: 0; font-size: var(--fs-cap); color: var(--sub); }
   .dm-less { margin: 0 0 12px; }
 }
 
-/* 휴대폰: 확인 창의 돈 흐름 줄이 옆으로 넘치지 않게, 자세히 보기 안의 묶음 사이 간격 */
+/* 휴대폰 확인 창: 아래에서 올라오고, 숫자와 상태만 보인다. 설명 글은 「설명 보기」 줄로 연다. 주 단추는 하나, 맨 아래 */
 @media (max-width: 860px) {
-  dialog.dlg .money-move > div { display: flex; gap: 12px; align-items: baseline; }
-  dialog.dlg .money-move > div > span { flex: 0 0 auto; max-width: 44%; }
-  dialog.dlg .money-move > div > b { flex: 1 1 0; min-width: 0; text-align: right; white-space: normal; overflow-wrap: anywhere; font-size: 13px; line-height: 18px; }
   .bw-full > * + * { margin-top: 12px; }
+  dialog.dlg.dlg-m { position: fixed; inset: auto 0 0 0; margin: 0; width: 100%; max-width: 100%; max-height: 88dvh; box-sizing: border-box; border: 0; border-radius: 24px 24px 0 0; padding: 10px 16px calc(20px + env(safe-area-inset-bottom)); background: linear-gradient(180deg, #EEF4F5, #E1ECEE); color: #14273D; box-shadow: 0 -12px 40px rgba(20, 39, 61, .22); overflow-y: auto; }
+  dialog.dlg.dlg-m::backdrop { background: rgba(20, 39, 61, .42); }
+  dialog.dlg.dlg-m::before { content: ''; display: block; width: 40px; height: 4px; border-radius: 2px; background: #B5CDD2; margin: 0 auto 14px; }
+  dialog.dlg.dlg-m .dh { padding: 0; }
+  dialog.dlg.dlg-m .dh h2 { margin: 0; font-size: 18px; line-height: 26px; font-weight: 700; letter-spacing: -.4px; color: #14273D; }
+  dialog.dlg.dlg-m .dh h2::after { content: ''; display: block; width: 28px; height: 3px; border-radius: 2px; margin-top: 8px; background: linear-gradient(90deg, #F3A9BB, #DE7592); }
+  dialog.dlg.dlg-m .db { padding: 14px 0 0; display: flex; flex-direction: column; gap: 10px; font-size: 15px; line-height: 22px; }
+  dialog.dlg.dlg-m .db p { display: none; margin: 0; font-size: 13px; line-height: 18px; color: #566A78; }
+  dialog.dlg.dlg-m .db.more p { display: block; }
+  dialog.dlg.dlg-m .db img { border-radius: 14px; }
+  dialog.dlg.dlg-m .money-move { margin: 0; border: 0; border-radius: 18px; background: #fff; padding: 2px 18px; box-shadow: 0 1px 2px rgba(20, 39, 61, .04); }
+  dialog.dlg.dlg-m .money-move > div { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 52px; padding: 6px 0; border-top: 1px solid #DCE8EB; box-sizing: border-box; font-size: 15px; line-height: 22px; }
+  dialog.dlg.dlg-m .money-move > div:first-child { border-top: 0; }
+  dialog.dlg.dlg-m .money-move > div > span { flex: 1 1 0; min-width: 0; color: #566A78; }
+  dialog.dlg.dlg-m .money-move > div > b { flex: 0 1 auto; max-width: 62%; text-align: right; white-space: normal; overflow-wrap: anywhere; font-size: 16px; line-height: 22px; font-weight: 600; color: #14273D; }
+  dialog.dlg.dlg-m .money-move > div.mm-long { display: none; }
+  dialog.dlg.dlg-m .db.more .money-move > div.mm-long { display: flex; align-items: flex-start; }
+  dialog.dlg.dlg-m .db.more .money-move > div.mm-long > b { font-size: 13px; line-height: 18px; font-weight: 500; }
+  dialog.dlg.dlg-m .callout { margin: 0 !important; border: 0; border-radius: 18px; padding: 12px 18px; background: #F8E8D6; color: #14273D; }
+  dialog.dlg.dlg-m .callout .t { font-size: 15px; line-height: 22px; font-weight: 600; color: #B5651A; }
+  dialog.dlg.dlg-m .callout label.check { display: flex; align-items: center; gap: 10px; min-height: 44px; margin: 0 !important; font-size: 15px; line-height: 20px; }
+  dialog.dlg.dlg-m .callout label.check input { flex: 0 0 auto; width: 22px; height: 22px; accent-color: #C65174; }
+  dialog.dlg.dlg-m .dlg-more { display: flex; align-items: center; justify-content: space-between; width: 100%; min-height: 48px; padding: 0 18px; border: 0; border-radius: 18px; background: rgba(255, 255, 255, .6); color: #2C6C7B; font: inherit; font-size: 15px; font-weight: 500; order: 99; }
+  dialog.dlg.dlg-m .db input:not([type="checkbox"]):not([type="radio"]), dialog.dlg.dlg-m .db select { min-height: 52px; border-radius: 14px; font-size: 16px; }
+  dialog.dlg.dlg-m .df { padding: 16px 0 0; display: flex; flex-direction: column; gap: 6px; }
+  dialog.dlg.dlg-m .df .btn { width: 100%; min-height: 44px; border-radius: 26px; font-size: 15px; font-weight: 500; justify-content: center; }
+  dialog.dlg.dlg-m .df .btn.secondary { order: 1; background: none; border: 0; box-shadow: none; color: #2C6C7B; }
+  dialog.dlg.dlg-m .df .btn.route, dialog.dlg.dlg-m .df .btn.danger { order: 2; min-height: 52px; font-size: 18px; font-weight: 700; border: 0; color: #fff; }
+  dialog.dlg.dlg-m .df .btn.route { background: linear-gradient(180deg, #F3A9BB, #EA8CA4 55%, #DE7592); box-shadow: 0 6px 16px rgba(222, 117, 146, .35); }
+  dialog.dlg.dlg-m .df .btn.danger { background: #C2352B; box-shadow: 0 6px 16px rgba(194, 53, 43, .28); }
+  dialog.dlg.dlg-m .df .btn:only-child { order: 1; min-height: 52px; background: #fff; border: 1px solid #C3D8DC; color: #14273D; font-size: 16px; }
 }

@@ -60,3 +60,10 @@
   .o-state .o-dot { flex: none; width: 16px; height: 16px; border-radius: 8px; background: var(--ok); }
   .o-state .o-dot.bad { background: var(--bad); }
 }
+
+/* 은행 대조 간단 화면: 맞은 줄을 사람이 눌러 고른다(A-231) */
+@media (max-width: 860px) {
+  .o-pick { flex: 0 0 auto; width: 26px; height: 26px; margin: 0 7px; border-radius: 8px; border: 2px solid #B5CDD2; background: #fff; display: grid; place-items: center; color: #fff; box-sizing: border-box; }
+  .o-pick.on { border-color: #C65174; background: #C65174; }
+  .o-row[aria-pressed="true"] .o-grow b { color: #14273D; }
+}

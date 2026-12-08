@@ -100,7 +100,10 @@ export function Bank() {
   const todo = hits.filter((p) => !p.alreadyApplied && !resultOf(p.row)?.ok);
   const misses = props.filter((p) => !isHit(p));
   const nLines = Math.max(0, csv.trim().split('\n').length - 1);
-  const applyHits = () => { setSel(new Set(todo.map((p) => p.row))); setConfirm(true); };
+  // 미리 고르지 않는다(A-231). 맞은 줄도 사람이 줄을 눌러 고른 것만 반영한다
+  const togglePick = (row: number) => setSel((s) => { const n = new Set(s); if (n.has(row)) n.delete(row); else n.add(row); return n; });
+  const picked = todo.filter((p) => sel.has(p.row));
+  const shown = [...todo, ...props.filter((p) => !todo.includes(p))].slice(0, 3);
   // 안 맞은 줄을 입금 미배분으로 묶고 그 화면으로 간다(이미 묶은 줄은 건너뛴다)
   const toUnalloc = async () => {
     setBusy('park'); setErr(null);
@@ -121,15 +124,17 @@ export function Bank() {
       {!res ? <BSum k="올린 입금 내역" v={csv.trim() ? `${nLines}건` : '없음'} rows={fileName ? [['파일', fileName]] : undefined} />
         : <BSum k={`입금 ${props.length}건 가운데 맞은 건`} v={`${hits.length}건`} rows={applied ? [['반영한 건', `${applied.filter((x) => x.result.ok).length}건`]] : undefined} />}
       {res && props.length > 0 && (
-        <ORows rows={props.slice(0, 3).map((p) => {
+        <ORows rows={shown.map((p) => {
           const line = res.lines.find((l) => l.row === p.row);
           const n = p.fp ? byFp.get(p.fp) : undefined;
           const r = resultOf(p.row);
           const hit = isHit(p);
           const label = p.noteLabel ?? (n ? `${n.vessel.label} 송장 ${n.line}` : '채권');
           const done = r?.ok || p.alreadyApplied;
+          const can = todo.includes(p); const on = sel.has(p.row);
           return {
-            key: p.row, ico: <OIco kind="coin" tone={r && !r.ok ? 'bad' : hit ? 'ok' : 'warn'} />, title: p.remitter ?? line?.remitter ?? `${p.row}행`,
+            key: p.row, ico: can ? <span className={`o-pick${on ? ' on' : ''}`} aria-hidden="true">{on && <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg>}</span> : <OIco kind="coin" tone={r && !r.ok ? 'bad' : hit ? 'ok' : 'warn'} />,
+            title: p.remitter ?? line?.remitter ?? `${p.row}행`, onClick: can ? () => togglePick(p.row) : undefined, pressed: can ? on : undefined,
             sub: r && !r.ok ? r.error.message : done ? `${label}에 반영됨` : hit ? `${label}과 맞음` : p.fp ? '사람 확인 필요' : '맞는 채권 못 찾음',
             subTone: r && !r.ok ? 'bad' as const : hit ? 'ok' as const : 'warn' as const, value: <Usd v={p.amount.usd} />,
           };
@@ -142,7 +147,7 @@ export function Bank() {
         {!csv.trim() && <button type="button" className="btn route" onClick={() => fileRef.current?.click()}>내역 파일 고르기</button>}
         {!!csv.trim() && !res && <button type="button" className="btn route" onClick={match} disabled={busy !== null}>{busy === 'match' && <Spinner />}대조하기</button>}
         {res && misses.length > 0 && <button type="button" className="btn secondary" onClick={toUnalloc} disabled={busy !== null}>{busy === 'park' && <Spinner />}안 맞은 {misses.length}건 보기</button>}
-        {res && todo.length > 0 && <button type="button" className="btn route" onClick={applyHits} disabled={busy !== null}>{busy === 'apply' && <Spinner />}맞은 {todo.length}건 반영</button>}
+        {res && todo.length > 0 && <button type="button" className="btn route" onClick={() => setConfirm(true)} disabled={busy !== null || !picked.length} data-testid="bank-apply-m">{busy === 'apply' && <Spinner />}{picked.length ? `고른 ${picked.length}건 반영` : '맞은 줄을 눌러 고르세요'}</button>}
       </div>
     </>
   );
