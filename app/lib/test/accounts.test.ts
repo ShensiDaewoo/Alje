@@ -128,3 +128,12 @@ test('SupplierReserve·Group: P3 칸(업체 부채, 열린 액면, 회수 건수
   const g = decodeAccount('Group', encodeAccount('Group', { score: 600, recovered: 2 }));
   assert.deepEqual([g.score, g.recovered], [600, 2]);
 });
+
+test('Vessel·PortCall: 7회차 P4 G-045 미확인 연체 칸은 맨 끝에 붙는다', () => {
+  assert.equal(SCHEMAS.Vessel.map(([f]) => f).at(-1), 'overdueOpenUnconfirmed');
+  assert.equal(SCHEMAS.PortCall.map(([f]) => f).at(-1), 'overdueUnconfirmedAtArrival');
+  const v = decodeAccount('Vessel', encodeAccount('Vessel', { overdueOpen: 3, overdueOpenUnconfirmed: 2 }));
+  assert.deepEqual([v.overdueOpen, v.overdueOpenUnconfirmed], [3, 2]);
+  const pc = decodeAccount('PortCall', encodeAccount('PortCall', { overdueAtArrival: 3, overdueUnconfirmedAtArrival: 1 }));
+  assert.deepEqual([pc.overdueAtArrival, pc.overdueUnconfirmedAtArrival], [3, 1]);
+});

@@ -90,6 +90,26 @@ fn refresh_score(v: &mut Vessel) {
     });
 }
 
+/// 채권의 돈 낼 회사(발주 회사)가 서류 대조로 확인되지 않았는가
+fn debtor_unconfirmed(n: &Note) -> bool {
+    !(n.debtor_confirmed && n.debtor_key != [0u8; 32])
+}
+
+/// 배의 미결 연체 한 건을 더하거나 뺀다. 채무자가 확인되지 않은 채권이면 미확인 연체 칸도 함께 움직인다(G-045)
+fn vessel_overdue(v: &mut Vessel, unconfirmed: bool, up: bool) {
+    if up {
+        v.overdue_open = v.overdue_open.saturating_add(1);
+        if unconfirmed {
+            v.overdue_open_unconfirmed = v.overdue_open_unconfirmed.saturating_add(1);
+        }
+    } else {
+        v.overdue_open = v.overdue_open.saturating_sub(1);
+        if unconfirmed {
+            v.overdue_open_unconfirmed = v.overdue_open_unconfirmed.saturating_sub(1);
+        }
+    }
+}
+
 fn refresh_group(g: &mut Group) {
     g.score = group_score(g);
 }
@@ -447,11 +467,11 @@ fn close_out<'info>(
     let was_overdue = n.status == ST_OVERDUE;
     let grace = p.grace_secs as i64;
     let days_late = match kind {
-        CLOSE_FULL => record_settlement(v, g, was_overdue, now, n.due_ts, grace, false),
-        CLOSE_SHORT => record_settlement(v, g, was_overdue, now, n.due_ts, grace, true),
+        CLOSE_FULL => record_settlement(v, g, was_overdue, debtor_unconfirmed(n), now, n.due_ts, grace, false),
+        CLOSE_SHORT => record_settlement(v, g, was_overdue, debtor_unconfirmed(n), now, n.due_ts, grace, true),
         CLOSE_WRITEOFF => {
             if was_overdue {
-                v.overdue_open = v.overdue_open.saturating_sub(1);
+                vessel_overdue(v, debtor_unconfirmed(n), false);
             }
             v.defaults = v.defaults.saturating_add(1);
             refresh_score(v);
@@ -481,9 +501,10 @@ fn close_out<'info>(
 
 /// 상환이 들어왔을 때 선박과 채무자 그룹의 이력을 갱신하고 지연 일수를 돌려준다.
 /// 금고를 거친 상환(선지급한 채권)에서만 불린다.
-fn record_settlement(v: &mut Vessel, g: &mut Group, was_overdue: bool, now: i64, due: i64, grace: i64, short: bool) -> u32 {
+#[allow(clippy::too_many_arguments)]
+fn record_settlement(v: &mut Vessel, g: &mut Group, was_overdue: bool, unconfirmed: bool, now: i64, due: i64, grace: i64, short: bool) -> u32 {
     if was_overdue {
-        v.overdue_open = v.overdue_open.saturating_sub(1);
+        vessel_overdue(v, unconfirmed, false);
         g.overdue_open = g.overdue_open.saturating_sub(1);
     }
     // 유예를 넘겼으면 지연이다. 지연 일수는 올림 없이 세되 최소 1일로 적는다.
@@ -541,7 +562,7 @@ fn paid_vote<'r>(a: &mut AttestPaid<'_>, rest: &'r [AccountInfo<'r>], paid_at: i
             require!(info.is_writable, HjError::AccountMismatch);
             let mut v: Account<Vessel> = Account::try_from(info)?;
             require!(v.vkey == n.vessel_key, HjError::AccountMismatch);
-            v.overdue_open = v.overdue_open.saturating_sub(1);
+            vessel_overdue(&mut v, debtor_unconfirmed(n), false);
             refresh_score(&mut v);
             v.exit(&crate::ID)?;
             n.prev_status = ST_REPAID;
@@ -996,8 +1017,15 @@ pub mod hangjeok {
             v.calls_confirmed = v.calls_confirmed.saturating_add(1);
             pc.overdue_at_arrival = v.overdue_open;
             pc.outstanding_at_arrival = v.outstanding;
+            pc.overdue_unconfirmed_at_arrival = v.overdue_open_unconfirmed;
             if v.overdue_open > 0 {
-                emit!(ArrivalAlert { vessel_key, arrival, overdue_open: v.overdue_open, outstanding: v.outstanding });
+                emit!(ArrivalAlert {
+                    vessel_key,
+                    arrival,
+                    overdue_open: v.overdue_open,
+                    outstanding: v.outstanding,
+                    overdue_unconfirmed: v.overdue_open_unconfirmed,
+                });
             }
         }
         Ok(())
@@ -1558,7 +1586,7 @@ pub mod hangjeok {
         n.prev_status = n.status;
         n.status = ST_OVERDUE;
         let v = &mut ctx.accounts.vessel;
-        v.overdue_open = v.overdue_open.saturating_add(1);
+        vessel_overdue(v, debtor_unconfirmed(n), true);
         refresh_score(v);
         if n.advance > 0 {
             // 선지급한 채권의 연체는 그 채무자 그룹의 이력에도 남는다. 그래서 그룹 계정이 꼭 와야 한다.
@@ -1586,7 +1614,7 @@ pub mod hangjeok {
         }
         let v = &mut ctx.accounts.vessel;
         if n.status == ST_OVERDUE {
-            v.overdue_open = v.overdue_open.saturating_sub(1);
+            vessel_overdue(v, debtor_unconfirmed(n), false);
             if n.advance > 0 {
                 // 연체로 적어 둔 채무자 그룹 이력도 함께 되돌린다.
                 let g = ctx.accounts.group.as_mut().ok_or(HjError::AccountMismatch)?;
@@ -1630,7 +1658,7 @@ pub mod hangjeok {
                 unimpair(&mut a.config, &mut a.note);
             }
             if a.note.status == ST_OVERDUE {
-                a.vessel.overdue_open = a.vessel.overdue_open.saturating_add(1);
+                vessel_overdue(&mut a.vessel, debtor_unconfirmed(&a.note), true);
                 if a.note.advance > 0 {
                     a.group.overdue_open = a.group.overdue_open.saturating_add(1);
                     refresh_group(&mut a.group);
@@ -1690,7 +1718,7 @@ pub mod hangjeok {
         a.vessel.disputes_open = a.vessel.disputes_open.saturating_sub(1);
         a.note.status = a.note.prev_status;
         if a.note.status == ST_OVERDUE {
-            a.vessel.overdue_open = a.vessel.overdue_open.saturating_add(1);
+            vessel_overdue(&mut a.vessel, debtor_unconfirmed(&a.note), true);
         }
         refresh_score(&mut a.vessel);
         emit!(DisputeResolved { fingerprint: a.note.fingerprint, vessel_key: a.note.vessel_key, upheld: false });

@@ -339,6 +339,10 @@ pub struct Vessel {
     pub pending_flag_tier: u8,
     pub pending_group_key: [u8; 32],
     pub pending_votes: u8,
+    // ── 7회차 P4(끝에 덧붙임) ──
+    /// G-045 미결 연체 중 돈 낼 회사(발주 회사)가 확인되지 않은 것만. 공유 화면의 배 경보는 이 값만 쓴다
+    /// (확인된 채무자의 연체는 그 채무자 기록에 남고, 배에는 `overdue_open`으로만 남는다)
+    pub overdue_open_unconfirmed: u32,
 }
 
 /// 기항 기록. (IMO, 입항 시각)마다 하나.
@@ -363,6 +367,9 @@ pub struct PortCall {
     /// 선장 키가 정족수로 확정된 뒤 들어온 다른 키. 정족수가 같은 키에 서명해야 위의 확정 키를 바꾼다
     pub pending_master: Pubkey,
     pub pending_master_votes: u8,
+    // ── 7회차 P4(끝에 덧붙임) ──
+    /// G-045 입항이 확정된 순간의 미결 연체 중 채무자 미확인 건수(`Vessel::overdue_open_unconfirmed`)
+    pub overdue_unconfirmed_at_arrival: u32,
 }
 
 /// 외항선 납품 채권 한 건(허가 건의 줄 하나).

@@ -8,7 +8,7 @@ pub struct PortCallAttested { pub vessel_key: [u8; 32], pub arrival: i64, pub vo
 pub struct DepartureAttested { pub vessel_key: [u8; 32], pub arrival: i64, pub departure: i64, pub votes: u8 }
 /// 연체가 남아 있는 배가 다시 입항했다.
 #[event]
-pub struct ArrivalAlert { pub vessel_key: [u8; 32], pub arrival: i64, pub overdue_open: u32, pub outstanding: u64 }
+pub struct ArrivalAlert { pub vessel_key: [u8; 32], pub arrival: i64, pub overdue_open: u32, pub outstanding: u64, pub overdue_unconfirmed: u32 }
 #[event]
 pub struct NoteRegistered { pub fingerprint: [u8; 32], pub vessel_key: [u8; 32], pub supplier: Pubkey, pub face: u64, pub due_ts: i64 }
 #[event]

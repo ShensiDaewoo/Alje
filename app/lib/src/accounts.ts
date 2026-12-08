@@ -34,9 +34,11 @@ export const SCHEMAS: Record<string, Schema> = {
     ['callsConfirmed', 'u32'], ['onTime', 'u32'], ['late', 'u32'], ['shortPaid', 'u32'], ['overdueOpen', 'u32'], ['defaults', 'u32'],
     ['disputesOpen', 'u32'], ['totalDaysLate', 'u32'], ['outstanding', 'u64'], ['lifetimeFace', 'u64'], ['noteCount', 'u32'], ['score', 'u16'], ['bump', 'u8'],
     ['reportedPaid', 'u32'], ['reportedLate', 'u32'], ['recentArrivals', 'i64x4'], ['groupKey', 'b32'], ['confirmedGroup', 'b32'], ['groupSince', 'i64'],
-    ['pendingListed', 'bool'], ['pendingListHash', 'b32'], ['pendingAsOf', 'i64'], ['pendingFlagTier', 'u8'], ['pendingGroupKey', 'b32'], ['pendingVotes', 'u8']],
+    ['pendingListed', 'bool'], ['pendingListHash', 'b32'], ['pendingAsOf', 'i64'], ['pendingFlagTier', 'u8'], ['pendingGroupKey', 'b32'], ['pendingVotes', 'u8'],
+    ['overdueOpenUnconfirmed', 'u32']],
   PortCall: [['vkey', 'b32'], ['arrival', 'i64'], ['arrivalVotes', 'u8'], ['departure', 'i64'], ['departureVotes', 'u8'], ['masterKey', 'pk'],
-    ['overdueAtArrival', 'u32'], ['outstandingAtArrival', 'u64'], ['bump', 'u8'], ['masterVotes', 'u8'], ['pendingMaster', 'pk'], ['pendingMasterVotes', 'u8']],
+    ['overdueAtArrival', 'u32'], ['outstandingAtArrival', 'u64'], ['bump', 'u8'], ['masterVotes', 'u8'], ['pendingMaster', 'pk'], ['pendingMasterVotes', 'u8'],
+    ['overdueUnconfirmedAtArrival', 'u32']],
   Note: [['fingerprint', 'b32'], ['supplier', 'pk'], ['vesselKey', 'b32'], ['portCall', 'pk'], ['face', 'u64'], ['deliveryTs', 'i64'], ['dueTs', 'i64'],
     ['docHash', 'b32'], ['receiptHash', 'b32'], ['evidence', 'u8'], ['ownerOrdered', 'bool'], ['status', 'u8'], ['prevStatus', 'u8'],
     ['advance', 'u64'], ['feeBps', 'u16'], ['repaid', 'u64'], ['settledTs', 'i64'], ['bump', 'u8'],
@@ -97,10 +99,14 @@ export interface Vessel {
   disputesOpen: number; totalDaysLate: number; outstanding: bigint; lifetimeFace: bigint; noteCount: number; score: number; bump: number;
   reportedPaid: number; reportedLate: number; recentArrivals: bigint[]; groupKey: Buffer; confirmedGroup: Buffer; groupSince: bigint;
   pendingListed: boolean; pendingListHash: Buffer; pendingAsOf: bigint; pendingFlagTier: number; pendingGroupKey: Buffer; pendingVotes: number;
+  /** 7회차 P4 G-045: 미결 연체 중 채무자(발주 회사)가 확인되지 않은 것만. 공유 화면의 배 경보는 이 값만 쓴다 */
+  overdueOpenUnconfirmed: number;
 }
 export interface PortCall {
   vkey: Buffer; arrival: bigint; arrivalVotes: number; departure: bigint; departureVotes: number; masterKey: PublicKey;
   overdueAtArrival: number; outstandingAtArrival: bigint; bump: number; masterVotes: number; pendingMaster: PublicKey; pendingMasterVotes: number;
+  /** 7회차 P4 G-045: 입항 확정 때의 미결 연체 중 채무자 미확인 건수 */
+  overdueUnconfirmedAtArrival: number;
 }
 export interface Note {
   fingerprint: Buffer; supplier: PublicKey; vesselKey: Buffer; portCall: PublicKey; face: bigint; deliveryTs: bigint; dueTs: bigint;
