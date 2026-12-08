@@ -87,3 +87,16 @@ export const differentPayer = (remitter: string, debtor: string) => Boolean(remi
 export const PAYER_HINT = ' · 지급 대리인 확인(돈 보낸 회사가 계약상 채무자와 다름)';
 /** 송장 받은 회사의 기본값(수신인 칸) */
 export const invoiceToOf = (recipient: string, debtor: string) => (recipient === 'owner' ? '선장 및 선주' : recipient === 'charterer' ? '용선자·관리회사' : debtor);
+
+// ───────── 측정 세 지표(A-163·A-164·A-165) ─────────
+/** GET /api/records/measures — 둘째 달 등록 건수, 보완 요청 건수, 만기까지 대조 끝난 비율. 시연 날짜(하루 = 설정 초)로 센다 */
+export type Measures = {
+  secondMonth: { notes: number; suppliers: { supplier: string; label?: string; first: number; secondMonthNotes: number }[] };
+  supplements: { total: number; open: number; answered: number; notes: number };
+  verifiedByDue: { due: number; verified: number; ratio: number | null };
+  method: string;
+};
+export const MEASURES_METHOD = '시연 날짜로 셉니다. 둘째 달은 업체의 첫 채권 등록 뒤 30~60일. 보완 요청은 체인 밖 심사 기록. 만기까지 대조 끝은 만기가 지난 채권 가운데 두 번째 서류 대조 서명이 만기 전에 들어간 비율입니다. 합성 자료라 실제 운영 값이 아닙니다.';
+
+/** 서류를 처음 연 기록(B-038, 체인 밖). 심사 화면을 연 역할·시각 */
+export type DocView = { fp: Hex32; role: string; roleLabel?: string; ts: number };

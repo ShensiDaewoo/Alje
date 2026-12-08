@@ -187,6 +187,32 @@ test('선장 이름 지우기(G-047): 화면의 허가서 칸에서 이름이 �
   assert.equal(after.key, before.key, '체인 계정은 그대로');
 });
 
+test('측정 세 지표: 둘째 달 등록, 보완 요청, 만기까지 대조 끝', async () => {
+  assert.equal((await api('GET', '/api/records/measures', 'supplierA')).status, 403);
+  const m = (await api('GET', '/api/records/measures', 'admin')).json;
+  assert.ok(m.secondMonth.suppliers.length >= 1);
+  assert.equal(typeof m.secondMonth.notes, 'number');
+  assert.equal(m.supplements.total, m.supplements.open + m.supplements.answered);
+  // 장면의 A 줄은 만기가 지났고, 두 대조 서명은 만기 전에 들어갔다
+  assert.ok(m.verifiedByDue.due >= 1);
+  assert.ok(m.verifiedByDue.verified >= 1 && m.verifiedByDue.verified <= m.verifiedByDue.due);
+  assert.match(m.method, /합성/);
+});
+
+test('서류 열람(B-038): 역할마다 처음 연 시각 한 번', async () => {
+  const fp = scene.notes[1].fp;
+  const r1 = (await api('POST', `/api/records/views/${fp}`, 'att1', {})).json;
+  assert.equal(r1.ok, true);
+  const t1 = r1.views.find((v: any) => v.role === 'att1').ts;
+  await api('POST', `/api/records/views/${fp}`, 'att1', {});
+  await api('POST', `/api/records/views/${fp}`, 'supplierA', {});
+  const v = (await api('GET', `/api/records/views/${fp}`, 'admin')).json;
+  assert.equal(v.filter((x: any) => x.role === 'att1').length, 1);
+  assert.equal(v.find((x: any) => x.role === 'att1').ts, t1);
+  assert.ok(!v.some((x: any) => x.role === 'supplierA'), '업체가 연 것은 심사 열람이 아니다');
+  assert.equal((await api('GET', `/api/records/views/${fp}`, 'public')).status, 403);
+});
+
 test('합성 자료의 입항 경보(A-108): S-07 재입항이 ArrivalAlert 를 남긴다', async () => {
   const log = (m: string) => { if (process.env.HJ_TEST_LOG) console.log(`[경보 시드] ${m}`); };
   await alertSeedStart(app.ctx, log);

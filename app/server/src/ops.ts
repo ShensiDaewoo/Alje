@@ -108,6 +108,7 @@ export async function createPermit(ctx: Ctx, role: RoleId, p: PermitInput): Prom
   const fields = {
     permitNoMasked: masked, bizRegNo: p.bizRegNo, entryNo: p.entryNo, vesselName: v!.name, nationality: p.nationality,
     totalFace: money(total), master: p.master,
+    ...(typeof p.callSign === 'string' && p.callSign.trim() ? { callSign: p.callSign.trim().toUpperCase().slice(0, 16) } : {}),
     ...(typeof p.permitDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(p.permitDate) ? { permitDate: p.permitDate } : {}),
     ...(p.loadingDone === 'yes' || p.loadingDone === 'no' ? { loadingDone: p.loadingDone } : {}),
   };

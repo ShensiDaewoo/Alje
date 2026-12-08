@@ -17,15 +17,17 @@
 //   GET  /api/records/vessel/:key         배의 당사자와 기항 줄의 출처 표시
 //   GET  /api/records/parties/:fp · POST  채권 한 건의 다섯 이름(G-044)
 //   POST /api/records/group-basis/:key    채무자 그룹 근거(A-010, 매입 금융회사 쪽)
+//   GET  /api/records/views/:fp · POST    심사 화면 첫 열람 기록(B-038)
+//   GET  /api/records/measures            측정 세 지표(둘째 달 등록, 보완 요청, 만기까지 대조 끝 비율)
 //   GET  /api/masters/:key · DELETE       배의 선장 이름 보기·지우기(G-047, 체인 키는 남음)
 import { createHash } from 'node:crypto';
 import { ST, groupKey, isZero, tier, type Note } from '@hangjeok/lib';
 import type {
   CallMatchView, CreditRegInput, CreditRegView, CreditRegistration, DebtorKyc, DebtorRecords, KycInput, KycSanctions, ScoreHistory, ScorePoint,
-  FiveNames, GroupBasis, GroupBasisInput, MasterNames, NoteParties, ShortConsent, ShortConsentInput, VesselParties, VesselRecords,
+  DocView, FiveNames, GroupBasis, GroupBasisInput, MasterNames, Measures, NoteParties, ShortConsent, ShortConsentInput, VesselParties, VesselRecords,
 } from '../../shared/records.ts';
 import {
-  CONSENT_HINT, CONSENT_MISSING, CONSENT_STALE, CREDIT_REG_DAYS, FIVE_KEYS, MASTER_ERASED, PAYER_HINT, differentPayer, invoiceToOf, partiesOf,
+  CONSENT_HINT, CONSENT_MISSING, CONSENT_STALE, CREDIT_REG_DAYS, FIVE_KEYS, MASTER_ERASED, MEASURES_METHOD, PAYER_HINT, differentPayer, invoiceToOf, partiesOf,
 } from '../../shared/records.ts';
 import type { ActionState } from '../../shared/types.ts';
 import { hex, type Snapshot } from './chain.ts';
@@ -54,9 +56,10 @@ CREATE TABLE IF NOT EXISTS note_parties (
   by_role TEXT NOT NULL, ts INTEGER NOT NULL
 );
 CREATE TABLE IF NOT EXISTS group_basis (debtor_key TEXT PRIMARY KEY, material TEXT NOT NULL, dated TEXT NOT NULL, by_role TEXT NOT NULL, ts INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS doc_views (fp TEXT NOT NULL, role TEXT NOT NULL, ts INTEGER NOT NULL, PRIMARY KEY (fp, role));
 CREATE TABLE IF NOT EXISTS master_names (vessel_key TEXT PRIMARY KEY, erased_ts INTEGER NOT NULL, by_role TEXT NOT NULL, count INTEGER NOT NULL);
 `;
-const TABLES = ['score_history', 'debtor_kyc', 'short_consents', 'credit_regs', 'call_meta', 'note_parties', 'group_basis', 'master_names'];
+const TABLES = ['score_history', 'debtor_kyc', 'short_consents', 'credit_regs', 'call_meta', 'note_parties', 'group_basis', 'master_names', 'doc_views'];
 
 const ready = new WeakSet<Store>();
 const lastScores = new WeakMap<Store, Map<string, number>>();
@@ -457,6 +460,51 @@ export function eraseMasterNames(ctx: Ctx, role: RoleId, vesselKey: string) {
   return { ok: true as const, tx: '', masters: masterNames(ctx, role, before.vesselKey) };
 }
 
+// ───────────── 서류 열람(B-038) ─────────────
+/** 심사 화면을 처음 연 시각을 남긴다(역할마다 한 번). 매입 금융회사 쪽만 */
+export async function docViews(ctx: Ctx, role: RoleId, fp: string, mark: boolean): Promise<DocView[]> {
+  const { s, n, fp: f } = await loadNote(ctx, fp);
+  ownerOrStaff(ctx, role, n, '서류 열람 기록');
+  if (mark && isStaff(ctx, role)) db(ctx).prepare('INSERT OR IGNORE INTO doc_views (fp, role, ts) VALUES (?, ?, ?)').run(f, role, s.now);
+  return (db(ctx).prepare('SELECT * FROM doc_views WHERE fp = ? ORDER BY ts').all(f) as { fp: string; role: string; ts: number }[])
+    .map((r) => ({ fp: r.fp, role: r.role, roleLabel: ctx.role(r.role as RoleId)?.label, ts: r.ts }));
+}
+
+// ───────────── 측정 세 지표 ─────────────
+export async function measures(ctx: Ctx, role: RoleId): Promise<Measures> {
+  if (!isStaff(ctx, role)) fail(403, 'RoleNotAllowed', '측정 지표는 매입 금융회사 쪽(관리자·운영자·심사 담당)이 봅니다.');
+  const s = await ctx.chain.snapshot(0);
+  const day = ctx.secondsPerDay;
+  const st = ctx.store;
+  const rows = st.db.prepare('SELECT supplier, created_ts FROM notes ORDER BY created_ts').all() as { supplier: string; created_ts: number }[];
+  const by = new Map<string, number[]>();
+  for (const r of rows) { const l = by.get(r.supplier) ?? []; l.push(r.created_ts); by.set(r.supplier, l); }
+  const labelOf = (pk: string) => ctx.roleDefs().find((d) => d.kind === 'supplier' && ctx.pubkey(d.id).toBase58() === pk)?.label;
+  const suppliers = [...by].map(([supplier, ts]) => {
+    const first = ts[0];
+    return { supplier, label: labelOf(supplier), first, secondMonthNotes: ts.filter((t) => t >= first + 30 * day && t < first + 60 * day).length };
+  });
+  let sup = { total: 0, open: 0, answered: 0, notes: 0 };
+  try {
+    const r = st.db.prepare("SELECT COUNT(*) AS total, SUM(status = 'open') AS open, COUNT(DISTINCT fp) AS notes FROM supplements").get() as { total: number; open: number | null; notes: number };
+    sup = { total: r.total, open: r.open ?? 0, answered: r.total - (r.open ?? 0), notes: r.notes };
+  } catch { /* 심사 표가 아직 없다 */ }
+  const verifyTs = st.db.prepare("SELECT ts FROM audit WHERE fp = ? AND action = 'verify_document' AND ok = 1 ORDER BY ts");
+  let due = 0; let verified = 0;
+  for (const n of s.notes.values()) {
+    if (n.status === ST.CANCELLED || Number(n.dueTs) > s.now) continue;
+    due++;
+    const ts = (verifyTs.all(hex(n.fingerprint)) as { ts: number }[]).map((x) => x.ts);
+    if (ts.length >= 2 && ts[1] <= Number(n.dueTs)) verified++;
+  }
+  return {
+    secondMonth: { notes: suppliers.reduce((a, x) => a + x.secondMonthNotes, 0), suppliers },
+    supplements: sup,
+    verifiedByDue: { due, verified, ratio: due ? verified / due : null },
+    method: MEASURES_METHOD,
+  };
+}
+
 /** 합성 채무자 지문(시드와 시험에서 쓴다) */
 export const debtorKeyOf = (companyNo: string) => groupKey(companyNo).toString('hex');
 
@@ -476,6 +524,9 @@ export function registerRecordRoutes(route: RouteFn, ctx: Ctx) {
   route('GET', '/api/records/parties/:fp', async (r) => noteParties(ctx, r.role, r.params.fp));
   route('POST', '/api/records/parties/:fp', async (r) => saveNoteParties(ctx, r.role, r.params.fp, r.body ?? {}));
   route('POST', '/api/records/group-basis/:key', async (r) => saveGroupBasis(ctx, r.role, r.params.key, r.body ?? {}));
+  route('GET', '/api/records/views/:fp', async (r) => docViews(ctx, r.role, r.params.fp, false));
+  route('POST', '/api/records/views/:fp', async (r) => ({ ok: true, tx: '', views: await docViews(ctx, r.role, r.params.fp, true) }));
+  route('GET', '/api/records/measures', async (r) => measures(ctx, r.role));
   route('GET', '/api/masters/:key', async (r) => masterNames(ctx, r.role, r.params.key));
   route('DELETE', '/api/masters/:key', async (r) => eraseMasterNames(ctx, r.role, r.params.key));
 }

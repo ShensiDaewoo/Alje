@@ -136,6 +136,7 @@ export type Recipient = 'buyer' | 'owner' | 'charterer';   // 송장 수신인. 
 /** 업체가 허가서에서 옮겨 적은 값(체인 밖 저장소) */
 export type PermitFields = {
   permitNoMasked?: string; bizRegNo?: string; entryNo?: string; vesselName?: string; nationality?: string; totalFace?: Money;
+  callSign?: string;   // (추가) ⑪ 등록기호(호출부호). 대조 화면에서 공개 입항 기록의 호출부호와 나란히 본다
   master?: { title?: string; name?: string; receivedAt?: number; stamp?: boolean };
 };
 export type FileRef = {
@@ -199,6 +200,7 @@ export type PermitInput = {
   maskConfirmed: boolean;
   permitDate?: string;   // (추가) 세관 기재란의 허가일자 YYYY-MM-DD. 있으면 양식 7 의 적재 허가 일자로 쓴다(없으면 올린 날)
   loadingDone?: 'yes' | 'no';   // (추가) 세관 기재란의 적재완료여부. 업체가 옮겨 적은 값(체인 밖, ④ 는 계속 미확인)
+  callSign?: string;   // (추가) ⑪ 등록기호(호출부호)
 };
 export type PermitResult =
   | { ok: true; permitKey: Hex32; permitNoMasked: string; vesselKey: Hex32; existingLines?: number; allocated?: Money; totalFace?: Money; nextLine?: number }
