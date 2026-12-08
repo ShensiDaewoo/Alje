@@ -12,3 +12,4 @@ export { parseErrorsRs } from './errors-parse.ts';
 export * from './tx.ts';
 export * as registry from './registry.ts';
 export * from './events.ts';
+export * as secp256r1 from './secp256r1.ts';
