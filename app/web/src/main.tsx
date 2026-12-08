@@ -9,6 +9,10 @@ import '@fontsource/ibm-plex-mono/latin-500.css';
 import '@fontsource/ibm-plex-mono/latin-600.css';
 import './styles/app.css';
 import { App } from './App';
+import { installWalletBridge } from './lib/walletBridge';
+
+// 지갑 서명 모드(기본은 꺼짐): /api 호출에 지갑 머리글을 붙이고 서버의 서명 요청을 지갑에 넘긴다
+installWalletBridge();
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

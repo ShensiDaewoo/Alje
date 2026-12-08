@@ -21,6 +21,8 @@ import { startValidator, type Log } from './validator.ts';
 import { debtorView, debtorsView, noteDetail, noteView, poolView, quote, rolesView, vesselView, vesselsView } from './views.ts';
 import { registerPublicRoutes } from './s3routes.ts';
 import { registerBundles } from './bundles.ts';
+import { WalletTx, walletRoutes } from './walletTx.ts';
+import { passkeyRoutes } from './passkey.ts';
 
 type Req = { method: string; path: string; params: Record<string, string>; query: URLSearchParams; body: any; role: RoleId; raw: IncomingMessage; res: ServerResponse };
 type Out = { status?: number; json?: unknown; text?: string; contentType?: string; headers?: Record<string, string>; handled?: boolean };
@@ -186,6 +188,9 @@ export function createApp(cfg: AppConfig, opts: { log?: Log; seed?: boolean; ser
   const resolveVessel = (k: string) => ctx.store.vesselByAny(k)?.key ?? k;
   gate1Routes(ctx, route); // 관문 1 업체 도구·제재 대조·시연 측정(체인 밖, server/src/gate1.ts)
   registerBundles(route, ctx, { notSeeding, tx }); // 체인 밖 묶음과 장부(server/src/bundles.ts)
+  const wallet = new WalletTx(ctx);
+  walletRoutes(route, wallet, notSeeding, tx); // 지갑 서명 모드: 서명 안 한 거래 돌려주기·받기, 지갑 회원 등록(server/src/walletTx.ts)
+  passkeyRoutes(route, ctx); // 선장 패스키 인수 확인(체인 밖 검증, server/src/passkey.ts)
 
   // ───────────── 서버 ─────────────
   const web = cfg.webDist;
@@ -221,7 +226,7 @@ export function createApp(cfg: AppConfig, opts: { log?: Log; seed?: boolean; ser
       const roleId = (req.headers['x-role'] as string | undefined)?.trim() || 'public';
       ctx.role(roleId);
       const body = method === 'POST' ? await readBody(req) : undefined;
-      const out = (await hit.r.h({ method, path: url.pathname, params, query: url.searchParams, body, role: roleId as RoleId, raw: req, res })) as any;
+      const out = (await wallet.wrap(req.headers, roleId as RoleId, res, () => hit.r.h({ method, path: url.pathname, params, query: url.searchParams, body, role: roleId as RoleId, raw: req, res }))) as any;
       if (out && out.handled) return;
       if (out && out[TX]) {
         const v = out.value as { ok: boolean };

@@ -32,6 +32,8 @@ export class Chain {
   private pending: Promise<Snapshot> | null = null;
   /** 거래가 들어갈 때마다 부른다(SSE 알림 등) */
   onSent: ((r: SendResult) => void) | null = null;
+  /** 지갑 서명 모드: 서명자에 지갑 자리가 있으면 서명 안 한 거래를 화면으로 돌려주고 지갑 서명을 기다린다(walletTx.ts). 아니면 undefined */
+  walletHook: ((ixs: TransactionInstruction[], signers: Keypair[], context?: string) => Promise<SendResult> | undefined) | null = null;
 
   constructor(readonly rpcUrl: string) {
     this.conn = new Connection(rpcUrl, { commitment: 'confirmed', disableRetryOnRateLimit: true });
@@ -128,7 +130,7 @@ export class Chain {
 
   /** 거래를 보낸다. 실패는 던지지 않고 { ok:false, error } 로 돌려준다 */
   async send(ixs: TransactionInstruction[], signers: Keypair[], context?: string): Promise<SendResult> {
-    const r = await sendTx(this.conn, ixs, signers, { context });
+    const r = await (this.walletHook?.(ixs, signers, context) ?? sendTx(this.conn, ixs, signers, { context }));
     this.invalidate();
     this.onSent?.(r);
     return r;

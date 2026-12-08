@@ -4,6 +4,7 @@ import type { RoleKind, RoleX } from '../api/types';
 import { chainTime, daysLabel, short } from '../lib/format';
 import { useChainNow, useSession } from '../lib/session';
 import { Icon } from './icons';
+import { SignNotice, SignPending } from './SignMode';
 
 export type NavItem = { href: string; label: string; icon: string; external?: boolean };
 
@@ -142,8 +143,7 @@ export function Shell({ children }: { children: ReactNode }) {
           <Lamp />
         </div>
         <div className="notice" role="note">
-          <b>시연: 서버가 역할별 시험 키로 서명합니다</b>
-          <span className="more">자료는 모두 합성입니다. 지갑 서명은 설계 단계입니다.</span>
+          <SignNotice mock={mode === 'mock'} />
           {mode === 'mock' && <span className="mockline more">· 오프라인 모의: 이 브라우저 안의 가짜 서버라 체인에 아무것도 보내지 않습니다. 새로 고치면 처음 자료로 돌아갑니다.</span>}
           <span className="mobile-only">· 합성 자료{mode === 'mock' ? ' · 오프라인 모의' : ''}</span>
           {mode === 'mock' && mockReason === 'fallback' && <button type="button" onClick={toServer}>서버로 돌아가기</button>}
@@ -179,6 +179,7 @@ export function Shell({ children }: { children: ReactNode }) {
           : <Link key={n.href} href={n.href} aria-current={isOn(n.href) ? 'page' : undefined}><Icon name={n.icon} />{n.label}</Link>)}
       </nav>
       <Toasts />
+      <SignPending />
     </div>
   );
 }

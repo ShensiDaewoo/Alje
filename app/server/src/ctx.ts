@@ -7,6 +7,7 @@ import { Chain } from './chain.ts';
 import { Store } from './store.ts';
 import { Keys, ROLE_DEFS, roleDef, type RoleDef, type RoleId } from './keys.ts';
 import type { ValidatorHandle } from './validator.ts';
+import { currentWallet, walletSignerFor } from './walletScope.ts';
 
 export type ServerEvent = { type: 'note' | 'pool' | 'vessel' | 'tx' | 'changed' | 'seed'; fp?: string; key?: string; message?: string };
 
@@ -51,15 +52,22 @@ export class Ctx {
     if (!r) fail(400, 'UnknownRole', `모르는 역할입니다: ${id}`, 'X-Role 머리글에 /api/roles 의 id 를 넣으세요.');
     return r!;
   }
-  /** 역할의 서명 키(공개 역할은 외부인 시험 키) */
-  signer(id: RoleId): Keypair { return this.keys.role(id); }
-  pubkey(id: RoleId): PublicKey { return this.keys.role(id).publicKey; }
-  /** 공개 키 → 역할(서버가 가진 키일 때) */
+  /** 역할의 서명 키(공개 역할은 외부인 시험 키). 지갑 서명 모드 요청이면 그 역할 자리에 지갑 자리(비밀 키 없음)가 온다(walletScope.ts) */
+  signer(id: RoleId): Keypair { return walletSignerFor(id) ?? this.keys.role(id); }
+  pubkey(id: RoleId): PublicKey { return this.signer(id).publicKey; }
+  /** 공개 키 → 역할(서버가 가진 키이거나, 지금 요청의 지갑일 때) */
   roleOf(pk: PublicKey | string): RoleDef | undefined {
     const s = typeof pk === 'string' ? pk : pk.toBase58();
-    return ROLE_DEFS.find((r) => this.pubkey(r.id).toBase58() === s);
+    const w = currentWallet();
+    if (w && w.wallet.toBase58() === s) return ROLE_DEFS.find((r) => r.id === w.role);
+    return ROLE_DEFS.find((r) => this.keys.role(r.id).publicKey.toBase58() === s);
   }
-  label(pk: PublicKey | string): string | undefined { return this.roleOf(pk)?.label; }
+  /** 관리자가 회원으로 등록한 지갑의 이름표(walletTx.ts 가 채운다) */
+  readonly walletLabels = new Map<string, string>();
+  label(pk: PublicKey | string): string | undefined {
+    const s = typeof pk === 'string' ? pk : pk.toBase58();
+    return this.walletLabels.get(s) ?? this.roleOf(pk)?.label;
+  }
 
   usdMint(): PublicKey {
     if (!this.mint) fail(503, 'NotReady', '아직 시연 준비가 끝나지 않았습니다(달러 토큰이 없습니다).', '잠시 뒤 다시 하세요.');

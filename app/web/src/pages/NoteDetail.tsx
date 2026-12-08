@@ -10,6 +10,7 @@ import { SevenBundleBox } from '../components/BundleLinks';
 import { readFileForUpload } from '../lib/files';
 import { chainTime, pct, relDays, short, usd } from '../lib/format';
 import { useChainNow, useData, useSession } from '../lib/session';
+import { PasskeyReceiptPanel } from './captain/ReceiptPasskey';
 
 export const EVIDENCE_LABEL = ['증빙 없음(대조 전)', '서류 대조(두 사람)', '선장 서명'];
 export const RECIPIENT_LABEL = { buyer: '발주 법인', owner: '선장 및 선주', charterer: '용선자·관리회사' } as const;
@@ -114,6 +115,7 @@ export function NoteDetailPage({ fp }: { fp: string }) {
           <SevenQuestions n={n} />
           <SevenBundleBox n={n} />
           <Files n={n} mine={mine} />
+          <PasskeyReceiptPanel fp={n.fp} />
           {n.offchain?.permitFields && (
             <Panel title={<>허가서 칸 <Tag kind="offchain" /></>} meta="업체가 옮겨 적은 값">
               <dl className="kv">
