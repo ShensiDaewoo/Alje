@@ -1,4 +1,4 @@
-// 명령 39개: 계정 수·서명·쓰기 표시를 lib.rs 의 #[derive(Accounts)] 와, 데이터 길이를 함수 인자와 맞춰 본다.
+// 명령 46개: 계정 수·서명·쓰기 표시를 lib.rs 의 #[derive(Accounts)] 와, 데이터 길이를 함수 인자와 맞춰 본다.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
@@ -58,25 +58,41 @@ const BUILT: Record<string, TransactionInstruction> = {
   attest_paid_on: ix.attestPaidOn({ attestor: k(), supplier: k(), fp: b32(2), group: b32(3), paidOn: 100, remitRef: b32(6) }),
   set_debtor_key: ix.setDebtorKey({ attestor: k(), fp: b32(2), debtorKey: b32(3) }),
   consent_settle_short: ix.consentSettleShort({ supplier: k(), fp: b32(2), minRepaid: 5n }),
+  attach_question_doc: ix.attachQuestionDoc({ supplier: k(), fp: b32(2), q: 5, hash: b32(7) }),
+  attest_question: ix.attestQuestion({ attestor: k(), fp: b32(2), q: 7 }),
+  approve_purchase: ix.approvePurchase({ attestor: k(), fp: b32(2), validSecs: 3600 }),
+  revoke_purchase_approval: ix.revokePurchaseApproval({ authority: k(), fp: b32(2) }),
+  mark_no_finance: ix.markNoFinance({ authority: k(), fp: b32(2) }),
+  set_hold: ix.setHold({ admin: k(), fp: b32(2), kind: 1 }),
+  clear_hold: ix.clearHold({ admin: k(), fp: b32(2) }),
 };
 // settle_short·write_off 는 permit 자리를 비우므로 따로 만든다(계정 묶음은 resolve_dispute 와 같다)
 BUILT.settle_short = ix.settleShort(close);
 BUILT.write_off = ix.writeOff(close);
 
-test('명령은 39개이고 lib.rs 의 #[program] 함수와 같다', () => {
+test('명령은 46개이고 lib.rs 의 #[program] 함수와 같다', () => {
   const sigs = instructionSigs(undefined, encodeParams(DEMO_PARAMS).length, CONFIG_EXT_SIZE);
-  assert.equal(INSTRUCTION_NAMES.length, 39);
+  assert.equal(INSTRUCTION_NAMES.length, 46);
   for (const name of INSTRUCTION_NAMES) assert.ok(sigs[name], `lib.rs 에 ${name} 이 없다`);
   const extra = Object.keys(sigs).filter((n) => !(INSTRUCTION_NAMES as readonly string[]).includes(n));
   assert.deepEqual(extra, [], `클라이언트에 없는 명령: ${extra.join(', ')}`);
 });
 
-test('추가 설정 인코딩은 199바이트이고 프로그램이 적는 칸(set, 물러난 키)은 0으로 보낸다', () => {
+test('추가 설정 인코딩은 211바이트이고 프로그램이 적는 칸(set, 물러난 키)은 0으로 보낸다', () => {
   const b = encodeConfigExt({ docAttestorMask: 0b110, requireSupplierConsent: true });
   assert.equal(b.length, CONFIG_EXT_SIZE);
-  assert.equal(b.length, 199);
+  assert.equal(b.length, 211);
   assert.deepEqual([...b.subarray(0, 7)], [0, 0b110, 0, 0, 1, 0, 0]);
   assert.ok(b.subarray(7).every((x) => x === 0));
+});
+
+test('보류 풀기: 새 만기가 없으면 Option 꼬리 1바이트, 있으면 9바이트', () => {
+  const none = ix.clearHold({ admin: k(), fp: b32(2) });
+  const some = ix.clearHold({ admin: k(), fp: b32(2), newDueTs: 1_700_000_000 });
+  assert.deepEqual([...none.data.subarray(8)], [0]);
+  assert.equal(some.data.length, 8 + 9);
+  assert.equal(some.data[8], 1);
+  assert.equal(some.data.readBigInt64LE(9), 1_700_000_000n);
 });
 
 test('설정값 인코딩은 88바이트(Params 필드 28개)', () => {

@@ -49,7 +49,7 @@ export function accountsStructs(src = read('lib.rs')): Record<string, AccField[]
 }
 
 const SIZES: Record<string, number> = {
-  u8: 1, bool: 1, u16: 2, u32: 4, u64: 8, i64: 8, Pubkey: 32, '[Pubkey; 3]': 96, '[Pubkey; 6]': 192, '[u8; 5]': 5, '[u8; 32]': 32, '[i64; 4]': 32, '[u16; 4]': 8,
+  u8: 1, bool: 1, u16: 2, u32: 4, u64: 8, i64: 8, Pubkey: 32, '[Pubkey; 3]': 96, '[Pubkey; 6]': 192, '[u8; 5]': 5, '[u8; 8]': 8, '[u8; 32]': 32, 'Option<i64>': 1, '[i64; 4]': 32, '[u16; 4]': 8,
 };
 
 /** 명령마다 (계정 구조체 이름, 인자 바이트 수) */

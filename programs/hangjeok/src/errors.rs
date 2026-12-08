@@ -123,4 +123,17 @@ pub enum HjError {
     DebtorKeyBySupplier,
     #[msg("초기화는 이 프로그램의 업그레이드 권한을 쥔 키만 합니다")]
     NotUpgradeAuthority,
+    // ── 7회차 P2 심사 칸 ──
+    #[msg("이 질문의 대조 서명 정족수가 모이지 않았습니다(④ 적재 완료·⑦ 양도 가능성을 켠 설정)")]
+    QuestionUnconfirmed,
+    #[msg("매입 승인 정족수가 없어 선지급하지 않습니다")]
+    PurchaseNotApproved,
+    #[msg("매입 승인의 유효 기간이 지나 선지급하지 않습니다(다시 승인받습니다)")]
+    ApprovalExpired,
+    #[msg("금융을 쓰지 않는다고 표시한 채권은 선지급하지 않습니다")]
+    MarkedNoFinance,
+    #[msg("보류 중인 채권이라 선지급하지 않습니다(보류 상한 전에는 매입 금융회사만 연체 상태로 바꿉니다)")]
+    OnHold,
+    #[msg("보류 중인 채권이 아닙니다")]
+    NotOnHold,
 }

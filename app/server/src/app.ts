@@ -149,7 +149,8 @@ export function createApp(cfg: AppConfig, opts: { log?: Log; seed?: boolean; ser
   route('POST', '/api/permits', async (r) => { notSeeding(); return ops.createPermit(ctx, r.role, r.body); });
   route('POST', '/api/notes', async (r) => { notSeeding(); return tx(await ops.registerNote(ctx, r.role, r.body)); });
   route('POST', '/api/notes/:fp/files', async (r) => { notSeeding(); return tx(await ops.attachFile(ctx, r.role, r.params.fp, r.body)); });
-  const ACTIONS: NoteActionPath[] = ['countersign', 'verify', 'advance', 'payment', 'attest-paid', 'overdue', 'dispute', 'resolve', 'cancel', 'dismiss', 'settle-short', 'write-off', 'repay', 'debtor-key', 'consent-short'];
+  const ACTIONS: NoteActionPath[] = ['countersign', 'verify', 'advance', 'payment', 'attest-paid', 'overdue', 'dispute', 'resolve', 'cancel', 'dismiss', 'settle-short', 'write-off', 'repay', 'debtor-key', 'consent-short',
+    'question-doc', 'attest-question', 'approve', 'revoke-approval', 'no-finance', 'hold', 'clear-hold'];
   route('POST', '/api/notes/:fp/:action', async (r) => {
     notSeeding();
     const a = r.params.action as NoteActionPath;

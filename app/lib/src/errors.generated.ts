@@ -61,4 +61,10 @@ export const PROGRAM_ERRORS: ProgramErrorDef[] = [
   { code: "SupplierConsentMissing", number: 6057, message: "업체의 감액 동의가 없거나 들어온 돈이 업체가 동의한 최소 회수액보다 적습니다" },
   { code: "DebtorKeyBySupplier", number: 6058, message: "이 설정에서는 발주 회사 지문을 업체가 적지 않습니다(매입 금융회사가 넣습니다)" },
   { code: "NotUpgradeAuthority", number: 6059, message: "초기화는 이 프로그램의 업그레이드 권한을 쥔 키만 합니다" },
+  { code: "QuestionUnconfirmed", number: 6060, message: "이 질문의 대조 서명 정족수가 모이지 않았습니다(④ 적재 완료·⑦ 양도 가능성을 켠 설정)" },
+  { code: "PurchaseNotApproved", number: 6061, message: "매입 승인 정족수가 없어 선지급하지 않습니다" },
+  { code: "ApprovalExpired", number: 6062, message: "매입 승인의 유효 기간이 지나 선지급하지 않습니다(다시 승인받습니다)" },
+  { code: "MarkedNoFinance", number: 6063, message: "금융을 쓰지 않는다고 표시한 채권은 선지급하지 않습니다" },
+  { code: "OnHold", number: 6064, message: "보류 중인 채권이라 선지급하지 않습니다(보류 상한 전에는 매입 금융회사만 연체 상태로 바꿉니다)" },
+  { code: "NotOnHold", number: 6065, message: "보류 중인 채권이 아닙니다" },
 ];

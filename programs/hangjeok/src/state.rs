@@ -34,6 +34,10 @@ pub const ST_DEFAULTED: u8 = 5;
 pub const ST_CANCELLED: u8 = 6;
 
 /// 채권이 닫히는 네 가지 길
+/// 보류 종류(G-007)
+pub const HOLD_UNALLOCATED: u8 = 1;
+pub const HOLD_SUPPLEMENT: u8 = 2;
+
 pub const CLOSE_FULL: u8 = 0;
 pub const CLOSE_SHORT: u8 = 1;
 pub const CLOSE_WRITEOFF: u8 = 2;
@@ -172,6 +176,19 @@ pub struct ConfigExt {
     pub no_owner_haircut_if_confirmed: bool,
     /// G-049 물러난 검증 키(`set_attestor`가 바꾼 옛 키). 가장 최근 6개만 남는 고리다. 여기 있는 키는 어느 자리에도 다시 올리지 못한다
     pub retired_attestors: [Pubkey; 6],
+    // ── P2 심사 칸(G-001~G-009). 0·false면 지금 동작 ──
+    /// G-003: 질문별 대조 서명(`attach_question_doc`, `attest_question`). 켜면 옛 `verify_document`는 `FeatureOff`
+    pub per_question: bool,
+    /// G-001: 선지급·매입 승인이 ④ 적재 완료 정족수를 요구한다(서식이 [미]라 권장 끔). `per_question`이 있어야 켠다
+    pub require_q4: bool,
+    /// G-002: 선지급·매입 승인이 ⑦ 양도 가능성 정족수를 요구한다. `per_question`이 있어야 켠다
+    pub require_q7: bool,
+    /// G-004: 선지급이 매입 승인 정족수(`approve_purchase`)와 유효 기간을 요구한다
+    pub require_approval: bool,
+    /// G-005: 매입 승인 유효 기간의 상한(초). `require_approval`이면 0보다 커야 한다. 권장 3일
+    pub approval_max_secs: u32,
+    /// G-007: 보류 상한(초). 0이면 보류 명령(`set_hold`, `clear_hold`)을 쓰지 않는다. 권장 30일
+    pub hold_max_secs: u32,
 }
 
 /// 채무자 그룹별 미상환 선지급 원금. 그룹 지문이 없는(확인되지 않은) 배들은 모두 '미확인' 그룹 하나로 묶인다.
@@ -391,4 +408,23 @@ pub struct Note {
     pub paid_votes_on: i64,
     /// G-018 업체가 감액 종결에 동의한 최소 회수액(0이면 동의 없음)
     pub short_consent: u64,
+    // ── 7회차 P2 심사 칸(끝에 덧붙임) ──
+    /// 질문 ①~⑦의 대조 서명 비트(번호가 곧 자리, 0번은 비움). ②③은 인수증 해시(`receipt_hash`)를 대조한다
+    pub q_votes: [u8; 8],
+    /// ⑤ 발주서 해시
+    pub po_hash: [u8; 32],
+    /// ④ 선(기)적완료증명서 또는 허가서 적재완료여부 칸 사본의 해시
+    pub loading_hash: [u8; 32],
+    /// ⑦ 구매 약관·양도 제한 확인 자료의 해시
+    pub terms_hash: [u8; 32],
+    /// 양도 통지서 해시(G-051). 대조 서명은 받지 않는다
+    pub notice_hash: [u8; 32],
+    /// 매입 승인 서명 비트와 유효 기한(G-004·005)
+    pub approve_votes: u8,
+    pub approve_until: i64,
+    /// 금융 미사용 표시(G-009). 되돌리지 않는다
+    pub no_finance: bool,
+    /// 보류 종류(G-007): 0 없음, 1 입금 미배분, 2 보완 대기. 보류를 둔 시각
+    pub hold: u8,
+    pub hold_since: i64,
 }

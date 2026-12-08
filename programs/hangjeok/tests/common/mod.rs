@@ -1244,3 +1244,57 @@ impl Env {
         self.send(&[i], &[who]).await
     }
 }
+
+// ───────────── 7회차 P2 심사 칸 ─────────────
+
+impl Env {
+    /// 업체가 질문별 서류 해시를 붙인다(G-003). q 0은 양도 통지서.
+    pub async fn attach_question_doc(&mut self, who: &Keypair, n: u8, q: u8, hash: [u8; 32]) -> TxResult {
+        let i = ix(
+            hangjeok::accounts::ConsentSettleShort { supplier: who.pubkey(), config: config_pda(), note: note_pda(&fp(n)) },
+            hangjeok::instruction::AttachQuestionDoc { q, hash },
+        );
+        self.send(&[i], &[who]).await
+    }
+
+    /// 검증 키 자리 `who`가 질문 하나에 대조 서명한다(G-003).
+    pub async fn attest_question(&mut self, who: usize, n: u8, q: u8) -> TxResult {
+        let a = self.att[who].insecure_clone();
+        let i = ix(
+            hangjeok::accounts::VerifyDocument { attestor: a.pubkey(), config: config_pda(), note: note_pda(&fp(n)) },
+            hangjeok::instruction::AttestQuestion { q },
+        );
+        self.send(&[i], &[&a]).await
+    }
+
+    /// 검증 키 자리 `who`가 매입 승인에 서명한다(G-004).
+    pub async fn approve_purchase(&mut self, who: usize, n: u8, valid_secs: u32) -> TxResult {
+        let a = self.att[who].insecure_clone();
+        let i = ix(
+            hangjeok::accounts::VerifyDocument { attestor: a.pubkey(), config: config_pda(), note: note_pda(&fp(n)) },
+            hangjeok::instruction::ApprovePurchase { valid_secs },
+        );
+        self.send(&[i], &[&a]).await
+    }
+
+    async fn note_by_key(&mut self, who: &Keypair, n: u8, data: impl InstructionData) -> TxResult {
+        let i = ix(hangjeok::accounts::NoteByKey { authority: who.pubkey(), config: config_pda(), note: note_pda(&fp(n)) }, data);
+        self.send(&[i], &[who]).await
+    }
+
+    pub async fn revoke_approval(&mut self, who: &Keypair, n: u8) -> TxResult {
+        self.note_by_key(who, n, hangjeok::instruction::RevokePurchaseApproval {}).await
+    }
+
+    pub async fn mark_no_finance(&mut self, who: &Keypair, n: u8) -> TxResult {
+        self.note_by_key(who, n, hangjeok::instruction::MarkNoFinance {}).await
+    }
+
+    pub async fn set_hold(&mut self, who: &Keypair, n: u8, kind: u8) -> TxResult {
+        self.note_by_key(who, n, hangjeok::instruction::SetHold { kind }).await
+    }
+
+    pub async fn clear_hold(&mut self, who: &Keypair, n: u8, new_due_ts: Option<i64>) -> TxResult {
+        self.note_by_key(who, n, hangjeok::instruction::ClearHold { new_due_ts }).await
+    }
+}

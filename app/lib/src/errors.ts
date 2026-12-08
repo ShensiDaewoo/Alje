@@ -65,6 +65,12 @@ export const HINTS: Record<string, string> = {
   SupplierConsentMissing: '업체가 감액 종결에 동의해야 합니다(업체 채권 화면). 들어온 돈이 동의한 최소 회수액 이상인지 확인하세요.',
   DebtorKeyBySupplier: '발주 회사 지문은 비워서 등록하세요. 매입 금융회사의 심사 담당이 지문을 넣습니다.',
   NotUpgradeAuthority: '초기화는 프로그램을 배포한(업그레이드 권한을 쥔) 키로 합니다. 검증기를 지우고 다시 띄우세요(npm run reset).',
+  QuestionUnconfirmed: '④ 적재 완료나 ⑦ 양도 가능성의 대조 서명이 두 사람에 못 미칩니다. 심사 화면에서 그 질문의 서류를 대조하세요.',
+  PurchaseNotApproved: '매입 승인 서명이 두 사람에 못 미칩니다. 심사 담당 두 사람이 매입 승인에 서명해야 선지급합니다.',
+  ApprovalExpired: '매입 승인의 유효 기간이 지났습니다. 다시 승인받으세요.',
+  MarkedNoFinance: '금융을 쓰지 않는다고 표시한 줄입니다. 금융을 쓰려면 취소하고 다시 올리세요.',
+  OnHold: '보류 중인 채권입니다(입금 미배분 또는 보완 대기). 매입 금융회사가 보류를 풀어야 합니다.',
+  NotOnHold: '보류 중인 채권이 아닙니다.',
 };
 export const GENERIC_HINT = '프로그램이 이 거래를 받지 않았습니다. 오류 이름과 로그를 확인하세요.';
 

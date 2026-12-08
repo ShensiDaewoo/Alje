@@ -23,7 +23,7 @@
 ```
 app/
   shared/types.ts     서버–화면 계약(이 문서 3절)
-  lib/                프로그램 클라이언트: 명령 39개 인코더, PDA, 계정 해독, 오류 60개 표(errors.rs에서 생성), 지문(HMAC) — flow.mjs에서 뽑아 정리
+  lib/                프로그램 클라이언트: 명령 46개 인코더, PDA, 계정 해독, 오류 66개 표(errors.rs에서 생성), 지문(HMAC) — flow.mjs에서 뽑아 정리
   server/             Node 22 + TypeScript(tsx로 실행). HTTP API, 검증기 관리, 체인 밖 저장소(node:sqlite), 파이썬 도구 호출
   web/                React + Vite + TypeScript. 역할별 화면
   e2e/                Playwright 라이브러리 + node:test. 로컬 검증기를 띄워 화면 시험 8개 묶음을 실제로 돈다
@@ -148,8 +148,8 @@ app/
 - 공용 등록부 시연은 `registry.so` 를 검증기에 함께 올릴 때만 돈다. 선지급과 연결 안 됨.
 - 실제 기록 한 줄은 체류 시간만 낸다. 날짜·선석·선명·대리점은 내보내지 않는다.
 - demo/reset 과 `demo/scene` 의 `fresh` 는 서버가 띄운 검증기일 때만 된다.
-- 클라이언트(`app/lib`)는 명령 39개(`write_down_worthless`와 7회차 추가 설정 명령 넷 포함)와 오류 60개, 공용 등록부 명령을 덮는다. 오류 표는 `errors.rs` 에서 만든다(`npm run gen`).
-- 시험: lib 단위 87개, API 20개(실제 검증기. `api` 7, `gate1` 6, `s3-public` 4, `scene` 1, `ext-p1` 2).
+- 클라이언트(`app/lib`)는 명령 46개(`write_down_worthless`와 7회차 추가 설정 명령 열하나 포함)와 오류 66개, 공용 등록부 명령을 덮는다. 오류 표는 `errors.rs` 에서 만든다(`npm run gen`).
+- 시험: lib 단위 95개, API 21개(실제 검증기. `api` 7, `gate1` 6, `s3-public` 4, `scene` 1, `ext-p1` 3: P1 둘과 P2 하나).
 - 남은 것: 지갑 서명(지금은 서버의 시연 키).
 
 ## 화면·e2e 상태 (2026-12-07)

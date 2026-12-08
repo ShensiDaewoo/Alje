@@ -1,4 +1,4 @@
-// 명령 39개의 인코더와 계정 목록. 순서와 쓰기·서명 표시는 programs/hangjeok/src/lib.rs 의 #[derive(Accounts)] 와
+// 명령 46개의 인코더와 계정 목록. 순서와 쓰기·서명 표시는 programs/hangjeok/src/lib.rs 의 #[derive(Accounts)] 와
 // scripts/flow.mjs 의 I.* 를 따른다. 비어 있는 선택 계정(Option<Account>) 자리는 프로그램 주소로 채운다(Anchor 규칙).
 import { PublicKey, SystemProgram, TransactionInstruction, type AccountMeta } from '@solana/web3.js';
 import { NO_GROUP, PROGRAM_ID, TOKEN } from './constants.ts';
@@ -15,7 +15,7 @@ const ix = (name: string, keys: AccountMeta[], ...data: Buffer[]) =>
 type B32 = Uint8Array | Buffer;
 type Int = number | bigint;
 
-/** 명령 이름(프로그램의 함수 이름) 39개. 끝의 넷은 7회차 추가 설정(P1) 명령이다 */
+/** 명령 이름(프로그램의 함수 이름) 46개. 끝의 열하나는 7회차 추가 설정 명령이다(P1 넷, P2 일곱) */
 export const INSTRUCTION_NAMES = [
   'initialize', 'init_pool', 'register_member', 'set_member_active', 'set_investor_approved', 'set_paused', 'set_attestor',
   'propose_admin', 'accept_admin', 'open_vessel', 'attest_screening', 'attest_port_call', 'attest_departure', 'enroll_master_key',
@@ -23,13 +23,16 @@ export const INSTRUCTION_NAMES = [
   'open_dispute', 'resolve_dispute', 'cancel_unadvanced', 'dismiss_unadvanced_dispute', 'deposit', 'withdraw', 'advance',
   'repay_note', 'settle_short', 'write_off', 'junior_deposit', 'junior_withdraw', 'write_down_worthless', 'release_supplier_reserve',
   'init_config_ext', 'attest_paid_on', 'set_debtor_key', 'consent_settle_short',
+  'attach_question_doc', 'attest_question', 'approve_purchase', 'revoke_purchase_approval', 'mark_no_finance', 'set_hold', 'clear_hold',
 ] as const;
 
-/** 7회차 추가 설정(ConfigExt) 인코딩. `extSet`·`retiredAttestors` 는 프로그램이 적는 칸이라 0으로 보낸다(199바이트) */
+/** 7회차 추가 설정(ConfigExt) 인코딩. `extSet`·`retiredAttestors` 는 프로그램이 적는 칸이라 0으로 보낸다(211바이트) */
 export function encodeConfigExt(x: Partial<ConfigExt>): Buffer {
   return Buffer.concat([
     bool(false), u8(x.docAttestorMask ?? 0), bool(Boolean(x.overdueAdminOnly)), bool(Boolean(x.debtorKeyByFinancier)),
     bool(Boolean(x.requireSupplierConsent)), bool(Boolean(x.depositAtExitNav)), bool(Boolean(x.noOwnerHaircutIfConfirmed)), Buffer.alloc(32 * 6),
+    bool(Boolean(x.perQuestion)), bool(Boolean(x.requireQ4)), bool(Boolean(x.requireQ7)), bool(Boolean(x.requireApproval)),
+    u32(x.approvalMaxSecs ?? 0), u32(x.holdMaxSecs ?? 0),
   ]);
 }
 
@@ -138,6 +141,28 @@ export const attestPaidOn = (a: { attestor: PublicKey; supplier: PublicKey; fp: 
 /** 발주 회사 지문을 심사 담당이 넣는다(G-013, 추가 설정 debtorKeyByFinancier 에서만). 대조 서명 전에만 */
 export const setDebtorKey = (a: { attestor: PublicKey; fp: B32; debtorKey: B32 }) =>
   ix('set_debtor_key', [acc(a.attestor, false, true), acc(CONFIG), acc(notePda(a.fp), true)], bytes32(a.debtorKey));
+
+// ───────────── 7회차 P2 심사 칸(추가 설정이 꺼져 있으면 FeatureOff) ─────────────
+/** 질문별 서류 해시(G-003). 업체 서명. q: 4 선적완료증명서, 5 발주서, 7 구매 약관, 0 양도 통지서 */
+export const attachQuestionDoc = (a: { supplier: PublicKey; fp: B32; q: number; hash: B32 }) =>
+  ix('attach_question_doc', [acc(a.supplier, false, true), acc(CONFIG), acc(notePda(a.fp), true)], u8(a.q), bytes32(a.hash));
+/** 질문별 대조 서명(G-003). q: 2·3(인수증 해시), 4, 5, 7 */
+export const attestQuestion = (a: { attestor: PublicKey; fp: B32; q: number }) =>
+  ix('attest_question', [acc(a.attestor, false, true), acc(CONFIG), acc(notePda(a.fp), true)], u8(a.q));
+/** 매입 승인(G-004). validSecs: 유효 기간(초), 설정 approvalMaxSecs 이하 */
+export const approvePurchase = (a: { attestor: PublicKey; fp: B32; validSecs: number }) =>
+  ix('approve_purchase', [acc(a.attestor, false, true), acc(CONFIG), acc(notePda(a.fp), true)], u32(a.validSecs));
+const noteByKey = (name: string, authority: PublicKey, fp: B32, ...data: Buffer[]) =>
+  ix(name, [acc(authority, false, true), acc(CONFIG), acc(notePda(fp), true)], ...data);
+/** 매입 승인 거두기(G-005). 관리자 또는 서류 대조 자리의 검증 키 */
+export const revokePurchaseApproval = (a: { authority: PublicKey; fp: B32 }) => noteByKey('revoke_purchase_approval', a.authority, a.fp);
+/** 금융 미사용 표시(G-009). 업체(채권 주인) 또는 관리자. 되돌리지 않는다 */
+export const markNoFinance = (a: { authority: PublicKey; fp: B32 }) => noteByKey('mark_no_finance', a.authority, a.fp);
+/** 보류(G-007). 관리자. kind 1 입금 미배분, 2 보완 대기 */
+export const setHold = (a: { admin: PublicKey; fp: B32; kind: number }) => noteByKey('set_hold', a.admin, a.fp, u8(a.kind));
+/** 보류 풀기(G-007). 관리자. newDueTs: 보완 대기를 푸는 선지급 전 채권의 새 만기(없으면 그대로) */
+export const clearHold = (a: { admin: PublicKey; fp: B32; newDueTs?: Int | null }) =>
+  noteByKey('clear_hold', a.admin, a.fp, a.newDueTs == null ? u8(0) : Buffer.concat([u8(1), i64(a.newDueTs)]));
 
 /** group: 선지급한 채권이면 그 채권의 채무자 그룹(필수), 아니면 null */
 export const markOverdue = (a: { caller: PublicKey; vesselKey: B32; fp: B32; group?: B32 | null }) =>

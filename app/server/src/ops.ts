@@ -363,6 +363,59 @@ export async function noteAction(ctx: Ctx, role: RoleId, fp: string, path: NoteA
       return go('consent_settle_short', `감액 종결에 동의(받은 돈이 $${Number(min) / 1e6} 이상일 때)`,
         [ix.consentSettleShort({ supplier: me.publicKey, fp: fpb, minRepaid: min })], [me]);
     }
+    // ── 7회차 P2 심사 칸(추가 설정이 꺼져 있으면 프로그램이 FeatureOff 로 거절한다) ──
+    case 'question-doc': {
+      // G-003: 업체가 질문별 서류 해시를 붙인다. q 4 선적완료증명서, 5 발주서, 7 구매 약관, 0 양도 통지서
+      needKind(ctx, role, ['supplier'], '질문별 서류 붙이기');
+      if (!n.supplier.equals(me.publicKey)) failProgram(403, 'Unauthorized', { message: '다른 업체의 채권입니다.' });
+      const q = Number(body.q);
+      const sha = String(body.sha256 ?? '').toLowerCase();
+      if (![0, 4, 5, 7].includes(q) || !HEX64.test(sha)) fail(400, 'BadInput', 'q(0·4·5·7)와 sha256(64자 16진수)이 필요합니다.');
+      const names: Record<number, string> = { 0: '양도 통지서', 4: '④ 선적완료증명서 사본', 5: '⑤ 발주서', 7: '⑦ 구매 약관' };
+      return go('attach_question_doc', `${names[q]} 해시 첨부(sha256 ${sha.slice(0, 12)}…)`,
+        [ix.attachQuestionDoc({ supplier: me.publicKey, fp: fpb, q, hash: Buffer.from(sha, 'hex') })], [me]);
+    }
+    case 'attest-question': {
+      // G-003: 심사 담당의 질문별 대조 서명. 서명은 사람이 사본을 봤다는 기록이지 세관·발주자의 확인이 아니다
+      needKind(ctx, role, ['attestor', 'operator'], '질문별 대조 서명');
+      const q = Number(body.q);
+      if (![2, 3, 4, 5, 7].includes(q)) fail(400, 'BadInput', 'q(2·3·4·5·7)가 필요합니다.');
+      const labels: Record<number, string> = { 2: '② 허가 사본 대조 · 세관 확인 아님', 3: '③ 인수 확인 대조', 4: '④ 적재 완료: 선적완료증명서 사본 대조 · 세관 확인 아님', 5: '⑤ 발주서 대조', 7: '⑦ 양도 가능성: 구매 약관 확인 · 외부 양도는 모름' };
+      return go('attest_question', labels[q], [ix.attestQuestion({ attestor: me.publicKey, fp: fpb, q })], [me]);
+    }
+    case 'approve': {
+      // G-004: 매입 승인(두 사람). 금융회사 내부 결재는 따로다
+      needKind(ctx, role, ['attestor', 'operator'], '매입 승인');
+      const days = Number(body.validDays ?? 1);
+      if (!(days > 0)) fail(400, 'BadInput', 'validDays(유효 일수)가 0보다 커야 합니다.');
+      const validSecs = Math.round(days * ctx.secondsPerDay);
+      return go('approve_purchase', `매입 승인(유효 ${days}일, 두 사람. 금융회사 내부 결재는 따로)`,
+        [ix.approvePurchase({ attestor: me.publicKey, fp: fpb, validSecs })], [me]);
+    }
+    case 'revoke-approval':
+      // G-005: 관리자나 심사 담당 하나. 줄은 남는다
+      needKind(ctx, role, ['admin', 'attestor', 'operator'], '매입 승인 거두기');
+      return go('revoke_purchase_approval', '매입 승인 거두기(줄은 남습니다)', [ix.revokePurchaseApproval({ authority: me.publicKey, fp: fpb })], [me]);
+    case 'no-finance':
+      // G-009: 업체(채권 주인)나 관리자. 되돌리지 않는다
+      needKind(ctx, role, ['supplier', 'admin'], '금융 미사용 표시');
+      if (kind === 'supplier' && !n.supplier.equals(me.publicKey)) failProgram(403, 'Unauthorized', { message: '다른 업체의 채권입니다.' });
+      return go('mark_no_finance', '이 줄은 금융을 쓰지 않습니다(첫 거래 기록용)', [ix.markNoFinance({ authority: me.publicKey, fp: fpb })], [me]);
+    case 'hold': {
+      // G-007: 관리자. 1 입금 미배분, 2 보완 대기
+      needKind(ctx, role, ['admin'], '보류');
+      const k = Number(body.kind);
+      if (k !== 1 && k !== 2) fail(400, 'BadInput', 'kind(1 입금 미배분, 2 보완 대기)가 필요합니다.');
+      return go('set_hold', k === 1 ? '입금 미배분(송금 참조로 나눌 때까지)' : '보완 대기(정상 접수일이 없으면 지연을 세지 않습니다)',
+        [ix.setHold({ admin: me.publicKey, fp: fpb, kind: k })], [me]);
+    }
+    case 'clear-hold': {
+      needKind(ctx, role, ['admin'], '보류 풀기');
+      const due = body.newDueTs === undefined || body.newDueTs === null ? null : Math.floor(Number(body.newDueTs));
+      if (due !== null && !Number.isFinite(due)) fail(400, 'BadInput', 'newDueTs(새 만기, 초)가 숫자가 아닙니다.');
+      return go('clear_hold', due === null ? '보류 풀기' : `보류 풀기(새 만기 ${new Date(due * 1000).toISOString().slice(0, 10)})`,
+        [ix.clearHold({ admin: me.publicKey, fp: fpb, newDueTs: due })], [me]);
+    }
     case 'settle-short':
       return go('settle_short', '감액 종결', [ix.settleShort(closeArgs(me.publicKey))], [me]);
     case 'write-off':

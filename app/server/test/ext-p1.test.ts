@@ -3,6 +3,7 @@
 //   G-006 서류 대조는 자리 1·2만(자리 0 거절)
 //   G-018 업체의 감액 동의 행동(선지급 전이면 거절)
 //   G-008 은행 입금일을 적는 입금 확인 경로(attest-paid + paidOn)
+//   P2: 보류(G-007, 보류 상한을 켠다)와 금융 미사용 표시(G-009)는 선지급을 막고, 켜지 않은 질문별 서명·매입 승인은 FeatureOff
 // 다른 시험(api·scene)은 추가 설정을 넣지 않는다(모두 꺼짐 = 지금까지와 같다).
 import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -47,7 +48,7 @@ before(async () => {
   rmSync(DATA, { recursive: true, force: true });
   const cfg = loadConfig({
     profile: 'test', dataDir: DATA, httpPort: 0, secondsPerDay: SPD, seedHistory: false,
-    ext: { docAttestorMask: 0b110, debtorKeyByFinancier: true, requireSupplierConsent: true },
+    ext: { docAttestorMask: 0b110, debtorKeyByFinancier: true, requireSupplierConsent: true, holdMaxSecs: 30 * 86_400 },
   });
   app = createApp(cfg, { log: (m) => { if (process.env.HJ_TEST_LOG) console.log(`[시험] ${m}`); } });
   await app.start();
@@ -116,4 +117,35 @@ test('G-013·G-006: 업체는 지문을 보내지 못하고, 지문은 심사 �
   // G-018: 선지급 전에는 감액 동의를 받지 않는다(프로그램 BadStatus). 남의 채권이면 403
   rejected(await post(`/api/notes/${fp}/consent-short`, 'supplierA', { minRepaidUsd: 4_000 }), 'BadStatus');
   assert.equal((await post(`/api/notes/${fp}/consent-short`, 'supplierB', { minRepaidUsd: 4_000 })).status, 403);
+});
+
+test('P2: 보류는 선지급을 막고 풀면 된다, 금융 미사용 표시는 되돌리지 않는다, 꺼진 질문별 서명·매입 승인은 FeatureOff', async () => {
+  const pr = ok(await post('/api/permits', 'supplierA', {
+    permitNo: 'SYN-EXT-0002', bizRegNo: '000-00-00011(합성)', entryNo: '2026-SYN-EXT2', vesselName: '합성선 S-01', nationality: '라이베리아', totalUsd: 5_000,
+    master: { title: '선장', name: 'MASTER S-01(합성)', receivedAt: Math.floor(Date.now() / 1000), stamp: true },
+    maskedImage: { dataUrl: PNG, sha256: pngSha, width: 1, height: 1, bytes: 70 }, maskConfirmed: true,
+  }), '허가서');
+  const reg = ok(await post('/api/notes', 'supplierA', { permitKey: pr.permitKey, line: 1, debtorName: DEBTORS.M.name, faceUsd: 5_000, dueDays: 60, recipient: 'buyer', invoiceNo: 'EXT-0002' }), '등록');
+  const fp: string = reg.note.fp;
+  ok(await post(`/api/notes/${fp}/files`, 'supplierA', { kind: 'receipt', name: '인수증(합성).png', dataUrl: PNG, sha256: pngSha }), '인수증');
+  ok(await post(`/api/notes/${fp}/debtor-key`, 'att1'), '지문');
+  ok(await post(`/api/notes/${fp}/verify`, 'att1', {}), '대조 1');
+  ok(await post(`/api/notes/${fp}/verify`, 'att2', {}), '대조 2');
+  // 켜지 않은 칸의 명령
+  rejected(await post(`/api/notes/${fp}/question-doc`, 'supplierA', { q: 5, sha256: 'ef'.repeat(32) }), 'FeatureOff');
+  rejected(await post(`/api/notes/${fp}/attest-question`, 'att1', { q: 7 }), 'FeatureOff');
+  rejected(await post(`/api/notes/${fp}/approve`, 'att1', { validDays: 1 }), 'FeatureOff');
+  // 보류: 관리자만. 보류 중에는 선지급하지 않는다
+  assert.equal((await post(`/api/notes/${fp}/hold`, 'supplierA', { kind: 2 })).status, 403);
+  ok(await post(`/api/notes/${fp}/hold`, 'admin', { kind: 2 }), '보완 대기');
+  const held = (await app.ctx.chain.snapshot(0)).notes.get(fp)!;
+  assert.equal(held.hold, 2);
+  rejected(await post(`/api/notes/${fp}/advance`, 'admin'), 'OnHold');
+  ok(await post(`/api/notes/${fp}/clear-hold`, 'admin', {}), '보류 풀기');
+  rejected(await post(`/api/notes/${fp}/clear-hold`, 'admin', {}), 'NotOnHold');
+  // 금융 미사용: 남의 업체는 403, 주인이 표시하면 선지급하지 않는다
+  assert.equal((await post(`/api/notes/${fp}/no-finance`, 'supplierB')).status, 403);
+  ok(await post(`/api/notes/${fp}/no-finance`, 'supplierA'), '금융 미사용');
+  assert.equal((await app.ctx.chain.snapshot(0)).notes.get(fp)!.noFinance, true);
+  rejected(await post(`/api/notes/${fp}/advance`, 'admin'), 'MarkedNoFinance');
 });
