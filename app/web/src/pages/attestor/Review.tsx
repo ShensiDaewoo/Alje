@@ -8,6 +8,7 @@ import { ErrorBox, Loading, Panel, Spinner, StatusChip, Tag } from '../../compon
 import { chainTime, daysLabel, short, usd } from '../../lib/format';
 import { useData, useSession } from '../../lib/session';
 import { DocTimesPanel } from '../../components/Records';
+import { recordsOf } from '../../api/records';
 import { CopyCheckChip, EVIDENCE_LABEL, RECIPIENT_LABEL, ReviewStatus, Seats, SupplementList } from '../NoteDetail';
 
 type QKey = 'q2' | 'q3' | 'q5' | 'q7' | 'ext';
@@ -135,7 +136,7 @@ export function Review({ fp }: { fp: string }) {
           <table className="vals">
             <tbody>
               <tr><th><span className="no">①</span> 신청번호</th><td className="mono">{pf?.permitNoMasked ?? n.offchain?.permitNoMasked ?? '-'}</td></tr>
-              <tr><th><span className="no">⑥</span> 사업자등록번호</th><td className="mono">{pf?.bizRegNo ?? '-'}</td></tr>
+              <tr data-testid="biz-row"><th><span className="no">⑥</span> 사업자등록번호</th><td><span className="mono">{pf?.bizRegNo ?? '-'}</span> <BizCheckChip fp={n.fp} /></td></tr>
               <tr><th><span className="no">⑨</span> 최종입항신고번호</th><td className="mono">{pf?.entryNo ?? '-'}</td></tr>
               <tr data-testid="callsign-row"><th><span className="no">⑪</span> 등록기호</th><td><CallSignCompare vkey={n.vessel.key} written={pf?.callSign} /></td></tr>
               <tr><th><span className="no">⑩</span> 선명</th><td>{pf?.vesselName ?? n.vessel.label}</td></tr>
@@ -318,4 +319,14 @@ function CallSignCompare({ vkey, written }: { vkey: string; written?: string }) 
       {same === null && <span className="chip plain" style={{ marginLeft: 4 }} data-callsign="none">미확인</span>}
     </span>
   );
+}
+
+/** ⑥ 의 해시와 그 업체의 회원 등록 해시(id_hash)가 같은가(A-023). 서명은 사람이 한다 */
+function BizCheckChip({ fp }: { fp: string }) {
+  const { roleId } = useSession();
+  const { data } = useData((a) => recordsOf(a, roleId).bizCheck(fp), [fp, roleId]);
+  if (!data) return null;
+  const cls = data.match === true ? 'ok' : data.match === false ? 'warn' : 'plain';
+  const text = data.match === true ? '회원 등록 해시와 같음' : data.match === false ? '회원 등록 해시와 다름' : '미확인';
+  return <span className={`chip ${cls}`} data-biz={data.match === null ? 'none' : data.match ? 'same' : 'diff'} title={data.note}>{text}</span>;
 }

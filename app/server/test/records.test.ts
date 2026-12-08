@@ -213,6 +213,15 @@ test('서류 열람(B-038): 역할마다 처음 연 시각 한 번', async () =>
   assert.equal((await api('GET', `/api/records/views/${fp}`, 'public')).status, 403);
 });
 
+test('⑥ 사업자등록번호 ↔ 회원 등록 해시(A-023)', async () => {
+  const fp = scene.notes[1].fp;
+  const b = (await api('GET', `/api/records/biz-check/${fp}`, 'att1')).json;
+  assert.equal(b.written, '000-00-00011(합성)');
+  assert.match(b.memberHash, /^[0-9a-f]{64}$/);
+  assert.equal(b.match, true, JSON.stringify(b));
+  assert.equal((await api('GET', `/api/records/biz-check/${fp}`, 'public')).status, 403);
+});
+
 test('합성 자료의 입항 경보(A-108): S-07 재입항이 ArrivalAlert 를 남긴다', async () => {
   const log = (m: string) => { if (process.env.HJ_TEST_LOG) console.log(`[경보 시드] ${m}`); };
   await alertSeedStart(app.ctx, log);

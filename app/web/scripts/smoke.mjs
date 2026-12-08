@@ -228,6 +228,7 @@ await step('att2: ⑦을 거두면 매입 보류, 매입 금융회사는 선지�
   // 서류별 발행·제시·열람(B-038)
   await page.waitForFunction(() => { const c = document.querySelector('[data-testid=doc-times] [data-viewed]'); return c && !/아직/.test(c.textContent); });
   await page.waitForSelector('[data-testid=callsign-row] [data-callsign]');
+  await page.waitForSelector('[data-testid=biz-row] [data-biz=same]');
   await page.uncheck('[data-q=q7]');
   await page.click('[data-testid=save-checks]');
   await page.waitForSelector('.toast >> text=점검표');

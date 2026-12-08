@@ -15,7 +15,7 @@ import type { RoleId } from './keys.ts';
 import { normName } from './store.ts';
 import { debtorGroup, money, navExit, noteView } from './views.ts';
 import { verifyWithReview } from './review.ts';
-import { recordScores } from './records.ts';
+import { recordScores, supplierIdHash } from './records.ts';
 
 export const HEX64 = /^[0-9a-f]{64}$/i;
 const usd = (x: unknown, what: string): bigint => {
@@ -502,7 +502,7 @@ export async function members(ctx: Ctx, role: RoleId, op: MemberOp) {
   switch (op.op) {
     case 'register':
       if (!t.memberRole) fail(400, 'BadInput', '업체·투자자·후순위 역할만 회원으로 등록합니다.');
-      return run(ctx, { role, action: 'register_member', label: `회원 등록: ${t.label}`, ixs: [ix.registerMember({ admin: me.publicKey, wallet, role: t.memberRole! })], signers: [me], subject: wallet.toBase58() });
+      return run(ctx, { role, action: 'register_member', label: `회원 등록: ${t.label}`, ixs: [ix.registerMember({ admin: me.publicKey, wallet, role: t.memberRole!, ...(supplierIdHash(t.id) ? { idHash: supplierIdHash(t.id)! } : {}) })], signers: [me], subject: wallet.toBase58() });
     case 'setActive': {
       const share = t.kind === 'investor' && !op.active ? ctx.chain.ata(wallet, SHARE) : undefined;
       return run(ctx, { role, action: 'set_member_active', label: `회원 ${op.active ? '켜기' : '끄기'}: ${t.label}`, ixs: [ix.setMemberActive({ admin: me.publicKey, wallet, active: Boolean(op.active), investorShare: share })], signers: [me], subject: wallet.toBase58() });

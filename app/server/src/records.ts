@@ -18,16 +18,17 @@
 //   GET  /api/records/parties/:fp · POST  채권 한 건의 다섯 이름(G-044)
 //   POST /api/records/group-basis/:key    채무자 그룹 근거(A-010, 매입 금융회사 쪽)
 //   GET  /api/records/views/:fp · POST    심사 화면 첫 열람 기록(B-038)
+//   GET  /api/records/biz-check/:fp       허가서 ⑥ 해시 ↔ 회원 등록 해시(A-023)
 //   GET  /api/records/measures            측정 세 지표(둘째 달 등록, 보완 요청, 만기까지 대조 끝 비율)
 //   GET  /api/masters/:key · DELETE       배의 선장 이름 보기·지우기(G-047, 체인 키는 남음)
 import { createHash } from 'node:crypto';
 import { ST, groupKey, isZero, tier, type Note } from '@hangjeok/lib';
 import type {
   CallMatchView, CreditRegInput, CreditRegView, CreditRegistration, DebtorKyc, DebtorRecords, KycInput, KycSanctions, ScoreHistory, ScorePoint,
-  DocView, FiveNames, GroupBasis, GroupBasisInput, MasterNames, Measures, NoteParties, ShortConsent, ShortConsentInput, VesselParties, VesselRecords,
+  BizCheck, DocView, FiveNames, GroupBasis, GroupBasisInput, MasterNames, Measures, NoteParties, ShortConsent, ShortConsentInput, VesselParties, VesselRecords,
 } from '../../shared/records.ts';
 import {
-  CONSENT_HINT, CONSENT_MISSING, CONSENT_STALE, CREDIT_REG_DAYS, FIVE_KEYS, MASTER_ERASED, MEASURES_METHOD, PAYER_HINT, differentPayer, invoiceToOf, partiesOf,
+  CONSENT_HINT, CONSENT_MISSING, CONSENT_STALE, CREDIT_REG_DAYS, SUPPLIER_BIZ, bizMaterial, FIVE_KEYS, MASTER_ERASED, MEASURES_METHOD, PAYER_HINT, differentPayer, invoiceToOf, partiesOf,
 } from '../../shared/records.ts';
 import type { ActionState } from '../../shared/types.ts';
 import { hex, type Snapshot } from './chain.ts';
@@ -470,6 +471,30 @@ export async function docViews(ctx: Ctx, role: RoleId, fp: string, mark: boolean
     .map((r) => ({ fp: r.fp, role: r.role, roleLabel: ctx.role(r.role as RoleId)?.label, ts: r.ts }));
 }
 
+// ───────────── ⑥ 사업자등록번호 ↔ 회원 등록 해시(A-023) ─────────────
+const bizHash = (s: string) => createHash('sha256').update(bizMaterial(s)).digest();
+/** 합성 업체의 회원 등록 해시(id_hash). 모르는 역할이면 null(프로그램의 자리 채움 값이 들어간다) */
+export function supplierIdHash(roleId: string): Buffer | null {
+  const b = SUPPLIER_BIZ[roleId];
+  return b ? bizHash(b) : null;
+}
+export async function bizCheck(ctx: Ctx, role: RoleId, fp: string): Promise<BizCheck> {
+  const { s, n, fp: f } = await loadNote(ctx, fp);
+  ownerOrStaff(ctx, role, n, '사업자등록번호 대조');
+  const row = ctx.store.note(f);
+  const permit = row ? ctx.store.permit(row.permit_key) : undefined;
+  let written: string | null = null;
+  try { written = permit ? (JSON.parse(permit.fields)?.bizRegNo ?? null) : null; } catch { written = null; }
+  const m = s.members.get(n.supplier.toBase58());
+  const memberHash = m ? m.idHash.toString('hex') : null;
+  const writtenHash = written && /\d/.test(written) ? bizHash(written).toString('hex') : null;
+  const match = writtenHash && memberHash ? writtenHash === memberHash : null;
+  return {
+    fp: f, written, writtenHash, memberHash, match,
+    note: match === null ? '대조할 값이 없습니다(⑥ 비어 있음 또는 회원 계정 없음).' : match ? '허가서 ⑥의 해시가 회원 등록 해시와 같습니다.' : '허가서 ⑥의 해시가 회원 등록 해시와 다릅니다. 원본 사업자등록증을 확인하세요.',
+  };
+}
+
 // ───────────── 측정 세 지표 ─────────────
 export async function measures(ctx: Ctx, role: RoleId): Promise<Measures> {
   if (!isStaff(ctx, role)) fail(403, 'RoleNotAllowed', '측정 지표는 매입 금융회사 쪽(관리자·운영자·심사 담당)이 봅니다.');
@@ -526,6 +551,7 @@ export function registerRecordRoutes(route: RouteFn, ctx: Ctx) {
   route('POST', '/api/records/group-basis/:key', async (r) => saveGroupBasis(ctx, r.role, r.params.key, r.body ?? {}));
   route('GET', '/api/records/views/:fp', async (r) => docViews(ctx, r.role, r.params.fp, false));
   route('POST', '/api/records/views/:fp', async (r) => ({ ok: true, tx: '', views: await docViews(ctx, r.role, r.params.fp, true) }));
+  route('GET', '/api/records/biz-check/:fp', async (r) => bizCheck(ctx, r.role, r.params.fp));
   route('GET', '/api/records/measures', async (r) => measures(ctx, r.role));
   route('GET', '/api/masters/:key', async (r) => masterNames(ctx, r.role, r.params.key));
   route('DELETE', '/api/masters/:key', async (r) => eraseMasterNames(ctx, r.role, r.params.key));

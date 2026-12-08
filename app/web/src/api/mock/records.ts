@@ -2,7 +2,7 @@
 // 배의 당사자(신고 대리점·선주·계약 채무자), 기항 줄의 출처 표시. 상태는 MockChain 에 붙어 있어 처음 자료로 돌리면 함께 비워진다.
 import {
   CONSENT_HINT, CONSENT_MISSING, CONSENT_STALE, CREDIT_REG_DAYS, FIVE_KEYS, MASTER_ERASED, differentPayer, invoiceToOf, partiesOf,
-  MEASURES_METHOD, PAYER_HINT, type DocView, type FiveNames, type Measures, type GroupBasis, type MasterNames, type NoteParties,
+  MEASURES_METHOD, PAYER_HINT, SUPPLIER_BIZ, bizMaterial, type BizCheck, type DocView, type FiveNames, type Measures, type GroupBasis, type MasterNames, type NoteParties,
   type CallMatchView, type CreditRegView, type CreditRegistration, type DebtorKyc, type DebtorRecords, type KycSanctions, type ScorePoint,
   type ShortConsent, type VesselRecords,
 } from '@shared/records';
@@ -272,6 +272,19 @@ export class MockRecords {
         const l = (this.views[fp] ??= []);
         if (staff() && !l.some((x) => x.role === roleId)) l.push({ fp, role: roleId, roleLabel: role()?.label, ts: c.now() });
         return { ok: true as const, tx: '', views: [...l] };
+      }),
+      bizCheck: (fp) => later((): BizCheck => {
+        const n = note(fp);
+        if (!owner(n) && !staff()) throw new ApiFailure({ code: 'RoleNotAllowed', message: '사업자등록번호 대조는 그 채권의 업체와 매입 금융회사 쪽만 봅니다.' }, 403);
+        const written = c.permit(n.permitKey)?.fields?.bizRegNo ?? null;
+        const biz = SUPPLIER_BIZ[n.supplier];
+        const memberHash = biz ? hex64(bizMaterial(biz)) : null;
+        const writtenHash = written && /\d/.test(written) ? hex64(bizMaterial(written)) : null;
+        const match = writtenHash && memberHash ? writtenHash === memberHash : null;
+        return {
+          fp, written, writtenHash, memberHash, match,
+          note: (match === null ? '대조할 값이 없습니다(⑥ 비어 있음 또는 회원 계정 없음).' : match ? '허가서 ⑥의 해시가 회원 등록 해시와 같습니다.' : '허가서 ⑥의 해시가 회원 등록 해시와 다릅니다. 원본 사업자등록증을 확인하세요.') + ' (오프라인 모의: 해시는 모양만 흉내)',
+        };
       }),
       measures: () => later((): Measures => {
         if (!staff()) throw new ApiFailure({ code: 'RoleNotAllowed', message: '측정 지표는 매입 금융회사 쪽(관리자·운영자·심사 담당)이 봅니다.' }, 403);

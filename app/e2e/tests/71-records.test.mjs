@@ -56,6 +56,8 @@ test('7a. 감액 종결 업체 동의 · 세 상태 · 배와 채무자의 체�
         await E.expectToastOk(a, '자리');
         // ⑪ 등록기호와 공개 기록 호출부호를 나란히(A-025)
         await a.locator('[data-testid="callsign-row"] [data-callsign="same"]').waitFor();
+        // ⑥ 해시와 회원 등록 해시(A-023)
+        await a.locator('[data-testid="biz-row"] [data-biz="same"]').waitFor();
         // 서류별 발행·제시·열람(B-038): 이 역할이 처음 연 시각이 남는다
         const rows = a.locator('[data-testid="doc-times"] tr[data-doc]');
         await rows.first().waitFor();

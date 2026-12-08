@@ -100,3 +100,11 @@ export const MEASURES_METHOD = '시연 날짜로 셉니다. 둘째 달은 업체
 
 /** 서류를 처음 연 기록(B-038, 체인 밖). 심사 화면을 연 역할·시각 */
 export type DocView = { fp: Hex32; role: string; roleLabel?: string; ts: number };
+
+// ───────── ⑥ 사업자등록번호와 회원 등록 해시(A-023) ─────────
+/** 합성 업체의 사업자등록번호(시드와 같은 값). 회원 등록 때 이 번호의 해시를 id_hash 로 넣는다 */
+export const SUPPLIER_BIZ: Record<string, string> = { supplierA: '000-00-00011', supplierB: '000-00-00022' };
+/** 해시 재료: "BIZ|" + 숫자만 */
+export const bizMaterial = (s: string) => 'BIZ|' + s.replace(/\D/g, '');
+/** GET /api/records/biz-check/:fp — 허가서 ⑥ 의 해시가 그 업체의 회원 등록 해시(id_hash)와 같은가 */
+export type BizCheck = { fp: Hex32; written: string | null; writtenHash: string | null; memberHash: string | null; match: boolean | null; note: string };
