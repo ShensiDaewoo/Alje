@@ -1198,3 +1198,9 @@ p, .muted, .help, .sub { text-wrap: pretty; }
 }
 @media (min-width: 861px) and (min-height: 860px) { .why-side { padding: 14px 12px 12px; } .why-side p { text-wrap: pretty; } }
 @media (max-width: 860px) { .why-a { font-weight: 500; } }
+@media (min-width: 861px) {
+  .why-rows { grid-template-columns: repeat(2, minmax(0, 1fr)); row-gap: 26px; }
+  .why-rows li:nth-child(odd) { padding-left: 0; border-left: 0; }
+  .why-a { margin-top: 6px; } .why-b { margin-top: 6px; }
+  .why-side { margin-bottom: 120px; }
+}
