@@ -167,7 +167,7 @@ export function PermitWizard() {
         {step > 1 && usedSynthetic.current && <span className="wiz-syn m-only">합성 견본</span>}
         
       </div>
-      <p className="wiz-sub m-only">{['세관 적재허가서의 칸을 옮겨 적습니다.', '원본은 브라우저 밖으로 나가지 않습니다. 주민등록번호·주소 칸을 검은 상자로 덮으세요.', '송장 수신인과 액면을 줄마다 적습니다.', '보내기 전에 내용을 확인합니다.'][step - 1]}</p>
+      <p className="wiz-sub m-only">{['부산항 외항선 적재허가서의 칸을 옮겨 적습니다.', '원본은 브라우저 밖으로 나가지 않습니다. 주민등록번호·주소 칸을 검은 상자로 덮으세요.', '송장 수신인과 액면을 줄마다 적습니다.', '보내기 전에 내용을 확인합니다.'][step - 1]}</p>
 
 
       {/* 1. 서식 칸 */}

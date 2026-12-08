@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { BpaBriefRow } from '../../components/BpaProgress';
 import { Link } from 'wouter';
 import { RoleHint } from '../../components/Shell';
 import { Chev, NoteList, VName } from '../../components/NoteList';
@@ -30,7 +31,7 @@ export function SupplierDashboard() {
   const waitText = (n: (typeof list)[number]) => (!n.debtor.label ? '발주 회사 미확인' : `대조 ${n.docVotes.length}/2`);
   return (
     <div className="page dash">
-      <Hero variant="tall" greet="공급업체님," title={<>오늘의 채권을 확인하세요.</>} amount={{ k: '받을 돈', v: notes ? `USD ${Math.round(receivable).toLocaleString('en-US')}` : 'USD …' }} />
+      <Hero variant="tall" greet={`${role?.label ?? '공급업체'}님,`} title={<>오늘의 채권을 확인하세요.</>} amount={{ k: '받을 돈', v: notes ? `USD ${Math.round(receivable).toLocaleString('en-US')}` : 'USD …' }} />
       <ErrorBox error={error} />
       {!notes && !error ? <Loading /> : (
         <>
@@ -54,6 +55,7 @@ export function SupplierDashboard() {
             <div className="brief-rows">
               <button type="button" className="card briefrow" aria-expanded="false" onClick={() => setDetail(true)}><span className="grow"><b>내 채권 현황</b><span className="muted">선지급 · 유보금 · 만기 확인</span></span><Chev /></button>
               <button type="button" className="card briefrow" aria-expanded="false" onClick={() => setDetail(true)}><span className="grow"><b>금융회사 확인 대기</b><span className="muted">업체가 지금 처리할 업무는 아닙니다.</span></span><span className="cnt num">{waiting.length}건</span><Chev /></button>
+              <BpaBriefRow />
             </div>
             <p className="brief-note m-only">최근 채권은 하단 내 채권에서 확인하세요.</p>
           </div>
@@ -111,7 +113,7 @@ export function SupplierDashboard() {
           {detail && <Panel title="내 장부 맞춰 보기" meta="체인 밖 · 점수에 들어가지 않음" actions={<Link href="/s/ledger" className="btn small secondary" data-testid="to-ledger">장부 열기</Link>}>
             <p className="small">매출 장부와 은행 입금 내역을 놓고 송장마다 입금됨·입금 대기·만기 지남을 봅니다. 업체 자신의 기록이며 매입 금융회사의 확인이 아닙니다. 여기서 양식 7 초안도 내려받습니다.</p>
           </Panel>}
-          <p className="foot-note">세관에 낸 적재허가서 한 장에서 시작합니다. 자료는 모두 합성입니다. <Tag kind="synthetic" /></p>
+          <p className="foot-note">부산항 외항선에 납품하고 세관에 낸 적재허가서 한 장에서 시작합니다. 자료는 모두 합성입니다. <Tag kind="synthetic" /></p>
         </>
       )}
     </div>

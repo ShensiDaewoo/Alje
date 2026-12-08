@@ -9,6 +9,7 @@ import { downloadText, parseCsvRows } from '../../lib/csv';
 import { useSession } from '../../lib/session';
 import { useGate1 } from '../../api/gate1';
 import { FORM7_TITLE } from './Form7Preview';
+import { BpaCard } from '../../components/BpaProgress';
 
 /** 양식 7: 부산항만공사 「선용품 선적 실적 확인서」(공고 제2026-142호) 초안을 내가 올린 허가서 기록에서 만든다. 세관 서식이 아니다(B-019) */
 export function Report() {
@@ -33,9 +34,10 @@ export function Report() {
   const has = !!out && rows.length > 1;
   return (
     <div className="page f7">
-      <Hero title="양식 7 실적표" sub={<span className="web-only">선박용품 적재 실적표</span>} />
+      <Hero title="양식 7 실적표" sub={<span className="web-only">부산항만공사 선용품 선적 실적 확인서(양식 7) 초안</span>} />
       <Sec title="선박용품 적재 실적표" meta="합성 데이터" />
       <ErrorBox error={error} />
+      <BpaCard />
       {!has && (
         <div className="card f7-make">
           <div className="f7-card">

@@ -113,9 +113,11 @@ function Start({ onGo }: { onGo: () => void }) {
   return (
     <div className="start" role="dialog" aria-label="알제 시작 화면">
       <div className="logo"><Logo /></div>
+      <p className="port">부산항 선용품 업체용</p>
       <h1>바다의 거래,<br />신뢰의 기록.</h1>
       <span className="bar" aria-hidden="true" />
-      <p>배에 납품하고 받을 돈을<br />세관 허가서로 증빙하고 수금까지 추적합니다</p>
+      <p>부산항에 들어온 배에 납품하고 받을 돈을<br />세관 허가서로 증빙하고 수금까지 추적합니다</p>
+      <p className="fact">부산항 외항선 입항 한 해 22,203건<span>해양수산부 공개 기록 · 2025년 12월~2026년 11월</span></p>
       <button type="button" className="go" onClick={onGo}>시작하기</button>
     </div>
   );
@@ -170,7 +172,7 @@ export function Shell({ children }: { children: ReactNode }) {
         <header className="bridge" ref={bridgeRef}>
           <div className="bridge-main">
             <Link href={home} className="brand" aria-label="알제 처음 화면"><Logo /></Link>
-            <p className="bridge-tag">배에 납품하고 받을 돈을 세관 허가서로 증빙하고 수금까지 추적합니다</p>
+            <p className="bridge-tag"><b className="bridge-port">부산항</b>부산항에 들어온 배에 납품하고 받을 돈을 세관 허가서로 증빙하고 수금까지 추적합니다</p>
             <span className="bridge-wave" aria-hidden="true" />
             <div className="bridge-right">
               <button type="button" className="iconbtn" onClick={toggleStatus} aria-label="알림과 상태 열기" aria-expanded={statusOpen}><Icon name="bell" size={30} stroke={1.6} />{dot && <i className="dot" />}</button>

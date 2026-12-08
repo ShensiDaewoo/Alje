@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { BusanFacts } from '../../components/BusanFacts';
 import { Link } from 'wouter';
 import { Hero, Sec } from '../../components/Hero';
 import { Icon } from '../../components/icons';
@@ -21,7 +22,7 @@ export function PublicOverview() {
   const pill = (g?: string, sc?: number) => (g ? <span className={`pill-grade ${g}`}>{g} · {sc}<span className="m-only">점</span></span> : <span className="sub">-</span>);
   return (
     <div className="page pub">
-      <Hero title="공개조회" sub={<><span className="m-only">선박·채무자의 결제 이력을 확인하세요.</span><span className="web-only">선박과 채무자의 결제 이력을 확인하세요.</span></>} />
+      <Hero title="공개조회" sub={<><span className="m-only">부산항 선박·채무자의 결제 이력</span><span className="web-only">부산항에 들어온 선박과 돈 낼 회사의 결제 이력을 확인하세요.</span></>} />
       <Sec title={<><span className="m-only">{full ? '공개 조회' : '조회 대상'}</span><span className="web-only">{full ? '결제 이력 기준' : '결제 이력 조회'}</span></>} meta={full ? '합성 데이터' : <><span className="m-only">합성 데이터</span><button type="button" className="btn secondary pub-full web-only" aria-expanded="false" onClick={() => setFull(true)}>금융·조회 상세 ›</button></>} />
       <p className={`sec-lead${full ? '' : ' pub-lead-brief'}`}><span className="m-only">선박과 채무자의 결제 이력을 확인하세요.</span><span className="web-only">선박 점수는 기록용 · 채무자 점수는 선지급 비율 산정용</span></p>
       <ErrorBox error={error} />
@@ -90,7 +91,7 @@ export function PublicOverview() {
           </div>
           <ul className="rows listcard m-only">
             {vs.map((v) => (
-              <li key={v.key}><Link href={`/p/vessels/${v.key}`} className="rowlink"><span className="ship-ico"><Icon name="ship" size={16} /></span><span className="grow"><b>{v.name ?? v.label}</b><span className={`s ${v.sanctionListed ? 'txt-warn' : 'muted'}`}>{full ? `기항 ${v.callsConfirmed}회 · ${v.sanctionListed ? '제재 명단' : '제재 미등재'}` : v.sanctionListed ? '제재 명단' : `기항 ${v.callsConfirmed}회`}</span></span>{pill(v.grade, v.score)}<Chev /></Link></li>
+              <li key={v.key}><Link href={`/p/vessels/${v.key}`} className="rowlink"><span className="ship-ico"><Icon name="ship" size={16} /></span><span className="grow"><b>{v.name ?? v.label}</b><span className={`s ${v.sanctionListed ? 'txt-warn' : 'muted'}`}>{full ? `부산항 기항 ${v.callsConfirmed}회 · ${v.sanctionListed ? '제재 명단' : '제재 미등재'}` : v.sanctionListed ? '제재 명단' : `부산항 기항 ${v.callsConfirmed}회`}</span></span>{pill(v.grade, v.score)}<Chev /></Link></li>
             ))}
           </ul>
         </section>
@@ -98,6 +99,7 @@ export function PublicOverview() {
       {q.trim() && vs.length === 0 && ds.length === 0 && (
         <p className="pub-none" role="status" data-testid="pub-none">“{q.trim()}”로 찾은 선박이나 회사가 없습니다. <button type="button" className="linkbtn" onClick={() => setQ('')}>검색 지우기</button></p>
       )}
+      <BusanFacts />
       {full ? (
         <div className="m-only pub-score">
           <Sec title="결제 이력 점수" />

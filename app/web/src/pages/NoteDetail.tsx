@@ -316,7 +316,7 @@ function SevenQuestions({ n }: { n: NoteDetail }) {
   return (
     <Panel title="일곱 질문(읽기 전용)" meta="심사 담당이 대조 화면에서 답한 것을 모아 보입니다">
       <ol className="q7" data-testid="seven-questions">
-        {row('①', '그 배가 왔는가', <><span className="chip ok">입항 서명 있음</span> 운영자의 입항 서명이 있어야 등록됩니다 <Tag kind="chain" /></>)}
+        {row('①', '그 배가 부산항에 왔는가', <><span className="chip ok">입항 서명 있음</span> 운영자의 입항 서명이 있어야 등록됩니다 <Tag kind="chain" /></>)}
         {row('②', '적재가 허가됐는가', docOk ? <CopyCheckChip /> : <span className="chip plain">대조 전 {n.docVotes.length}/2</span>)}
         {row('③', '무엇을 받았는가', !n.receiptAttached ? <span className="chip warn">인수증 없음</span> : docOk ? <CopyCheckChip /> : <span className="chip plain">대조 전 {n.docVotes.length}/2</span>)}
         {row('④', '실제로 실렸는가', <><span className="chip warn">미확인</span> 세관 적재완료 자료를 맞추는 칸이 없습니다 <Tag kind="design" /></>)}

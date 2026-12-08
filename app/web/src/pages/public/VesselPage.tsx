@@ -70,10 +70,10 @@ export function VesselPage({ vkey }: { vkey: string }) {
             <Fig k="나가 있는 액면" v={usd(v.outstanding)} />
             <Fig k="지금까지 액면" v={usd(v.lifetimeFace)} />
           </Ledger>
-          <Panel title="제재 심사와 기항">
+          <Panel title="제재 심사와 부산항 기항">
             <dl className="kv">
               <dt>제재 명단</dt><dd>{v.sanctionListed ? <span className="chip bad">있음 · 등록·선지급 거절</span> : <span className="chip ok">없음</span>} <span className="small sub">{realAgo(v.screenedAsOf, now)} 심사(실제 시간)</span></dd>
-              <dt>확정 기항</dt><dd>{v.callsConfirmed}회{v.callsConfirmed < 2 ? <span className="small sub"> · 선지급은 2회부터(VesselNotRecurring)</span> : ''}</dd>
+              <dt>부산항 확정 기항</dt><dd>{v.callsConfirmed}회{v.callsConfirmed < 2 ? <span className="small sub"> · 선지급은 2회부터(VesselNotRecurring)</span> : ''}</dd>
             </dl>
             <Calls v={v} calls={calls} />
           </Panel>
@@ -95,7 +95,7 @@ export function RealRecordCard() {
   if (!rr || !rr.dwellHours) return null;
   return (
     <div className="callout land" data-testid="real-record" style={{ borderBottom: '1px solid var(--line-strong)' }}>
-      <div className="t">실제 기록(PORT-MIS) · {rr.label} · 체류 {rr.dwellHours.toLocaleString('ko-KR')}시간</div>
+      <div className="t">부산항 입항 기록 한 줄(PORT-MIS) · {rr.label} · 체류 {rr.dwellHours.toLocaleString('ko-KR')}시간</div>
       <p className="small" style={{ marginTop: 4 }}>{rr.hidden}. 실제 배에는 채권·연체·경보를 만들지 않습니다. 아래는 모두 합성 거래입니다.</p>
       <p className="small sub" style={{ marginTop: 2 }}>출처: {rr.source}</p>
     </div>

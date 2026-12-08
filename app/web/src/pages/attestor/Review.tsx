@@ -177,7 +177,7 @@ export function Review({ fp }: { fp: string }) {
         <Panel title="심사자의 일곱 질문" meta="②③⑤⑦과 외부 양도를 맞춰 본 뒤 서명합니다. 서명은 사본 대조이고, 세관·선장·발주자의 확인이 아닙니다.">
           <ol className="q7">
             <li>
-              <span className="qn">①</span><span className="qt">그 배가 왔는가</span>
+              <span className="qn">①</span><span className="qt">그 배가 부산항에 왔는가</span>
               <span className="qa">{callOk ? <><span className="chip ok">입항 서명 있음</span> 확정 기항 {v?.callsConfirmed}회(운영자가 공개 입항 기록과 맞춘 자리 0 서명 포함) <Tag kind="chain" /></> : <><span className="chip warn">미확인</span> 확정된 입항이 없습니다. 운영자의 입항 서명을 기다립니다.</>}</span>
             </li>
             <li>
