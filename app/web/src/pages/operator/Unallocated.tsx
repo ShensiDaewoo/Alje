@@ -2,6 +2,7 @@
 // 합이 입금액과 같을 때만 송장마다 기존 상환(repay_note)을 같은 입금일·같은 송금 참조로 넣는다. 같은 송금 참조는 한 번만.
 // 나누는 동안의 보류는 이 앱 화면의 표시다(프로그램 상태가 아님. set_hold 명령은 설계).
 import { useState } from 'react';
+import { Link } from 'wouter';
 import { Hero } from '../../components/Hero';
 import { RoleHint } from '../../components/Shell';
 import { Empty, ErrorBox, Loading, Panel, Spinner, Tag } from '../../components/ui';
@@ -10,6 +11,9 @@ import { ApiFailure, type ApiError } from '../../api/types';
 import { usd } from '../../lib/format';
 import { useData, useSession } from '../../lib/session';
 import '../supplier/receivables.css';
+import { SubScreen, Usd } from '../../components/Brief';
+import { useIsMobile } from '../../lib/useIsMobile';
+import { OHero, OIco, ORows } from './mobile';
 
 const toErr = (e: unknown): ApiError => (e instanceof ApiFailure ? e.error : { code: 'ClientError', message: String(e) });
 const kstToday = () => new Date(Date.now() + 9 * 3600_000).toISOString().slice(0, 10);
@@ -27,6 +31,9 @@ export function Unallocated() {
   const [busy, setBusy] = useState<string | null>(null);
   const [err, setErr] = useState<ApiError | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
+  const mobile = useIsMobile();
+  const [fullView, setFullView] = useState(false);
+  const [pick, setPick] = useState<string | null>(null);
   if (role && !ok) return <div className="page"><RoleHint kinds={['admin']} label="매입 금융회사" /></div>;
 
   const run = async (what: string, fn: () => Promise<void>) => {
@@ -40,6 +47,50 @@ export function Unallocated() {
     setMsg(`미배분으로 묶음: ${r.added.map((i) => `${i}번`).join(', ') || '없음'}${r.skipped.length ? `, 건너뜀 ${r.skipped.map((s) => `${s.row}행(${s.why})`).join(', ')}` : ''}`);
     if (!useCsv) setLine({ paidOn: kstToday(), remitter: '', amountUsd: '', memo: '', ref: '' }); else setCsv('');
   });
+
+  // 휴대폰: 열린 미배분 한 건과 금액이 가까운 채권 셋. 하나를 골라 입금 전액을 그 채권에 붙인다
+  if (mobile && !fullView) {
+    const opens = (data?.items ?? []).filter((x) => x.status === 'open');
+    const it = opens[0];
+    const cands = it ? [...(data?.candidates ?? [])].sort((x, y) => Math.abs(x.remaining.usd - it.amount.usd) - Math.abs(y.remaining.usd - it.amount.usd)).slice(0, 3) : [];
+    const same = (c: UnallocCandidate) => it && Math.round(c.remaining.usd * 100) === Math.round(it.amount.usd * 100);
+    const chosen = cands.find((c) => c.fp === pick) ?? (cands[0] && same(cands[0]) ? cands[0] : undefined);
+    const attach = () => it && chosen && run(`apply${it.id}`, async () => {
+      await b.split(it.id, { items: [{ fp: chosen.fp, amountUsd: it.amount.usd }] });
+      const r = await b.apply(it.id);
+      if (r.ok) { toast({ kind: 'ok', title: '입금을 채권에 붙였습니다', body: chosen.label }); setPick(null); }
+      else setErr(r.error ?? { code: 'Failed', message: '반영하지 못했습니다.' });
+      bump();
+    });
+    const e = error ?? err;
+    return (
+      <SubScreen back={admin ? '/o/bank' : '/'} title="주인 못 찾은 입금" count={opens.length > 1 ? `${opens.length}건 가운데 첫째` : undefined} foot={(
+        <>
+          {e && <p className="sub-err">{e.message}</p>}
+          <button type="button" className="btn secondary" onClick={() => setFullView(true)}>자세히 보기</button>
+          {it && admin ? <button type="button" className="btn route" disabled={!!busy || !chosen} onClick={attach}>{busy && <Spinner />}이 채권에 붙이기</button>
+            : admin ? <Link href="/o/bank" className="btn route">은행 내역 대조</Link> : null}
+        </>
+      )}>
+        {loading && !data ? <Loading what="입금 미배분" /> : !it ? <div className="b-card b-empty"><b>주인 못 찾은 입금이 없습니다</b></div> : (
+          <>
+            <OHero k={`${it.paidOn}, ${it.remitter}`} v={<Usd v={it.amount.usd} cents={!Number.isInteger(it.amount.usd)} />} />
+            <div className="o-q">어느 채권 돈입니까?</div>
+            {cands.length === 0 ? <div className="b-card b-empty"><b>붙일 수 있는 열린 채권이 없습니다</b></div> : (
+              <ORows cards rows={cands.map((c) => {
+                const d = Math.abs(c.remaining.usd - it.amount.usd);
+                return {
+                  key: c.fp, ico: <OIco kind="ship" />, title: c.debtor, pressed: chosen?.fp === c.fp, onClick: () => setPick(c.fp),
+                  sub: <>{same(c) ? '금액 같음' : <>금액 <Usd v={d} cents={!Number.isInteger(d)} /> 차이</>}{c.status === 'overdue' ? ', 연체 표시' : ''}</>, subTone: same(c) ? 'ok' as const : undefined,
+                  value: <Usd v={c.remaining.usd} cents={!Number.isInteger(c.remaining.usd)} />,
+                };
+              })} />
+            )}
+          </>
+        )}
+      </SubScreen>
+    );
+  }
 
   return (
     <div className="page stack" data-testid="unalloc-page">
@@ -92,6 +143,7 @@ export function Unallocated() {
           })}
           onCancel={() => run(`cancel${it.id}`, async () => { await b.cancel(it.id); setMsg(`미배분 ${it.id}번을 거뒀습니다.`); bump(); })} />
       ))}
+      {mobile && <button type="button" className="btn secondary wide" onClick={() => { setFullView(false); window.scrollTo(0, 0); }}>간단히 보기</button>}
     </div>
   );
 }

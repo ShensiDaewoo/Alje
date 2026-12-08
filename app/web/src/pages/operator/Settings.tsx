@@ -5,6 +5,8 @@ import { Dialog, MoneyMove } from '../../components/Dialog';
 import { RoleHint } from '../../components/Shell';
 import { ErrorBox, Loading, Panel, Spinner, Tag } from '../../components/ui';
 import { useData, useSession } from '../../lib/session';
+import { BKv, BriefWrap } from '../../components/Brief';
+import { useIsMobile } from '../../lib/useIsMobile';
 
 /** 멈춤 스위치, 프로그램 설정값(읽기), 시연 초기화 */
 export function Settings() {
@@ -35,10 +37,29 @@ export function Settings() {
   const groups = new Map<string, ParamItem[]>();
   for (const p of params ?? []) { const g = p.group ?? '그 밖'; groups.set(g, [...(groups.get(g) ?? []), p]); }
 
-  return (
-    <div className="page stack">
-      <RoleHint kinds={['admin']} label="매입 금융회사(관리자)" />
-      <Hero title={<>설정, 멈춤</>} />
+  const mobile = useIsMobile();
+  // 휴대폰 간단 화면: 설정값 다섯 줄, 지금 상태, 멈춤 단추 하나
+  const PICK = ['tenor', 'grace', 'vesselCapBps', 'reserveBps', 'threshold'];
+  const all = params ?? [];
+  const top = [...PICK.map((k) => all.find((p) => p.key === k)).filter((p): p is ParamItem => !!p), ...all.filter((p) => !PICK.includes(p.key))].slice(0, 5);
+  const shown = (p: ParamItem) => (p.key === 'threshold' || !p.display ? `${p.value}${p.unit ? ' ' + p.unit : ''}` : p.display);
+  const e0 = error ?? err;
+  const brief = !mobile ? null : (
+    <>
+      {!params && !error ? <Loading what="설정값" /> : top.length > 0 && <BKv rows={top.map((p) => [p.label, shown(p)])} />}
+      <div className="b-card o-state">
+        <div><b>{paused ? '멈춤' : '돌아가는 중'}</b><span className="b-sub">새 등록과 선지급</span></div>
+        <i className={`o-dot${paused ? ' bad' : ''}`} aria-hidden="true" />
+      </div>
+      {e0 && <p className="o-err">{e0.message}</p>}
+      <div className="o-acts">
+        <button type="button" className={`btn ${paused ? 'route' : 'stop'}`} onClick={() => setAsk('pause')} disabled={busy || !pool}>{busy && <Spinner />}{paused ? '다시 시작' : '전체 멈춤'}</button>
+      </div>
+    </>
+  );
+
+  const full = (
+    <>
       <div className="page-head">
         <div>
           <p className="lead">설정값은 체인의 설정 계정에 있고, 관리자 키(매입 금융회사)도 화면에서 바꾸지 않습니다. 멈춤은 사고가 났을 때 새 돈이 나가는 길만 막습니다.</p>
@@ -85,6 +106,14 @@ export function Settings() {
           </>}
         </div>
       </Panel>
+    </>
+  );
+
+  return (
+    <div className="page stack">
+      <RoleHint kinds={['admin']} label="매입 금융회사(관리자)" />
+      <Hero title={mobile ? '설정' : <>설정, 멈춤</>} />
+      {mobile ? <BriefWrap more={`설정값 ${all.length}개 모두 보기`} brief={brief}><div className="o-full">{full}</div></BriefWrap> : full}
 
       <Dialog open={ask === 'pause'} title={paused ? '멈춤을 풉니다' : '풀을 멈춥니다'} onClose={() => setAsk(null)}
         footer={<><button type="button" className="btn secondary" onClick={() => setAsk(null)}>그만두기</button><button type="button" className={`btn ${paused ? 'route' : 'danger'}`} onClick={doPause} data-confirm="pause">{paused ? '멈춤 풀기' : '멈추기'}</button></>}>

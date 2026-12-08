@@ -51,6 +51,7 @@ E2E_README_SHOTS=web/screens npm run e2e   # README 화면 사진(http-*.png)도
 ## 도우미(lib.mjs)
 
 - `open(role, { viewport, mobile })`, `go(page, '#경로')`: 화면이 다 읽힐 때까지(`aria-busy` 없음) 기다린다.
+- `openFull(page)`: 휴대폰 너비(860px 이하)에서는 요약 화면이 먼저 나온다. 「자세히 보기」(또는 「모두 보기 N건」)를 눌러 전체 화면을 연다. 허가서 마법사는 휴대폰에서 4단계 간단 화면(`wz-next1`, `wz-sample`, `wz-cover`, `wz-next2`, `wz-next3`, `submit`)이다.
 - `timer(이름).step(단계, fn)`: 단계 시간을 모은다(`E2E_TIMINGS` 파일).
 - `dragBox`, `fillPermitFields`, `fillLine`, `act`, `forceRejected`, `expectToastOk`, `clearToasts`, `receiptPng`(작은 합성 PNG).
 - `shot`(`E2E_SHOTS` 폴더, 전체 쪽), `readmeShot`(`E2E_README_SHOTS` 폴더, 보이는 창만).

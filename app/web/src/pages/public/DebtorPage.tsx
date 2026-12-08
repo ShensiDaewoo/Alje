@@ -7,7 +7,22 @@ import { DebtorRecordsPanel, ScoreHistoryPanel } from '../../components/Records'
 import { ErrorBox, Loading, Panel, Tag } from '../../components/ui';
 import { chainTime, pct, short } from '../../lib/format';
 import * as R from '../../api/rules';
-import { useData } from '../../lib/session';
+import { useChainNow, useData } from '../../lib/session';
+import { useState } from 'react';
+import { useIsMobile } from '../../lib/useIsMobile';
+import { SubScreen, Usd } from '../../components/Brief';
+import { Icon } from '../../components/icons';
+import { VName } from '../../components/NoteList';
+import { kDay } from './VesselPage';
+
+/** 이름 뒤 조사(이, 가): 마지막 글자의 받침으로 고른다. 괄호 같은 기호는 건너뛴다 */
+const iGa = (name: string) => {
+  const m = name.match(/[가-힣A-Za-z0-9](?=[^가-힣A-Za-z0-9]*$)/);
+  if (!m) return '';
+  const ch = m[0];
+  if (ch >= '가' && ch <= '힣') return (ch.charCodeAt(0) - 0xac00) % 28 ? '이' : '가';
+  return /[LMNlmn013678]/.test(ch) ? '이' : '가';
+};
 
 /** 시범 풀 선순위 24억 원(sim/results/pilot_v6.md 1-2절)으로 센 한 그룹 한도. 원화, 만 원 단위 */
 const PILOT_SENIOR_KRW = 2_400_000_000;
@@ -18,12 +33,44 @@ export function DebtorPage({ dkey }: { dkey: string }) {
   const d = d0 as DebtorS3 | undefined;
   const { data: notes } = useData((a) => a.notes({ debtor: dkey }), [dkey]);
   const { data: params } = useData((a) => a.params());
+  const now = useChainNow(5000);
+  const mobile = useIsMobile();
+  const [full, setFull] = useState(false);
+  const [all, setAll] = useState(false);
   if (error && !d) return <div className="page"><div className="crumb"><Link href="/p">공개 조회</Link></div><ErrorBox error={error} /></div>;
   if (!d) return <div className="page"><Loading what="채무자" /></div>;
   const base = R.BASE_BPS[d.grade];
   const capBps = Number(params?.find((p) => p.key === 'groupCapBps')?.value ?? NaN);
+  if (mobile && !full) {
+    const name = d.label ?? short(d.key, 8, 6);
+    const open = (notes ?? []).filter((n) => n.status === 'registered' || n.status === 'advanced' || n.status === 'overdue' || n.status === 'disputed').sort((a, b) => a.dueTs - b.dueTs);
+    const shown = all ? open : open.slice(0, 3);
+    return (
+      <SubScreen back="/p" testid="debtor-m2" title={<><span className="ma-over">{name}{iGa(name)} 갚을 돈</span><span className="ma-big num"><Usd v={d.outstanding.usd} /></span></>}
+        foot={<><button type="button" className="btn secondary" onClick={() => { setFull(true); window.scrollTo(0, 0); }}>자세히 보기</button><p className="b-note">화면 속 값은 합성 자료</p></>}>
+        <div className="ma-tiles">
+          <div><span>제때</span><b className="num ok">{d.onTime}<i>건</i></b></div>
+          <div><span>늦음</span><b className={`num${d.late ? ' warn' : ''}`}>{d.late}<i>건</i></b></div>
+          <div><span>연체</span><b className={`num${d.overdueOpen ? ' bad' : ''}`}>{d.overdueOpen}<i>건</i></b></div>
+        </div>
+        <h2 className="ma-h2">남은 채권 {open.length}건</h2>
+        {open.length === 0 ? <div className="ma-list"><div className="ma-row"><span className="ma-s">{notes ? '남은 채권이 없습니다' : '읽는 중'}</span></div></div> : (
+          <div className={`ma-list${all ? ' scroll' : ''}`}>
+            {shown.map((n) => (
+              <Link key={n.fp} href={`/notes/${n.fp}`} className="ma-row">
+                <span className="ma-l"><span className="ma-ico"><Icon name="ship" size={20} /></span><span className="ma-t"><VName label={n.vessel.label} /> 송장 {n.line}</span><span className={`ma-s${n.dueTs < now ? ' warn' : ''}`}>만기 {kDay(n.dueTs)}{n.dueTs < now ? ' 지남' : ''}</span></span>
+                <b className="ma-v num"><Usd v={n.face.usd} /></b>
+              </Link>
+            ))}
+            {!all && open.length > 3 && <button type="button" className="ma-row ma-all" onClick={() => setAll(true)}>모두 보기<span className="num">{open.length}건</span></button>}
+          </div>
+        )}
+      </SubScreen>
+    );
+  }
   return (
     <div className="page stack">
+      {mobile && <button type="button" className="btn secondary wide ma-less" onClick={() => { setFull(false); window.scrollTo(0, 0); }}>간단히 보기</button>}
       <Hero title={<><span className="m-only">공개 조회</span><span className="web-only">{d.label ?? short(d.key, 8, 6)} <Tag kind="synthetic" /> {d.noHistory && <span className="chip warn" data-testid="no-history">신규, 자료 부족</span>}</span></>} sub={<span className="m-only">선박, 채무자의 결제 이력을 확인하세요.</span>} />
       <div className="debtor-m">
         <Sec title="채무자 결제 이력" meta="합성 데이터" />

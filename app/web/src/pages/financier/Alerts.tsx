@@ -7,6 +7,9 @@ import { RoleHint } from '../../components/Shell';
 import { ErrorBox, Loading, Panel, Tag } from '../../components/ui';
 import { chainTime, realAgo, usd } from '../../lib/format';
 import { useChainNow, useData, useSession } from '../../lib/session';
+import { BEmpty, BriefWrap } from '../../components/Brief';
+import { useIsMobile } from '../../lib/useIsMobile';
+import { ORows, type ORowT } from '../operator/mobile';
 
 export function FinancierAlerts() {
   const { role } = useSession();
@@ -16,10 +19,28 @@ export function FinancierAlerts() {
   const debtor = useData(() => (admin ? src.debtorAlerts() : Promise.resolve(undefined)), [src, admin]);
   const berth = useData(() => (admin || role?.kind === 'operator' ? src.berthAlerts(3) : Promise.resolve(undefined)), [src, admin, role?.kind]);
   const d = debtor.data, b = berth.data;
-  return (
-    <div className="page stack">
-      <RoleHint kinds={['admin']} label="매입 금융회사" />
-      <Hero title="경보(체인 밖)" />
+  const mobile = useIsMobile();
+  // 휴대폰 간단 화면: 경보 줄만. 동그라미 숫자는 열린 연체 건수
+  const rows: ORowT[] = !mobile ? [] : [
+    ...(d?.alerts ?? []).map((a) => ({
+      key: `d|${a.debtorKey}|${a.vessel.key}|${a.arrival}`, ico: <span className="o-num bad">{a.overdueOpen}</span>, title: a.debtorName ?? '확인된 채무자',
+      sub: `연체 열림, ${a.vessel.label ?? a.vessel.name ?? '배'} 입항 확정`, href: `/p/vessels/${a.vessel.key}`,
+    })),
+    ...(b?.alerts ?? []).map((a) => ({
+      key: `b|${a.vessel}|${a.etaUnix}`, ico: <span className="o-num warn">{a.overdueOpen}</span>, title: a.vessel,
+      sub: `연체 열림, ${Math.round(a.hours)}시간 뒤 ${a.berth || '선석 미상'} 입항 예정`,
+    })),
+  ];
+  const loaded = (!admin || !!d || !!debtor.error) && (!!b || !!berth.error || !(admin || role?.kind === 'operator'));
+  const e0 = debtor.error ?? berth.error;
+  const brief = !mobile ? null : (
+    <>
+      {e0 && <p className="o-err">{e0.message}</p>}
+      {!loaded ? <Loading /> : rows.length === 0 ? <BEmpty><b>지금 경보가 없습니다</b></BEmpty> : <ORows rows={rows.slice(0, 5)} />}
+    </>
+  );
+  const full = (
+    <>
       <div className="page-head">
         <div>
           <p className="lead">연체가 열린 채권과 관련된 배의 입항을 사람에게 알립니다. 체인에 보내지 않고 점수에 들어가지 않습니다. 무엇을 할지는 사람이 정합니다.</p>
@@ -72,6 +93,13 @@ export function FinancierAlerts() {
           </>
         )}
       </Panel>
+    </>
+  );
+  return (
+    <div className="page stack">
+      <RoleHint kinds={['admin']} label="매입 금융회사" />
+      <Hero title={mobile && loaded ? `경보 ${rows.length}건` : '경보(체인 밖)'} />
+      {mobile ? <BriefWrap more={rows.length > 5 ? `${rows.length}건 모두 보기` : '자세히 보기'} brief={brief}><div className="o-full">{full}</div></BriefWrap> : full}
     </div>
   );
 }

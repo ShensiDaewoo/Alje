@@ -33,33 +33,51 @@ test('7b. 합성 값 채우기(S-08 · 8,000 · A 4,800 / B 3,200)는 시연 장
     await T.step('합성 값 채우기: S-08 · 8,000 · A 4,800 / B 3,200', async () => {
       await E.go(page, '/s/new');
       await page.getByRole('button', { name: '합성 값 채우기' }).click();
-      await page.waitForFunction(() => (document.querySelector('#nationality')?.value ?? '') !== '');
+      await page.waitForFunction(() => (document.querySelector('#vesselName')?.value ?? '') !== '');
       assert.equal(await page.inputValue('#vesselName'), '합성선 S-08');
       assert.equal(await page.inputValue('#totalUsd'), '8000');
-      assert.match(await page.inputValue('#callSign'), /^SYN\d+X$/, '⑪ 등록기호는 그 배의 공개 기록 호출부호로 채운다');
       permitNo = await page.inputValue('#permitNo');
       assert.notEqual(permitNo, 'SYN-2026-030C0801-01', '장면의 허가번호와 다르다');
       await noSideScroll(page, '허가서 칸');
-      await page.getByRole('button', { name: '다음: 사진 가리기' }).click();
-      await page.getByRole('button', { name: '합성 견본으로 해 보기' }).click();
+      // 휴대폰 간단 화면: 국적과 ⑪ 등록기호(호출부호)는 「나머지 칸」 안에 있다
+      await page.locator('[data-testid="wz-more"]').click();
+      await page.waitForFunction(() => (document.querySelector('#nationality')?.value ?? '') !== '');
+      assert.match(await page.inputValue('#callSign'), /^SYN\d+X$/, '⑪ 등록기호는 그 배의 공개 기록 호출부호로 채운다');
+      await noSideScroll(page, '나머지 칸');
+      await page.getByRole('button', { name: '확인', exact: true }).click();
+      await page.locator('[data-testid="wz-next1"]').click();
+      await page.locator('[data-testid="wz-sample"]').click();
       await page.waitForFunction(() => (document.querySelector('.mask-stage canvas')?.width ?? 0) > 0);
-      await page.getByRole('button', { name: '추천 칸 덮기' }).click();
-      await page.locator('.mask-tools', { hasText: '안 가린 것 0개' }).waitFor();
-      await page.locator('[data-testid="mask-confirm"]').check();
-      await page.getByRole('button', { name: '다음: 송장 줄' }).click();
-      const field = (i, label) => page.locator(`[data-line-card="${i}"] .field`, { hasText: label }).locator('input').first();
-      assert.equal(await field(0, '발주 회사').inputValue(), '발주 회사 A(합성 외국 선박관리회사)');
-      assert.equal(await field(0, '액면(US$)').inputValue(), '4800');
-      assert.equal(await field(1, '발주 회사').inputValue(), '외국 법인 B(합성)');
-      assert.equal(await field(1, '액면(US$)').inputValue(), '3200');
-      await page.getByRole('button', { name: '다음: 확인' }).click();
+      const left = page.locator('.wz-mask .s-row', { hasText: '아직 안 가린 칸' });
+      await left.waitFor();
+      await page.locator('[data-testid="wz-cover"]').click();
+      // 추천 칸을 다 덮으면 「아직 안 가린 칸」 줄이 없어진다(예전 화면의 "안 가린 것 0개")
+      await left.waitFor({ state: 'detached' });
+      await page.locator('[data-testid="wz-next2"]').click();
+      // 송장 카드 두 장: 카드를 눌러 고치는 화면의 칸 값을 본다
+      const card = (i) => page.locator(`[data-line-card="${i}"]`);
+      await card(1).waitFor();
+      await page.locator('[data-testid="wz-sum"]', { hasText: '허가서 금액합계와 같음' }).waitFor();
+      const lineValues = async (i) => {
+        await card(i).click();
+        await page.locator('#wzd').waitFor();
+        const v = { debtor: await page.inputValue('#wzd'), face: await page.inputValue('#wzf') };
+        await page.getByRole('button', { name: '확인', exact: true }).click();
+        await card(i).waitFor();
+        return v;
+      };
+      assert.deepEqual(await lineValues(0), { debtor: '발주 회사 A(합성 외국 선박관리회사)', face: '4800' });
+      assert.deepEqual(await lineValues(1), { debtor: '외국 법인 B(합성)', face: '3200' });
+      await noSideScroll(page, '송장 줄');
+      await page.locator('[data-testid="wz-next3"]').click();
     });
     await T.step('등록: 두 줄 모두 들어감(장면의 허가와 겹치지 않음)', async () => {
       await page.locator('[data-testid="submit"]').click();
       await page.locator('[data-line-result]').nth(1).waitFor({ timeout: 30_000 });
       if (await page.locator('[data-line-result="bad"]').count()) assert.fail(await page.locator('#results').innerText());
       assert.equal(await page.locator('[data-line-result="ok"]').count(), 2);
-      await page.locator('[data-line-result="ok"]').first().getByRole('link', { name: '채권 항적 보기' }).click();
+      // 휴대폰 결과 화면에서는 등록된 줄 자체가 채권 화면으로 가는 링크다
+      await page.locator('a[data-line-result="ok"]').first().click();
       await page.waitForURL(/#\/notes\/[0-9a-f]{64}/);
     });
     await T.step('채권 화면(390px): 세 상태 칸, 옆으로 넘치지 않음', async () => {

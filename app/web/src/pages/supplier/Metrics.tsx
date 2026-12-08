@@ -8,6 +8,8 @@ import { ApiFailure, type ApiError } from '../../api/types';
 import { useSession } from '../../lib/session';
 import { MeasuresPanel } from '../../components/Records';
 import './supplier.css';
+import { BKv, BriefWrap } from '../../components/Brief';
+import { useIsMobile } from '../../lib/useIsMobile';
 
 export const msLabel = (ms: number | null | undefined) => {
   if (ms === null || ms === undefined) return '—';
@@ -59,14 +61,23 @@ export function SupplierMetricsPanel() {
 
 /** 운영자·심사 담당이 여는 측정 모음(#/o/measure) */
 export function MeasurePage() {
-  const { role } = useSession();
+  const { role, bump } = useSession();
   const g = useGate1();
+  const mobile = useIsMobile();
   const allowed = role?.kind === 'admin' || role?.kind === 'operator' || role?.kind === 'attestor';
   const { data, error } = useLoad<MetricsSummary | undefined>(() => (allowed ? g.metricsSummary() : Promise.resolve(undefined)), [g, allowed]);
   if (role && !allowed) return <div className="page"><RoleHint kinds={['admin', 'attestor']} label="운영자" /></div>;
-  return (
-    <div className="page stack">
-      <Hero title={<>시연 측정</>} />
+  // 휴대폰 간단 화면: 잰 값 네 줄과 다시 재기
+  const brief = !mobile ? null : (
+    <>
+      {error && <p className="o-err">{error.message}</p>}
+      {!data && !error && <Loading what="측정" />}
+      {data && <BKv rows={[['등록', `${data.total.registrations}건`], ['등록 시간, 가운데 값', msLabel(data.total.medianMs)], ['첫 완성 출력', `${data.total.outputs}건`], ['둘째 달에 쓴 업체', `${data.total.suppliersInSecondMonth}곳`]]} />}
+      <div className="o-acts"><button type="button" className="btn route" onClick={bump}>다시 재기</button></div>
+    </>
+  );
+  const full = (
+    <>
       <div className="page-head">
         <div>
           <p className="lead">업체가 허가서를 등록하는 데 걸린 시간과 첫 완성 출력, 둘째 달 사용을 모읍니다. <Tag kind="demo">시연 측정</Tag> <Tag kind="offchain" /></p>
@@ -102,6 +113,12 @@ export function MeasurePage() {
           <p className="small sub">{data.note}</p>
         </>
       )}
+    </>
+  );
+  return (
+    <div className="page stack">
+      <Hero title={<>시연 측정</>} />
+      {mobile ? <BriefWrap more="업체별로 보기" brief={brief}><div className="o-full">{full}</div></BriefWrap> : full}
     </div>
   );
 }

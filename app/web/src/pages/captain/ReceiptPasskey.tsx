@@ -7,6 +7,8 @@ import { ErrorBox, Panel, Spinner, Tag } from '../../components/ui';
 import { chainTime, short } from '../../lib/format';
 import { useSession } from '../../lib/session';
 import type { ApiError } from '../../api/types';
+import { SRows, SubScreen } from '../../components/Brief';
+import { useIsMobile } from '../../lib/useIsMobile';
 import '../../styles/wallet.css';
 
 type Confirmation = {
@@ -57,6 +59,8 @@ export function ReceiptPasskeyPage({ fp }: { fp: string }) {
   const [err, setErr] = useState<ApiError | null>(null);
   const [items, setItems] = useState('송장 줄의 물품을 받았습니다(합성)');
   const [last, setLast] = useState<Confirmation | null>(null);
+  const mobile = useIsMobile();
+  const [full, setFull] = useState(false);
   const localhostUrl = `${location.protocol}//localhost${location.port ? `:${location.port}` : ''}${location.pathname}${location.hash}`;
 
   const enroll = async () => {
@@ -84,6 +88,35 @@ export function ReceiptPasskeyPage({ fp }: { fp: string }) {
   };
 
   const shown = last ?? st?.confirmations[0] ?? null;
+  // 휴대폰 기본 화면(시안 Receipt): 배, 값 세 줄, 서명 상태 칸, 아래 단추 하나. 해시와 다시 등록은 「자세히 보기」 뒤에 있다
+  if (mobile && !full) {
+    const off = busy !== null || !st || st.departed;
+    return (
+      <div className="page rcp" data-testid="receipt-passkey">
+        <SubScreen back={`/notes/${fp}`}
+          title={<><span className="rcp-who">{st?.vessel.label ? `${st.vessel.label} 선장님` : '선장님'}</span>선용품을 받았습니까?</>}
+          foot={<>
+            {(err ?? loadErr) && <p className="sub-err" data-testid="receipt-err">{(err ?? loadErr)!.message}</p>}
+            {isIp() && <p className="sub-err"><a href={localhostUrl}>localhost 주소로 열기</a></p>}
+            <p className="b-note">가상 인물, 시연용 화면</p>
+            {st && !st.passkey
+              ? <button type="button" className="btn route" disabled={off} onClick={enroll}>{busy === 'enroll' && <Spinner />}이 기기에 패스키 등록</button>
+              : <button type="button" className="btn route" disabled={off || !st?.passkey} onClick={confirm}>{busy === 'sign' && <Spinner />}받았음, 서명하기</button>}
+            <button type="button" className="btn secondary" onClick={() => { setFull(true); window.scrollTo(0, 0); }}>자세히 보기</button>
+          </>}>
+          <SRows rows={[
+            { k: '채권', v: <span className="mono">{short(fp, 8, 6)}</span>, href: `/notes/${fp}` },
+            { k: '입항', v: st?.arrival ? chainTime(st.arrival) : '-' },
+            { k: '패스키', v: !st ? '-' : st.passkey ? '등록됨' : '등록 전', tone: !st ? undefined : st.passkey ? 'ok' : 'warn' },
+          ]} />
+          <div className={`rcp-pad${shown ? ' done' : ''}`} data-testid="receipt-state">
+            {shown ? <><b>서명 확인됨</b><span className="num">{st ? `${st.confirmations.length}건, ` : ''}마지막 {chainTime(shown.ts)}</span></>
+              : <span>{st?.departed ? '출항이 확정돼 받지 않음' : '아직 서명 없음'}</span>}
+          </div>
+        </SubScreen>
+      </div>
+    );
+  }
   return (
     <div className="page" data-testid="receipt-passkey">
       <div className="page-head">
@@ -167,6 +200,7 @@ export function ReceiptPasskeyPage({ fp }: { fp: string }) {
         </div>
       )}
       <ErrorBox error={err} title="패스키" />
+      {mobile && <button type="button" className="btn secondary wide ndm-less" onClick={() => { setFull(false); window.scrollTo(0, 0); }}>간단히 보기</button>}
     </div>
   );
 }

@@ -10,6 +10,7 @@ import { RealRecordCard } from './VesselPage';
 import { CaseFilter, useDebtorCases } from '../../components/Records';
 import { DEBTOR_CASES } from '@shared/records';
 import { PortNotesSummary } from '../../components/RealOnchain';
+import { Usd } from '../../components/Brief';
 
 /** 누구나 보는 화면: 풀 상태, 배와 채무자의 결제 이력 */
 const lastBerth = (v: { calls?: { arrival: number; publicRecord?: { berth?: string } }[] }) => {
@@ -56,7 +57,7 @@ export function PublicOverview() {
         <button type="button" aria-pressed={by === 'vessel'} onClick={() => setBy('vessel')}>선박 기준</button>
         <button type="button" aria-pressed={by === 'debtor'} onClick={() => setBy('debtor')}>채무자 기준</button>
       </div>
-      <button type="button" className="pub-count m-only" aria-expanded={full} onClick={() => setFull((v) => !v)} hidden={full}><b>{by === 'vessel' ? `선박 ${vs.length}건` : `채무자 ${ds.length}건`}</b><span>{by === 'vessel' ? '거래 이력 참고용' : '선지급 비율 산정'}</span></button>
+      <button type="button" className="pub-count m-only" aria-expanded={full} onClick={() => setFull((v) => !v)} hidden={full}><b>{by === 'vessel' ? `선박 ${vs.length}건` : `채무자 ${ds.length}건`}</b><span>모두 보기</span></button>
       <div className={`pub-grid by-${by}${full ? '' : ' brief'}`}>
         <section className="card pub-card pub-debtor" aria-labelledby="pub-d-h">
           <Sec id="pub-d-h" title={<><span className="web-only">{full ? '채무자(발주 회사 그룹)' : '채무자'}</span><span className="m-only">채무자 조회</span></>} meta={<span className="m-only">{ds.length}건</span>} />
@@ -81,7 +82,7 @@ export function PublicOverview() {
           </div>
           <ul className="rows listcard m-only">
             {ds.map((d) => (
-              <li key={d.key}><Link href={`/p/debtors/${d.key}`} className="rowlink"><span className="ship-ico"><Icon name="sheet" size={16} /></span><span className="grow"><b>{d.label ?? d.key.slice(0, 8)}</b><span className="muted s">제때 {d.onTime}, 지연 {d.late}, 상각 {d.defaults}</span></span>{pill(d.grade, d.score)}<Chev /></Link></li>
+              <li key={d.key}><Link href={`/p/debtors/${d.key}`} className="rowlink"><span className="ship-ico"><Icon name="sheet" size={16} /></span><span className="grow"><b>{d.label ?? d.key.slice(0, 8)}</b><span className="muted s">{full ? `제때 ${d.onTime}, 지연 ${d.late}, 상각 ${d.defaults}` : `채권 ${(notes ?? []).filter((n) => n.debtor.key === d.key).length}건`}</span></span>{full ? pill(d.grade, d.score) : <b className="pub-amt num"><Usd v={d.outstanding.usd} /></b>}<Chev /></Link></li>
             ))}
           </ul>
         </section>
@@ -106,7 +107,7 @@ export function PublicOverview() {
           </div>
           <ul className="rows listcard m-only">
             {vs.map((v) => (
-              <li key={v.key}><Link href={`/p/vessels/${v.key}`} className="rowlink"><span className="ship-ico"><Icon name="ship" size={16} /></span><span className="grow"><b>{v.name ?? v.label}</b><span className={`s ${v.sanctionListed ? 'txt-warn' : 'muted'}`}>{full ? `${lastBerth(v)}기항 ${v.callsConfirmed}회, ${v.sanctionListed ? '제재 명단' : '제재 미등재'}` : v.sanctionListed ? '제재 명단' : `${lastBerth(v)}기항 ${v.callsConfirmed}회`}</span></span>{pill(v.grade, v.score)}<Chev /></Link></li>
+              <li key={v.key}><Link href={`/p/vessels/${v.key}`} className="rowlink"><span className="ship-ico"><Icon name="ship" size={16} /></span><span className="grow"><b>{v.name ?? v.label}</b><span className={`s ${v.sanctionListed ? 'txt-warn' : 'muted'}`}>{full ? `${lastBerth(v)}기항 ${v.callsConfirmed}회, ${v.sanctionListed ? '제재 명단' : '제재 미등재'}` : v.sanctionListed ? '제재 명단' : v.callsConfirmed > 0 ? '입항 확인됨' : '입항 확인 전'}</span></span>{full ? pill(v.grade, v.score) : <b className="pub-amt num"><Usd v={v.outstanding.usd} /></b>}<Chev /></Link></li>
             ))}
           </ul>
         </section>
@@ -119,7 +120,12 @@ export function PublicOverview() {
           <Sec title="결제 이력 점수" />
           <div className="card"><b>채무자 점수로 선지급 비율을 산정합니다.</b><p className="muted">선박 점수는 거래 이력 참고용입니다.</p></div>
         </div>
-      ) : <p className="brief-note m-only">채무자 점수는 선지급 비율 산정에 사용합니다.</p>}
+      ) : (
+        <div className="m-only pub-foot">
+          <div className="pub-foot-btns"><Link href="/p/registry" className="btn secondary">공용 등록부</Link><Link href="/i" className="btn secondary">풀</Link></div>
+          <p className="b-note">화면 속 값은 합성 자료</p>
+        </div>
+      )}
       <div className="pub-more stack">
         <div className="callout warn" data-testid="public-note">
           <div className="t">이 화면은 공유 기능이 아닙니다</div>

@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Hero } from '../../components/Hero';
+import { BKv, BriefWrap, BSum, Usd } from '../../components/Brief';
 import type { ApiError, PoolMoveKind } from '../../api/types';
 import { LossLayers } from '../../components/charts';
 import { Dialog, MoneyMove } from '../../components/Dialog';
@@ -8,6 +9,7 @@ import { ErrorBox, Fig, Ledger, Loading, Panel, Spinner, Tag } from '../../compo
 import { usd } from '../../lib/format';
 import { useData, useSession } from '../../lib/session';
 import { PoolExtraSections } from './PoolExtra';
+import { useIsMobile } from '../../lib/useIsMobile';
 
 const price = (p: number | null | undefined) => (p === null || p === undefined ? '-' : `$${p.toFixed(4)}`);
 
@@ -18,6 +20,7 @@ export function PoolPage() {
   const { data: roles } = useData((a) => a.roles());
   const suppliers = (roles ?? []).filter((r) => r.kind === 'supplier');
   const [sid, setSid] = useState<string>('');
+  const mobile = useIsMobile();
   const sup = suppliers.find((r) => r.id === sid) ?? suppliers[0];
   if (error && !pool) return <div className="page"><ErrorBox error={error} /></div>;
   if (!pool) return <div className="page"><Loading what="풀" /></div>;
@@ -29,6 +32,12 @@ export function PoolPage() {
     <div className="page stack">
       <RoleHint kinds={['investor', 'junior']} label="투자자" />
       <Hero title={<>풀과 내 지분</>} />
+      <BriefWrap more={investorish ? '예치, 환매 열기' : '자세히 보기'} brief={(
+        <>
+          <BSum k="풀 현금" v={<Usd v={pool.poolCash.usd} />} rows={[['나가 있는 원금', <Usd key="o" v={pool.outstandingPrincipal.usd} />], ['손상 원금', <Usd key="i" v={pool.impairedPrincipal.usd} />]]} />
+          <BKv rows={[['선순위 지분 가격', <><span className="u">USD </span>{pool.seniorSharePrice?.toFixed(4) ?? '-'}</>], ['후순위 지분 가격', <><span className="u">USD </span>{pool.juniorSharePrice?.toFixed(4) ?? '-'}</>], ['후순위 현금', <Usd key="j" v={pool.juniorCash.usd} />], ['등록된 채권', `${pool.noteCount}건`]]} />
+        </>
+      )}>
       <div className="page-head">
         <div>
           <p className="lead">선순위 투자자의 돈으로 송장을 사고, 손실은 그 채권을 올린 업체의 유보금 → 후순위 → 선순위 차례로 메웁니다. 모든 숫자는 체인의 풀 계정에서 읽습니다. <Tag kind="chain" /></p>
@@ -43,7 +52,7 @@ export function PoolPage() {
         <Fig k="후순위 지분 가격" v={price(pool.juniorSharePrice)} d={`후순위 현금 ${usd(pool.juniorCash)}`} />
       </Ledger>
       <div className="grid-2">
-        <Panel title="손실이 메워지는 순서" meta="막대 너비는 지금 각 층의 돈입니다. 손실을 가정해 움직여 보세요.">
+        <Panel title="손실이 메워지는 순서" meta={mobile ? undefined : '막대 너비는 지금 각 층의 돈입니다. 손실을 가정해 움직여 보세요.'}>
           {suppliers.length > 1 && (
             <div className="field" style={{ marginBottom: 12, maxWidth: 320 }}>
               <label htmlFor="losssup">손실 난 채권을 올린 업체</label>
@@ -52,7 +61,14 @@ export function PoolPage() {
               </select>
             </div>
           )}
-          <LossLayers supplierReserve={sup?.member?.reserve?.usd ?? pool.supplierReserveTotal.usd} juniorCash={pool.juniorCash.usd} seniorNav={senior} supplierLabel={sup ? sup.label.replace(/\(합성\)$/, '') : '업체'} />
+          {mobile ? (
+            // 휴대폰: 가로 누적 막대 대신 같은 값을 줄 목록으로 보인다
+            <div className="o-flat" data-testid="loss-layers-rows">
+              <BKv rows={[[`1. ${sup ? sup.label.replace(/\(합성\)$/, '') : '업체'} 유보금`, <Usd key="a" v={sup?.member?.reserve?.usd ?? pool.supplierReserveTotal.usd} />], ['2. 후순위(공동 준비금)', <Usd key="b" v={pool.juniorCash.usd} />], ['3. 선순위', <Usd key="c" v={senior} />]]} />
+            </div>
+          ) : (
+            <LossLayers supplierReserve={sup?.member?.reserve?.usd ?? pool.supplierReserveTotal.usd} juniorCash={pool.juniorCash.usd} seniorNav={senior} supplierLabel={sup ? sup.label.replace(/\(합성\)$/, '') : '업체'} />
+          )}
           <p className="small sub" style={{ marginTop: 8 }}>지금까지 선순위가 떠안은 손실: <b className="num">{usd(pool.seniorLossTotal)}</b>, 수수료 금고 {usd(pool.feeVault)}, 늦게 반영한 상환 {pool.backdatedRepayments}건</p>
         </Panel>
         <div className="stack">
@@ -72,6 +88,7 @@ export function PoolPage() {
         </div>
       </div>
       <PoolExtraSections />
+      </BriefWrap>
     </div>
   );
 }

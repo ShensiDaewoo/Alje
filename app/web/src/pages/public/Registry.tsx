@@ -6,6 +6,13 @@ import type { ApiError, RegistryActorId } from '../../api/types';
 import { ErrorBox, Loading, Panel, Spinner, Tag } from '../../components/ui';
 import { chainTime, short } from '../../lib/format';
 import { useData, useSession } from '../../lib/session';
+import { useIsMobile } from '../../lib/useIsMobile';
+import { SubScreen } from '../../components/Brief';
+import { Icon } from '../../components/icons';
+import { kDay } from './VesselPage';
+
+/** 체인 시각을 「12월 8일 14시 02분」 꼴로(휴대폰 간단 화면) */
+const kTime = (ts: number) => { const d = new Date(ts * 1000); return `${kDay(ts)} ${d.getHours()}시 ${String(d.getMinutes()).padStart(2, '0')}분`; };
 
 /** 공용 등록부(설계 시연). 같은 송장 지문을 두 금융회사가 잡으면 먼저 잡은 쪽만 된다. 알제의 선지급과는 아직 이어져 있지 않다 */
 export function RegistryPage() {
@@ -16,6 +23,8 @@ export function RegistryPage() {
   const [busy, setBusy] = useState<string | null>(null);
   const [err, setErr] = useState<ApiError | null>(null);
   const [last, setLast] = useState<{ who: string; what: string; ok: boolean; code?: string } | null>(null);
+  const mobile = useIsMobile();
+  const [who, setWho] = useState<RegistryActorId | ''>('');
   if (error && !reg) return <div className="page"><ErrorBox error={error} /></div>;
   if (!reg) return <div className="page"><Loading what="공용 등록부" /></div>;
   const chosen = fp || reg.candidates[0]?.fingerprint || '';
@@ -30,6 +39,52 @@ export function RegistryPage() {
     if (!r.ok) setErr(r.error); else bump();
   };
   const claimOf = reg.claims.find((c) => c.fingerprint === chosen);
+  if (mobile) {
+    const actor = (who || reg.actors[0]?.id) as RegistryActorId | undefined;
+    const off = !!busy || !chosen || !actor || !reg.loaded;
+    return (
+      <SubScreen back="/p" testid="registry-m" count="시연, 설계" title="공용 등록부"
+        foot={<>
+          <button type="button" className="btn secondary" disabled={off} onClick={() => actor && go(actor, 'release')}>놓기</button>
+          <button type="button" className="btn route" disabled={off} onClick={() => actor && go(actor, 'claim')}>{busy?.endsWith('claim') && <Spinner />}잡기</button>
+          <p className="b-note">선지급과 아직 이어지지 않은 설계 시연, 값은 합성 자료</p>
+        </>}>
+        {!reg.loaded ? <div className="ma-tint plain"><div className="ma-verdict">등록부 프로그램이 없습니다</div></div> : (
+          <>
+            <div className="s-fields tight">
+              <div className="s-two">
+                <div className="s-field">
+                  <label htmlFor="regfp-m">송장 지문</label>
+                  <select id="regfp-m" value={chosen} onChange={(e) => { setFp(e.target.value); setLast(null); }}>
+                    {reg.candidates.map((c) => <option key={c.fingerprint} value={c.fingerprint}>{short(c.fingerprint, 4, 4)} {c.label}</option>)}
+                  </select>
+                </div>
+                <div className="s-field">
+                  <label htmlFor="regwho-m">잡는 곳</label>
+                  <select id="regwho-m" value={actor ?? ''} onChange={(e) => { setWho(e.target.value as RegistryActorId); setLast(null); }}>
+                    {reg.actors.map((a) => <option key={a.id} value={a.id}>{a.label}{a.listed ? '' : ' (목록에 없음)'}</option>)}
+                  </select>
+                </div>
+              </div>
+            </div>
+            <div className={`ma-tint ma-reg ${last && !last.ok ? 'bad' : claimOf ? 'bad' : 'ok'}`} data-testid="registry-last-m">
+              <b>{last && !last.ok ? `${last.what} 거절됨` : claimOf ? '이미 잡힘' : '아무도 잡지 않음'}</b>
+              <span>{last && !last.ok ? `${last.who}, ${last.code}` : claimOf ? `${kTime(claimOf.claimedTs)}에 ${claimOf.financierLabel ?? short(claimOf.financier, 6, 4)}` : '먼저 잡는 곳만 됩니다'}</span>
+            </div>
+            <h2 className="ma-h2">잡힌 지문 {reg.claims.length}건</h2>
+            <div className="ma-list">
+              {reg.claims.length === 0 ? <div className="ma-row"><span className="ma-s">아직 잡힌 지문이 없습니다</span></div> : reg.claims.slice(0, 3).map((c) => (
+                <div key={c.fingerprint || c.financier + c.claimedTs} className="ma-row">
+                  <span className="ma-l"><span className="ma-ico key"><Icon name="file" size={20} /></span><span className="ma-t mono">{c.fingerprint ? short(c.fingerprint, 4, 4) : '모르는 지문'}</span><span className="ma-s">{kTime(c.claimedTs)}</span></span>
+                  <span className="ma-v ok">{c.financierLabel ?? short(c.financier, 4, 4)}</span>
+                </div>
+              ))}
+            </div>
+          </>
+        )}
+      </SubScreen>
+    );
+  }
   return (
     <div className="page stack">
       <Hero title={<>공용 등록부 <Tag kind="demo" /> <Tag kind="design" /></>} />

@@ -22,6 +22,8 @@ test('42. 업체 장부 대조: 합성 예시 → 입금됨·만기 지남 → �
       await page.locator('.dash-brief .briefrow').first().click(); // 세부 패널은 '내 채권 현황'을 펼쳐야 보인다
       await page.locator('[data-testid="to-ledger"]').click();
       await page.locator('h1', { hasText: '내 장부 맞춰 보기' }).waitFor();
+      await E.openFull(page); // 휴대폰에서는 요약 화면이 먼저 나온다. 「자세히 보기」로 전체 화면을 연다
+      assert.ok(await page.locator('[data-testid="ledger-note"]').isVisible(), '장부 안내 문구가 보인다');
       assert.match(await page.locator('[data-testid="ledger-note"]').innerText(), /점수에 들어가지 않습니다/);
       await noSideScroll(page, '장부 화면');
     });

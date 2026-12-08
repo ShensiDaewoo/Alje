@@ -14,12 +14,13 @@ const log = (...a) => console.log(new Date().toISOString().slice(14, 19), ...a);
   {
     const ctx = await b.newContext(base);
     await ctx.addInitScript(() => { try { localStorage.setItem('hj-role', 'public'); localStorage.setItem('alje-started', '1'); } catch {} });
-    const p = await ctx.newPage(); p.setDefaultTimeout(180000);
+    const p = await ctx.newPage(); p.setDefaultTimeout(240000);
     await p.goto(BASE + '/#/demo');
-    await p.locator('[data-testid="scene-prepare"]').waitFor();
+    await p.locator('.page.dm').waitFor();
+    await p.waitForFunction(() => document.querySelector('.page.dm')?.dataset.scenePhase !== 'loading');
     if (!(await p.locator('.page[data-scene-phase="ready"]').count())) { log('장면 준비 누름'); await p.locator('[data-testid="scene-prepare"]').click(); }
     await p.locator('.page[data-scene-phase="ready"]').waitFor();
-    await p.locator('[data-line="A"] [data-unpaid]', { hasText: '입금 미확인' }).waitFor();
+    await p.locator('.page.dm[data-a="overdue"]').waitFor();
     log('장면 준비됨'); await ctx.close();
   }
   const ctx = await b.newContext(base);
@@ -43,52 +44,42 @@ const log = (...a) => console.log(new Date().toISOString().slice(14, 19), ...a);
 
   // 가. 업체 첫 화면
   await go('/s');
-  const cta = p.locator('nav.tabbar a', { hasText: '허가서' }).first();
-  await shot('home', { cta, due: p.locator('text=받을 돈').first() });
+  const cta = p.locator('[data-testid="todo-new-permit"]').first();
+  const fld = (sel) => p.locator(sel).first().locator('xpath=ancestor::div[contains(concat(" ",normalize-space(@class)," ")," s-field ")][1]');
+  const tid = (t) => p.locator(`[data-testid="${t}"]`).first();
+  await shot('home', { cta, due: p.locator('.hero .amount').first() });
 
-  // 나. 허가서 칸
-  await cta.click(); await p.locator('#permitNo').waitFor(); await W(700); await top();
-  await shot('n1', { fill: '.wiz-fill', no: '#permitNo' });
+  // 나. 허가서 값(1 / 4)
+  await cta.click(); await p.locator('#permitNo').waitFor(); await W(700);
+  await shot('n1', { fill: '.wiz-fill', no: fld('#permitNo') });
   await p.locator('.wiz-fill').click();
-  await p.waitForFunction(() => (document.querySelector('#nationality')?.value ?? '') !== '');
+  await p.waitForFunction(() => (document.querySelector('#totalUsd')?.value ?? '') !== '');
   await p.fill('#permitNo', `DEMO-2026-030C${String(Date.now() % 1000000).padStart(6, '0')}-01`);
-  await p.locator('#permitNo').blur(); await top();
-  await shot('n1f', { no: '#permitNo', entry: '#entryNo', vessel: '#vesselName', total: '#totalUsd' });
-  const next2 = btn('다음: 사진 가리기'); await see(next2, 'end');
-  await shot('n1g', { total: '#totalUsd', next: next2 });
+  await p.locator('#permitNo').blur();
+  await shot('n1f', { vessel: fld('#vesselName'), no: fld('#permitNo'), total: fld('#totalUsd'), entry: fld('#entryNo'), more: tid('wz-more'), next: tid('wz-next1') });
 
-  // 다. 사진 가리기
-  await next2.click(); await W(600); await top();
-  const sample = btn('합성 견본으로 해 보기');
-  await shot('m0', { sample });
-  await sample.click();
-  await p.waitForFunction(() => (document.querySelector('.mask-stage canvas')?.width ?? 0) > 0); await W(600);
-  const cover = btn('추천 칸 덮기'); await see('.mask-stage', 'center');
-  await shot('m1', { stage: '.mask-stage', cover });
-  await cover.click(); await p.locator('.mask-tools', { hasText: '안 가린 것 0개' }).waitFor(); await W(400);
-  await shot('m2', { stage: '.mask-stage', confirm: '[data-testid="mask-confirm"]' });
-  await p.locator('[data-testid="mask-confirm"]').check(); await W(500);
-  const next3 = btn('다음: 송장 줄'); await see(next3, 'end');
-  await shot('m3', { confirm: '[data-testid="mask-confirm"]', next: next3 });
+  // 다. 사진 가리기(2 / 4)
+  await tid('wz-next1').click(); await tid('wz-sample').waitFor(); await W(500);
+  await shot('m0', { sample: tid('wz-sample') });
+  await tid('wz-sample').click();
+  await p.waitForFunction(() => (document.querySelector('.mask-c-stage canvas')?.width ?? 0) > 300); await W(700);
+  await shot('m1', { stage: '.mask-c-stage', cover: tid('wz-cover') });
+  // 영상의 「허가서 한 장」 그림으로 쓸 합성 견본(가리기 전)
+  fs.mkdirSync(__dirname + '/img', { recursive: true });
+  fs.writeFileSync(__dirname + '/img/permit-sample.png', Buffer.from((await p.evaluate(() => document.querySelector('.mask-c-stage canvas').toDataURL('image/png'))).split(',')[1], 'base64'));
+  await tid('wz-cover').click(); await p.waitForFunction(() => !document.querySelector('[data-testid="wz-cover"]')); await W(500);
+  await shot('m2', { stage: '.mask-c-stage', next: tid('wz-next2') });
 
-  // 라. 송장 줄
-  await next3.click(); await p.locator('[data-line-card="1"]').waitFor(); await W(600);
-  await see('[data-line-card="0"]', 'start'); await p.evaluate(() => scrollBy(0, -120)); await W(200);
-  await shot('l0', { card: '[data-line-card="0"]' });
-  await see('[data-line-card="1"]', 'start'); await p.evaluate(() => scrollBy(0, -120)); await W(200);
-  await shot('l1', { card: '[data-line-card="1"]' });
-  const next4 = btn('다음: 확인'); await see(next4, 'end');
-  await shot('l2', { next: next4 });
+  // 라. 송장 두 건(3 / 4)
+  await tid('wz-next2').click(); await p.locator('[data-line-card="1"]').waitFor(); await W(600);
+  await shot('l0', { c0: '[data-line-card="0"]', c1: '[data-line-card="1"]', sum: tid('wz-sum'), next: tid('wz-next3') });
 
-  // 마. 확인하고 보내기
-  await next4.click(); await W(900); await top();
-  await shot('c0', {});
-  await see('[data-testid="submit"]', 'center');
-  await shot('c1', { submit: '[data-testid="submit"]' });
-  await p.locator('[data-testid="submit"]').click();
+  // 마. 이대로 보냅니다(4 / 4), 결과
+  await tid('wz-next3').click(); await tid('submit').waitFor(); await W(600);
+  await shot('c0', { rows: p.locator('.s-rows:visible').nth(0), rows2: p.locator('.s-rows:visible').nth(1), submit: tid('submit') });
+  await tid('submit').click();
   await p.locator('[data-line-result]').nth(1).waitFor({ timeout: 60000 }); await W(1200);
-  await see('#results', 'center');
-  await shot('r0', { results: '#results', a: p.locator('[data-line-result]').nth(0), b: p.locator('[data-line-result]').nth(1) });
+  await shot('r0', { top: '.res-top', results: '#results', a: p.locator('[data-line-result]').nth(0), b: p.locator('[data-line-result]').nth(1) });
 
   // 바. 내 채권, 채권 한 건
   await go('/s/notes');
@@ -104,34 +95,14 @@ const log = (...a) => console.log(new Date().toISOString().slice(14, 19), ...a);
 
   // 사. 시연 장면: 거절, 연체
   await go('/demo');
-  await p.locator('.page[data-scene-phase="ready"]').waitFor(); await W(800);
-  await see('[data-testid="scene-lines"]', 'center');
-  await shot('s0', { lines: '[data-testid="scene-lines"]' });
-  await see('[data-testid="scene-retry"]', 'center');
-  await shot('s1', { retry: '[data-testid="scene-retry"]' });
-  await p.locator('[data-testid="scene-retry"]').click();
-  await p.locator('.errbox', { hasText: 'PermitOverAllocated' }).waitFor(); await W(600);
-  await see('.errbox', 'center');
-  await shot('s2', { err: '.errbox', retry: '[data-testid="scene-retry"]' });
-  await see('[data-testid="scene-records"]', 'center');
-  await shot('s3', { rec: '[data-testid="scene-records"]' });
-  await see('[data-testid="scene-late"]', 'center');
-  await shot('s3b', { late: '[data-testid="scene-late"]' });
-  await p.locator('[data-testid="scene-late"]').click();
-  await p.locator('text=A는 입금이 늦게 들어와 닫혔습니다').waitFor({ timeout: 60000 });
-  await p.locator('[data-testid="scene-records"]', { hasText: '440점' }).waitFor(); await W(800);
-  await see('[data-testid="scene-records"]', 'center');
-  await shot('s4', { rec: '[data-testid="scene-records"]' });
-  await see('[data-compare]', 'center');
-  await shot('s5', { cmp: '[data-compare]' });
-
-  // 아. 공개 조회
-  await go('/p');
-  await shot('p0', { notes: '[data-testid="port-notes"]' });
-  await see('[data-testid="port-notes"]', 'start'); await p.evaluate(() => scrollBy(0, -100));
-  await shot('p1', { notes: '[data-testid="port-notes"]' });
-  await see('.pub-grid', 'start'); await p.evaluate(() => scrollBy(0, -100));
-  await shot('p2', { grid: '.pub-grid' });
+  await p.locator('.page.dm[data-n="2"]').waitFor(); await W(800);
+  await shot('s1', { rows: '.dm-rows', row: '[data-row="2"]', retry: tid('scene-retry') });
+  await tid('scene-retry').click();
+  await p.locator('.page.dm[data-n="3"]').waitFor(); await W(700);
+  await shot('s2', { rows: '.dm-rows', row: '[data-row="2"]', row3: '[data-row="3"]', late: tid('scene-late') });
+  await tid('scene-late').click();
+  await p.locator('.page.dm[data-n="5"]').waitFor({ timeout: 90000 }); await W(1500);
+  await shot('s4', { rows: '.dm-rows', row3: '[data-row="3"]', row4: '[data-row="4"]' });
 
   fs.writeFileSync(OUT + 'meta.json', JSON.stringify(meta, null, 1));
   await b.close(); log('끝');

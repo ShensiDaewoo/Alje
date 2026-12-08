@@ -45,13 +45,27 @@ export async function open(role, opts = {}) {
   return { ctx, page };
 }
 
+/** 화면이 그려졌다는 표지. 휴대폰의 뒤로 화살표 화면(SubScreen) 가운데에는 .page 틀 없이 .subscr 만 있는 것이 있다 */
+export const SCREEN = 'main .page, main .subscr';
+
 /** 해시 경로로 가서 화면이 다 읽힐 때까지 기다린다 */
 export async function go(page, hash) {
   const url = `${BASE}/#${hash}`;
   // 같은 해시로 goto 하면 다시 읽지 않는다. 그때는 새로 고친다
   if (page.url() === url) await page.reload(); else await page.goto(url);
-  await page.locator('main .page').first().waitFor();
+  await page.locator(SCREEN).first().waitFor();
   await page.waitForFunction(() => !document.querySelector('main [aria-busy="true"]'), null, { timeout: 20_000 });
+}
+
+/**
+ * 휴대폰 너비(860px 이하)의 요약 화면(BriefWrap)에서 「자세히 보기」(줄이 많으면 「모두 보기 N건」)를 눌러 전체 화면을 연다.
+ * 넓은 화면에는 요약 화면이 없으므로 부르지 않는다.
+ */
+export async function openFull(page) {
+  const more = page.locator('main .bw:not(.full) .b-more').first();
+  await more.waitFor();
+  await more.click();
+  await page.locator('main .bw.full').first().waitFor();
 }
 
 /** 역할 바꾸기(위 띠의 고르기 상자) */

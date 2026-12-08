@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Hero } from '../../components/Hero';
-import { Link } from 'wouter';
+import { Link, useLocation } from 'wouter';
 import type { ApiError, BankApplyResult, BankStatementResult, MatchProposal, NoteX } from '../../api/types';
 import { ApiFailure } from '../../api/types';
 import { Dialog, MoneyMove } from '../../components/Dialog';
@@ -11,6 +11,10 @@ import { toCsv } from '../../lib/csv';
 import { chainTime, usd } from '../../lib/format';
 import { useData, useSession } from '../../lib/session';
 import { takeBankPrefill } from '../demo/DemoScene';
+import { useBundles } from '../../api/bundles';
+import { BriefWrap, BSum, Usd } from '../../components/Brief';
+import { useIsMobile } from '../../lib/useIsMobile';
+import { OIco, ORows } from './mobile';
 
 const CONF: Record<MatchProposal['confidence'], { chip: string; text: string }> = {
   exact: { chip: 'info', text: '금액, 참조 일치(확인 필요)' },
@@ -26,13 +30,16 @@ export function Bank() {
   const [csv, setCsv] = useState('');
   const [fileName, setFileName] = useState<string | null>(null);
   const [over, setOver] = useState(false);
-  const [busy, setBusy] = useState<'match' | 'apply' | null>(null);
+  const [busy, setBusy] = useState<'match' | 'apply' | 'park' | null>(null);
   const [err, setErr] = useState<ApiError | null>(null);
   const [res, setRes] = useState<BankStatementResult | null>(null);
   const [sel, setSel] = useState<Set<number>>(new Set());
   const [applied, setApplied] = useState<BankApplyResult | null>(null);
   const [confirm, setConfirm] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
+  const mobile = useIsMobile();
+  const bundles = useBundles();
+  const [, go] = useLocation();
   const byFp = useMemo(() => new Map((notes ?? []).map((n) => [n.fp, n] as const)), [notes]);
 
   const load = (text: string, name: string | null) => { setCsv(text); setFileName(name); setRes(null); setApplied(null); setErr(null); };
@@ -86,10 +93,62 @@ export function Bank() {
   };
   const resultOf = (row: number) => applied?.find((x) => x.row === row)?.result;
 
-  return (
-    <div className="page stack">
-      <RoleHint kinds={['admin']} label="매입 금융회사(관리자)" />
-      <Hero title={<>은행 내역 대조</>} />
+  // 휴대폰 간단 화면: 맞은 건(금액과 참조가 맞은 줄)과 안 맞은 건으로만 나눠 보인다
+  const props = res?.proposals ?? [];
+  const isHit = (p: MatchProposal) => !!p.fp && (p.confidence === 'exact' || p.confidence === 'charge');
+  const hits = props.filter(isHit);
+  const todo = hits.filter((p) => !p.alreadyApplied && !resultOf(p.row)?.ok);
+  const misses = props.filter((p) => !isHit(p));
+  const nLines = Math.max(0, csv.trim().split('\n').length - 1);
+  const applyHits = () => { setSel(new Set(todo.map((p) => p.row))); setConfirm(true); };
+  // 안 맞은 줄을 입금 미배분으로 묶고 그 화면으로 간다(이미 묶은 줄은 건너뛴다)
+  const toUnalloc = async () => {
+    setBusy('park'); setErr(null);
+    try {
+      for (const p of misses) {
+        const line = res?.lines.find((l) => l.row === p.row);
+        const d = p.date ?? line?.date ?? '';
+        const paidOn = /^\d{4}-\d{2}-\d{2}$/.test(d) ? d : new Date(Date.now() + 9 * 3600_000).toISOString().slice(0, 10);
+        try { await bundles.park({ paidOn, remitter: p.remitter ?? line?.remitter ?? '송금인 모름', amountUsd: p.amount.usd, memo: p.memo ?? line?.ref ?? '' }); }
+        catch (e) { if (!(e instanceof ApiFailure && e.error.code === 'AlreadyApplied')) throw e; }
+      }
+      setBusy(null); go('/o/unallocated'); return;
+    } catch (e) { setErr(e instanceof ApiFailure ? e.error : { code: 'ClientError', message: String(e) }); }
+    setBusy(null);
+  };
+  const brief = !mobile ? null : (
+    <>
+      {!res ? <BSum k="올린 입금 내역" v={csv.trim() ? `${nLines}건` : '없음'} rows={fileName ? [['파일', fileName]] : undefined} />
+        : <BSum k={`입금 ${props.length}건 가운데 맞은 건`} v={`${hits.length}건`} rows={applied ? [['반영한 건', `${applied.filter((x) => x.result.ok).length}건`]] : undefined} />}
+      {res && props.length > 0 && (
+        <ORows rows={props.slice(0, 3).map((p) => {
+          const line = res.lines.find((l) => l.row === p.row);
+          const n = p.fp ? byFp.get(p.fp) : undefined;
+          const r = resultOf(p.row);
+          const hit = isHit(p);
+          const label = p.noteLabel ?? (n ? `${n.vessel.label} 송장 ${n.line}` : '채권');
+          const done = r?.ok || p.alreadyApplied;
+          return {
+            key: p.row, ico: <OIco kind="coin" tone={r && !r.ok ? 'bad' : hit ? 'ok' : 'warn'} />, title: p.remitter ?? line?.remitter ?? `${p.row}행`,
+            sub: r && !r.ok ? r.error.message : done ? `${label}에 반영됨` : hit ? `${label}과 맞음` : p.fp ? '사람 확인 필요' : '맞는 채권 못 찾음',
+            subTone: r && !r.ok ? 'bad' as const : hit ? 'ok' as const : 'warn' as const, value: <Usd v={p.amount.usd} />,
+          };
+        })} />
+      )}
+      <input ref={mobile ? fileRef : undefined} type="file" accept=".csv,text/csv" hidden onChange={(e) => onFile(e.target.files?.[0] ?? undefined)} />
+      {err && <p className="o-err">{err.message}</p>}
+      <div className="o-acts">
+        {!csv.trim() && <button type="button" className="btn secondary" onClick={sample}>예시 내역 만들기 <Tag kind="synthetic" /></button>}
+        {!csv.trim() && <button type="button" className="btn route" onClick={() => fileRef.current?.click()}>내역 파일 고르기</button>}
+        {!!csv.trim() && !res && <button type="button" className="btn route" onClick={match} disabled={busy !== null}>{busy === 'match' && <Spinner />}대조하기</button>}
+        {res && misses.length > 0 && <button type="button" className="btn secondary" onClick={toUnalloc} disabled={busy !== null}>{busy === 'park' && <Spinner />}안 맞은 {misses.length}건 보기</button>}
+        {res && todo.length > 0 && <button type="button" className="btn route" onClick={applyHits} disabled={busy !== null}>{busy === 'apply' && <Spinner />}맞은 {todo.length}건 반영</button>}
+      </div>
+    </>
+  );
+
+  const full = (
+    <>
       <div className="page-head">
         <div>
           <p className="lead">채무자는 체인이 아니라 은행으로 송금합니다. 입금 내역을 올리면 송장번호와 금액이 맞는 채권 후보를 보여 줍니다. 맞다고 보이는 건도 사람이 건마다 확인하고 골라야 금고 상환으로 넣습니다. 입금일로 제때, 지연을 셉니다.</p>
@@ -99,7 +158,7 @@ export function Bank() {
 
       <div className={`dropzone${over ? ' over' : ''}`} onDragOver={(e) => { e.preventDefault(); setOver(true); }} onDragLeave={() => setOver(false)}
         onDrop={(e) => { e.preventDefault(); setOver(false); onFile(e.dataTransfer.files?.[0]); }}>
-        <input ref={fileRef} type="file" accept=".csv,text/csv" hidden onChange={(e) => onFile(e.target.files?.[0] ?? undefined)} />
+        <input ref={mobile ? undefined : fileRef} type="file" accept=".csv,text/csv" hidden onChange={(e) => onFile(e.target.files?.[0] ?? undefined)} />
         <p><b>은행 내역 CSV를 여기에 끌어 놓거나</b> <button type="button" className="btn small secondary" onClick={() => fileRef.current?.click()}>파일 고르기</button></p>
         <p className="small sub">칸: paid_on(입금일), remitter(송금인), amount(금액, US$), memo(적요). 한글 머리글 입금일, 송금인, 금액, 적요도 받습니다.</p>
         {fileName && <p className="small" style={{ marginTop: 6 }}>올린 파일: <span style={{ color: 'var(--ink)', fontWeight: 600 }}>{fileName}</span>, {Math.max(0, csv.trim().split('\n').length - 1)}건</p>}
@@ -149,6 +208,14 @@ export function Bank() {
           </div>
         </Panel>
       )}
+    </>
+  );
+
+  return (
+    <div className="page stack">
+      <RoleHint kinds={['admin']} label="매입 금융회사(관리자)" />
+      <Hero title={<>은행 내역 대조</>} />
+      {mobile ? <BriefWrap more={props.length > 3 ? `${props.length}건 모두 보기` : '자세히 보기'} brief={brief}><div className="o-full">{full}</div></BriefWrap> : full}
 
       <Dialog open={confirm} title={`상환 ${chosen.length}건을 금고에 넣습니다`} onClose={() => setConfirm(false)}
         footer={<><button type="button" className="btn secondary" onClick={() => setConfirm(false)}>그만두기</button><button type="button" className="btn route" onClick={apply} data-confirm="bank-apply">상환 넣기</button></>}>

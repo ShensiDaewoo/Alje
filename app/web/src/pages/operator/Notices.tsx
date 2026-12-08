@@ -9,6 +9,9 @@ import { ApiFailure, type ApiError } from '../../api/types';
 import { usd } from '../../lib/format';
 import { useData, useSession } from '../../lib/session';
 import '../supplier/receivables.css';
+import { BEmpty, BriefWrap, BSum, Usd } from '../../components/Brief';
+import { useIsMobile } from '../../lib/useIsMobile';
+import { OIco, ORows } from './mobile';
 
 const toErr = (e: unknown): ApiError => (e instanceof ApiFailure ? e.error : { code: 'ClientError', message: String(e) });
 
@@ -21,6 +24,8 @@ export function Notices() {
   const [view, setView] = useState<NoticeBatchView | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [err, setErr] = useState<ApiError | null>(null);
+  const mobile = useIsMobile();
+  const [openId, setOpenId] = useState<string | null>(null);
   const first = list.data?.batches[0]?.batch ?? null;
   const cur = batch ?? first;
   useEffect(() => {
@@ -32,9 +37,32 @@ export function Notices() {
   }, [b, cur, list.data]);
   if (role && !ok) return <div className="page"><RoleHint kinds={['admin']} label="매입 금융회사" /></div>;
 
-  return (
-    <div className="page stack" data-testid="notices-page">
-      <Hero title={<>양도 통지서</>} />
+  const download = async () => {
+    if (!view) return;
+    setBusy('md'); setErr(null);
+    try { saveDl(await b.noticeMd(view.batch)); } catch (e) { setErr(toErr(e)); }
+    setBusy(null);
+  };
+  // 휴대폰 간단 화면: 가장 최근 묶음의 통지서 수, 채무자별 줄(누르면 양도인, 양수인), 내려받기
+  const e0 = list.error ?? err;
+  const brief = !mobile ? null : (
+    <>
+      <BSum k={view ? `${view.batch} 묶음의 통지서` : '이번 묶음의 통지서'} v={view ? `${view.notices.length}장` : list.data && !cur ? '0장' : '…'} />
+      {list.data && list.data.batches.length === 0 && <BEmpty><b>양도한 채권이 없습니다</b></BEmpty>}
+      {view && view.notices.length > 0 && (
+        <ORows rows={view.notices.slice(0, 3).map((n) => ({
+          key: n.id, ico: <OIco kind="doc" />, title: n.debtor.label, sub: `송장 ${n.invoices.length}건, ${n.issueDate} 이후`, value: <Usd v={n.total.usd} />,
+          onClick: () => setOpenId(openId === n.id ? null : n.id), open: openId === n.id,
+          detail: [['양도인', n.assignor.label], ['양수인', n.assignee.label], ['확정일자', '빈칸, 공증인이 채움']] as [string, string][],
+        }))} />
+      )}
+      {e0 && <p className="o-err">{e0.message}</p>}
+      {view && <div className="o-acts"><button type="button" className="btn route" disabled={!!busy} onClick={download}>{busy === 'md' && <Spinner />}통지서 내려받기</button></div>}
+    </>
+  );
+
+  const full = (
+    <>
       <div className="page-head">
         <div>
           <p className="lead">한 달(시연 날짜)의 매입 묶음마다 공급업체–채무자 쌍에 통지서 한 장을 만듭니다. <Tag kind="offchain" /> <Tag kind="synthetic" /></p>
@@ -81,6 +109,13 @@ export function Notices() {
           <p className="tiny sub" style={{ marginTop: 8 }}>쌍마다 묶음 수(월 1회면 연 12회까지): {view.pairYear.map((p) => `${p.assignor}–${p.debtor} ${p.batches}회`).join(', ')}</p>
         </Panel>
       )}
+    </>
+  );
+
+  return (
+    <div className="page stack" data-testid="notices-page">
+      <Hero title={<>양도 통지서</>} />
+      {mobile ? <BriefWrap more={view && view.notices.length > 3 ? `${view.notices.length}장 모두 보기` : '자세히 보기'} brief={brief}><div className="o-full">{full}</div></BriefWrap> : full}
     </div>
   );
 }

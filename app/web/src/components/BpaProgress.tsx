@@ -80,7 +80,7 @@ export function BpaBriefRow() {
   if (!b) return null;
   return (
     <Link href="/s/report" className="card briefrow bpa-brief" data-testid="bpa-brief">
-      <span className="grow"><b>부산항만공사 입찰 실적</b><span className="muted">영도 국제선용품유통센터, 최근 1년 적재허가 기준</span></span>
+      <span className="grow"><b><span className="web-only">부산항만공사 </span>입찰 실적</b><span className="muted">영도 국제선용품유통센터, 최근 1년 적재허가 기준</span></span>
       <span className="cnt num">{b.count} / {BPA_MIN_COUNT}건</span><Chev />
     </Link>
   );

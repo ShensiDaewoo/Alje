@@ -8,8 +8,10 @@ import { RoleHint } from '../../components/Shell';
 import { Empty, ErrorBox, Loading, Panel, Spinner, Tag } from '../../components/ui';
 import {
   OVERDUE_NOTE, PARTY_EXPORT_NOTE, PAY_LABEL, ZERO_RATE_NOTE, saveDl, useBundles,
-  type OverdueBundle, type PayState, type ReceivableRow,
+  type OverdueBundle, type PayState, type ReceivableRow, type ReceivablesView,
 } from '../../api/bundles';
+import { BEmpty, BriefWrap, Usd } from '../../components/Brief';
+import { useIsMobile } from '../../lib/useIsMobile';
 import { ApiFailure, type ApiError } from '../../api/types';
 import { usd } from '../../lib/format';
 import { useData, useSession } from '../../lib/session';
@@ -17,6 +19,56 @@ import './receivables.css';
 
 const PAYS: PayState[] = ['full', 'partial', 'none', 'overdue'];
 const toErr = (e: unknown): ApiError => (e instanceof ApiFailure ? e.error : { code: 'ClientError', message: String(e) });
+const n0 = (v: number) => Math.round(v).toLocaleString('en-US');
+const CoIco = () => <span className="mn-ico co" aria-hidden="true"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round"><path d="M5 21V5h9v16M14 10h5v11M3 21h18M8 9h3M8 13h3M8 17h3" /></svg></span>;
+
+/** 휴대폰의 외상 장부(시안 Ledger): 받을 외상 합계, 만기별 막대, 회사별 세 줄, 아래 단추 하나 */
+function RcvBrief({ data, cta }: { data: ReceivablesView; cta: boolean }) {
+  const open = data.rows.filter((r) => r.remaining.usd > 0.005 && ['registered', 'advanced', 'overdue', 'disputed'].includes(r.status));
+  const left = (r: ReceivableRow) => (Date.parse(r.dueDate) - Date.parse(data.asof)) / 86_400_000;
+  const sum = (xs: ReceivableRow[]) => xs.reduce((a, r) => a + r.remaining.usd, 0);
+  const past = open.filter((r) => r.daysPastDue > 0);
+  const week = open.filter((r) => r.daysPastDue <= 0 && left(r) <= 7);
+  const later = open.filter((r) => r.daysPastDue <= 0 && !(left(r) <= 7));
+  const by = new Map<string, { n: number; usd: number; past: boolean; fp: string }>();
+  for (const r of open) {
+    const x = by.get(r.debtor) ?? { n: 0, usd: 0, past: false, fp: r.fp };
+    x.n += 1; x.usd += r.remaining.usd; x.past = x.past || r.daysPastDue > 0;
+    by.set(r.debtor, x);
+  }
+  const cos = [...by.entries()].sort((a, b) => b[1].usd - a[1].usd);
+  return (
+    <>
+      <section className="ms-card">
+        <span className="ms-k">받을 외상, {open.length}건</span>
+        <b className="ms-v num"><Usd v={sum(open)} /></b>
+        {open.length > 0 && (
+          <>
+            <div className="ms-bar" aria-hidden="true">
+              {sum(later) > 0 && <i style={{ flexGrow: sum(later) }} />}
+              {sum(week) > 0 && <i className="wk" style={{ flexGrow: sum(week) }} />}
+              {sum(past) > 0 && <i className="past" style={{ flexGrow: sum(past) }} />}
+            </div>
+            <div className="ms-legend num"><span>만기 전 {n0(sum(later))}</span><span>이번 주 {n0(sum(week))}</span><span className={sum(past) > 0 ? 'past' : ''}>지남 {n0(sum(past))}</span></div>
+          </>
+        )}
+      </section>
+      <div className="b-title"><h2>회사별</h2><span>기준일 {data.asof}</span></div>
+      {cos.length === 0 ? <BEmpty><b>받을 외상이 없습니다</b></BEmpty> : (
+        <div className="mn-list">
+          {cos.slice(0, 3).map(([name, x]) => (
+            <Link key={name} href={x.n === 1 ? `/notes/${x.fp}` : '/s/notes'} className="mn-row">
+              <CoIco />
+              <span className="mn-l"><b>{name}</b><span className={`mn-sub${x.past ? ' past' : ''}`}>{x.n}건{x.past ? ' 만기 지남' : ''}</span></span>
+              <span className="mn-r"><b className="num"><Usd v={x.usd} /></b></span>
+            </Link>
+          ))}
+        </div>
+      )}
+      {cta && <Link href="/s/ledger" className="btn route wide b-cta">은행 내역과 대조</Link>}
+    </>
+  );
+}
 
 export function Receivables() {
   const { role, roles } = useSession();
@@ -32,6 +84,7 @@ export function Receivables() {
   const [busy, setBusy] = useState<string | null>(null);
   const [err, setErr] = useState<ApiError | null>(null);
   const [od, setOd] = useState<OverdueBundle | null>(null);
+  const mobile = useIsMobile();
   if (role && !isSupplier && !finance) return <div className="page"><RoleHint kinds={['supplier']} label="업체" /></div>;
 
   const run = async (what: string, fn: () => Promise<void>) => {
@@ -43,6 +96,8 @@ export function Receivables() {
   return (
     <div className="page stack" data-testid="receivables-page">
       <Hero title={<>외상 장부</>} />
+      <BriefWrap more={data && data.rows.length > 0 ? `모두 보기 ${data.rows.length}건` : '자세히 보기'} brief={!mobile ? null : data ? <RcvBrief data={data} cta={isSupplier} /> : error ? <ErrorBox error={error} /> : <Loading what="외상 장부" />}>
+      <div className="stack">
       <div className="page-head">
         <div>
           <p className="lead">납품한 송장마다 입금 상태와 다음 할 일을 봅니다. 날짜는 시연 날짜입니다. <Tag kind="offchain" /> <Tag kind="synthetic" /></p>
@@ -131,6 +186,8 @@ export function Receivables() {
           </div>
         </Panel>
       )}
+      </div>
+      </BriefWrap>
     </div>
   );
 }

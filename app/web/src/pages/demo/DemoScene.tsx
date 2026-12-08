@@ -1,5 +1,7 @@
 // 시연 장면: 발표 대본(3분 판) 순서대로 화면을 넘긴다. 문제 → 장면 → 다음 송장의 값 → 손실 순서 → 필요한 것 → 없는 것.
 // 합성선 S-08 의 거래는 모두 합성이다. 실제 기록(V-01)은 체류 시간만 보인다.
+import { useIsMobile } from '../../lib/useIsMobile';
+import { Usd } from '../../components/Brief';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Hero } from '../../components/Hero';
 import { Link, useLocation } from 'wouter';
@@ -44,6 +46,8 @@ function Beat({ n, title, say, links, children }: { n: number; title: string; sa
 
 export function DemoScenePage() {
   const { api, mode, setRole, chainNow, bump, toast } = useSession();
+  const mobile = useIsMobile();
+  const [full, setFull] = useState(false);
   const [, navigate] = useLocation();
   const now = useChainNow(1000);
   const { data: scene, error, reload } = useData((a) => a.demoScene());
@@ -129,9 +133,46 @@ export function DemoScenePage() {
   const rejected = (n: NoteDetail | null) => (n?.timeline ?? []).filter((t) => !t.ok && /register/.test(t.action));
   const elapsed = scene?.elapsedMs ? `${(scene.elapsedMs / 1000).toFixed(1)}초` : null;
 
+  if (mobile && !full) {
+    // 휴대폰 간단 화면(시안 Demo): 다섯 줄과 단추 하나. 자세한 표는 「자세히 보기」 뒤에 있다
+    const rejectedNow = !!retry && !retry.ok;
+    const n = !ready ? 0 : nA?.status === 'repaid' ? 5 : rejectedNow ? 3 : 2;
+    const adv = (nA && nB) ? nA.advance.usd + nB.advance.usd : null;
+    const rows: { t: string; s: React.ReactNode; href?: string }[] = [
+      { t: '송장 두 건 등록', s: scene ? <><Usd v={scene.permit.totalUsd} />, 합계와 같음</> : '', href: scene && ready ? `/notes/${scene.notes[0].fp}` : undefined },
+      { t: '심사 서명과 선지급', s: adv !== null ? <>선지급 <Usd v={adv} /></> : '두 건 선지급됨' },
+      { t: '셋째 송장 거절', s: rejectedNow ? <code>{retry.error?.code}</code> : '금액합계를 넘어 거절' },
+      { t: '늦은 입금 반영', s: dA ? `A 지연 ${dA.late}건` : 'A 지연 기록' , href: scene && ready ? `/p/debtors/${scene.notes[0].debtorKey}` : undefined },
+      { t: '다음 송장의 값', s: dA && dB ? `A ${dA.grade} ${dA.score}점, B ${dB.grade} ${dB.score}점` : '회사마다 다른 값' , href: '/p' },
+    ];
+    const errMsg = (prepErr ?? (scene?.error ? { message: scene.error } : null) ?? (late && !late.ok ? late.error : null) ?? (error && !scene ? error : null)) as { message?: string } | null;
+    return (
+      <div className="page dm" data-scene-phase={scene?.phase ?? 'loading'} data-n={n} data-a={nA?.status ?? ''}>
+        <Hero title="시연 장면" />
+        <div className="dm-head"><b className="num">{Math.min(n + 1, 5)} / 5</b><span className="chip synthetic">합성</span><button type="button" className="dm-more" onClick={() => setFull(true)}>자세히 보기</button></div>
+        <ol className="dm-rows">
+          {rows.map((r, i) => {
+            const st = i < n ? 'done' : i === n ? 'now' : 'wait';
+            const inner = <><span className="dm-dot">{st === 'done' ? '끝' : i + 1}</span><span className="dm-t"><b>{r.t}</b><span>{st === 'done' ? r.s : st === 'now' ? '지금 할 차례' : '기다림'}</span></span></>;
+            return <li key={i} className={`dm-row ${st}`} data-row={i} data-state={st}>{st === 'done' && r.href ? <Link href={r.href}>{inner}</Link> : <div>{inner}</div>}</li>;
+          })}
+        </ol>
+        <div className="dm-foot">
+          {errMsg?.message && <p className="sub-err" role="alert">{errMsg.message}</p>}
+          {scene?.canReset && <button type="button" className="btn secondary" disabled={building || busy !== null} onClick={() => prepare(true)}>처음부터</button>}
+          {n === 0 && <button type="button" className="btn route" data-testid="scene-prepare" disabled={building} onClick={() => prepare(false)}>{building ? <><Spinner /> 준비하는 중</> : '장면 준비'}</button>}
+          {n === 2 && <button type="button" className="btn route" data-testid="scene-retry" disabled={busy !== null} onClick={tryThird}>{busy === 'retry' ? <Spinner /> : null}셋째 송장 올려 보기</button>}
+          {n === 3 && <button type="button" className="btn route" data-testid="scene-late" disabled={busy !== null || !nA || nA.status !== 'overdue'} onClick={applyLate}>{busy === 'late' ? <Spinner /> : null}늦은 입금 반영</button>}
+          {n === 5 && <Link href="/p" className="btn route">공개 조회 보기</Link>}
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="page stack" data-scene-phase={scene?.phase ?? 'loading'}>
       <Hero title={<>시연 장면 <Tag kind="demo" /> <Tag kind="synthetic" /></>} />
+      {mobile && <button type="button" className="btn secondary wide dm-less" onClick={() => { setFull(false); window.scrollTo(0, 0); }}>간단히 보기</button>}
       <div className="page-head">
         <div>
           <p className="lead">발표 대본(3분 판)의 순서대로 넘깁니다. 실제 기록은 체류 시간 한 줄뿐이고, 합성선 S-08의 거래는 모두 합성입니다.</p>

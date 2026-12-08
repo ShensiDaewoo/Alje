@@ -9,6 +9,11 @@ import { chainTime, realAgo, short } from '../../lib/format';
 import { useChainNow, useData, useSession } from '../../lib/session';
 import type { MatchResult } from '../../api/sources';
 import { ImportPanel, ImportedPanel, MatchBox, useMatch } from './SourcesPanels';
+import { useIsMobile } from '../../lib/useIsMobile';
+import { BriefWrap } from '../../components/Brief';
+import { Icon } from '../../components/icons';
+import { berthShort } from '../../components/ReturnedShips';
+import { kDay } from '../public/VesselPage';
 
 const FLAG_TIER = ['확인 안 됨(5%p 삭감)', '우선특권 인정 선적국', '그 밖 선적국(5%p 삭감)'];
 
@@ -22,10 +27,38 @@ export function VesselDesk() {
   const pending = vessels.flatMap((v) => (v.calls ?? []).filter((c) => !c.confirmed).map((c) => ({ v, c })));
   const match = useMatch();
   const matchOf = (key: string, arrival: number) => match.data?.results.find((r) => r.vessel === key && r.arrival === arrival);
+  const mobile = useIsMobile();
+  const { data: notes } = useData((api) => (mobile ? api.notes() : Promise.resolve(undefined)), [mobile]);
+  // 휴대폰 간단 화면: 서명할 입항 두 척까지, 그 아래 배 줄(입항 기록 없는 배 먼저)
+  const mine = pending.filter(({ c }) => slot === undefined || !c.votes.includes(slot));
+  const cards = mine.slice(0, 2);
+  const lastOf = (v: VesselX) => Math.max(0, ...(v.calls ?? []).filter((c) => c.confirmed).map((c) => c.arrival), ...(v.recentArrivals ?? []));
+  const noCall = vessels.filter((v) => v.callsConfirmed === 0);
+  const rows = [...vessels].sort((a, b) => Number(a.callsConfirmed > 0) - Number(b.callsConfirmed > 0)).slice(0, 5 - cards.length);
+  const brief = !mobile || !data ? null : (
+    <>
+      {cards.map(({ v, c }) => <BriefCall key={v.key + c.arrival} v={v} c={c} slot={slot} />)}
+      {cards.length === 0 && (
+        <div className="ma-tint plain ma-count">
+          <span>입항 기록이 없는 배</span>
+          <b className={`num${noCall.length ? ' warn' : ' ok'}`}>{noCall.length}<i>척</i></b>
+        </div>
+      )}
+      <div className="ma-list">
+        {rows.map((v) => { const last = lastOf(v); const cnt = (notes ?? []).filter((n) => n.vessel.key === v.key).length; return (
+          <Link key={v.key} href={`/p/vessels/${v.key}`} className="ma-row">
+            <span className="ma-l"><span className="ma-ico"><Icon name="ship" size={20} /></span><span className="ma-t">{v.name ?? v.label}</span><span className={`ma-s ${v.sanctionListed ? 'bad' : v.callsConfirmed > 0 ? 'ok' : 'warn'}`}>{v.sanctionListed ? '제재 명단' : v.callsConfirmed > 0 ? (last ? `${kDay(last)} 입항` : `기항 ${v.callsConfirmed}회`) : '입항 기록 없음'}</span></span>
+            <span className="ma-v soft num">{notes ? `채권 ${cnt}건` : `기항 ${v.callsConfirmed}회`}</span>
+          </Link>
+        ); })}
+      </div>
+    </>
+  );
   return (
     <div className="page stack">
       <RoleHint kinds={['operator', 'attestor']} label="운영자(자리 0), 심사 담당" />
-      <Hero title={<>배 심사와 입항 확인</>} />
+      <Hero title={<><span className="web-only">배 심사와 입항 확인</span><span className="m-only">{mine.length ? `입항 확인 ${mine.length}척` : '배 심사'}</span></>} />
+      <BriefWrap more={`배 ${vessels.length}척 모두 보기`} brief={brief}>
       <div className="page-head">
         <div>
           <p className="lead">선박용품 채권은 배가 실제로 들어와야 생깁니다. 공개 입항 기록 한 건과 맞춰 보고 서명합니다. 입항은 두 자리 이상이 서명하고 그중 하나가 자리 0(운영자)이어야 확정됩니다. 운영자는 자리 0 키로 입항, 출항에만 서명하고, 관리자 키(매입 금융회사)는 검증 자리가 아닙니다.</p>
@@ -52,6 +85,30 @@ export function VesselDesk() {
           </Panel>
         </>
       )}
+      </BriefWrap>
+    </div>
+  );
+}
+
+/** 휴대폰 간단 화면의 입항 확인 카드: 배, 선석, 날짜와 단추 하나 */
+function BriefCall({ v, c, slot }: { v: VesselX; c: PortCallView; slot?: number }) {
+  const { api } = useSession();
+  const { busy, err, run } = useSend();
+  const signed = slot !== undefined && c.votes.includes(slot);
+  const pr = c.publicRecord;
+  return (
+    <div className="b-card ma-call">
+      <div className="ma-call-top">
+        <div><b>{v.name ?? v.label}</b><span>{pr ? (pr.berth ? berthShort(pr.berth) : pr.source) : '공개 입항 기록 없음'}</span></div>
+        <span className="num">{kDay(c.arrival)}</span>
+      </div>
+      {signed ? <div className="ma-done">확인 끝, 서명 {c.votes.length}/2</div> : (
+        <button type="button" className="btn route" disabled={busy || slot === undefined || !pr}
+          onClick={() => run(`입항 확인 서명(${v.name})`, () => api.attestPortCall(v.key, { arrival: c.arrival }))}>
+          {busy && <Spinner />}입항 확인
+        </button>
+      )}
+      {err && <p className="sub-err">{err.message}</p>}
     </div>
   );
 }

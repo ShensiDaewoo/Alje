@@ -1,0 +1,84 @@
+/* 휴대폰 화면 간소화: supplier 쪽 화면 전용 규칙. 공통 규격은 mint.css 에 있다. */
+@media (max-width: 860px) {
+  /* ── 내 채권(시안 Notes): 합계, 거르기 네 칸, 다섯 줄 ── */
+  .mn { display: flex; flex-direction: column; gap: 10px; }
+  .mn-sum { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; margin: 0 4px; font-size: 15px; line-height: 22px; color: var(--sub); }
+  .mn-sum .u { font-size: 12px; }
+  .mn-tabs { display: flex; gap: 8px; }
+  .mn-tabs button { flex: 0 1 auto; height: 44px; padding: 0 14px; border-radius: 22px; border: 1px solid #B5CDD2; background: #fff; color: var(--ink); font: 500 15px/22px var(--font); letter-spacing: -.2px; white-space: nowrap; }
+  .mn-tabs button .num { font-size: 13px; opacity: .78; margin-left: 1px; }
+  .mn-tabs button[aria-pressed="true"] { border-color: #F0B5C4; background: linear-gradient(180deg, #FCE7ED, #F8D3DD); color: var(--rose-deep); font-weight: 600; }
+  .mn-list { background: #fff; border: 1px solid rgba(40, 95, 110, .08); border-radius: 18px; padding: 4px 20px; display: flex; flex-direction: column; box-shadow: inset 0 1px 0 rgba(255, 255, 255, .95), 0 1px 1px rgba(30, 70, 85, .04), 0 9px 18px -10px rgba(40, 100, 115, .28); }
+  .mn-list .mn-row { display: flex; align-items: center; gap: 12px; margin: 0; padding: 13px 0; min-height: 0; border-bottom: 1px solid #CADCE0; color: var(--ink); text-decoration: none; font-size: 16px; }
+  .mn-list .mn-row:last-child { border-bottom: 0; }
+  .mn-ico { flex: none; width: 40px; height: 40px; border-radius: 12px; background: linear-gradient(180deg, #E7F3F4, #CFE4E7); box-shadow: inset 0 1px 0 #fff, 0 3px 6px -3px rgba(40, 100, 115, .45); display: flex; align-items: center; justify-content: center; color: #2C6C7B; }
+  .mn-l { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+  .mn-l b { font-size: 16px; line-height: 22px; font-weight: 600; letter-spacing: -.3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .mn-st { display: flex; gap: 8px; min-width: 0; white-space: nowrap; }
+  .mn-st .chip { background: none; padding: 0; border-radius: 0; font-size: 14px; line-height: 20px; font-weight: 500; color: #1C62B8; }
+  .mn-st .chip.advanced, .mn-st .chip.repaid { color: #0E7C4C; }
+  .mn-st .chip.overdue, .mn-st .chip.disputed, .mn-st .chip.defaulted { color: #C2352B; }
+  .mn-st .chip.cancelled { color: var(--sub); }
+  .mn-st .chip.warn { color: #B5651A; }
+  .mn-r { flex: none; display: flex; flex-direction: column; gap: 3px; align-items: flex-end; text-align: right; }
+  .mn-r b { font-size: 18px; line-height: 22px; font-weight: 700; letter-spacing: -.4px; }
+  .mn-r b .u { font-size: 12px; font-weight: 500; opacity: .78; letter-spacing: 0; }
+  .mn-r > span { font-size: 14px; line-height: 20px; color: var(--sub); min-height: 20px; }
+  /* ── 채권 상세(시안 Note): 배, 금액, 상태, 네 단계, 값 줄, 「채권 및 증빙 상세」 줄, 아래 단추 ── */
+  .ndm .sub-h1 { margin: 4px 4px 24px; display: flex; flex-direction: column; gap: 6px; font-size: 16px; line-height: 22px; font-weight: 400; letter-spacing: -.2px; }
+  .ndm .sub-h1::after { display: none; }
+  .ndm-ship { display: flex; align-items: center; gap: 8px; color: var(--sub); }
+  .ndm-amt { font-size: 40px; line-height: 46px; font-weight: 700; letter-spacing: -1px; color: var(--ink); }
+  .ndm-amt .u { font-size: 18px; font-weight: 500; opacity: .78; letter-spacing: 0; }
+  .ndm-st { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; font-size: 16px; line-height: 22px; font-weight: 700; color: #1C62B8; }
+  .ndm-st.paid { color: #0E7C4C; } .ndm-st.late { color: #C2352B; } .ndm-st.off { color: var(--sub); }
+  .ndm-steps { background: #fff; border: 1px solid rgba(40, 95, 110, .08); border-radius: 18px; padding: 20px; display: flex; flex-direction: column; gap: 10px; box-shadow: inset 0 1px 0 rgba(255, 255, 255, .95), 0 1px 1px rgba(30, 70, 85, .04), 0 9px 18px -10px rgba(40, 100, 115, .28); }
+  .ndm-bars, .ndm-names { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+  .ndm-bars i { display: block; height: 6px; border-radius: 3px; background: #C3D8DC; }
+  .ndm-bars i.on { background: #3C8D9B; }
+  .ndm-names span { font-size: 14px; line-height: 20px; color: var(--sub); }
+  .ndm-names span.on { font-weight: 700; color: var(--ink); }
+  .ndm-names span.cur { font-weight: 700; color: #1C62B8; }
+  .ndm-steps.paid .ndm-names span.cur { color: #0E7C4C; }
+  .ndm-steps.late .ndm-names span.cur { color: #C2352B; }
+  .ndm-steps.off .ndm-names span.cur { color: var(--sub); }
+  .ndm .nd-brief { display: flex; flex-direction: column; gap: 12px; }
+  .ndm .nd-brief .briefrow { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 56px; margin: 0; padding: 8px 14px 8px 20px; background: #fff; border: 1px solid rgba(40, 95, 110, .08); border-radius: 18px; box-shadow: inset 0 1px 0 rgba(255, 255, 255, .95), 0 1px 1px rgba(30, 70, 85, .04), 0 9px 18px -10px rgba(40, 100, 115, .28); color: var(--ink); font: inherit; text-align: left; }
+  .ndm .nd-brief .briefrow .grow { flex: 1 1 auto; min-width: 0; }
+  .ndm .nd-brief .briefrow b { font-size: 16px; line-height: 22px; font-weight: 600; }
+  .ndm-open { flex: none; font-size: 16px; line-height: 22px; font-weight: 500; color: #1C62B8; }
+  .ndm .nd-brief .briefrow .chev { flex: none; width: 12px; height: 12px; color: #8AA3AB; }
+  .ndm .s-v { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .ndm-act { padding: 0; background: none; border: 0; box-shadow: none; }
+  .ndm-act .actbar { display: flex; flex-direction: column; gap: 0; }
+  .ndm-act .actbar .act { width: 100%; }
+  .ndm-less { display: flex; margin-top: 16px; }
+  /* ── 실적표, 외상 장부, 장부 대조(시안 Report, Ledger): 큰 숫자 카드, 막대, 줄 ── */
+  .ms-card { display: flex; flex-direction: column; gap: 4px; background: #fff; border: 1px solid rgba(40, 95, 110, .08); border-radius: 18px; padding: 20px 24px; box-shadow: inset 0 1px 0 rgba(255, 255, 255, .95), 0 1px 1px rgba(30, 70, 85, .04), 0 9px 18px -10px rgba(40, 100, 115, .28); }
+  .ms-k { font-size: 15px; line-height: 22px; color: var(--sub); }
+  .ms-v { font-size: 38px; line-height: 44px; font-weight: 700; letter-spacing: -1px; color: var(--ink); }
+  .ms-v .u { font-size: 17px; font-weight: 500; opacity: .78; letter-spacing: 0; margin: 0 .12em; }
+  .ms-s { font-size: 16px; line-height: 22px; font-weight: 600; letter-spacing: -.3px; }
+  .ms-s .u { font-size: 12px; font-weight: 500; opacity: .78; margin-left: .18em; }
+  .ms-bar { display: flex; gap: 2px; height: 10px; border-radius: 5px; overflow: hidden; margin-top: 10px; }
+  .ms-bar i { display: block; flex: 1 1 0; min-width: 4px; background: #3C8D9B; }
+  .ms-bar i.wk { background: #9CC5CC; }
+  .ms-bar i.past { background: #EA8CA4; }
+  .ms-legend { display: flex; justify-content: space-between; gap: 8px; margin-top: 10px; font-size: 14px; line-height: 20px; white-space: nowrap; }
+  .ms-legend .past { color: #C2352B; font-weight: 700; }
+  .mn-ico.co { background: linear-gradient(180deg, #FBEEDD, #F4DDBF); box-shadow: inset 0 1px 0 #fff, 0 3px 6px -3px rgba(150, 95, 30, .45); color: #B5651A; }
+  .mn-sub { font-size: 14px; line-height: 20px; color: var(--sub); }
+  .mn-sub.past { color: #C2352B; font-weight: 500; }
+  /* ── 지갑(시안 Wallet) ── */
+  .ms-v.mw-key { font-size: 26px; line-height: 34px; letter-spacing: -.6px; }
+  .ms-s.ok { color: #0E7C4C; font-size: 15px; font-weight: 700; }
+  .ms-s.warn { color: #B5651A; font-size: 15px; font-weight: 700; }
+  /* ── 선장 인수 확인(시안 Receipt) ── */
+  .rcp .sub-h1 { margin: 0 0 24px; font-size: 30px; line-height: 39px; }
+  .rcp .sub-h1::after { display: none; }
+  .rcp-who { display: block; margin-bottom: 8px; font-size: 16px; line-height: 22px; font-weight: 400; letter-spacing: -.2px; color: var(--sub); }
+  .rcp-pad { height: 168px; box-sizing: border-box; border-radius: 20px; background: #fff; border: 2px dashed #B5CDD2; display: flex; flex-direction: column; gap: 6px; align-items: center; justify-content: center; font-size: 17px; line-height: 24px; color: var(--sub); }
+  .rcp-pad.done { border: 2px solid #0E7C4C; }
+  .rcp-pad.done b { font-size: 20px; line-height: 28px; font-weight: 700; color: #0E7C4C; }
+  .rcp-pad.done span { font-size: 14px; line-height: 20px; }
+}

@@ -5,7 +5,8 @@ const fs = require('fs'); const path = require('path'); const { execFileSync } =
 const D = __dirname; const mode = process.argv[2] || 'sheet'; const FPS = Number(process.argv[3] || 30);
 const meta = JSON.parse(fs.readFileSync(D + '/caps/meta.json', 'utf8'));
 const imgs = {}; if (fs.existsSync(D + '/img')) for (const f of fs.readdirSync(D + '/img')) { const m = f.match(/^(\d\d)\.(jpg|jpeg|png|webp)$/i); if (m) imgs[m[1]] = 'img/' + f; }
-fs.writeFileSync(D + '/data.js', `window.META=${JSON.stringify(meta)};window.IMGS=${JSON.stringify(imgs)};`);
+const cred = fs.existsSync(D + '/img/credits.json') ? JSON.parse(fs.readFileSync(D + '/img/credits.json', 'utf8')) : {};
+fs.writeFileSync(D + '/data.js', `window.META=${JSON.stringify(meta)};window.IMGS=${JSON.stringify(imgs)};window.CRED=${JSON.stringify(cred)};`);
 const open = async (b) => { const p = await b.newPage({ viewport: { width: 1920, height: 1080 }, deviceScaleFactor: 1 }); p.on('pageerror', (e) => console.log('PAGEERROR', e.message));
   await p.goto('file://' + D + '/film.html'); await p.evaluate(() => window.ready); return p; };
 (async () => {
@@ -19,14 +20,16 @@ const open = async (b) => { const p = await b.newPage({ viewport: { width: 1920,
   } else {
     // node render.cjs part 30 98.4,106.6 163,171   이미 찍은 프레임 가운데 그 구간만 다시 찍는다
     const out = D + '/frames/'; const part = mode === 'part'; if (!part) { fs.rmSync(out, { recursive: true, force: true }); fs.mkdirSync(out); }
-    const N = 4; const p0 = await open(b); const dur = await p0.evaluate(() => DUR); const total = Math.round(dur * FPS); await p0.close();
+    const N = 4; const p0 = await open(b); const dur = await p0.evaluate(() => DUR);
+    fs.writeFileSync(D + '/cues.json', JSON.stringify(await p0.evaluate(() => ({ dur: DUR, cues: CUES, marks: MARKS })))); const total = Math.round(dur * FPS); await p0.close();
     const spans = process.argv.slice(4).map((s) => s.split(',').map(Number)); const want = (i) => !part || spans.some(([a, z]) => i / FPS >= a - 0.05 && i / FPS <= z + 0.05);
     const t0 = Date.now();
     await Promise.all(Array.from({ length: N }, async (_, w) => { const p = await open(b);
       for (let i = w; i < total; i += N) { if (!want(i)) continue; await p.evaluate((x) => seek(x), i / FPS); await p.screenshot({ path: out + String(i).padStart(5, '0') + '.jpg', type: 'jpeg', quality: 92 });
         if (w === 0 && i % 600 === 0) console.log(i, '/', total, ((Date.now() - t0) / 1000).toFixed(0) + 's'); } }));
     console.log('프레임', total);
-    execFileSync('ffmpeg', ['-v', 'error', '-y', '-framerate', String(FPS), '-i', out + '%05d.jpg', '-c:v', 'libx264', '-preset', 'medium', '-crf', '18', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', D + '/alje-demo.mp4'], { stdio: 'inherit' });
+    execFileSync('python3', [D + '/sound.py'], { stdio: 'inherit' });
+    execFileSync('ffmpeg', ['-v', 'error', '-y', '-framerate', String(FPS), '-i', out + '%05d.jpg', '-i', D + '/sound.wav', '-c:v', 'libx264', '-preset', 'medium', '-crf', '18', '-pix_fmt', 'yuv420p', '-af', 'loudnorm=I=-15:TP=-1.5:LRA=11', '-ar', '48000', '-c:a', 'aac', '-b:a', '192k', '-shortest', '-movflags', '+faststart', D + '/alje-demo.mp4'], { stdio: 'inherit' });
     console.log('묶음', D + '/alje-demo.mp4');
   }
   await b.close();

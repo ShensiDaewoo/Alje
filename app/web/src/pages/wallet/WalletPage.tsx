@@ -9,6 +9,8 @@ import { useSession } from '../../lib/session';
 import { deleteStandIn, exportStandIn } from '../../lib/standInWallet';
 import { KIND_LABEL, KIND_TAG, connect, disconnect, kindOf, setSignMode, useWalletState } from '../../lib/walletBridge';
 import type { ApiError } from '../../api/types';
+import { BEmpty, BriefWrap, SRows } from '../../components/Brief';
+import { useIsMobile } from '../../lib/useIsMobile';
 
 type Info = {
   feePayer: string; rpc: string; cluster: string; programId: string; airdrop: boolean;
@@ -31,6 +33,7 @@ export function WalletPage() {
   const [regKey, setRegKey] = useState('');
   const [regRole, setRegRole] = useState('supplierA');
   const isAdmin = role?.kind === 'admin' || roleId === 'admin';
+  const mobile = useIsMobile();
 
   useEffect(() => {
     let alive = true;
@@ -75,6 +78,18 @@ export function WalletPage() {
     URL.revokeObjectURL(a.href);
   };
 
+  if (mode === 'mock' && mobile) {
+    return (
+      <div className="page">
+        <Hero title="지갑" />
+        <div className="bw-brief">
+          <BEmpty><b>지갑 서명은 서버에 이어야 씁니다</b></BEmpty>
+          <Link href="/" className="btn route wide b-cta">업무 화면으로 돌아가기</Link>
+          <p className="b-note">지금은 오프라인 모의 모드</p>
+        </div>
+      </div>
+    );
+  }
   if (mode === 'mock') {
     return (
       <div className="page">
@@ -89,8 +104,34 @@ export function WalletPage() {
     );
   }
 
+  // 휴대폰 기본 화면(시안 Wallet): 서명 열쇠, 값 네 줄, 주소 복사
+  const copy = async () => {
+    if (!w.account) return;
+    try { await navigator.clipboard.writeText(w.account.address); toast({ kind: 'ok', title: '주소를 복사했습니다' }); }
+    catch { toast({ kind: 'info', title: '지갑 주소', body: w.account.address }); }
+  };
+  const brief = !mobile ? null : (
+    <>
+      <section className="ms-card">
+        <span className="ms-k">{role?.label ?? roleId}의 서명 열쇠</span>
+        <b className="ms-v mw-key" data-testid="wallet-brief-key">{w.account ? short(w.account.address, 4, 4) : '시연 키'}</b>
+        <span className={`ms-s ${w.mode === 'wallet' && !w.account ? 'warn' : 'ok'}`}>{w.mode === 'wallet' ? (w.account ? '지갑으로 서명' : '지갑을 잇지 않음') : '서버가 시연 키로 서명'}</span>
+      </section>
+      <SRows rows={[
+        { k: '서명 방식', v: w.mode === 'wallet' ? '지갑' : '시연 키' },
+        { k: '지갑', v: w.account && w.wallet ? `${w.wallet.name}${w.kind ? `, ${KIND_TAG[w.kind]}` : ''}` : `보이는 지갑 ${w.wallets.length}개` },
+        { k: '회원', v: !w.account ? '-' : me ? (me.onChain && me.active ? '등록됨' : '체인에 없음') : '등록 기록 없음', tone: !w.account ? undefined : me?.onChain && me.active ? 'ok' : 'warn' },
+        { k: '망', v: info ? (info.cluster === 'solana:localnet' ? '로컬 검증기' : info.cluster) : '-' },
+      ]} />
+      <ErrorBox error={err} title="지갑" />
+      {w.account && <button type="button" className="btn route wide b-cta" onClick={copy}>주소 복사</button>}
+    </>
+  );
+
   return (
     <div className="page" data-testid="wallet-page">
+      {mobile && <Hero title="지갑" />}
+      <BriefWrap more={w.account ? '자세히 보기' : '지갑 잇기'} brief={brief}>
       <div className="page-head">
         <h1>지갑 서명 <Tag kind="demo" /></h1>
         <p className="sub">
@@ -190,6 +231,7 @@ export function WalletPage() {
           <p className="small sub" style={{ marginTop: 6 }}>서버를 <code>HJ_RPC</code>로 다른 검증기(예: 개발망)에 붙이면 이 화면도 그 클러스터를 씁니다. 이 앱은 개발망으로 거래를 보내 본 적이 없습니다.</p>
         </Panel>
       )}
+      </BriefWrap>
     </div>
   );
 }

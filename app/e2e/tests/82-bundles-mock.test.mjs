@@ -10,7 +10,7 @@ after(() => E.closeBrowser());
 
 async function hash(page, h) {
   await page.evaluate((x) => { location.hash = x; }, h);
-  await page.locator('main .page').first().waitFor();
+  await page.locator(E.SCREEN).first().waitFor();
   await page.waitForFunction(() => !document.querySelector('main [aria-busy="true"]'), null, { timeout: 20_000 });
 }
 async function download(page, testid, scope = page) {
@@ -28,6 +28,7 @@ test('82. 모의: 외상 장부 · 양도 통지서 · 입금 미배분', async 
     ({ page } = await E.open('supplierA', { viewport: { width: 390, height: 844 }, mobile: true }));
     await T.step('모의로 열기 → 외상 장부', async () => {
       await page.goto(`${E.BASE}/?mock=1#/s/receivables`);
+      await E.openFull(page); // 휴대폰에서는 요약 화면이 먼저 나온다. 「모두 보기 N건」으로 전체 화면을 연다
       await page.locator('[data-testid="receivables-list"] li').first().waitFor();
       assert.match(await page.locator('[data-testid="receivables-note"]').innerText(), /업체 자신의 장부입니다\. 점수에 들어가지 않습니다\. 줄이는 시간은 재지 않았습니다\./);
       assert.match(await page.locator('.panel', { has: page.locator('[data-testid="receivables-list"]') }).innerText(), /모의/);
@@ -50,6 +51,7 @@ test('82. 모의: 외상 장부 · 양도 통지서 · 입금 미배분', async 
     await T.step('모의: 매입 금융회사 → 양도 통지서', async () => {
       await E.switchRole(page, 'admin');
       await hash(page, '/o/notices');
+      await E.openFull(page); // 휴대폰 요약 화면 → 전체 화면
       const card = page.locator('[data-testid="notice-list"] li').first();
       await card.waitFor();
       assert.match(await card.innerText(), /확정일자: 빈칸/);
@@ -62,6 +64,8 @@ test('82. 모의: 외상 장부 · 양도 통지서 · 입금 미배분', async 
     const item = () => page.locator(`[data-unalloc="${id}"]`);
     await T.step('모의: 입금 $100 을 미배분으로 묶고 두 송장에 나누기', async () => {
       await hash(page, '/o/unallocated');
+      // 휴대폰에서는 「주인 못 찾은 입금」 간단 화면이 먼저 나온다. 묶기와 나누기 칸은 「자세히 보기」 뒤에 있다
+      await page.getByRole('button', { name: '자세히 보기', exact: true }).click();
       await page.fill('#ua-remitter', '관리회사 M(합성)');
       await page.fill('#ua-amount', '100');
       await page.fill('#ua-ref', 'MOCK-UA-1');

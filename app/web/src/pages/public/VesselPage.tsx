@@ -10,6 +10,25 @@ import { MasterNamesPanel, ScoreHistoryPanel, VesselRecordsPanel } from '../../c
 import { ErrorBox, Fig, Ledger, Loading, Panel, Spinner, Tag } from '../../components/ui';
 import { chainTime, realAgo, short, usd } from '../../lib/format';
 import { useChainNow, useData, useSession } from '../../lib/session';
+import { useIsMobile } from '../../lib/useIsMobile';
+import { SubScreen, Usd } from '../../components/Brief';
+import { Icon } from '../../components/icons';
+import { STATUS_LABEL } from '@shared/types';
+import type { NoteX } from '../../api/types';
+
+/** 체인 시각을 「12월 5일」 꼴로(휴대폰 간단 화면) */
+export const kDay = (ts: number | null | undefined) => { if (!ts) return '-'; const d = new Date(ts * 1000); return `${d.getMonth() + 1}월 ${d.getDate()}일`; };
+/** 채권 상태 한마디와 색(휴대폰 간단 화면의 줄 아래 글) */
+export function noteTone(n: NoteX, now?: number): { text: string; tone: 'ok' | 'warn' | 'bad' | 'run' | '' } {
+  if (n.status === 'registered') {
+    if (n.review?.hold.held) return { text: n.review.hold.code === 'SupplementOpen' ? '보완 대기' : '매입 보류', tone: 'warn' };
+    if (now && n.dueTs < now) return { text: '만기 지남', tone: 'warn' };
+    return { text: n.docVotes.length >= 2 ? '서명 끝' : '심사 중', tone: 'run' };
+  }
+  if (n.status === 'advanced') return now && n.dueTs < now ? { text: '만기 지남', tone: 'warn' } : { text: STATUS_LABEL.advanced, tone: 'ok' };
+  if (n.status === 'overdue' || n.status === 'disputed' || n.status === 'defaulted') return { text: STATUS_LABEL[n.status], tone: 'bad' };
+  return { text: STATUS_LABEL[n.status], tone: '' };
+}
 
 const FLAG_TIER = ['확인 안 됨(5%p 삭감)', '우선특권 인정 선적국', '그 밖 선적국(5%p 삭감)'];
 
@@ -20,11 +39,60 @@ export function VesselPage({ vkey }: { vkey: string }) {
   const v = v0 as VesselS3 | undefined;
   const { data: notes } = useData((a) => a.notes({ vessel: vkey }), [vkey]);
   const { data: alerts } = useData((a) => extraOf(a, roleId).arrivalAlerts(vkey), [vkey, roleId]);
+  const mobile = useIsMobile();
+  const [full, setFull] = useState(false);
+  const [all, setAll] = useState(false);
   if (error && !v) return <div className="page"><div className="crumb"><Link href="/p">공개 조회</Link></div><ErrorBox error={error} /></div>;
   if (!v) return <div className="page"><Loading what="배" /></div>;
   const calls = (v.calls ?? []) as PortCallX[];
+  if (mobile && !full) {
+    const list = notes ?? [];
+    const lastCall = Math.max(0, ...calls.filter((c) => c.confirmed).map((c) => c.arrival));
+    // 허가서 금액합계: 이 배 앞 허가서마다 한 번씩 센다. 금액합계를 못 읽은 허가서가 있으면 체인의 액면 값을 보인다
+    const permits = new Map<string, number | undefined>();
+    for (const n of list) if (!permits.has(n.permitKey)) permits.set(n.permitKey, n.offchain?.permitFields?.totalFace?.usd);
+    const totals = [...permits.values()];
+    const known = totals.length > 0 && totals.every((t) => typeof t === 'number');
+    const permitSum = known ? totals.reduce<number>((a, t) => a + (t ?? 0), 0) : 0;
+    const faceSum = list.filter((n) => n.status !== 'cancelled').reduce((a, n) => a + n.face.usd, 0);
+    const over = faceSum > permitSum + 0.005;
+    const shown = all ? list : list.slice(0, 3);
+    return (
+      <SubScreen back="/p" testid="vessel-m" title={v.name ?? v.label}
+        foot={<><button type="button" className="btn secondary" onClick={() => { setFull(true); window.scrollTo(0, 0); }}>자세히 보기</button><p className="b-note">업체 이름과 사진은 공개되지 않음, 화면 속 값은 합성 자료</p></>}>
+        <div className={`ma-state ${v.sanctionListed ? 'bad' : lastCall ? 'ok' : 'warn'}`}>{v.sanctionListed ? '제재 명단에 있음' : lastCall ? `${kDay(lastCall)} 입항 확인됨` : '입항 확인 전'}</div>
+        <div className={`ma-tint ${known && over ? 'bad' : 'ok'}`}>
+          {known ? (
+            <>
+              <div className="ma-kv"><span>허가서 금액합계</span><b className="num"><Usd v={permitSum} /></b></div>
+              <div className="ma-kv"><span>등록된 송장 합계</span><b className="num"><Usd v={faceSum} /></b></div>
+              <div className="ma-verdict">{over ? '합계를 넘음' : '합계를 넘지 않음'}</div>
+            </>
+          ) : (
+            <>
+              <div className="ma-kv"><span>나가 있는 액면</span><b className="num"><Usd v={v.outstanding.usd} /></b></div>
+              <div className="ma-kv"><span>지금까지 액면</span><b className="num"><Usd v={v.lifetimeFace.usd} /></b></div>
+            </>
+          )}
+        </div>
+        <h2 className="ma-h2">이 배의 채권 {list.length}건</h2>
+        {list.length === 0 ? <div className="ma-list"><div className="ma-row"><span className="ma-s">{notes ? '채권이 없습니다' : '읽는 중'}</span></div></div> : (
+          <div className={`ma-list${all ? ' scroll' : ''}`}>
+            {shown.map((n) => { const t = noteTone(n, now); return (
+              <Link key={n.fp} href={`/notes/${n.fp}`} className="ma-row">
+                <span className="ma-l"><span className="ma-ico doc"><Icon name="sheet" size={20} /></span><span className="ma-t">{n.debtor.label ? `${n.debtor.label} 앞` : '발주 회사 칸 비움'}</span><span className={`ma-s ${t.tone}`}>{t.text}</span></span>
+                <b className="ma-v num"><Usd v={n.face.usd} /></b>
+              </Link>
+            ); })}
+            {!all && list.length > 3 && <button type="button" className="ma-row ma-all" onClick={() => setAll(true)}>모두 보기<span className="num">{list.length}건</span></button>}
+          </div>
+        )}
+      </SubScreen>
+    );
+  }
   return (
     <div className="page stack">
+      {mobile && <button type="button" className="btn secondary wide ma-less" onClick={() => { setFull(false); window.scrollTo(0, 0); }}>간단히 보기</button>}
       <RealRecordCard />
       <Hero title={<>{v.name ?? v.label} <Tag kind="synthetic" /></>} />
       <div className="page-head">

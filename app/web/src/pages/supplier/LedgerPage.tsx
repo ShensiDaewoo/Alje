@@ -14,6 +14,8 @@ import { ApiFailure, type ApiError } from '../../api/types';
 import { downloadText, toCsv } from '../../lib/csv';
 import { useSession } from '../../lib/session';
 import { FORM7_TITLE } from './Form7Preview';
+import { BEmpty, BriefWrap, SRows } from '../../components/Brief';
+import { useIsMobile } from '../../lib/useIsMobile';
 import './supplier.css';
 
 const STATE_CHIP: Record<LedgerState, string> = { paid: 'ok', paidLate: 'paidLate', partial: 'warn', unpaid: 'info', overdue: 'bad' };
@@ -21,6 +23,38 @@ const STATES: LedgerState[] = ['paid', 'paidLate', 'partial', 'unpaid', 'overdue
 const KIND_LABEL: Record<string, string> = { 자동: '도구가 맞춤', 사람: '사람이 볼 것', 대기: '만기 전' };
 const toErr = (e: unknown): ApiError => (e instanceof ApiFailure ? e.error : { code: 'ClientError', message: String(e) });
 const kstToday = () => new Date(Date.now() + 9 * 3600_000).toISOString().slice(0, 10);
+const STATE_TONE: Record<LedgerState, 'ok' | 'warn' | 'bad' | undefined> = { paid: 'ok', paidLate: 'warn', partial: 'warn', unpaid: undefined, overdue: 'bad' };
+
+/** 휴대폰의 장부 대조(시안 Ledger): 맞춰 본 송장 수, 상태별 막대, 상태 다섯 줄, 아래 단추 하나 */
+function LedgerBrief({ res, busy, onRun, onDl }: { res: LedgerResult | null; busy: boolean; onRun: () => void; onDl: () => void }) {
+  if (!res) {
+    return (
+      <>
+        <BEmpty><b>아직 맞춰 보지 않았습니다</b></BEmpty>
+        <button type="button" className="btn route wide b-cta" onClick={onRun} disabled={busy}>{busy && <Spinner />}앱 채권으로 맞춰 보기</button>
+      </>
+    );
+  }
+  const c = res.counts;
+  const done = c.paid + c.paidLate;
+  const wait = c.partial + c.unpaid;
+  return (
+    <>
+      <section className="ms-card">
+        <span className="ms-k">맞춰 본 송장, 기준일 {res.asof}</span>
+        <b className="ms-v num">{res.summary.invoices}<span className="u">건</span></b>
+        <div className="ms-bar" aria-hidden="true">
+          {done > 0 && <i style={{ flexGrow: done }} />}
+          {wait > 0 && <i className="wk" style={{ flexGrow: wait }} />}
+          {c.overdue > 0 && <i className="past" style={{ flexGrow: c.overdue }} />}
+        </div>
+        <div className="ms-legend num"><span>입금 {done}건</span><span>대기 {wait}건</span><span className={c.overdue > 0 ? 'past' : ''}>지남 {c.overdue}건</span></div>
+      </section>
+      <SRows rows={STATES.map((s) => ({ k: LEDGER_STATE_LABEL[s], v: <span className="num">{c[s]}건</span>, strong: true, tone: c[s] > 0 ? STATE_TONE[s] : undefined }))} />
+      <button type="button" className="btn route wide b-cta" onClick={onDl}>CSV 내려받기</button>
+    </>
+  );
+}
 
 type Box = 'permits' | 'invoices' | 'bank' | 'aliases';
 const BOXES: { k: Box; label: string; help: string }[] = [
@@ -38,6 +72,7 @@ export function SupplierLedger() {
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<ApiError | null>(null);
   const [f7msg, setF7msg] = useState<string | null>(null);
+  const mobile = useIsMobile();
   if (role && role.kind !== 'supplier') return <div className="page"><RoleHint kinds={['supplier']} label="업체" /></div>;
 
   const run = async (what: string, fn: () => Promise<void>) => {
@@ -51,6 +86,13 @@ export function SupplierLedger() {
     setLabel(t.label); setRes(null); setF7msg(null);
   });
   const reconcile = () => run('rec', async () => { setRes(await g.reconcileLedger(inp)); });
+  // 휴대폰의 한 번 누르기: 앱에 올린 채권으로 칸을 채우고 바로 맞춰 본다
+  const runApp = () => run('quick', async () => {
+    const t = await g.ledgerFromApp();
+    const next = { permits: t.permits, invoices: t.invoices, bank: t.bank, aliases: t.aliases, asof: t.asof, bankCharge: t.bankCharge };
+    setInp(next); setLabel(t.label); setF7msg(null);
+    setRes(await g.reconcileLedger(next));
+  });
   const form7 = () => run('f7', async () => {
     const out = await g.ledgerForm7(inp);
     downloadText(out.filename, out.csv);
@@ -75,6 +117,8 @@ export function SupplierLedger() {
   return (
     <div className="page stack">
       <Hero title={<>내 장부 맞춰 보기</>} />
+      <BriefWrap brief={mobile ? <><ErrorBox error={error} /><LedgerBrief res={res} busy={!!busy} onRun={runApp} onDl={() => dl('ledger-csv')} /></> : null}>
+      <div className="stack">
       <div className="page-head">
         <div>
           <p className="lead">매출 장부와 은행 입금 내역을 나란히 놓고 송장마다 입금됐는지, 기다리는지, 만기가 지났는지 봅니다. <Tag kind="offchain" /></p>
@@ -137,6 +181,8 @@ export function SupplierLedger() {
         }
         return out;
       }} />
+      </div>
+      </BriefWrap>
     </div>
   );
 }

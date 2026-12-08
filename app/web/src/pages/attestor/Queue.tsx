@@ -1,5 +1,7 @@
 import { Link } from 'wouter';
 import { Hero } from '../../components/Hero';
+import { BEmpty, BriefWrap, BTitle, Usd } from '../../components/Brief';
+import { VName } from '../../components/NoteList';
 import type { NoteX } from '../../api/types';
 import { RoleHint } from '../../components/Shell';
 import { Empty, ErrorBox, Fig, Ledger, Loading, Panel, StatusChip } from '../../components/ui';
@@ -24,7 +26,19 @@ export function AttestorQueue() {
   return (
     <div className="page stack">
       <RoleHint kinds={['attestor']} label="심사 담당" />
-      <Hero title={<>서명 대기열</>} />
+      <Hero title={<><span className="web-only">서명 대기열</span><span className="m-only">서명 대기 {mineTodo.length}건</span></>} />
+      <BriefWrap more="전체 대기열 보기" brief={!notes ? null : (
+        <>
+          {mineTodo.length === 0 ? <BEmpty><b>대조할 채권이 없습니다</b></BEmpty> : [...mineTodo].sort((a, b) => Number(!!b.receiptAttached) - Number(!!a.receiptAttached)).slice(0, 3).map((n) => (
+            <div key={n.fp} className="b-card b-qcard">
+              <div className="b-line"><b><VName label={n.vessel.label} /> 송장 {n.line}</b><b className="num"><Usd v={n.face.usd} /></b></div>
+              <div className="b-line"><span className="b-sub">{n.supplier.label}</span><span className={`chip ${n.receiptAttached ? 'ok' : 'warn'}`}>{n.receiptAttached ? '인수증 있음' : '인수증 없음'}</span></div>
+              <div className="b-acts"><Link href={`/notes/${n.fp}`} className="btn secondary">채권 보기</Link><Link href={`/a/review/${n.fp}`} className="btn route">대조하기</Link></div>
+            </div>
+          ))}
+          {mineTodo.length > 3 && <BTitle meta={`${mineTodo.length - 3}건 더 있음`}>그 밖의 대기</BTitle>}
+        </>
+      )}>
       <div className="page-head">
         <div>
           <p className="lead">업체가 낸 가린 허가서와 인수증을 원본 값과 맞춰 보고 서명합니다. 두 사람(자리 1, 2)이 서명해야 정족수가 찹니다. 서명은 "사본 대조"이지 세관, 선장의 확인이 아닙니다.</p>
@@ -58,6 +72,7 @@ export function AttestorQueue() {
           )}
         </>
       )}
+      </BriefWrap>
     </div>
   );
 }

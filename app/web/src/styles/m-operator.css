@@ -1,0 +1,62 @@
+/* 휴대폰 화면 간소화: operator 쪽 화면 전용 규칙. 공통 규격은 mint.css 에 있다. */
+@media (max-width: 860px) {
+  /* 간단 화면 뒤의 전체 화면: 구역 사이 간격 */
+  .bw-full > .o-full > * + * { margin-top: 12px; }
+
+  /* 줄 목록: 그림 40, 제목 16/22, 작은 글 13/18, 오른쪽 값 17/22 */
+  .o-rows { padding: 2px 18px; }
+  .o-item + .o-item { border-top: 1px solid var(--line); }
+  .o-row { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 64px; box-sizing: border-box; padding: 10px 0; margin: 0; border: 0; background: none; color: var(--ink); text-align: left; text-decoration: none; font-family: inherit; letter-spacing: inherit; }
+  .o-row .o-grow { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+  .o-row .o-grow b { font-size: 16px; line-height: 22px; font-weight: 600; letter-spacing: -.3px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .o-sub { font-size: 13px; line-height: 18px; font-weight: 500; color: var(--sub); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .o-val { flex: 0 0 auto; font-size: 17px; line-height: 22px; font-weight: 700; letter-spacing: -.3px; text-align: right; white-space: nowrap; }
+  .o-val.st { font-size: 15px; }
+  .o-sub.ok, .o-val.ok { color: var(--ok); }
+  .o-sub.warn, .o-val.warn { color: var(--warn); }
+  .o-sub.bad, .o-val.bad { color: var(--bad); }
+  .o-sub.info, .o-val.info { color: var(--info); }
+  .o-val.sub { color: var(--sub); }
+  .o-row .chev { flex: 0 0 auto; width: 12px; height: 12px; color: #8AA3AB; }
+  .o-ico { flex: 0 0 auto; width: 40px; height: 40px; border-radius: 12px; display: flex; align-items: center; justify-content: center; color: var(--blue); background: var(--glass-teal); box-shadow: inset 0 1px 0 #fff, 0 3px 6px -3px rgba(40, 100, 115, .45); }
+  .o-ico.ok { color: var(--ok); background: linear-gradient(180deg, #E0F3EA, #C9E8D9); box-shadow: inset 0 1px 0 #fff, 0 3px 6px -3px rgba(20, 110, 70, .45); }
+  .o-ico.warn { color: var(--warn); background: linear-gradient(180deg, #FBF0E2, #F3DDC2); box-shadow: inset 0 1px 0 #fff, 0 3px 6px -3px rgba(150, 90, 20, .4); }
+  .o-ico.bad { color: var(--bad); background: linear-gradient(180deg, #FCECEA, #F6D5D1); box-shadow: inset 0 1px 0 #fff, 0 3px 6px -3px rgba(160, 50, 40, .4); }
+  .o-ico.info { color: var(--info); background: linear-gradient(180deg, #E8F0FB, #D2E2F6); box-shadow: inset 0 1px 0 #fff, 0 3px 6px -3px rgba(30, 90, 170, .4); }
+  /* 동그라미 숫자(경보의 건수) */
+  .o-num { flex: 0 0 auto; width: 44px; height: 44px; border-radius: 22px; display: flex; align-items: center; justify-content: center; font-size: 18px; line-height: 1; font-weight: 700; color: var(--info); background: var(--info-bg); }
+  .o-num.bad { color: var(--bad); background: var(--bad-bg); }
+  .o-num.warn { color: var(--warn); background: var(--warn-bg); }
+  /* 줄을 눌러 여는 값 */
+  .o-detail { margin: 0 0 10px; padding: 2px 14px; border-radius: 12px; background: var(--surface-2); }
+  .o-detail > div { display: flex; justify-content: space-between; gap: 12px; min-height: 34px; align-items: center; font-size: 14px; line-height: 20px; }
+  .o-detail > div + div { border-top: 1px solid var(--line-2); }
+  .o-detail dt { color: var(--sub); flex: none; }
+  .o-detail dd { margin: 0; font-weight: 600; text-align: right; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  /* 고르는 카드 줄(하위 화면) */
+  .o-cards { display: flex; flex-direction: column; gap: 8px; }
+  .o-cards .o-item + .o-item { border-top: 0; }
+  .o-cards .o-row.b-card { min-height: 72px; padding: 10px 18px; border: 2px solid transparent; background: #fff; }
+  .o-cards .o-row[aria-pressed="true"] { border-color: var(--teal); }
+  /* 큰 숫자 카드 */
+  .o-hero { display: flex; flex-direction: column; gap: 2px; padding: 18px 22px; background: #fff; border: 1px solid var(--card-line); border-radius: 18px; box-shadow: var(--shadow); }
+  .o-hero-k { font-size: 15px; line-height: 22px; color: var(--sub); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .o-hero-v { font-size: 38px; line-height: 46px; font-weight: 700; letter-spacing: -1px; }
+  .o-hero-v .u { font-size: 16px; }
+  .o-q { margin: 8px 4px 0; font-size: 18px; line-height: 26px; font-weight: 700; letter-spacing: -.3px; }
+  /* 간단 화면의 단추 묶음: 보조 위, 주 단추 아래 */
+  .o-acts { display: flex; flex-direction: column; gap: 10px; margin-top: 6px; }
+  .o-acts .btn { width: 100%; min-height: 50px; display: flex; align-items: center; justify-content: center; gap: 6px; text-decoration: none; }
+  .o-acts .btn.route { min-height: 52px; font-size: 18px; font-weight: 700; }
+  .o-acts .btn.secondary { font-size: 15px; font-weight: 600; }
+  .o-acts .btn.stop { min-height: 52px; font-size: 18px; font-weight: 700; background: #fff; color: var(--bad); border: 2px solid var(--bad); box-shadow: none; text-shadow: none; }
+  .o-acts .btn.stop::before { display: none; }
+  .o-err { margin: 0; font-size: 13px; line-height: 18px; color: var(--bad); text-align: center; }
+  /* 구역 안에 넣는 줄 목록: 카드 겹침을 없앤다 */
+  .o-flat .b-card { background: none; border: 0; box-shadow: none; padding: 0; border-radius: 0; }
+  /* 상태 카드(설정의 멈춤) */
+  .o-state { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 64px; padding: 10px 20px; }
+  .o-state b { display: block; font-size: 16px; line-height: 22px; font-weight: 700; }
+  .o-state .o-dot { flex: none; width: 16px; height: 16px; border-radius: 8px; background: var(--ok); }
+  .o-state .o-dot.bad { background: var(--bad); }
+}

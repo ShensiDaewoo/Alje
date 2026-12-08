@@ -5,6 +5,8 @@ import { Link } from 'wouter';
 import type { ApiError, FileRef, NoteDetail, ReviewView, SupplementView } from '../api/types';
 import { ActionBar } from '../components/ActionBar';
 import { Chev } from '../components/NoteList';
+import { SRows, SubScreen, Usd } from '../components/Brief';
+import { useIsMobile } from '../lib/useIsMobile';
 import { homeOf } from '../components/Shell';
 import { ErrorBox, Fig, GradeBadge, Ledger, Loading, Panel, Spinner, StatusChip, Tag } from '../components/ui';
 import { nextStepText, plannedSteps, Wake } from '../components/Wake';
@@ -29,9 +31,14 @@ export function useTxHref() {
   return (tx: string) => (tx && !tx.startsWith('mock') ? `https://explorer.solana.com/tx/${tx}?${cluster}` : undefined);
 }
 
+/** 휴대폰 간단 화면의 아래 주 단추로 올릴 수 있는 업무(ActionBar 의 주 업무와 같다) */
+const MAIN_ACTS = ['advance', 'verifyDocument', 'attachReceipt', 'attestPaid', 'recordPayment', 'repay', 'resolveDispute'];
+const STEPS = ['등록', '심사', '선지급', '입금'];
+
 export function NoteDetailPage({ fp }: { fp: string }) {
   const [full, setFull] = useState(false);
-  const { role, spd } = useSession();
+  const mobile = useIsMobile();
+  const { role, spd, toast } = useSession();
   const now = useChainNow(2000);
   const { data: n, error, reload } = useData((api) => api.note(fp), [fp]);
   const txHref = useTxHref();
@@ -55,6 +62,42 @@ export function NoteDetailPage({ fp }: { fp: string }) {
   const supplierName = staff || mine ? (n.supplier.label ?? short(n.supplier.pubkey)) : '업체(공개 화면에서 가림)';
   const stateHead = ({ registered: n.docVotes.length < 2 ? '금융회사 확인 대기' : '선지급 대기', advanced: '선지급됨, 입금 대기', overdue: '연체, 입금 미확인', disputed: '분쟁 중', repaid: '닫힘', closed: '닫힘', cancelled: '취소됨', writtenOff: '상각됨' } as Record<string, string>)[n.status] ?? '진행 중';
   const open = n.status === 'registered' || n.status === 'advanced' || n.status === 'overdue' || n.status === 'disputed';
+
+  // 휴대폰 기본 화면(시안 Note): 배, 금액, 상태, 네 단계, 값 세 줄, 「채권 및 증빙 상세」 줄, 아래 단추. 전체 화면은 그 줄을 눌러 연다
+  if (mobile && !full) {
+    const tone = n.status === 'overdue' || n.status === 'disputed' || n.status === 'defaulted' ? 'late' : n.status === 'cancelled' ? 'off' : n.status === 'registered' ? 'run' : 'paid';
+    const cur = n.status === 'registered' || n.status === 'cancelled' ? 1 : n.status === 'repaid' ? 3 : 2;
+    const main = n.actions.find((a) => a.enabled && MAIN_ACTS.includes(a.id));
+    const copy = async () => {
+      const url = `${location.origin}${location.pathname}#/notes/${n.fp}`;
+      try { await navigator.clipboard.writeText(url); toast({ kind: 'ok', title: '증빙 링크를 복사했습니다' }); }
+      catch { toast({ kind: 'info', title: '증빙 링크', body: url }); }
+    };
+    return (
+      <div className="page ndm" data-fp={n.fp}>
+        <SubScreen back={back} testid="note-brief"
+          title={<><span className="ndm-ship"><VName label={n.vessel.label} /> 송장 {n.line} <Tag kind="synthetic" /></span><span className="ndm-amt num"><Usd v={n.face.usd} cents={Math.abs(n.face.usd - Math.round(n.face.usd)) >= 0.005} /></span><span className={`ndm-st ${tone}`}>{stateHead}{n.status !== 'overdue' && seesUnpaid(role?.kind, mine) && <UnpaidChip n={n} now={now} />}{n.review?.hold.held && <span className="chip warn">{n.review.hold.code === 'SupplementOpen' ? '보완 대기' : '매입 보류'}</span>}</span></>}
+          foot={<>
+            {main && <div className="nd-acts ndm-act"><ActionBar note={n} compact exclude={n.actions.filter((a) => a !== main).map((a) => a.id)} /></div>}
+            <button type="button" className={`btn ${main ? 'secondary' : 'route'}`} data-testid="copy-link" onClick={copy}>증빙 링크 복사</button>
+          </>}>
+          <div className={`ndm-steps ${tone}`} role="img" aria-label={`진행 단계 ${STEPS[cur]}`}>
+            <div className="ndm-bars">{STEPS.map((_, i) => <i key={i} className={i <= cur ? 'on' : ''} />)}</div>
+            <div className="ndm-names">{STEPS.map((t, i) => <span key={i} className={i === cur ? 'cur' : i < cur ? 'on' : ''}>{t}</span>)}</div>
+          </div>
+          <div className="nd-brief">
+            <SRows rows={[
+              { k: '돈 낼 회사', v: n.debtor.label ?? '칸 비움', tone: n.debtor.label ? undefined : 'warn' },
+              { k: '만기', v: relDays(n.dueTs, now, spd) },
+              { k: '허가서', v: <span className="num">{n.offchain?.permitNoMasked ?? n.permitNo ?? short(n.permitKey, 8, 4)}</span> },
+              ...(n.advance.usd > 0 ? [{ k: '선지급', v: <span className="num"><Usd v={n.advance.usd} /></span> }] : []),
+            ]} />
+            <button type="button" className="briefrow" aria-expanded={full} onClick={() => { setFull(true); window.scrollTo(0, 0); }}><span className="grow"><b>채권 및 증빙 상세</b></span><span className="ndm-open">보기</span><Chev /></button>
+          </div>
+        </SubScreen>
+      </div>
+    );
+  }
 
   return (
     <div className={`page stack nd${full ? ' nd-open' : ''}`} data-fp={n.fp}>
@@ -170,6 +213,7 @@ export function NoteDetailPage({ fp }: { fp: string }) {
           )}
         </div>
       </div>
+      {mobile && <button type="button" className="btn secondary wide ndm-less" onClick={() => { setFull(false); window.scrollTo(0, 0); }}>간단히 보기</button>}
     </div>
   );
 }

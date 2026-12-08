@@ -3,9 +3,12 @@ import { Hero } from '../../components/Hero';
 import type { ApiError, MemberOp, RoleX, TxResult } from '../../api/types';
 import { Dialog, MoneyMove } from '../../components/Dialog';
 import { RoleHint, SHORT } from '../../components/Shell';
-import { ErrorBox, Panel, Spinner, Tag } from '../../components/ui';
+import { ErrorBox, Loading, Panel, Spinner, Tag } from '../../components/ui';
 import { short, usd } from '../../lib/format';
 import { useData, useSession } from '../../lib/session';
+import { BriefWrap } from '../../components/Brief';
+import { useIsMobile } from '../../lib/useIsMobile';
+import { OIco, ORows, type ORowT } from './mobile';
 
 type Ask = { title: string; body: React.ReactNode; rows?: [React.ReactNode, React.ReactNode][]; go: () => Promise<TxResult>; label: string; cta?: string; danger?: boolean } | null;
 
@@ -29,10 +32,53 @@ export function Members() {
   const investors = list.filter((r) => r.kind === 'investor' || r.kind === 'junior');
   const staff = list.filter((r) => r.kind === 'attestor' || r.kind === 'operator' || r.kind === 'admin');
 
-  return (
-    <div className="page stack">
-      <RoleHint kinds={['admin']} label="매입 금융회사(관리자)" />
-      <Hero title={<>회원, 투자자</>} />
+  const mobile = useIsMobile();
+  // 휴대폰 간단 화면: 회원 한 사람이 한 줄. 줄을 누르면 켜기, 끄기, 승인을 묻는다
+  const askActive = (r: RoleX) => {
+    const m = r.member!;
+    setAsk({
+      title: `${r.label} 회원 ${m.active ? '끄기' : '켜기'}`, label: `회원 ${m.active ? '끔' : '켬'}`, cta: m.active ? '회원 끄기' : '회원 켜기', danger: m.active,
+      body: m.active ? '이 업체의 새 채권 등록과 선지급을 프로그램이 거절합니다. 열린 채권의 상환, 연체, 상각은 그대로 갑니다. 돈은 움직이지 않습니다.' : '이 업체가 다시 채권을 등록할 수 있습니다. 돈은 움직이지 않습니다.',
+      go: op({ op: 'setActive', roleId: r.id, active: !m.active }),
+    });
+  };
+  const askApprove = (r: RoleX) => {
+    const ok = r.member?.investorApproved ?? false;
+    setAsk({ title: `${r.label} 예치 ${ok ? '승인 거두기' : '승인'}`, label: ok ? '투자자 승인 거둠' : '투자자 승인', cta: ok ? '승인 거두기' : '승인하기', body: ok ? '새 예치를 프로그램이 거절합니다. 이미 가진 지분의 환매는 됩니다.' : '이 지갑이 풀에 예치할 수 있습니다.', go: op({ op: 'setInvestorApproved', roleId: r.id, approved: !ok }) });
+  };
+  const register = (r: RoleX) => run({ title: '', body: '', label: '회원 등록', go: op({ op: 'register', roleId: r.id }) });
+  const name = (r: RoleX) => (SHORT[r.id] ?? r.label).replace(/\(합성\)$/, '');
+  const mrows: ORowT[] = !mobile ? [] : [
+    ...suppliers.map((r): ORowT => {
+      const m = r.member;
+      return { key: r.id, ico: <OIco kind="user" tone={m ? (m.active ? 'ok' : 'bad') : 'warn'} />, title: name(r), sub: '선용품 업체', value: m ? (m.active ? '켜짐' : '꺼짐') : '미등록', valueTone: m ? (m.active ? 'ok' : 'bad') : 'warn', onClick: busy ? undefined : m ? () => askActive(r) : () => register(r) };
+    }),
+    ...investors.map((r): ORowT => {
+      const ok = r.member?.investorApproved ?? false;
+      return r.kind === 'junior'
+        ? { key: r.id, ico: <OIco kind="user" />, title: name(r), sub: '후순위 지분', value: '승인 없음', valueTone: 'sub' }
+        : { key: r.id, ico: <OIco kind="user" tone={ok ? 'ok' : 'warn'} />, title: name(r), sub: '선순위 지분', value: ok ? '승인' : '기다림', valueTone: ok ? 'ok' : 'warn', onClick: busy ? undefined : () => askApprove(r) };
+    }),
+    ...staff.map((r): ORowT => ({ key: r.id, ico: <OIco kind="user" />, title: name(r), sub: r.kind === 'admin' ? '관리자 키' : '서명 권한', value: r.attestorIndex !== undefined ? `자리 ${r.attestorIndex}` : '-', valueTone: 'sub' })),
+  ];
+  const todoSup = suppliers.find((r) => !r.member);
+  const todoInv = investors.find((r) => r.kind !== 'junior' && !(r.member?.investorApproved ?? false));
+  const e0 = error ?? err;
+  const brief = !mobile ? null : (
+    <>
+      {e0 && <p className="o-err">{e0.message}</p>}
+      {!roles ? <Loading /> : <ORows rows={mrows.length > 6 ? mrows.slice(0, 5) : mrows} />}
+      {(todoSup || todoInv) && (
+        <div className="o-acts">
+          {todoSup ? <button type="button" className="btn route" disabled={busy} onClick={() => register(todoSup)}>{busy && <Spinner />}회원 등록</button>
+            : <button type="button" className="btn route" disabled={busy} onClick={() => askApprove(todoInv!)}>{busy && <Spinner />}투자자 승인</button>}
+        </div>
+      )}
+    </>
+  );
+
+  const full = (
+    <>
       <div className="page-head">
         <div>
           <p className="lead">업체 회원을 켜고 끄고, 투자자의 예치를 승인합니다. 업체의 열린 채권이 모두 닫히면 쌓아 둔 유보금을 돌려줍니다.</p>
@@ -111,6 +157,14 @@ export function Members() {
         </ul>
         <p className="small sub" style={{ marginTop: 8 }}>시연에서는 서버가 역할별 시험 키로 서명합니다. 실서비스는 사람마다 자기 지갑으로 서명합니다. <Tag kind="design" /></p>
       </Panel>
+    </>
+  );
+
+  return (
+    <div className="page stack">
+      <RoleHint kinds={['admin']} label="매입 금융회사(관리자)" />
+      <Hero title={mobile && roles ? `회원 ${mrows.length}` : <>회원, 투자자</>} />
+      {mobile ? <BriefWrap more={mrows.length > 6 ? `${mrows.length}명 모두 보기` : '유보금과 전체 보기'} brief={brief}><div className="o-full">{full}</div></BriefWrap> : full}
 
       <Dialog open={!!ask} title={ask?.title ?? ''} onClose={() => setAsk(null)}
         footer={<><button type="button" className="btn secondary" onClick={() => setAsk(null)}>그만두기</button>{ask && <button type="button" className={`btn ${ask.danger ? 'danger' : 'route'}`} onClick={() => run(ask)}>{ask.cta ?? ask.label}</button>}</>}>

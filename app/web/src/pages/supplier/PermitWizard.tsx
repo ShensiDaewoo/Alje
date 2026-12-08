@@ -1,8 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Link } from 'wouter';
+import { Link, useLocation } from 'wouter';
 import type { ApiError, PermitResult, Quote, TxResult, VesselX } from '../../api/types';
 import { useGate1, type SupplierMetrics } from '../../api/gate1';
-import { MaskTool, type MaskedImage } from '../../components/MaskTool';
+import { MaskTool, type MaskedImage, type MaskHandle, type MaskState } from '../../components/MaskTool';
+import { SubScreen, SRows, Usd } from '../../components/Brief';
+import { useIsMobile } from '../../lib/useIsMobile';
 import { RoleHint } from '../../components/Shell';
 import { ErrorBox, GradeBadge, Panel, Spinner, Tag } from '../../components/ui';
 import { Hero, Sec } from '../../components/Hero';
@@ -34,6 +36,13 @@ export function PermitWizard() {
   const { api, role, spd, chainNow, txToast, bump } = useSession();
   const g1 = useGate1();
   const [step, setStep] = useState(1);
+  // 휴대폰 간단 화면(시안의 4단계): 나머지 칸 열기, 고치는 송장, 사진 가리기 상태
+  const mobile = useIsMobile();
+  const [, nav] = useLocation();
+  const [more, setMore] = useState(false);
+  const [editLine, setEditLine] = useState<number | null>(null);
+  const maskRef = useRef<MaskHandle>(null);
+  const [ms, setMs] = useState<MaskState>({ source: null, boxes: 0, uncovered: 0, suggest: 0 });
   const [f, setF] = useState<Fields>(EMPTY);
   const [origin, setOrigin] = useState<Partial<Record<keyof Fields, Origin>>>({});
   // 시연 측정(B-043): 첫 입력부터 등록 성공까지 이 브라우저가 잰 시간
@@ -152,6 +161,146 @@ export function PermitWizard() {
 
   const okCount = results.filter((x) => x.r.ok).length;
   useEffect(() => { document.body.classList.add('wiz-mode'); return () => document.body.classList.remove('wiz-mode'); }, []);
+
+
+  if (mobile) {
+    const el = editLine !== null ? lines.find((x) => x.id === editLine) : undefined;
+    const upLine = (nl: Line) => setLines((ls) => ls.map((x) => (x.id === nl.id ? nl : x)));
+    const addLine = () => { const id = Date.now(); setLines((ls) => [...ls, { id, line: String(Math.max(0, ...ls.map((x) => Number(x.line) || 0)) + 1), debtorName: '', face: '', dueDays: '60', recipient: 'buyer', invoiceNo: '' }]); setEditLine(id); };
+    const restMissing = (['bizRegNo', 'nationality', 'masterName', 'stamp'] as (keyof Fields)[]).filter((k) => errs[k]).length;
+    const firstErr = !touched ? undefined
+      : errs.vesselName ? (f.vesselName.trim() ? '목록에 있는 배 이름을 고르세요' : errs.vesselName)
+      : errs.permitNo ?? errs.totalUsd ?? errs.entryNo ?? (restMissing ? `나머지 칸에 적을 칸이 ${restMissing}개 있습니다` : undefined);
+    const lineBad = touched ? lines.map(lineErr).find(Boolean) : undefined;
+    if (results.length > 0) {
+      return (
+        <div className="page wzm" data-step="done">
+          <MResult ok={okCount} total={results.length}
+            rows={results.map((x) => { const l = lines.find((y) => y.id === x.id); return { line: x.line, who: l?.debtorName || '발주 회사 칸 비움', face: num(l?.face ?? '0'), ok: x.r.ok, fp: x.r.ok ? x.r.note?.fp : undefined, why: x.r.ok ? undefined : ((x.r.error as { code?: string; message?: string })?.code ?? '거절') }; })} />
+        </div>
+      );
+    }
+    const back = () => { if (more) setMore(false); else if (el) setEditLine(null); else if (step > 1) setStep(step - 1); else nav('/s'); };
+    const title = step === 1 ? (more ? '나머지 칸' : '허가서 값을 적습니다') : step === 2 ? '남이 보면 안 되는 곳을 가립니다' : step === 3 ? (el ? `송장 ${el.line || '?'}` : `송장 ${lines.length}건, 맞습니까?`) : '이대로 보냅니다';
+    const foot = step === 1 ? (more
+      ? <button type="button" className="btn route" onClick={() => setMore(false)}>확인</button>
+      : <>
+        {firstErr && <p className="sub-err" role="alert">{firstErr}</p>}
+        <button type="button" className="btn secondary wiz-fill" onClick={fillSynthetic}>합성 값 채우기</button>
+        <button type="button" className="btn route" data-testid="wz-next1" onClick={() => { setTouched(true); if (step1ok) setStep(2); }}>다음</button>
+      </>)
+      : step === 2 ? (ms.source
+        ? <>
+          {ms.suggest > 0 && ms.uncovered > 0
+            ? <button type="button" className="btn secondary" data-testid="wz-cover" onClick={() => maskRef.current?.coverAll()}>추천 칸 덮기</button>
+            : <button type="button" className="btn secondary" disabled={!ms.boxes} onClick={() => maskRef.current?.clear()}>다시 가리기</button>}
+          <button type="button" className="btn route" data-testid="wz-next2" disabled={!ms.boxes} onClick={async () => { const m = await maskRef.current?.confirm(); if (m) setStep(3); }}>다 가렸습니다, 다음</button>
+        </>
+        : <>
+          <button type="button" className="btn secondary" data-testid="wz-sample" onClick={() => maskRef.current?.loadSample()}>합성 견본으로 해 보기</button>
+          <button type="button" className="btn route" onClick={() => maskRef.current?.pick()}>사진 고르기</button>
+        </>)
+      : step === 3 ? (el
+        ? <>
+          {lines.length > 1 && <button type="button" className="btn secondary" onClick={() => { setLines((ls) => ls.filter((x) => x.id !== el.id)); setEditLine(null); }}>이 송장 빼기</button>}
+          <button type="button" className="btn route" onClick={() => setEditLine(null)}>확인</button>
+        </>
+        : <>
+          {lineBad && <p className="sub-err" role="alert">{lineBad}</p>}
+          <button type="button" className="btn secondary" onClick={addLine}>송장 추가</button>
+          <button type="button" className="btn route" data-testid="wz-next3" onClick={() => { setTouched(true); if (step3ok) setStep(4); }}>맞습니다, 다음</button>
+        </>)
+      : <>
+        {permitRes && !permitRes.ok && <p className="sub-err" role="alert">{(permitRes.error as { message?: string })?.message ?? '허가서 저장이 거절됐습니다'}</p>}
+        <button type="button" className="btn route" data-testid="submit" disabled={sending || !mask} onClick={() => submit(false)}>{sending && <Spinner />}보내기</button>
+      </>;
+    return (
+      <div className="page wzm" data-step={step}>
+        <SubScreen onBack={back} count={`${step} / 4`} bars={[step, 4]} title={title} foot={foot}>
+          {step === 1 && !more && (
+            <>
+              <div className="s-fields">
+                <MField id="vesselName" label="배 이름" value={f.vesselName} onChange={set('vesselName')} err={touched && !!errs.vesselName} list="vessel-list" placeholder="예: 합성선 S-03" />
+                <datalist id="vessel-list">{vessels.map((v) => <option key={v.key} value={v.name ?? v.label} />)}</datalist>
+                <MField id="permitNo" label="허가서 번호" value={f.permitNo} onChange={set('permitNo')} err={touched && !!errs.permitNo} />
+                <MField id="totalUsd" label="금액합계 (USD)" value={f.totalUsd} onChange={set('totalUsd')} err={touched && !!errs.totalUsd} amt inputMode="decimal" />
+                <MField id="entryNo" label="입항신고번호" value={f.entryNo} onChange={set('entryNo')} err={touched && !!errs.entryNo} />
+              </div>
+              <SRows rows={[{ k: '나머지 칸', v: restMissing ? `적을 칸 ${restMissing}개` : '모두 적음', tone: restMissing ? (touched ? 'bad' : undefined) : 'ok', onClick: () => setMore(true), testid: 'wz-more' }]} />
+            </>
+          )}
+          {step === 1 && more && (
+            <div className="s-fields tight">
+              <MField id="bizRegNo" label="사업자등록번호" value={f.bizRegNo} onChange={set('bizRegNo')} err={touched && !!errs.bizRegNo} />
+              <div className="s-two">
+                <MField id="callSign" label="호출부호 (선택)" value={f.callSign} onChange={set('callSign')} />
+                <MField id="nationality" label="국적" value={f.nationality} onChange={set('nationality')} err={touched && !!errs.nationality} />
+              </div>
+              <div className="s-two">
+                <MField id="masterTitle" label="선장 직책" value={f.masterTitle} onChange={set('masterTitle')} />
+                <MField id="masterName" label="선장 성명" value={f.masterName} onChange={set('masterName')} err={touched && !!errs.masterName} />
+              </div>
+              <MField id="receivedAt" label="인수일시 (선택)" value={f.receivedAt} onChange={set('receivedAt')} type="datetime-local" />
+              <label className={`s-check${touched && errs.stamp ? ' bad' : ''}`}><input type="checkbox" checked={f.stamp} onChange={set('stamp')} /><span>선장 서명과 본선 스탬프가 있습니다</span></label>
+            </div>
+          )}
+          <div className="wz-mask" hidden={step !== 2}>
+            <MaskTool ref={maskRef} compact onState={setMs} onChange={setMask} sample={{
+              permitNo: f.permitNo || '2026-030C0000-01-00000', bizRegNo: f.bizRegNo, entryNo: f.entryNo, vesselName: vessel?.name ?? f.vesselName,
+              nationality: f.nationality, totalUsd: total, supplierLabel: role?.label ?? '', masterName: f.masterName,
+            }} />
+            <SRows rows={[{ k: '가린 곳', v: `${ms.boxes}곳`, strong: true }, ...(ms.suggest > 0 && ms.uncovered > 0 ? [{ k: '아직 안 가린 칸', v: `${ms.uncovered}곳`, tone: 'warn' as const }] : [])]} />
+          </div>
+          {step === 3 && !el && (
+            <>
+              {lines.length <= 2
+                ? lines.map((l, i) => (
+                  <button type="button" key={l.id} className="s-inv" data-line-card={i} onClick={() => setEditLine(l.id)}>
+                    <span className="s-inv-h"><b>송장 {l.line || '?'}</b><span className="s-inv-amt num">{num(l.face) > 0 ? <Usd v={num(l.face)} /> : '금액 적기'}</span></span>
+                    <span className="s-inv-r"><span>돈 낼 회사</span><span>{l.debtorName || '적기'}</span></span>
+                    <span className="s-inv-r"><span>만기</span><span>{l.dueDays}일 뒤</span></span>
+                  </button>
+                ))
+                : <SRows rows={lines.map((l, i) => ({ k: <><b className="s-ink">송장 {l.line || '?'}</b><span className="s-sub2">{l.debtorName || '돈 낼 회사 적기'}</span></>, v: num(l.face) > 0 ? <Usd v={num(l.face)} /> : '금액 적기', strong: true, onClick: () => setEditLine(l.id), testid: `wz-line-${i}` }))} />}
+              <div className={`s-sumcard ${sum === total ? 'ok' : sum > total ? 'bad' : 'warn'}`} data-testid="wz-sum">
+                <span className="s-sum-t"><span>{sum === total ? '허가서 금액합계와 같음' : sum > total ? '허가서 금액합계를 넘음' : '허가서 금액합계보다 적음'}</span><b className="num"><Usd v={sum} /></b></span>
+                {sum === total && <Icon name="check" size={28} stroke={2.4} />}
+              </div>
+            </>
+          )}
+          {step === 3 && el && (
+            <>
+              <div className="s-fields tight">
+                <div className="s-field"><label htmlFor="wzd">돈 낼 회사</label><input id="wzd" value={el.debtorName} onChange={(e) => upLine({ ...el, debtorName: e.target.value })} list="wz-debtors" placeholder="발주서에 적힌 회사" autoComplete="off" /></div>
+                <datalist id="wz-debtors">{debtors.map((d) => d.label ?? '').filter(Boolean).map((d) => <option key={d} value={d} />)}</datalist>
+                <div className="s-two">
+                  <div className="s-field amt"><label htmlFor="wzf">금액 (USD)</label><input id="wzf" inputMode="decimal" value={el.face} onChange={(e) => upLine({ ...el, face: e.target.value })} /></div>
+                  <div className="s-field"><label htmlFor="wzu">만기 (일)</label><input id="wzu" inputMode="numeric" value={el.dueDays} onChange={(e) => upLine({ ...el, dueDays: e.target.value })} /></div>
+                </div>
+                <div className="s-field"><label htmlFor="wzr">송장 수신인</label>
+                  <select id="wzr" value={el.recipient} onChange={(e) => upLine({ ...el, recipient: e.target.value as Line['recipient'] })}>
+                    <option value="buyer">발주 법인</option><option value="owner">선장 및 선주</option><option value="charterer">용선자, 관리회사</option>
+                  </select>
+                </div>
+              </div>
+              <MLineQuote l={el} vesselKey={vessel?.key} />
+            </>
+          )}
+          {step === 4 && (
+            <>
+              <SRows rows={[
+                { k: '배', v: vessel?.name ?? f.vesselName },
+                { k: '허가서 금액합계', v: <Usd v={total} />, strong: true },
+                { k: '송장', v: <>{lines.length}<span className="u"> 건</span></> },
+                { k: '사진', v: mask ? `${mask.boxes}곳 가림` : '없음', tone: mask ? 'ok' : 'bad' },
+              ]} />
+              <SRows rows={[{ k: '체인에 남는 것', v: '지문과 금액' }, { k: '체인에 안 남는 것', v: '사진과 이름' }]} />
+            </>
+          )}
+        </SubScreen>
+      </div>
+    );
+  }
 
   return (
     <div className="page" data-step={step}>
@@ -342,6 +491,68 @@ export function PermitWizard() {
           </div>
         </div>
       </section>
+    </div>
+  );
+}
+
+/** 휴대폰 큰 입력 칸 */
+function MField({ id, label, value, onChange, err, amt, type, inputMode, list, placeholder }: {
+  id: string; label: string; value: string; onChange: (e: React.ChangeEvent<HTMLInputElement>) => void; err?: boolean; amt?: boolean; type?: string;
+  inputMode?: React.HTMLAttributes<HTMLInputElement>['inputMode']; list?: string; placeholder?: string;
+}) {
+  return (
+    <div className={`s-field${amt ? ' amt' : ''}`}>
+      <label htmlFor={id}>{label}</label>
+      <input id={id} type={type} value={value} onChange={onChange} inputMode={inputMode} list={list} placeholder={placeholder} aria-invalid={err ? true : undefined} autoComplete="off" />
+    </div>
+  );
+}
+
+/** 휴대폰 송장 고치기 화면의 예상 받을 돈 두 줄 */
+function MLineQuote({ l, vesselKey }: { l: Line; vesselKey?: string }) {
+  const { api, role } = useSession();
+  const [quote, setQuote] = useState<Quote | null>(null);
+  const face = num(l.face);
+  useEffect(() => {
+    if (!(face > 0)) { setQuote(null); return; }
+    const t = setTimeout(() => {
+      api.quote({ supplier: role?.pubkey ?? undefined, debtorName: l.debtorName.trim(), faceUsd: face, recipient: l.recipient, vessel: vesselKey }).then((q) => setQuote(q), () => setQuote(null));
+    }, 300);
+    return () => clearTimeout(t);
+  }, [api, role?.pubkey, l.debtorName, face, l.recipient, vesselKey]);
+  return <SRows rows={[
+    { k: '지금 사면 받을 돈', v: quote?.advance ? <Usd v={quote.advance.usd} /> : '-', strong: true, testid: 'wz-quote' },
+    { k: '선지급 비율', v: quote ? pct(quote.advanceRateBps) : '-' },
+  ]} />;
+}
+
+/** 휴대폰 결과 화면(시안 Result) */
+function MResult({ ok, total, rows }: { ok: number; total: number; rows: { line: number; who: string; face: number; ok: boolean; fp?: string; why?: string }[] }) {
+  useEffect(() => { document.body.classList.add('sub-mode'); return () => document.body.classList.remove('sub-mode'); }, []);
+  const good = ok > 0;
+  return (
+    <div className="subscr res">
+      <div className="res-top">
+        <span className={`res-ic ${good ? 'ok' : 'bad'}`}>{good ? <Icon name="check" size={46} stroke={2.6} /> : <svg aria-hidden="true" width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round"><path d="M6 6l12 12M18 6L6 18" /></svg>}</span>
+        <h1 className="res-h1">{good ? `${ok}건 등록됨` : `${total}건 거절됨`}</h1>
+        <p className="res-sub">{good ? '솔라나 프로그램에 채권 기록으로 올라갔습니다' : '솔라나 프로그램이 받지 않았습니다'}</p>
+      </div>
+      <div className="s-rows res-list" id="results">
+        {rows.map((r, i) => {
+          const inner = <>
+            <span className="res-tile"><Icon name="doc" size={20} stroke={1.9} /></span>
+            <span className="res-who"><b>송장 {r.line}</b><span>{r.who}</span></span>
+            <span className="res-end"><b className="num"><Usd v={r.face} /></b><span className={`chip ${r.ok ? 'registered' : 'bad'}`}>{r.ok ? '등록' : r.why}</span></span>
+          </>;
+          return r.ok && r.fp ? <Link key={i} href={`/notes/${r.fp}`} className="s-row res-row" data-line-result="ok">{inner}</Link> : <div key={i} className="s-row res-row" data-line-result={r.ok ? 'ok' : 'bad'}>{inner}</div>;
+        })}
+      </div>
+      <div className="res-next"><SRows rows={[{ k: '다음 순서', v: good ? '심사 담당 서명' : '값을 고쳐 다시 보내기' }]} /></div>
+      <div className="sub-grow" />
+      <div className="sub-foot">
+        <Link href="/s" className="btn secondary">홈으로</Link>
+        <Link href="/s/notes" className="btn route">내 채권 보기</Link>
+      </div>
     </div>
   );
 }

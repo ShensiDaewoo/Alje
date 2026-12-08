@@ -97,6 +97,8 @@ test('81. 외상 장부(390px) · 양도 통지서 · 입금 미배분(합이 �
     const phone = await openAs('supplierA', { viewport: { width: 390, height: 844 }, mobile: true });
     await T.step('업체: 외상 장부 — 문구, ④ 미확인, 입금 없음, 다음 할 일', async () => {
       await E.go(phone, '/s/receivables');
+      await E.openFull(phone); // 휴대폰에서는 요약 화면이 먼저 나온다. 「모두 보기 N건」으로 전체 화면을 연다
+      assert.ok(await phone.locator('[data-testid="receivables-note"]').isVisible(), '외상 장부 안내 문구가 보인다');
       assert.equal((await phone.locator('[data-testid="receivables-note"]').innerText()).trim(), '업체 자신의 장부입니다. 점수에 들어가지 않습니다. 줄이는 시간은 재지 않았습니다.');
       for (const [i, fp] of fps.entries()) {
         const li = phone.locator(`li[data-fp="${fp}"]`);
@@ -143,6 +145,7 @@ test('81. 외상 장부(390px) · 양도 통지서 · 입금 미배분(합이 �
       assert.match(text, /\| ④ 실제로 실렸는가 \| 미확인 \|/);
       assert.ok(text.includes(inv[0]));
       await E.go(phone, `/notes/${fps[0]}`);
+      await phone.locator('.nd-brief .briefrow').click(); // 휴대폰 채권 화면은 요약이 먼저다. 「채권 및 증빙 상세」로 전체 화면을 연다
       assert.equal((await phone.locator('[data-testid="seven-quorum"]').innerText()).trim(), QUORUM);
       await noSideScroll(phone, '채권 상세의 묶음 상자');
     });
@@ -189,6 +192,8 @@ test('81. 외상 장부(390px) · 양도 통지서 · 입금 미배분(합이 �
       await item().locator('[data-testid="unalloc-diff"]', { hasText: /^\$1,000(\.00)?$/ }).waitFor();
       // 업체 화면에도 보류(앱 화면 표시)가 보인다
       await E.go(phone, '/s/receivables');
+      await E.openFull(phone);
+      await phone.locator(`li[data-fp="${fps[1]}"] [data-testid="receivable-hold"]`).waitFor();
       assert.match(await phone.locator(`li[data-fp="${fps[1]}"] [data-testid="receivable-hold"]`).innerText(), new RegExp(`입금 배분 중\\(미배분 ${id}번\\)`));
       await item().locator('[data-testid="unalloc-apply"]').click();
       await adm.locator('.errbox', { hasText: '합이 같을 때만 반영합니다' }).waitFor();
@@ -209,6 +214,7 @@ test('81. 외상 장부(390px) · 양도 통지서 · 입금 미배분(합이 �
     });
     await T.step('업체 장부: 둘 다 전액, 보류 없음', async () => {
       await E.go(phone, '/s/receivables');
+      await E.openFull(phone);
       for (const fp of fps) {
         const li = phone.locator(`li[data-fp="${fp}"]`);
         await li.waitFor();

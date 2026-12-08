@@ -36,33 +36,33 @@ export function homeOf(kind: RoleKind | undefined): string {
 }
 
 /** 시연 장면(발표 대본의 순서). 모든 역할의 메뉴 끝에 붙는다 */
-export const DEMO_NAV: NavItem = { href: '/demo', label: '시연 장면', icon: 'replay' };
+export const DEMO_NAV: NavItem = { href: '/demo', label: '시연 장면', short: '시연', icon: 'replay' };
 
 export function navFor(kind: RoleKind | undefined): NavItem[] {
-  const pub: NavItem = { href: '/p', label: '공개 조회', icon: 'search' };
+  const pub: NavItem = { href: '/p', label: '공개 조회', short: '조회', icon: 'search' };
   switch (kind) {
     case 'supplier':
       return [
-        { href: '/s', label: '대시보드', icon: 'home' }, { href: '/s/new', label: '허가서 올리기', short: '허가서', icon: 'doc' },
+        { href: '/s', label: '대시보드', short: '홈', icon: 'home' }, { href: '/s/new', label: '허가서 올리기', short: '허가서', icon: 'doc' },
         { href: '/s/notes', label: '내 채권', icon: 'layers' }, { href: '/s/report', label: '실적표', icon: 'bars' }, pub,
         { href: '/s/receivables', label: '외상 장부', icon: 'list' }, { href: '/s/ledger', label: '장부 대조', icon: 'bank' },
       ];
     case 'attestor':
-      return [{ href: '/a', label: '서명 대기열', icon: 'check' }, { href: '/a/vessels', label: '배 심사, 입항', icon: 'ship' }, { href: '/a/notes', label: '모든 채권', icon: 'layers' }, pub];
+      return [{ href: '/a', label: '서명 대기열', short: '서명', icon: 'check' }, { href: '/a/vessels', label: '배 심사, 입항', short: '입항', icon: 'ship' }, { href: '/a/notes', label: '모든 채권', short: '채권', icon: 'layers' }, pub];
     case 'admin':
       return [
-        { href: '/o', label: '선지급', icon: 'advance' }, { href: '/o/bank', label: '은행 내역 대조', icon: 'bank' },
-        { href: '/o/notes', label: '채권 관리', icon: 'layers' },
-        { href: '/o/unallocated', label: '입금 미배분', icon: 'bank' }, { href: '/o/notices', label: '양도 통지서', icon: 'file' },
+        { href: '/o', label: '선지급', icon: 'advance' }, { href: '/o/bank', label: '은행 내역 대조', short: '대조', icon: 'bank' },
+        { href: '/o/notes', label: '채권 관리', short: '채권', icon: 'layers' },
+        { href: '/o/unallocated', label: '입금 미배분', short: '미배분', icon: 'bank' }, { href: '/o/notices', label: '양도 통지서', short: '통지서', icon: 'file' },
         { href: '/o/alerts', label: '경보(체인 밖)', icon: 'eye' },
         { href: '/o/members', label: '회원, 투자자', icon: 'users' }, { href: '/o/settings', label: '설정, 멈춤', icon: 'gear' }, { href: '/o/measure', label: '시연 측정', icon: 'pool' }, pub,
       ];
     case 'operator':
-      return [{ href: '/a/vessels', label: '입항 확인', icon: 'ship' }, { href: '/a/notes', label: '모든 채권', icon: 'layers' }, pub];
+      return [{ href: '/a/vessels', label: '입항 확인', short: '입항', icon: 'ship' }, { href: '/a/notes', label: '모든 채권', short: '채권', icon: 'layers' }, pub];
     case 'investor': case 'junior':
-      return [{ href: '/i', label: '풀과 내 지분', icon: 'pool' }, pub];
+      return [{ href: '/i', label: '풀과 내 지분', short: '풀', icon: 'pool' }, pub];
     default:
-      return [pub, { href: '/i', label: '풀', icon: 'pool' }, { href: '/p/registry', label: '공용 등록부(시연)', icon: 'list' }, { href: './replay/index.html', label: '실행 기록 재생', icon: 'replay', external: true }];
+      return [pub, { href: '/i', label: '풀', icon: 'pool' }, { href: '/p/registry', label: '공용 등록부(시연)', short: '등록부', icon: 'list' }, { href: './replay/index.html', label: '실행 기록 재생', short: '재생', icon: 'replay', external: true }];
   }
 }
 
@@ -115,7 +115,7 @@ function Start({ onGo }: { onGo: () => void }) {
     <div className="start" role="dialog" aria-label="알제 시작 화면">
       <div className="logo"><Logo /></div>
       <p className="port">부산항 선용품 업체용</p>
-      <h1>바다의 거래,<br />신뢰의 기록.</h1>
+      <h1>바다의 거래<br />신뢰의 기록</h1>
       <span className="bar" aria-hidden="true" />
       <p>부산항에 들어온 배에 납품하고 받을 돈을<br />세관 허가서로 증빙하고 수금까지 추적합니다</p>
       <button type="button" className="go" onClick={onGo}>시작하기</button>

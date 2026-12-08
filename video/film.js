@@ -9,32 +9,32 @@ const oE = (x) => (x >= 1 ? 1 : x <= 0 ? 0 : 1 - Math.pow(2, -10 * x));         
 const iE = (x) => (x <= 0 ? 0 : x >= 1 ? 1 : Math.pow(2, 10 * x - 10));             // 퓽: 가속하며 나간다
 const oB = (x, s = 2.2) => { x = cl(x); return 1 + (s + 1) * Math.pow(x - 1, 3) + s * Math.pow(x - 1, 2); }; // 통: 넘쳤다 돌아온다
 const wob = (d, f = 24, k = 9) => (d < 0 ? 0 : Math.exp(-k * d) * Math.sin(f * d)); // 멈춘 뒤 잔떨림
-const M = window.META, IMG = window.IMGS || {};
+const M = window.META, IMG = window.IMGS || {}, CRED = window.CRED || {};
 const SH = [], FL = [], CUES = [];
 const ev = (t, snd, sh = 0, fl = 0, col = '#fff') => { if (snd) CUES.push([+t.toFixed(3), snd]); if (sh) SH.push([t, sh]); if (fl) FL.push([t, fl, col]); };
 
 // ── 그림 장면 ──
 const PICS = [
   { a: 0, b: 1, art: '01', place: '광안대교', tr: 'cut' },
-  { a: 1, b: 2, art: '02', place: '더베이101', tr: 'whip' },
+  { a: 1, b: 2, art: '02', place: '마린시티', tr: 'whip' },
   { a: 2, b: 3, art: '03', place: '해운대', tr: 'whip' },
   { a: 3, b: 5, art: '04', place: '부산항', tr: 'whip', slam: 1 },
   { a: 5, b: 7.5, art: '12', sub: ['바다는 길을 알려 주지 않습니다.'], tr: 'whip' },
   { a: 7.5, b: 10, art: '06', sub: ['길은 읽는 사람의 것입니다.'], tr: 'whip' },
-  { a: 10, b: 13.5, art: '12', who: 1, sub: ['서른 해, 해류를 읽었습니다.'], tr: 'cut' },
+  { a: 10, b: 13.5, art: '13', who: 1, sub: ['서른 해, 해류를 읽었습니다.'], tr: 'cut' },
   { a: 13.5, b: 18, art: '05', who: 1, sub: ['항구에 머무는 시간은 짧습니다.', '스무 시간이면 다시 떠납니다.'], l2: 15.5, big: { t: 15.5, n: 20, unit: '시간' }, note: '부산항 외항선이 머문 시간의 중앙값 20시간', tr: 'whip' },
   { a: 18, b: 21.5, art: '09', who: 1, sub: ['쌀, 부식, 로프, 부품.', '실어 주는 손이 있어야 배가 뜹니다.'], stag: 0.25, l2: 19.5, tr: 'whip' },
   { a: 21.5, b: 25.5, art: '11', who: 1, sub: ['배는 먼저 떠납니다.', '그 손에 줄 돈은 한참 뒤에 옵니다.'], l2: 23.5, tr: 'whip' },
   { a: 31, b: 35, art: '10', who: 1, sub: ['뭍에 남는 것은', '세관 적재허가서 한 장입니다.'], l2: 32.5, tr: 'cut' },
-  { a: 35, b: 39, art: '06', who: 1, sub: ['흩어진 물줄기를 하나로 이끄는 일.', '그 이름이 알제입니다.'], l2: 37, tr: 'whip' },
-  { a: 141, b: 146, art: '11', sub: ['배는 다시 바다로 나갑니다.'], tr: 'cut' },
+  { a: 35, b: 39, art: '14', who: 1, sub: ['흩어진 물줄기를 하나로 이끄는 일.', '그 이름이 알제입니다.'], l2: 37, tr: 'whip' },
+  { a: 141, b: 146, art: '13', sub: ['배는 다시 바다로 나갑니다.'], tr: 'cut' },
   { a: 146, b: 149.5, art: '10', sub: ['항적은 뭍에 남습니다.'], tr: 'whip' },
   { a: 149.5, b: 158, art: '12', tr: 'whip', dim: 1 },
 ];
 const QS = { a: 25.5, b: 31, at: [26.5, 27.5, 28.5] };
 const TTL = [
   { a: 39, b: 43, l1: '거대한 해류와 물줄기를 이끈다', l2: '부산항 선용품 납품 채권의 증빙 도구', l3: '', match: 1 },
-  { a: 149.5, b: 158, l1: '부산항에서 출항합니다.', l2: '적재허가서 한 장에서 채권 기록까지', l3: '화면의 거래는 합성 자료이고 인물과 풍경은 연출입니다.', nums: [55, 167], clear: 1 },
+  { a: 149.5, b: 158, l1: '부산항에서 출항합니다.', l2: '적재허가서 한 장에서 채권 기록까지', l3: '화면의 거래는 합성 자료입니다. 선장의 말은 가상 인물의 연출이고, 풍경은 자료 사진입니다.', nums: [55, 167], clear: 1 },
 ];
 const lineT = (p, li) => (li === 0 ? p.a + 0.2 : p.l2 || p.a + 1.6);
 
@@ -42,30 +42,30 @@ const lineT = (p, li) => (li === 0 ? p.a + 0.2 : p.l2 || p.a + 1.6);
 const OFF = -12, A0 = 55 + OFF, A1 = 153 + OFF;
 const sh = (rows) => rows.map((r) => [r[0] + OFF, ...r.slice(1)]);
 const VERBS = ['적는다', '가린다', '붙인다', '올린다', '맞춘다', '거른다', '남긴다', '보인다'];
-const LOOK = { '': ['#1E44E0', '#fff'], 적는다: ['#17181C', '#fff'], 가린다: ['#1E44E0', '#fff'], 붙인다: ['#F2F3F7', '#17181C'], 올린다: ['#17181C', '#fff'], 맞춘다: ['#1E44E0', '#fff'], 거른다: ['#c21f2e', '#fff'], 남긴다: ['#f0a81c', '#17181C'], 보인다: ['#1E44E0', '#fff'] };
+const LOOK = { '': ['#2C6C7B', '#fff'], 적는다: ['#0F4C5C', '#fff'], 가린다: ['#14273D', '#fff'], 붙인다: ['#E4EEF0', '#14273D'], 올린다: ['#DE7592', '#fff'], 맞춘다: ['#2F7FB8', '#fff'], 거른다: ['#C2352B', '#fff'], 남긴다: ['#F0B24A', '#14273D'], 보인다: ['#BFE3E6', '#14273D'] };
 const KF = sh([
-  [55.0, 'home', 'cut'], [58.4, 'n1', 'push'], [60.6, 'n1f', 'cut'], [68.6, 'n1g', 'scroll'],
-  [70.6, 'm0', 'push'], [72.4, 'm1', 'cut'], [75.8, 'm2', 'cut'], [79.4, 'm3', 'cut'],
-  [81.6, 'l0', 'push'], [86.8, 'l1', 'scroll'], [91.4, 'l2', 'scroll'],
-  [93.6, 'c0', 'push'], [96.4, 'c1', 'scroll'], [98.4, 'r0', 'cut'],
+  [55.0, 'home', 'cut'], [58.4, 'n1', 'push'], [60.6, 'n1f', 'cut'],
+  [70.6, 'm0', 'push'], [72.4, 'm1', 'cut'], [75.8, 'm2', 'cut'],
+  [81.6, 'l0', 'push'], [93.6, 'c0', 'push'], [98.4, 'r0', 'cut'],
   [106.6, 'd1', 'push'], [112.4, 'd2', 'scroll'],
-  [118.6, 's1', 'push'], [122.0, 's2', 'cut'],
-  [130.6, 's3', 'scroll'], [134.8, 's3b', 'scroll'], [136.4, 's4', 'cut'],
+  [118.6, 's1', 'push'], [122.0, 's2', 'cut'], [136.4, 's4', 'cut'],
   [142.6, 'p0', 'push'], [144.6, 'p1', 'scroll'], [148.4, 'p2', 'scroll'],
 ]);
-const T = (img, k) => M[img].t[k];
+const T = (img, k) => { const r = M[img] && M[img].t[k]; if (!r) throw new Error('좌표 없음 ' + img + '.' + k); return r; };
+const U = (a, b) => { const x = Math.min(a[0], b[0]), y = Math.min(a[1], b[1]); return [x, y, Math.max(a[0] + a[2], b[0] + b[2]) - x, Math.max(a[1] + a[3], b[1] + b[3]) - y]; };
 const FOC = sh([ // [언제부터, 언제까지, 화면, 꺼내 보일 네모]: 한 번에 깨끗한 조각 하나만 크게 꺼낸다
-  [61.0, 63.3, 'n1f', [15, 230, 360, 82]], [63.4, 65.7, 'n1f', [15, 305, 360, 152]], [65.8, 67.9, 'n1f', [15, 553, 360, 82]],
-  [72.8, 75.2, 'm1', T('m1', 'stage')], [76.0, 77.6, 'm2', T('m2', 'stage')],
-  [82.2, 84.3, 'l0', [19, 258, 352, 76]], [84.4, 86.6, 'l0', [19, 380, 352, 74]], [87.2, 88.9, 'l1', [19, 258, 352, 76]], [89.0, 90.6, 'l1', [19, 380, 352, 74]],
+  [61.0, 63.3, 'n1f', T('n1f', 'no')], [63.4, 65.7, 'n1f', T('n1f', 'vessel')], [65.8, 67.9, 'n1f', T('n1f', 'total')],
+  [72.8, 75.2, 'm1', T('m1', 'stage')], [76.0, 79.0, 'm2', T('m2', 'stage')],
+  [82.2, 86.6, 'l0', T('l0', 'c0')], [87.0, 90.6, 'l0', T('l0', 'c1')], [90.9, 93.0, 'l0', T('l0', 'sum')],
+  [94.4, 97.8, 'c0', T('c0', 'rows')],
   [100.0, 105.8, 'r0', T('r0', 'results')],
   [107.2, 112.2, 'd1', T('d1', 'phys')], [112.7, 117.8, 'd2', T('d2', 'chain')],
-  [123.5, 129.8, 's2', T('s2', 'err')], [131.0, 134.2, 's3', T('s3', 'rec')], [138.0, 141.8, 's4', T('s4', 'rec')],
+  [123.5, 129.8, 's2', T('s2', 'row')], [131.0, 135.6, 's2', T('s2', 'row3')], [138.0, 141.8, 's4', U(T('s4', 'row3'), T('s4', 'row4'))],
   [145.0, 148.2, 'p1', T('p1', 'notes')], [148.7, 152.0, 'p2', T('p2', 'grid')],
 ]).map((r) => [r[0], r[1] + OFF, r[2], r[3]]);
 const TAPS = sh([
-  [58.2, 'home', 'cta'], [60.4, 'n1', 'fill'], [70.4, 'n1g', 'next'], [72.2, 'm0', 'sample'], [75.6, 'm1', 'cover'], [79.2, 'm2', 'confirm'], [81.4, 'm3', 'next'],
-  [93.4, 'l2', 'next'], [98.2, 'c1', 'submit'], [121.8, 's1', 'retry'], [136.2, 's3b', 'late'],
+  [58.2, 'home', 'cta'], [60.4, 'n1', 'fill'], [70.4, 'n1f', 'next'], [72.2, 'm0', 'sample'], [75.6, 'm1', 'cover'], [81.4, 'm2', 'next'],
+  [93.4, 'l0', 'next'], [98.2, 'c0', 'submit'], [121.8, 's1', 'retry'], [136.2, 's2', 'late'], [144.4, 'p0', 'count'],
 ]);
 const CH = [
   [55.0, 58.4, '', '뭍에서 선용품 업체가 여는 화면입니다.'],
@@ -83,10 +83,10 @@ const CH = [
   [142.6, 153.0, '보인다', '누구나 배와 돈 낼 회사의 결제 이력을 봅니다.'],
 ].map((r) => [r[0] + OFF, r[1] + OFF, r[2], r[3]]);
 const CHIPS = sh([ // [언제, 글, 종류, 동사]
-  [61.4, '신청번호', '', '적는다'], [63.8, '선명과 입항신고번호', '', '적는다'], [66.2, '금액합계 8,000', '', '적는다'],
+  [61.4, '허가서 번호', '', '적는다'], [63.8, '배 이름', '', '적는다'], [66.2, '금액합계 8,000', '', '적는다'],
   [73.2, '허가서 사진', '', '가린다'], [76.1, '가린 곳 2곳', 'good', '가린다'],
-  [82.8, 'A 회사 앞 4,800', '', '붙인다'], [87.2, 'B 회사 앞 3,200', '', '붙인다'],
-  [94.8, '보내는 것 확인', '', '올린다'], [98.9, '거래 서명 2건', 'good', '올린다'],
+  [82.8, 'A 회사 앞 4,800', '', '붙인다'], [87.4, 'B 회사 앞 3,200', '', '붙인다'], [91.2, '합계가 허가서와 같음', 'good', '붙인다'],
+  [94.8, '보내는 것 확인', '', '올린다'], [98.9, '채권 기록 2건', 'good', '올린다'],
   [107.8, '체인 밖: 허가서와 송장', '', '맞춘다'], [113.0, '체인 위: 지문, 액면, 만기', 'good', '맞춘다'],
   [120.0, '금액합계 8,000', '', '거른다'], [122.7, 'PermitOverAllocated', 'bad', '거른다'],
   [131.6, 'A 회사 열린 연체 1건', 'warn', '남긴다'], [137.2, 'A 회사 지연 1건', 'warn', '남긴다'], [137.6, '그 배 지연 1건', 'warn', '남긴다'], [138.0, 'B 회사 그대로', 'good', '남긴다'],
@@ -127,6 +127,7 @@ const letters = (s) => [...s].map((c) => `<i>${c === ' ' ? '&nbsp;' : c}</i>`).j
 const words = (s) => s.split(' ').map((c) => `<i>${c}</i>`).join('');
 
 window.DUR = 158;
+window.MARKS = { a0: A0, a1: A1 };
 window.seek = (t) => {
   // 화면 흔들림과 번쩍임
   let sx = 0, sy = 0; SH.forEach(([st, a], i) => { const d = t - st; if (d >= 0 && d < 0.32) { const k = a * Math.pow(1 - d / 0.32, 2); sx += k * Math.sin(d * 95 + i); sy += k * Math.cos(d * 77 + i * 2); } });
@@ -165,20 +166,22 @@ window.seek = (t) => {
   const bg = $('#big'); if (p && p.big && t >= p.big.t) { const d = t - p.big.t; put(bg, 'b' + Math.round(p.big.n * oE(d / 0.5)), `${Math.round(p.big.n * oE(d / 0.5))}<small>${p.big.unit}</small>`);
     bg.style.display = 'block'; bg.style.opacity = cl(d / 0.04) * (1 - pout); bg.style.transform = `rotate(-4deg) scale(${(1 + 2.2 * (1 - oE(d / 0.2)) + 0.06 * wob(d - 0.2)).toFixed(3)})`; } else bg.style.display = 'none';
   put($('#note'), p && p.note ? 'n' + cur : '', p && p.note ? `<span>${p.note}</span>` : '').style.opacity = p ? cl((t - p.a - 0.4) / 0.2) * (1 - pout) : 0;
-  put($('#tag'), p && !p.dim ? (IMG[p.art] ? 'ai' : 'st') : '', p && !p.dim ? `<span>${IMG[p.art] ? '연출 장면, AI 생성 이미지' : '연출 장면'}</span>` : '');
-  put($('#slot'), p && !IMG[p.art] && !p.dim ? 'sl' + p.art : '', p && !IMG[p.art] && !p.dim ? `<span>그림 자리 ${p.art}, ${SLOT[p.art]}</span>` : '');
+  const tagT = p && !p.dim ? (p.art === '10' && IMG[p.art] ? '합성 견본' : CRED[p.art] ? '자료 사진' : '연출 장면') : '';
+  put($('#tag'), tagT, tagT ? `<span>${tagT}</span>` : '');
+  const slT = p && !p.dim ? (CRED[p.art] ? `사진: ${CRED[p.art]}` : !IMG[p.art] ? `그림 자리 ${p.art}, ${SLOT[p.art]}` : '') : '';
+  put($('#slot'), slT, slT ? `<span>${slT}</span>` : '');
 
   // 은행의 세 질문: 한 줄씩 쾅
   const inQ = t >= QS.a && t < QS.b; show($('#qs'), inQ);
   if (inQ) { const qo = iE((t - (QS.b - 0.16)) / 0.16); $('#qs').style.transform = `translateX(${-qo * 1920}px)`;
     $('#qs .h').style.transform = `scale(${oB((t - QS.a - 0.15) / 0.3).toFixed(3)})`; $('#qs .h').style.opacity = cl((t - QS.a - 0.15) / 0.06);
     $$('#qs .q').forEach((el, i) => { const d = t - QS.at[i]; el.style.opacity = cl(d / 0.04); el.style.transform = `translateX(${((1 - oE(d / 0.2)) * 260).toFixed(1)}px) scale(${(1 + 1.4 * (1 - oE(d / 0.18)) + 0.05 * wob(d - 0.18)).toFixed(3)})`;
-      el.style.color = t >= (QS.at[i + 1] || 99) && t < QS.b ? '#8f96ab' : '#fff'; }); }
+      el.style.color = t >= (QS.at[i + 1] || 99) && t < QS.b ? '#7F96A3' : '#fff'; }); }
 
   // 이름 장면: 원이 번지고 글자가 떨어져 눌렸다 튄다
   const tt = TTL.find((x) => t >= x.a && t < x.b); show($('#ttl'), !!tt);
   if (tt) { const u = t - tt.a, m = tt.match ? eio((u - (tt.b - tt.a - 0.42)) / 0.42) : 0, tl = $('#ttl');
-    tl.style.background = tt.clear ? 'transparent' : '#1E44E0'; tl.style.clipPath = tt.clear ? 'none' : `circle(${(oE(u / 0.5) * 1300).toFixed(0)}px at 50% 50%)`;
+    tl.style.background = tt.clear ? 'transparent' : '#1F6F82'; tl.style.clipPath = tt.clear ? 'none' : `circle(${(oE(u / 0.5) * 1300).toFixed(0)}px at 50% 50%)`;
     const mk = $('#ttl .mark'); mk.style.transform = `translate(${lerp(0, 854, m).toFixed(1)}px,${lerp(0, 40, m).toFixed(1)}px) scale(${lerp(1, 190 / 300, m).toFixed(4)})`;
     $$('#ttl .mark i').forEach((el, i) => { const d = u - 0.1 - i * 0.14, land = d - 0.26, w = wob(land, 22, 8); el.style.opacity = cl(d / 0.04);
       el.style.transform = `translateY(${(-(1 - cl(d / 0.26) * cl(d / 0.26)) * 620).toFixed(1)}px) scale(${(1 + 0.22 * (land > 0 ? Math.exp(-8 * land) * Math.cos(22 * land) : 0)).toFixed(3)},${(1 - 0.3 * (land > 0 ? Math.exp(-8 * land) * Math.cos(22 * land) : 0) + 0 * w).toFixed(3)})`; });

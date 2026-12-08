@@ -119,6 +119,7 @@ test('91. 업체: 장부에서 내 채권 입항 경보(390px)', async () => {
     ({ page } = await E.open('supplierB', { viewport: { width: 390, height: 844 }, mobile: true }));
     await T.step('합성 예시 대조 → 입항 경보', async () => {
       await E.go(page, '/s/ledger');
+      await E.openFull(page); // 휴대폰에서는 요약 화면이 먼저 나온다. 「자세히 보기」로 전체 화면을 연다
       await page.locator('[data-testid="ledger-sample"]').click();
       await page.waitForFunction(() => (document.querySelector('#ledger-invoices')?.value ?? '').includes('INV-7001-1'));
       await page.locator('[data-testid="ledger-run"]').click();

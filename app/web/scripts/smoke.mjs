@@ -296,7 +296,7 @@ await step('투자자: 예치', async () => {
   await role(page, 'investor');
   await go(page, '/i');
   await page.waitForSelector('text=손실이 메워지는 순서');
-  await page.click('button:has-text("예치")');
+  await page.click('button:has-text("예치"):visible'); // 휴대폰 요약 화면의 「예치, 환매 열기」 단추는 넓은 화면에서 감춰져 있다. 보이는 예치 단추를 누른다
   await page.click('dialog >> text=예치하기');
   await page.waitForSelector('.toast >> text=예치', { timeout: 10000 });
   await shot(page, 'd-pool');
@@ -403,15 +403,16 @@ await step('휴대폰: 업체 대시보드·허가서·채권', async () => {
   await go(mp, '/s/new');
   await mp.getByRole('button', { name: '합성 값 채우기' }).click();
   await shot(mp, 'm-wizard-1');
-  await mp.click('text=다음: 사진 가리기');
-  await mp.click('text=합성 견본으로 해 보기');
-  await mp.click('text=추천 칸 덮기');
-  await mp.check('[data-testid=mask-confirm]');
+  await mp.click('[data-testid=wz-next1]');
+  await mp.click('[data-testid=wz-sample]');
+  await mp.click('[data-testid=wz-cover]');
   await shot(mp, 'm-wizard-2-mask');
-  await mp.click('text=다음: 송장 줄');
-  await mp.waitForSelector('[data-testid=quote] >> text=받을 돈');
+  await mp.click('[data-testid=wz-next2]'); // 휴대폰 간단 화면(시안 Permit): 송장 카드와 합계 한 줄
+  await mp.waitForSelector('[data-testid=wz-sum] >> text=허가서 금액합계와 같음');
   await shot(mp, 'm-wizard-3-lines');
-  await final(mp, '6-mobile-invoice-lines', '[data-line-card="0"] [data-testid=quote]');
+  await mp.click('[data-line-card="0"]');
+  await mp.waitForSelector('[data-testid=wz-quote] >> text=USD');
+  await final(mp, '6-mobile-invoice-lines', '[data-testid=wz-quote]');
   const over2 = await mp.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
   if (over2 > 1) throw new Error(`송장 줄 화면이 가로로 ${over2}px 넘침`);
   await go(mp, '/s/notes');

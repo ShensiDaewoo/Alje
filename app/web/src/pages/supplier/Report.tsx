@@ -9,7 +9,33 @@ import { downloadText, parseCsvRows } from '../../lib/csv';
 import { useSession } from '../../lib/session';
 import { useGate1 } from '../../api/gate1';
 import { FORM7_TITLE } from './Form7Preview';
-import { BpaCard } from '../../components/BpaProgress';
+import { BPA_MIN_COUNT, BPA_MIN_KRW, BpaCard, useBpa } from '../../components/BpaProgress';
+import { BriefWrap, SRows } from '../../components/Brief';
+import { useIsMobile } from '../../lib/useIsMobile';
+
+const man = (krw: number) => Math.floor(krw / 10_000).toLocaleString('ko-KR');
+
+/** 휴대폰의 실적표(시안 Report): 최근 1년 공급 건수와 총액, 입찰 기준 두 줄, 아래 단추 하나 */
+function ReportBrief({ made, busy, onMake, onDl }: { made: number | null; busy: boolean; onMake: () => void; onDl: () => void }) {
+  const b = useBpa();
+  return (
+    <>
+      <section className="ms-card">
+        <span className="ms-k">최근 1년 공급 실적</span>
+        <b className="ms-v num">{b ? b.count : '-'}<span className="u">건</span></b>
+        <span className="ms-s num">{b ? <>{man(b.krw)}<span className="u">만 원</span></> : '-'}</span>
+      </section>
+      <SRows rows={[
+        { k: '입찰 기준 건수', v: <span className="num">{b ? b.count : '-'} / {BPA_MIN_COUNT}건</span>, strong: true, tone: b ? (b.count >= BPA_MIN_COUNT ? 'ok' : 'warn') : undefined },
+        { k: '입찰 기준 총액', v: <span className="num">{b ? man(b.krw) : '-'} / {man(BPA_MIN_KRW)}만 원</span>, strong: true, tone: b ? (b.krw >= BPA_MIN_KRW ? 'ok' : 'warn') : undefined },
+        { k: '실적표 파일', v: made === null ? '만들기 전' : `${made}건`, strong: made !== null },
+      ]} />
+      {made !== null && made > 0
+        ? <button type="button" className="btn route wide b-cta" onClick={onDl}>CSV 내려받기</button>
+        : <button type="button" className="btn route wide b-cta" onClick={onMake} disabled={busy}>{busy && <Spinner />}실적표 만들기</button>}
+    </>
+  );
+}
 
 /** 양식 7: 부산항만공사 「선용품 선적 실적 확인서」(공고 제2026-142호) 초안을 내가 올린 허가서 기록에서 만든다. 세관 서식이 아니다(B-019) */
 export function Report() {
@@ -18,6 +44,7 @@ export function Report() {
   const [out, setOut] = useState<{ filename: string; csv: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<ApiError | null>(null);
+  const mobile = useIsMobile();
   if (role && role.kind !== 'supplier') return <div className="page"><RoleHint kinds={['supplier']} label="업체" /></div>;
   const make = async () => {
     if (!role?.pubkey) return;
@@ -35,6 +62,7 @@ export function Report() {
   return (
     <div className="page f7">
       <Hero title="양식 7 실적표" sub={<span className="web-only">부산항만공사 선용품 선적 실적 확인서(양식 7) 초안</span>} />
+      <BriefWrap brief={mobile ? <><ErrorBox error={error} /><ReportBrief made={out ? Math.max(0, rows.length - 1) : null} busy={busy} onMake={make} onDl={dl} /></> : null}>
       <Sec title="선박용품 적재 실적표" meta="합성 데이터" />
       <ErrorBox error={error} />
       <BpaCard />
@@ -75,6 +103,7 @@ export function Report() {
           </div>
         </>
       )}
+      </BriefWrap>
     </div>
   );
 }

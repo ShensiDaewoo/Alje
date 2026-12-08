@@ -1,5 +1,7 @@
 import { Link } from 'wouter';
 import { Hero } from '../../components/Hero';
+import { BEmpty, BriefWrap, BRow, BSum, BTitle, Usd } from '../../components/Brief';
+import { VName } from '../../components/NoteList';
 import type { NoteX } from '../../api/types';
 import { ActionBar } from '../../components/ActionBar';
 import { RoleHint } from '../../components/Shell';
@@ -26,6 +28,16 @@ export function AdvanceQueue() {
     <div className="page stack">
       <RoleHint kinds={['admin']} label="매입 금융회사(관리자)" />
       <Hero title={<>선지급</>} />
+      <BriefWrap more="심사 지표와 전체 보기" brief={(
+        <>
+          <BSum k="풀 현금" v={pool ? <Usd v={pool.poolCash.usd} /> : '…'} rows={[['지금 살 수 있음', `${ready.length}건`], ['선지급 합계', <Usd key="s" v={readySum} />], ['지금 사지 못함', `${held.length}건`]]} />
+          <BTitle>지금 살 수 있는 채권</BTitle>
+          {ready.length === 0 ? <BEmpty><b>지금 살 수 있는 채권이 없습니다</b></BEmpty> : ready.slice(0, 3).map((n) => (
+            <BRow key={n.fp} href={`/notes/${n.fp}`} title={<><VName label={n.vessel.label} /> 송장 {n.line}</>} sub={n.supplier.label} value={<Usd v={n.face.usd * (n.advanceRateBps ?? 0) / 10000} />} />
+          ))}
+          <Link href={ready[0] ? `/notes/${ready[0].fp}` : '/o/bank'} className="btn route wide b-cta">{ready[0] ? '선지급 보내기' : '은행 내역 대조'}</Link>
+        </>
+      )}>
       <div className="page-head">
         <div>
           <p className="lead">심사 담당 두 사람이 대조했고 돈 낼 회사가 확인된 채권만 삽니다. 값(선지급 비율)은 프로그램이 채무자 결제 이력으로 정합니다. 매입 금융회사도 값을 고르지 않습니다. ⑦ 양도 제한, 외부 양도 확인이 모자란 채권은 매입 보류로 화면이 막습니다(체인 밖 규칙).</p>
@@ -63,6 +75,7 @@ export function AdvanceQueue() {
           )}
         </>
       )}
+      </BriefWrap>
     </div>
   );
 }

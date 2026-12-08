@@ -88,10 +88,19 @@ await step('풀: 값 0인 지분 정리 막힘과 까닭, 그래도 보내면 Ba
 await step('휴대폰 폭(390px): 공개 배 화면 가로 넘침 없음', async () => {
   await page.setViewportSize({ width: 390, height: 844 });
   await go('/p');
+  const noOver = async (where) => {
+    const over = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+    expect(over <= 1, `${where}: 가로로 ${over}px 넘침`);
+  };
+  // 휴대폰 간단 화면은 배 네 줄만 보인다. 「선박 N건 모두 보기」를 눌러 전체 목록을 연다
+  await page.locator('button.pub-count:visible').click();
   await page.locator('a:visible', { hasText: '합성선 S-07' }).first().click();
-  await page.waitForSelector('[data-testid=arrival-alert]');
-  const over = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
-  expect(over <= 1, `가로로 ${over}px 넘침`);
+  // 배 화면도 요약(뒤로 화살표 화면)이 먼저 나온다. 입항 경보는 「자세히 보기」 뒤에 있다
+  await page.waitForSelector('[data-testid=vessel-m]');
+  await noOver('배 요약 화면');
+  await page.locator('[data-testid=vessel-m] button', { hasText: '자세히 보기' }).click();
+  await page.waitForSelector('[data-testid=arrival-alert]', { state: 'visible' });
+  await noOver('배 전체 화면');
 });
 
 await browser.close();

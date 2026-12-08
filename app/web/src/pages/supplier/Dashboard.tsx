@@ -5,8 +5,9 @@ import { Link } from 'wouter';
 import { RoleHint } from '../../components/Shell';
 import { Chev, NoteList, VName } from '../../components/NoteList';
 import { Hero, Sec } from '../../components/Hero';
+import { Usd } from '../../components/Brief';
 import { Icon } from '../../components/icons';
-import { ErrorBox, Loading, Panel, Tag } from '../../components/ui';
+import { ErrorBox, Loading, Panel, StatusChip, Tag } from '../../components/ui';
 import { nextStepText } from '../../components/Wake';
 import { usd } from '../../lib/format';
 import { useData, useSession } from '../../lib/session';
@@ -33,34 +34,50 @@ export function SupplierDashboard() {
   const waitText = (n: (typeof list)[number]) => (!n.debtor.label ? '발주 회사 미확인' : `대조 ${n.docVotes.length}/2`);
   return (
     <div className="page dash">
-      <Hero variant="tall" greet={`${role?.label ?? '공급업체'}님,`} title={<>오늘의 채권을 확인하세요.</>} amount={{ k: '받을 돈', v: notes ? `USD ${Math.round(receivable).toLocaleString('en-US')}` : 'USD …' }} />
+      <Hero variant="tall" who={role?.label ?? '공급업체'} greet={`${role?.label ?? '공급업체'}님,`} title={<>오늘의 채권을 확인하세요.</>}
+        amount={{ k: '받을 돈', v: notes ? <Usd v={receivable} /> : 'USD …' }}
+        stats={notes ? [{ k: '먼저 받은 돈', v: <Usd v={advanced} /> }, { k: '심사 중', v: <>{waiting.length}<span className="u">건</span></> }] : undefined} />
       <ErrorBox error={error} />
       {!notes && !error ? <Loading /> : (
         <>
           {!detail ? (
           <div className="dash-brief">
+            {todo.length > 0 && (
               <section className="d-todo brief" aria-labelledby="d-todo-b">
-                <Sec title="내가 할 일" id="d-todo-b" meta="합성 데이터" />
+                <Sec title="내가 할 일" id="d-todo-b" meta={`${todo.length}건`} />
                 <div className="card d-card">
-                  {todo.length === 0 ? (
-                    <div className="todo-none"><span className="ico-sq lg"><Icon name="check" stroke={2.4} /></span><div><b>지금 할 일이 없습니다.</b><span className="muted">인수증 첨부, 수금 신고 대기 없음</span></div></div>
-                  ) : (
-                    <ul className="rows">
-                      {todo.slice(0, 5).map((n) => (
-                        <li key={n.fp}><Link href={`/notes/${n.fp}`} className="rowlink"><span className="grow"><b><VName label={n.vessel.label} /> 송장 {n.line}</b><span className="muted small" style={{ display: 'block' }}>{nextStepText(n)}</span></span><b className="num">{usd(n.face)}</b><Chev /></Link></li>
-                      ))}
-                    </ul>
-                  )}
-                  {todo.length === 0 && <Link href="/s/new" className="btn route wide todo-go" data-testid="todo-new-permit">새 허가서 올리기</Link>}
+                  <ul className="rows">
+                    {todo.slice(0, 2).map((n) => (
+                      <li key={n.fp}><Link href={`/notes/${n.fp}`} className="rowlink"><span className="grow"><b><VName label={n.vessel.label} /> 송장 {n.line}</b><span className="muted small" style={{ display: 'block' }}>{nextStepText(n)}</span></span><b className="num">{usd(n.face)}</b><Chev /></Link></li>
+                    ))}
+                  </ul>
                 </div>
               </section>
+            )}
+            <section className="d-latest" aria-labelledby="d-recent-b">
+              <Sec title="최근 채권" id="d-recent-b" meta={<Link href="/s/notes">모두 보기 ›</Link>} />
+              {list.length === 0 ? <div className="card tl-none"><b>아직 채권이 없습니다.</b></div> : (
+                <ol className="tl">
+                  {list.slice(0, todo.length > 0 ? 2 : 3).map((n) => (
+                    <li key={n.fp} className={`tl-i ${n.status}`}>
+                      <Link href={`/notes/${n.fp}`} className="card tl-row">
+                        <span className="grow"><b><VName label={n.vessel.label} /> 송장 {n.line}</b><span className="tl-st"><StatusChip status={n.status} /></span></span>
+                        <b className="num tl-amt"><Usd v={n.face.usd} /></b>
+                      </Link>
+                    </li>
+                  ))}
+                </ol>
+              )}
+            </section>
             <ReturnedShips open={open} />
             <div className="brief-rows">
               <button type="button" className="card briefrow" aria-expanded="false" onClick={() => setDetail(true)}><span className="grow"><b>내 채권 현황</b><span className="muted">선지급, 유보금, 만기 확인</span></span><Chev /></button>
-              <button type="button" className="card briefrow" aria-expanded="false" onClick={() => setDetail(true)}><span className="grow"><b>금융회사 확인 대기</b><span className="muted">업체가 지금 처리할 업무는 아닙니다.</span></span><span className="cnt num">{waiting.length}건</span><Chev /></button>
               <BpaBriefRow />
             </div>
-            <p className="brief-note m-only">최근 채권은 하단의 내 채권에서 확인하세요.</p>
+            <div className="brief-cta">
+              <Link href="/s/new" className="btn route cta" data-testid="todo-new-permit">허가서 올리기</Link>
+              <p className="brief-note">화면 속 값은 합성 자료</p>
+            </div>
           </div>
           ) : (
           <div className="dash-grid">

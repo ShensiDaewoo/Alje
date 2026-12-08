@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useState } from 'react';
 import { renderSamplePermit, type Rect, type SampleFields } from '../lib/samplePermit';
 import { dataUrlBytes, sha256Hex } from '../lib/sha256';
 import { short } from '../lib/format';
@@ -12,7 +12,11 @@ const MAX = 1400; // 작업 사본의 긴 변(px). 원본은 이 크기로 줄�
  * 허가서 사진 가리기. 사진은 이 브라우저 안에서만 읽고, 검은 상자를 그린 사본만 밖으로 나간다.
  * 끌어서 상자를 그린다. 키보드: 캔버스에 초점을 두고 N(상자 추가), 화살표(옮기기), Shift+화살표(크기), Delete(지우기).
  */
-export function MaskTool({ sample, onChange }: { sample: SampleFields; onChange: (m: MaskedImage | null) => void }) {
+/** 휴대폰 간단 화면이 밖(아래 단추)에서 부르는 동작과, 밖에 알리는 상태 */
+export type MaskHandle = { pick: () => void; loadSample: () => void; coverAll: () => void; clear: () => void; confirm: () => Promise<MaskedImage | null> };
+export type MaskState = { source: 'photo' | 'sample' | null; boxes: number; uncovered: number; suggest: number };
+
+export const MaskTool = forwardRef<MaskHandle, { sample: SampleFields; onChange: (m: MaskedImage | null) => void; compact?: boolean; onState?: (s: MaskState) => void }>(function MaskTool({ sample, onChange, compact, onState }, ref) {
   const cvRef = useRef<HTMLCanvasElement>(null);
   const baseRef = useRef<HTMLCanvasElement | null>(null);
   const [source, setSource] = useState<'photo' | 'sample' | null>(null);
@@ -124,9 +128,9 @@ export function MaskTool({ sample, onChange }: { sample: SampleFields; onChange:
       : round({ ...r, x: r.x + v[0] * step, y: r.y + v[1] * step })));
   };
 
-  const confirm = async (yes: boolean) => {
+  const confirm = async (yes: boolean): Promise<MaskedImage | null> => {
     setConfirmed(yes);
-    if (!yes || !baseRef.current) { setOut(null); onChange(null); return; }
+    if (!yes || !baseRef.current) { setOut(null); onChange(null); return null; }
     // 보내는 사진: 작업 사본 + 검은 상자만(추천 테두리·선택 표시는 넣지 않는다)
     const base = baseRef.current;
     const c = document.createElement('canvas'); c.width = base.width; c.height = base.height;
@@ -136,9 +140,29 @@ export function MaskTool({ sample, onChange }: { sample: SampleFields; onChange:
     const bytes = dataUrlBytes(dataUrl);
     const m: MaskedImage = { dataUrl, sha256: await sha256Hex(bytes), width: c.width, height: c.height, bytes: bytes.length, boxes: boxes.length, source: source ?? 'photo' };
     setOut(m); onChange(m);
+    return m;
   };
 
   const uncovered = suggest.filter((r) => !boxes.some((b) => covers(b, r))).length;
+  useImperativeHandle(ref, () => ({
+    pick: () => fileRef.current?.click(),
+    loadSample: () => { void loadSample(); },
+    coverAll: () => setBoxes((b) => [...b, ...suggest.filter((r) => !b.some((x) => covers(x, r)))]),
+    clear: () => { setBoxes([]); setSel(null); },
+    confirm: () => (boxes.length ? confirm(true) : Promise.resolve(null)),
+  }));
+  useEffect(() => { onState?.({ source, boxes: boxes.length, uncovered, suggest: suggest.length }); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [source, boxes.length, uncovered, suggest.length]);
+
+  // 휴대폰 간단 화면: 사진 자리 하나만 보인다. 단추는 화면 아래(마법사)에 있다
+  if (compact) return (
+    <div className="mask-c">
+      <input ref={fileRef} type="file" accept="image/*" capture="environment" hidden onChange={(e) => { void loadFile(e.target.files?.[0]); e.target.value = ''; }} aria-label="허가서 사진 파일" />
+      {!source
+        ? <button type="button" className="mask-c-empty" onClick={() => fileRef.current?.click()}><b>허가서 사진</b><span>눌러서 고르거나 찍습니다</span></button>
+        : <div className="mask-stage mask-c-stage"><canvas ref={cvRef} tabIndex={0} aria-label="허가서 사진. 끌어서 가릴 상자를 그립니다" onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={() => { drag.current = null; setDraft(null); }} onKeyDown={onKey} /></div>}
+      {err && <p className="sub-err" role="alert">{err}</p>}
+    </div>
+  );
 
   return (
     <div className="stack masktool">
@@ -191,7 +215,7 @@ export function MaskTool({ sample, onChange }: { sample: SampleFields; onChange:
       )}
     </div>
   );
-}
+});
 
 function round(r: Rect): Rect { return { x: Math.round(r.x), y: Math.round(r.y), w: Math.round(r.w), h: Math.round(r.h) }; }
 function covers(b: Rect, r: Rect): boolean {

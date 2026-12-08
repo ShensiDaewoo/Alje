@@ -82,8 +82,20 @@ test('d. 시연 장면: 화면에서 준비하고 발표 숫자를 본다', asyn
       await page.setViewportSize({ width: 390, height: 844 });
       await E.go(page, '/demo');
       await page.locator('.page[data-scene-phase="ready"]').waitFor();
-      const w = await page.evaluate(() => ({ doc: document.documentElement.scrollWidth, vw: window.innerWidth }));
-      assert.ok(w.doc <= w.vw + 1, `옆으로 넘침(${w.doc}px > ${w.vw}px)`);
+      const over = async (where) => {
+        const w = await page.evaluate(() => ({ doc: document.documentElement.scrollWidth, vw: window.innerWidth }));
+        assert.ok(w.doc <= w.vw + 1, `${where}: 옆으로 넘침(${w.doc}px > ${w.vw}px)`);
+      };
+      // 휴대폰에서는 다섯 줄 요약 화면이 먼저 나온다. 늦은 입금까지 반영했으므로 다섯 줄이 모두 끝났다
+      await page.locator('.page.dm[data-scene-phase="ready"]').waitFor();
+      await page.locator('.page.dm[data-n="5"]').waitFor();
+      assert.equal(await page.locator('.dm-row[data-state="done"]').count(), 5, '요약 화면의 다섯 줄이 모두 끝남');
+      await over('요약 화면');
+      // 「자세히 보기」로 여는 전체 화면(위에서 본 표들)도 넘치지 않는다
+      await page.getByRole('button', { name: '자세히 보기', exact: true }).click();
+      await page.locator('[data-testid="scene-lines"]').waitFor();
+      await page.locator('[data-compare]').first().waitFor();
+      await over('전체 화면');
     });
     // 셋째 줄 다시 올려 보기는 일부러 거절(422)을 받는다
     assert.deepEqual(page.errors.filter((x) => !/status of 422/.test(x)), [], '화면 오류');

@@ -11,6 +11,10 @@ import { useData, useSession } from '../../lib/session';
 import { DocTimesPanel } from '../../components/Records';
 import { recordsOf } from '../../api/records';
 import { CopyCheckChip, EVIDENCE_LABEL, RECIPIENT_LABEL, ReviewStatus, Seats, SupplementList } from '../NoteDetail';
+import { useIsMobile } from '../../lib/useIsMobile';
+import { SubScreen, Usd } from '../../components/Brief';
+import { Icon } from '../../components/icons';
+import { VName } from '../../components/NoteList';
 
 type QKey = 'q2' | 'q3' | 'q5' | 'q7' | 'ext';
 const REQUIRED: QKey[] = ['q2', 'q3', 'q5', 'q7', 'ext'];
@@ -37,6 +41,8 @@ export function Review({ fp }: { fp: string }) {
   const [zoom, setZoom] = useState(false);
   const [suppDoc, setSuppDoc] = useState<SupplementDoc>('receipt');
   const [suppReason, setSuppReason] = useState('');
+  const mobile = useIsMobile();
+  const [mView, setMView] = useState<'brief' | 'permit' | 'full'>('brief');
   const mineRec = n?.review?.records.find((r) => r.role === role?.id);
   // 다른 채권이나 다른 역할로 바뀔 때만 입력을 비운다. 역할 자료가 늦게 읽혀 undefined → 역할로 바뀌는 것은 바뀜이 아니다
   // 이미 저장한 점검표가 있으면 그 값으로 시작한다(서명 뒤 ⑦을 확인해 다시 저장할 수 있게)
@@ -112,8 +118,86 @@ export function Review({ fp }: { fp: string }) {
     : act && !act.enabled ? `지금 서명할 수 없습니다: ${act.reason}${act.code ? ` (${act.code})` : ''}`
     : null;
 
+  if (mobile && mView !== 'full') {
+    const canEdit = reviewer && n.status === 'registered';
+    if (mView === 'permit') {
+      return (
+        <SubScreen onBack={() => setMView('brief')} testid="review-m-permit" title="허가 지문 맞추기"
+          foot={<>
+            {err && <p className="sub-err">{err.message}</p>}
+            {pc
+              ? <button type="button" className="btn route" onClick={() => setMView('brief')}>{pc.match ? '맞음, 돌아가기' : '돌아가기'}</button>
+              : <button type="button" className="btn route" data-testid="permit-check" disabled={!permitNo.trim() || !vesselId.trim() || busy !== null} onClick={recheck}>{busy === 'check' && <Spinner />}지문 다시 만들기</button>}
+          </>}>
+          <div className="s-fields">
+            <div className="s-field">
+              <label htmlFor="rv-permitNo">원본 허가번호</label>
+              <input id="rv-permitNo" className="mono" value={permitNo} onChange={(e) => { setPermitNo(e.target.value); setPc(null); }} placeholder="원본에서 옮겨 적기" autoComplete="off" />
+            </div>
+            <div className="s-field">
+              <label htmlFor="rv-vesselId">선박 번호</label>
+              <input id="rv-vesselId" className="mono" value={vesselId} onChange={(e) => { setVesselId(e.target.value); setPc(null); }} placeholder={synHint ?? 'IMO 번호'} autoComplete="off" />
+            </div>
+          </div>
+          {pc && (
+            <div className={`ma-tint ${pc.match ? 'ok' : 'bad'}`} data-testid="permit-result" data-match={pc.match ? 'yes' : 'no'}>
+              <div className="ma-verdict">{pc.match ? '허가 지문이 같습니다' : '허가 지문이 다릅니다'}</div>
+              <div className="ma-kv"><span>다시 만든 값</span><b className="mono">{short(pc.computed, 6, 4)}</b></div>
+              <div className="ma-kv"><span>채권의 값</span><b className="mono">{short(pc.expected, 6, 4)}</b></div>
+            </div>
+          )}
+        </SubScreen>
+      );
+    }
+    const todo = (matched ? 0 : 1) + REQUIRED.filter((k) => !q[k]).length;
+    const shortBlocker = !reviewer ? '심사 담당만 서명합니다'
+      : openSupp > 0 ? `보완 요청 ${openSupp}건이 열려 있습니다`
+      : !pc ? '허가 지문을 먼저 맞춥니다'
+      : mismatch ? '허가 지문이 다릅니다'
+      : !allChecked ? '다섯 칸을 모두 확인합니다'
+      : noDebtor ? '발주 회사 칸이 비었습니다'
+      : act && !act.enabled ? (act.reason ?? '지금 서명할 수 없습니다')
+      : null;
+    const rows: { k: QKey; t: string; v: React.ReactNode; warn?: string; bad?: string }[] = [
+      { k: 'q2', t: '허가서와 적은 값', v: pf?.totalFace ? <Usd v={pf.totalFace.usd} /> : '-' },
+      { k: 'q3', t: '인수증 서명과 금액', v: <Usd v={n.face.usd} />, warn: n.receiptAttached ? undefined : '인수증 없음' },
+      { k: 'q5', t: '발주 회사', v: n.debtor.label ?? '-', bad: noDebtor ? '칸 비움' : undefined },
+      { k: 'q7', t: '양도 제한 없음', v: '계약서' },
+      { k: 'ext', t: '외부 양도, 담보 없음', v: '체인 밖' },
+    ];
+    return (
+      <SubScreen back="/a" testid="review-m" count={<StatusChip status={n.status} />} title={<><VName label={n.vessel.label} /> 송장 {n.line} 대조</>}
+        foot={<>
+          {err ? <p className="sub-err">{err.message}</p> : !signed && shortBlocker ? <p className="sub-err ma-why" data-testid="sign-blocker">{shortBlocker}</p> : null}
+          <button type="button" className="btn secondary" onClick={() => { setMView('full'); window.scrollTo(0, 0); }}>사본과 값 보기</button>
+          {signed
+            ? (canEdit ? <button type="button" className="btn route" data-testid="save-checks" disabled={busy !== null} onClick={saveChecks}>{busy === 'save' && <Spinner />}점검표 다시 저장</button> : null)
+            : <button type="button" className="btn route" data-testid="sign-verify" disabled={busy !== null || !act || blocker !== null} onClick={() => sign()}>{busy === 'sign' && <Spinner />}대조했습니다, 서명</button>}
+        </>}>
+        <div className={`ma-tint ma-count ${signed || todo === 0 ? 'ok' : 'bad'}`}>
+          <span>{signed ? `서류 대조 서명 ${n.docVotes.length}/2` : '아직 확인 안 한 곳'}</span>
+          <b className="num">{signed ? '서명함' : <>{todo}<i>곳</i></>}</b>
+        </div>
+        <div className="ma-list ma-checks">
+          <button type="button" className="ma-row" onClick={() => setMView('permit')} disabled={!canEdit && !pc}>
+            <span className="ma-l"><span className={`ma-ico ${matched ? 'on' : 'key'}`}><Icon name={matched ? 'check' : 'file'} size={20} /></span><span className="ma-t">허가 지문</span><span className={`ma-s ${matched ? 'ok' : mismatch ? 'bad' : 'warn'}`}>{matched ? '맞음' : mismatch ? '다름' : '확인 전'}</span></span>
+            <span className="ma-v soft mono">{short(n.permitKey, 4, 4)}</span>
+          </button>
+          {rows.map((r) => (
+            <label key={r.k} className="ma-row">
+              <input type="checkbox" className="sr-only" checked={!!q[r.k]} onChange={(e) => setQ((x) => ({ ...x, [r.k]: e.target.checked }))} data-q={r.k} disabled={!canEdit} />
+              <span className="ma-l"><span className={`ma-ico ${q[r.k] ? 'on' : 'doc'}`}><Icon name={q[r.k] ? 'check' : 'sheet'} size={20} /></span><span className="ma-t">{r.t}</span><span className={`ma-s ${q[r.k] ? 'ok' : r.bad ? 'bad' : 'warn'}`}>{q[r.k] ? '맞음' : r.bad ?? r.warn ?? '확인 전'}</span></span>
+              <span className="ma-v soft num">{r.v}</span>
+            </label>
+          ))}
+        </div>
+      </SubScreen>
+    );
+  }
+
   return (
     <div className="page stack">
+      {mobile && <button type="button" className="btn secondary wide ma-less" onClick={() => { setMView('brief'); window.scrollTo(0, 0); }}>간단히 보기</button>}
       <RoleHint kinds={['attestor']} label="심사 담당" />
       <Hero plain title="원본 대조" />
       <div className="page-head">
