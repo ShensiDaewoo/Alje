@@ -87,6 +87,8 @@ jobs:
   app-chain:
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    permissions:
+      contents: write          # 시험 기록을 ci-logs 가지에 남긴다
     env:
       HJ_SKIP_BUILD: "1"       # 아래에서 한 번 구운 .so를 쓴다
     steps:
@@ -121,20 +123,51 @@ jobs:
           npx -y playwright@${PLAYWRIGHT_VERSION} install --with-deps chromium
           echo "NODE_PATH=$(npm root -g)" >> "$GITHUB_ENV"
       - name: API 시험(로컬 검증기, 시험 포트)
+        id: api
         working-directory: app
-        run: npm test
+        shell: bash
+        run: |
+          set -o pipefail; mkdir -p "$RUNNER_TEMP/cilog"
+          npm test 2>&1 | tee "$RUNNER_TEMP/cilog/api.log"
       - name: 화면 e2e(새 원장, e2e 포트)
+        id: e2e
+        if: success() || failure()
         working-directory: app
-        run: npm run e2e
+        shell: bash
+        run: |
+          set -o pipefail; mkdir -p "$RUNNER_TEMP/cilog"
+          npm run e2e 2>&1 | tee "$RUNNER_TEMP/cilog/e2e.log"
       - name: 모의 모드 빌드와 둘러보기
+        id: smoke
+        if: success() || failure()
         working-directory: app
+        shell: bash
         run: |
-          npm -w web run build:mock
-          npm -w web run smoke
+          set -o pipefail; mkdir -p "$RUNNER_TEMP/cilog"
+          (npm -w web run build:mock && npm -w web run smoke) 2>&1 | tee "$RUNNER_TEMP/cilog/smoke.log"
       - name: 재생 화면 열어 보기(콘솔 오류, 390px, 손실 칸 순서)
+        id: replay
+        if: success() || failure()
+        shell: bash
         run: |
-          node scripts/build_web.mjs
-          node scripts/check_replay.mjs
+          set -o pipefail; mkdir -p "$RUNNER_TEMP/cilog"
+          (node scripts/build_web.mjs && node scripts/check_replay.mjs) 2>&1 | tee "$RUNNER_TEMP/cilog/replay.log"
+      - name: 시험 기록을 ci-logs 가지에 남긴다
+        if: always()
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          OUTCOMES: "api=${{ steps.api.outcome }} e2e=${{ steps.e2e.outcome }} smoke=${{ steps.smoke.outcome }} replay=${{ steps.replay.outcome }}"
+        run: |
+          D="$RUNNER_TEMP/cilog"; mkdir -p "$D"
+          echo "run=$GITHUB_RUN_NUMBER sha=$GITHUB_SHA job=${{ job.status }} $OUTCOMES" > "$D/status.txt"
+          tail -c 2000000 app/.data/e2e-out/server.log > "$D/server.log" 2>/dev/null || true
+          cp -r app/.data/e2e-out/fail "$D/fail" 2>/dev/null || true
+          for f in app/.data/*.log app/.data/sbf/*.log; do [ -f "$f" ] && tail -c 500000 "$f" > "$D/$(basename "$f")"; done
+          (fc-list :lang=ko | head -40; echo; uname -a; nproc; node --version; python3 --version; solana --version) > "$D/env.txt" 2>&1 || true
+          cd "$D" && git init -q -b ci-logs . && git add -A
+          git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm "run $GITHUB_RUN_NUMBER"
+          git push -qf "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" ci-logs
       - name: 실패하면 e2e 기록을 남긴다
         if: failure()
         uses: actions/upload-artifact@v4
