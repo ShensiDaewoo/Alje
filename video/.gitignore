@@ -6,3 +6,6 @@ data.js
 *.log
 caps/*.png
 allshots/
+cues.json
+sound.wav
+mp4chk/
