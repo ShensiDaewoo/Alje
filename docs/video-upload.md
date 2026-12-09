@@ -2,7 +2,7 @@
 
 YouTube에 '일부 공개'나 '전체 공개'로 올린다('비공개'는 심사위원이 못 본다). 아래 글을 설명 칸에 그대로 붙인다.
 
-## 데모 영상 (`video/alje-demo-v4.mp4`, 1분 48초)
+## 데모 영상 (`video/alje-demo-v5.mp4`, 1분 48초)
 
 제목: 알제 데모, 부산항 선용품 납품 채권의 증빙 도구
 
@@ -12,7 +12,7 @@ YouTube에 '일부 공개'나 '전체 공개'로 올린다('비공개'는 심사
 배가 떠난 뒤 입금까지의 기간(약정 30일, 길게는 120일)은 업계 발언이며 측정값이 아닙니다.
 사진(자르고 색을 고쳤습니다): 부산항, ecodallaluna, Wikimedia Commons, CC BY-SA 2.0. 로테르담 앞바다의 컨테이너선, Alf van Beem, Wikimedia Commons, CC0. 조타실, Paulo Ordoveza, Wikimedia Commons, CC BY 2.0. 광안대교, Glabb, Wikimedia Commons, 퍼블릭 도메인.
 
-## 피칭 영상 (`video/alje-pitch-v3.mp4`, 2분 20초)
+## 피칭 영상 (`video/alje-pitch-v4.mp4`, 2분 20초)
 
 제목: 알제 피칭, 부산항의 거래가 부산의 기록이 됩니다
 

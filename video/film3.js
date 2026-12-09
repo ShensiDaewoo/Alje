@@ -12,17 +12,17 @@ const S = window.SCENES, G = window.GULLS || [], CUES = [];
 const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;');
 const br = (s) => (Array.isArray(s) ? s : [s]).map(esc).join('<br>');
 const mk = (s, c = '') => (Array.isArray(s) ? s : [s]).map((l) => `<div class="mk ${c}"><span>${esc(l)}</span></div>`).join('');
-const root = $('#scs'), WM = '../app/web/public/brand/wordmark.png';
-const SHIP = '<svg viewBox="0 0 120 54"><path d="M4 32h112l-12 18H16z" fill="#F2F7F7"/><path d="M22 20h14v12H22zm16 0h14v12H38zm16-8h14v20H54zm16 8h12v12H70z" fill="#8FDCCB"/><path d="M86 8h14v24H86z" fill="#F2F7F7"/><path d="M92 0h3v8h-3z" fill="#EA8CA4"/></svg>';
-const WAVES = '<svg class="wv" viewBox="0 0 1920 1080"><path class="w1" fill="none" stroke="rgba(143,220,203,.22)" stroke-width="2"/><path class="w2" fill="none" stroke="rgba(140,205,235,.16)" stroke-width="2"/><path class="w3" fill="none" stroke="rgba(242,247,247,.1)" stroke-width="2"/></svg>';
-const BLOBS = '<div class="bl b1" style="background:#2A8C96"></div><div class="bl b2" style="background:#B25E7C"></div>';
-const tlHtml = (tl) => `<div class="tl">${tl.mid ? `<div class="md">${esc(tl.mid)}</div>` : ''}<div class="ln${tl.dash ? ' ds' : ''}"></div><div class="fl"></div>${tl.nodes.map((n, i) => `<div class="nd${i === tl.nodes.length - 1 ? ' last' : ''}" style="left:${n[1] * 900}px"><i></i><span>${esc(n[0])}</span></div>`).join('')}${tl.ship ? SHIP : ''}</div>`;
+const root = $('#scs'), WM = '../app/web/public/brand/wordmark_navy.png';
+const SHIP = '<svg viewBox="0 0 120 54"><path d="M4 32h112l-12 18H16z" fill="#0B2A33"/><path d="M22 20h14v12H22zm16 0h14v12H38zm16-8h14v20H54zm16 8h12v12H70z" fill="#2BB5A0"/><path d="M86 8h14v24H86z" fill="#0B2A33"/><path d="M92 0h3v8h-3z" fill="#EA8CA4"/></svg>';
+const WAVES = '<svg class="wv" viewBox="0 0 1920 1080"><path class="w1" fill="none" stroke="rgba(31,156,138,.32)" stroke-width="2"/><path class="w2" fill="none" stroke="rgba(62,151,201,.28)" stroke-width="2"/><path class="w3" fill="none" stroke="rgba(11,42,51,.1)" stroke-width="2"/></svg>';
+const BLOBS = '<div class="bl b1" style="background:#9FE6D6"></div><div class="bl b2" style="background:#F7BECB"></div>';
+const tlHtml = (tl) => `<div class="tl">${tl.mid ? `<div class="md">${esc(tl.mid)}</div>` : ''}<div class="ln${tl.dash ? ' ds' : ''}"></div><div class="fl"></div>${tl.nodes.map((n, i) => `<div class="nd${i === tl.nodes.length - 1 ? ' last' : ''}" style="left:${n[1] * 720}px"><i></i><span>${esc(n[0])}</span></div>`).join('')}${tl.ship ? SHIP : ''}</div>`;
 const KIND = { photo: 'ph', ask: 'ph aq', sum: 'dk sm', brand: 'dk bd', app: 'ap', nums: 'dk nm', end: 'dk en', card: 'dk cx', list: 'dk ls' };
 const nsz = (v, un) => Math.round(Math.min(190, 760 / (v.length + 0.45 * un.length)));
 
 S.forEach((s, i) => { const d = document.createElement('div'); d.className = 'sc ' + KIND[s.type]; d.id = 'sc' + i; s.el = d; const cr = `<div class="tg">자료 사진</div><div class="cr">${CRED[s.art] ? '사진: ' + esc(CRED[s.art]) : ''}</div>`;
-  if (s.type === 'photo') d.innerHTML = `<div class="kb"><img src="${IMG[s.art]}"></div><div class="gr"></div><div class="tx">${s.k ? `<div class="k fd">${esc(s.k)}</div>` : ''}${s.big ? `<div class="big fd"><b>0</b><i>${esc(s.big[1])}</i></div>` : ''}${mk(s.lines, 'l')}${s.tl ? tlHtml(s.tl) : ''}${s.n ? `<div class="n fd2">${esc(s.n)}</div>` : ''}</div>${cr}`;
-  if (s.type === 'ask') d.innerHTML = `<div class="kb"><img src="${IMG[s.art]}"></div><div class="gr"></div><div class="tx" style="bottom:400px;width:800px"><div class="k fd">${esc(s.k)}</div>${mk(s.lines, 'l')}</div>${s.qs.map((q, j) => `<div class="rw" style="top:${215 + j * 222}px"><div class="q">${esc(q[0])}</div><div class="an">${esc(q[1])}</div></div>`).join('')}${cr}`;
+  if (s.type === 'photo') d.innerHTML = `${BLOBS}${WAVES}<div class="fr"><div class="kb"><img src="${IMG[s.art]}"></div></div><div class="tx">${s.k ? `<div class="k fd">${esc(s.k)}</div>` : ''}${s.big ? `<div class="big fd"><b>0</b><i>${esc(s.big[1])}</i></div>` : ''}${mk(s.lines, 'l')}${s.tl ? tlHtml(s.tl) : ''}${s.n ? `<div class="n fd2">${esc(s.n)}</div>` : ''}</div>${cr}`;
+  if (s.type === 'ask') d.innerHTML = `${BLOBS}${WAVES}<div class="fr"><div class="kb"><img src="${IMG[s.art]}"></div></div><div class="tx"><div class="k fd">${esc(s.k)}</div>${mk(s.lines, 'l')}</div>${s.qs.map((q, j) => `<div class="rw" style="top:${345 + j * 212}px"><div class="q">${esc(q[0])}</div><div class="an">${esc(q[1])}</div></div>`).join('')}${cr}`;
   if (s.type === 'sum') d.innerHTML = `${BLOBS}${WAVES}${s.papers.map((p, j) => `<div class="pp" data-j="${j}"><b>${esc(p)}</b>${j === 1 ? '<img src="img/permit-sample.png">' : '<u></u>'}${j === 1 ? '<em></em>' : ''}</div>`).join('')}<div class="op" style="left:488px;top:400px">+</div><div class="op" style="left:848px;top:400px">+</div><div class="op" style="left:1238px;top:400px">=</div>
     <div class="rc"><h5>채권 기록<small>솔라나</small></h5>${s.rec.map((r, j) => `<p>${esc(r)}<i style="width:${[210, 150, 180, 120][j]}px"></i></p>`).join('')}</div><div class="hl">${mk(s.lines)}</div>`;
   if (s.type === 'brand') d.innerHTML = `${BLOBS}${WAVES}<img class="wm" src="${WM}"><div class="hl">${mk(s.l)}</div><div class="vs">${s.vs.map((v, j) => `<span class="${j > 3 ? 'r' : ''}"><i>${j + 1}</i>${esc(v)}</span>`).join('')}</div><div class="sb fd2">${esc(s.s)}</div>`;
@@ -57,11 +57,11 @@ const bg = (d, t) => { const w = $('.wv', d); if (w) { wave($('.w1', w), t, 880,
   const b1 = $('.b1', d), b2 = $('.b2', d); if (b1) { b1.style.left = 150 + Math.sin(t * 0.21) * 240 + 'px'; b1.style.top = -260 + Math.cos(t * 0.17) * 160 + 'px'; b2.style.left = 1100 + Math.cos(t * 0.19) * 260 + 'px'; b2.style.top = 420 + Math.sin(t * 0.23) * 180 + 'px'; } };
 const count = (el, to, p) => { const s = String(to), dec = (s.split('.')[1] || '').length, n = parseFloat(s.replace(/,/g, '')) * out(p); let v = n.toFixed(dec); if (s.includes(',')) v = v.replace(/\B(?=(\d{3})+(?!\d))/g, ','); if (el.textContent !== v) el.textContent = v; };
 const NS = 'http://www.w3.org/2000/svg', gl = $('#gulls');
-const gp = G.map((g) => Array.from({ length: g[6] }, () => { const p = document.createElementNS(NS, 'path'); p.setAttribute('fill', 'none'); p.setAttribute('stroke', '#F2F7F7'); p.setAttribute('stroke-linecap', 'round'); p.setAttribute('stroke-linejoin', 'round'); gl.appendChild(p); return p; }));
+const gp = G.map((g) => Array.from({ length: g[6] }, () => { const p = document.createElementNS(NS, 'path'); p.setAttribute('fill', 'none'); p.setAttribute('stroke', '#0B2A33'); p.setAttribute('stroke-linecap', 'round'); p.setAttribute('stroke-linejoin', 'round'); gl.appendChild(p); return p; }));
 const gulls = (t) => G.forEach((g, gi) => { const [a, b, x0, y0, x1, y1, n, sz] = g, on = t >= a && t <= b; gp[gi].forEach((p, k) => { p.style.display = on ? 'block' : 'none'; if (!on) return;
   const q = (t - a) / (b - a), ph = k * 1.7 + gi, x = lerp(x0, x1, q) - k * 62 * Math.sign(x1 - x0) + Math.sin(ph * 3) * 26, y = lerp(y0, y1, q) + ((k * 37) % 70) - 20 + Math.sin(t * 1.3 + ph) * 12, w = 26 * sz * (1 - k * 0.07), f = Math.sin(t * 6.4 + ph * 2), h = w * (0.2 + 0.62 * f), tip = w * 0.36 * f;
   p.setAttribute('d', `M${(x - w).toFixed(1)} ${(y - tip).toFixed(1)}Q${(x - w * 0.5).toFixed(1)} ${(y - h - w * 0.3).toFixed(1)} ${x.toFixed(1)} ${y.toFixed(1)}Q${(x + w * 0.5).toFixed(1)} ${(y - h - w * 0.3).toFixed(1)} ${(x + w).toFixed(1)} ${(y - tip).toFixed(1)}`);
-  p.setAttribute('stroke-width', (3.2 * sz).toFixed(1)); p.style.opacity = (0.9 * ease(q / 0.12) * (1 - ease((q - 0.88) / 0.12))).toFixed(3); }); });
+  p.setAttribute('stroke-width', (3.2 * sz).toFixed(1)); p.style.opacity = (0.72 * ease(q / 0.12) * (1 - ease((q - 0.88) / 0.12))).toFixed(3); }); });
 
 const PUSH = 0.6, WIPE = 0.38;
 window.seek = (t) => {
@@ -73,10 +73,10 @@ window.seek = (t) => {
     lines($$('.mk', d), t, s.a, b, s.type === 'ask' ? 0.3 : s.big ? 0.75 : 0.3);
     $$('.fd', d).forEach((el, j) => rise(el, t, s.a, b, 0.2 + j * 0.12)); $$('.fd2', d).forEach((el, j) => rise(el, t, s.a, b, 1.3 + j * 0.2, 14));
     bg(d, t);
-    if (s.type === 'photo' || s.type === 'ask') { const q = u / (s.b - s.a + PUSH), kb = $('.kb', d), dir = s.dir || 1; kb.style.transform = `scale(${(1.08 + 0.1 * q).toFixed(4)}) translate(${(dir * (q - 0.5) * 60).toFixed(2)}px,${((q - 0.5) * -18).toFixed(2)}px)`; if (s.pos) $('img', kb).style.objectPosition = s.pos; }
+    if (s.type === 'photo' || s.type === 'ask') { const q = u / (s.b - s.a + PUSH), kb = $('.kb', d), dir = s.dir || 1; kb.style.transform = `scale(${(1.1 + 0.12 * q).toFixed(4)}) translate(${(dir * (q - 0.5) * 44).toFixed(2)}px,${((q - 0.5) * -16).toFixed(2)}px)`; const fr = $('.fr', d), fg = out5((u - 0.1) / 1.0), fo = 1 - ease((t - (b - 0.25)) / 0.25); fr.style.opacity = (s.tr === 'push' ? 1 : cl(u / 0.3)) * (nx && nx.tr === 'push' ? 1 : fo); fr.style.transform = `translateX(${((1 - fg) * (s.type === 'ask' ? -160 : 160)).toFixed(1)}px) scale(${(0.94 + 0.06 * fg).toFixed(4)}) rotate(${((1 - fg) * (s.type === 'ask' ? -3 : 3)).toFixed(2)}deg)`; if (s.pos) $('img', kb).style.objectPosition = s.pos; }
     if (s.big) count($('.big b', d), s.big[0], (u - 0.5) / 1.1);
     if (s.tl) { const tl = s.tl, el = $('.tl', d), p = io((u - tl.d0) / tl.dur), o = ease((t - (b - 0.3)) / 0.3); el.style.opacity = (ease((u - tl.d0 + 0.5) / 0.4) * (1 - o)).toFixed(3); $('.fl', el).style.transform = `scaleX(${p.toFixed(4)})`;
-      $$('.nd', el).forEach((n, j) => { const g = out((p - tl.nodes[j][1] + 0.04) / 0.1); n.style.opacity = g.toFixed(3); n.style.transform = `scale(${(0.6 + 0.4 * g).toFixed(3)})`; }); const sh = $('svg', el); if (sh) sh.style.transform = `translate(${(p * 900).toFixed(1)}px,${(Math.sin(t * 2.6) * 2).toFixed(1)}px)`; const md = $('.md', el); if (md) md.style.opacity = ease((p - 0.35) / 0.2).toFixed(3); }
+      $$('.nd', el).forEach((n, j) => { const g = out((p - tl.nodes[j][1] + 0.04) / 0.1); n.style.opacity = g.toFixed(3); n.style.transform = `scale(${(0.6 + 0.4 * g).toFixed(3)})`; }); const sh = $('svg', el); if (sh) sh.style.transform = `translate(${(p * 720).toFixed(1)}px,${(Math.sin(t * 2.6) * 2).toFixed(1)}px)`; const md = $('.md', el); if (md) md.style.opacity = ease((p - 0.35) / 0.2).toFixed(3); }
     if (s.type === 'ask') $$('.rw', d).forEach((r, j) => { const o = 1 - ease((t - (b - 0.3)) / 0.3), g = out((u - 0.9 - j * 1.1) / 0.5), h = out((u - 1.4 - j * 1.1) / 0.5), q = $('.q', r), an = $('.an', r);
       q.style.opacity = (g * o).toFixed(3); q.style.transform = `translate(${((1 - g) * -40).toFixed(1)}px,${((1 - g) * 24).toFixed(1)}px)`; an.style.opacity = (h * o).toFixed(3); an.style.transform = `translateX(${((1 - h) * 90).toFixed(1)}px)`; });
     if (s.type === 'sum') { const o = 1 - ease((t - (b - 0.3)) / 0.3); $$('.pp', d).forEach((p, j) => { const g = out5((u - 0.3 - j * 0.2) / 0.8), x = [310, 670, 1040][j], fx = [-500, 670, 2300][j], fy = [300, 1400, 200][j], r0 = [-24, 14, 20][j], r1 = [-4, 2.5, -3][j];
@@ -99,7 +99,7 @@ window.seek = (t) => {
 
 function seekApp(s, t) {
   const d = s.el, ch = s.ch.find((c) => t >= c.a && t < c.b) || (t < s.ch[0].a ? s.ch[0] : [...s.ch].reverse().find((c) => t >= c.a)), ci = s.ch.indexOf(ch), u = t - s.a;
-  d.style.setProperty('--acc', ch.acc || '#8FDCCB');
+  d.style.setProperty('--acc', ch.acc || '#1F9C8A');
   // 화면: 다음 화면이 옆에서 밀고 들어온다
   let k = 0; s.kf.forEach((x, i) => { if (t >= x[0]) k = i; });
   const [kt, kn] = s.kf[k], pn = k > 0 ? s.kf[k - 1][1] : null, e = out5((t - kt) / 0.5), mv = pn && pn !== kn && e < 1;
