@@ -1,4 +1,4 @@
-# 시험과 재현 검사. 원격 저장소가 없어 아직 한 번도 돌지 않았다(돌기 전에는 "CI가 돈다"고 쓰지 않는다).
+# 시험과 재현 검사.
 # 같은 단계를 이 기계에서 돌리려면 scripts/ci_local.sh(기록은 runs/ci-local-<날짜>.txt).
 # GitHub 호스트 ubuntu에서 돌도록 짰다. 체인이 필요한 일(API 시험, 화면 e2e)만 Solana 도구를 깔고 프로그램을 굽는다.
 #   program  : 알제 프로그램 시험(네이티브)과 공용 등록부 시험
@@ -110,7 +110,8 @@ jobs:
           solana --version
           mkdir -p app/.data/sbf
           cargo build-sbf --arch v3 --manifest-path programs/alje/Cargo.toml --sbf-out-dir app/.data/sbf
-          ls -l app/.data/sbf/alje.so
+          cargo build-sbf --arch v3 --manifest-path programs/registry/Cargo.toml --sbf-out-dir app/.data/sbf
+          ls -l app/.data/sbf/alje.so app/.data/sbf/registry.so
       - name: 앱 의존성
         working-directory: app
         run: npm ci --no-audit --no-fund
