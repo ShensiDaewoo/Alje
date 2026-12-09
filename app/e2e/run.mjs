@@ -141,10 +141,12 @@ async function main() {
   if (!files.length) throw new Error('돌릴 시험 파일이 없습니다');
   log(`시험 ${files.length}개 파일: ${files.join(', ')}`);
   const nodePath = [process.env.NODE_PATH, '/usr/local/lib/node_modules_global', '/opt/node-tools/node_modules'].filter(Boolean).join(':');
+  // 브라우저 위치: 환경 변수가 있으면 그것, 없고 /opt/pw-browsers 가 있으면 그곳, 둘 다 없으면 playwright 기본 위치(CI의 playwright install)
+  const browsers = process.env.PLAYWRIGHT_BROWSERS_PATH ?? (existsSync('/opt/pw-browsers') ? '/opt/pw-browsers' : null);
   const tt = Date.now();
   const r = spawnSync(process.execPath, ['--test', '--test-concurrency=1', '--test-reporter=spec', ...files.map((f) => join(dir, f))], {
     cwd: APP, stdio: 'inherit',
-    env: { ...process.env, E2E_BASE: BASE, E2E_TIMINGS: timings, E2E_FAIL_DIR: join(OUT, 'fail'), NODE_PATH: nodePath, PLAYWRIGHT_BROWSERS_PATH: process.env.PLAYWRIGHT_BROWSERS_PATH ?? '/opt/pw-browsers' },
+    env: { ...process.env, E2E_BASE: BASE, E2E_TIMINGS: timings, E2E_FAIL_DIR: join(OUT, 'fail'), NODE_PATH: nodePath, ...(browsers ? { PLAYWRIGHT_BROWSERS_PATH: browsers } : {}) },
   });
   summary(timings, Date.now() - tt, bootMs);
   const code = r.status ?? 1;
