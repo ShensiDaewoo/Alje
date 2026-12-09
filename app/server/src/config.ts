@@ -9,7 +9,7 @@
 import { existsSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import type { ConfigExt } from '@hangjeok/lib';
+import type { ConfigExt } from '@alje/lib';
 
 export type Profile = 'dev' | 'test' | 'e2e';
 export type Ports = { rpc: number; faucet: number; gossip: number; dyn: [number, number]; http: number };

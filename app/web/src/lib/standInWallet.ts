@@ -94,7 +94,7 @@ class StandInWallet implements Wallet {
           return inputs.map((i) => ({ signedTransaction: signSerialized(i.transaction, this.secret!, this.account!.publicKey as Uint8Array) }));
         },
       },
-      'hangjeok:standin': { version: '1.0.0' },
+      'alje:standin': { version: '1.0.0' },
     } as unknown as Wallet['features'];
   }
   private emit() { for (const l of this.listeners) l({ accounts: this.accounts }); }

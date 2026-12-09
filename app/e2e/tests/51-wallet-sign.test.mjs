@@ -39,7 +39,7 @@ async function addMockWallet(ctx, kp) {
           version: '1.0.0', supportedTransactionVersions: ['legacy'],
           signTransaction: async (...inputs) => Promise.all(inputs.map(async (i) => ({ signedTransaction: b64d(await window.__mockSign(b64e(i.transaction))) }))),
         },
-        'hangjeok:mock': { version: '1.0.0' },
+        'alje:mock': { version: '1.0.0' },
       },
     };
     const cb = ({ register }) => register(wallet);

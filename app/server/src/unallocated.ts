@@ -6,7 +6,7 @@
 //   POST /api/unallocated/:id/cancel      반영 전이면 미배분을 거둔다
 // 나누는 동안 그 송장들은 이 앱 화면에서만 "입금 배분 중"으로 보류한다(앱 서버 표시. 프로그램의 set_hold 는 설계).
 // 같은 송금 참조는 한 번만 반영한다(은행 내역 대조와 같은 remits 표를 본다).
-import { ST, sha256 } from '@hangjeok/lib';
+import { ST, sha256 } from '@alje/lib';
 import {
   UNALLOC_HOLD_NOTE, UNALLOC_NOTE, holdLabel, moneyOf, usdToMicroBig,
   type UnallocApplyResult, type UnallocCandidate, type UnallocItem, type UnallocParkInput, type UnallocParkResult, type UnallocSplit, type UnallocSplitInput, type UnallocStatus, type UnallocView,

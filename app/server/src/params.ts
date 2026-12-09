@@ -1,5 +1,5 @@
 // 시연 설정값. 하루를 secondsPerDay 초로 줄인다(기본 3초). 이유는 app/README.md "설정값" 절에 적었다.
-import { USD, type Config, type Params } from '@hangjeok/lib';
+import { USD, type Config, type Params } from '@alje/lib';
 import type { ParamItem } from '../../shared/types.ts';
 
 export const DAY = 86_400;
@@ -61,7 +61,7 @@ export function paramItems(c: Config, spd: number): ParamItem[] {
     R('screeningMaxAge', '제재 심사 유효 기간', c.screeningMaxAge, '시간'),
     R('recurrenceWindow', '기항을 세는 기간', c.recurrenceWindow, '시간'),
     R('minCallGap', '기항 사이 최소 간격', c.minCallGap, '시간'),
-    // 등급 기본 선지급 비율은 설정 계정이 아니라 프로그램 상수다(programs/hangjeok/src/logic.rs advance_bps)
+    // 등급 기본 선지급 비율은 설정 계정이 아니라 프로그램 상수다(programs/alje/src/logic.rs advance_bps)
     { key: 'baseAdvanceBps', label: '기본 선지급 비율(A, B, C)', value: '9000,8500,8000', unit: 'bps', display: 'A 90%, B 85%, C 80%, D 사지 않음', group: '값 매기기',
       note: '프로그램 상수. 아래 삭감을 빼고 삽니다' },
     B('docOnlyHaircutBps', '서류 대조(선장 서명 없음) 삭감', c.docOnlyHaircutBps, '값 매기기', `${c.docOnlyHaircutBps / 100}%p`),

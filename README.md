@@ -2,8 +2,6 @@
 
 **같은 배, 같은 세관 허가서에 실은 송장이라도 돈 낼 회사가 다르면 결제 기록과 다음 값을 따로 매기는 장부입니다. 증빙은 부산 업체 서랍 속 세관 서류와 공개 입항 기록입니다.**
 
-솔라나 프로그램의 코드 이름은 `hangjeok`이다.
-
 **Busan RWA.** 부산항에서 날마다 생기는 실물자산은 배에 실은 납품의 대금 채권이다. 알제는 그 채권을 업체가 만들지 않은 서류, 곧 세관 적재허가서와 공개 입항 기록으로 증빙해 온체인 기록으로 만든다. 같은 허가서를 두 번 올리거나 금액합계를 넘기면 솔라나 프로그램이 거절하고, 사고 나누고 갚는 규칙도 프로그램이 실행한다. 이 채권을 증권으로 싣는 일은 법령 조건이 찬 뒤 인가받은 회사가 한다. 알제는 그 앞 단계인 증빙과 규칙을 지금 돌린다. 지금 토큰은 권리를 표시하지 않는다([마감 기획](docs/final-plan.md)).
 
 **앱과 웹 두 가지.** 같은 화면을 웹(`app/web`, React + Vite)과 안드로이드 앱(`app/mobile`, Capacitor)으로 낸다. 웹은 로컬 솔라나 검증기 위의 API 서버(`app/server`)와 붙어 실제 프로그램을 부르고, 서버 없이 브라우저 안에서 도는 모의 모드도 있다. 안드로이드 앱은 그 모의 화면을 담아 인터넷 없이 열린다. 업체, 심사 담당, 매입 금융회사, 운영자, 투자자, 누구나의 역할 화면이 있고 화면의 자료는 모두 합성이다.
@@ -18,7 +16,7 @@
 
 | | |
 |---|---|
-| 시험 | `cargo test -p hangjeok` · `python3 -m unittest tools/test_tools.py tools/test_bundles.py tools/test_sources.py` · 공용 등록부: `cargo test -p registry` · 바이트코드로: `HANGJEOK_SBF=1 SBF_OUT_DIR=$PWD/target/deploy cargo test -p hangjeok --tests`(CI 설정 `.github/workflows/test.yml`은 있으나 원격 저장소가 없어 아직 한 번도 돈 적이 없다. 시험은 모두 로컬에서 돌렸다. 바이트코드 시험은 CI 설정에 없다. 바이트코드 실행 기록 [runs/bytecode-tests-2026-12-03.txt](runs/bytecode-tests-2026-12-03.txt)). 로컬 대역: `scripts/ci_local.sh [program|bytecode|checks|app|app-chain]`가 CI의 묶음과 바이트코드 시험을 차례로 돌리고 단계별 통과·실패를 `runs/ci-local-<날짜>.txt`에 남긴다(CI가 돌았다는 뜻은 아니다) |
+| 시험 | `cargo test -p alje` · `python3 -m unittest tools/test_tools.py tools/test_bundles.py tools/test_sources.py` · 공용 등록부: `cargo test -p registry` · 바이트코드로: `ALJE_SBF=1 SBF_OUT_DIR=$PWD/target/deploy cargo test -p alje --tests`(CI 설정 `.github/workflows/test.yml`은 있으나 원격 저장소가 없어 아직 한 번도 돈 적이 없다. 시험은 모두 로컬에서 돌렸다. 바이트코드 시험은 CI 설정에 없다. 바이트코드 실행 기록 [runs/bytecode-tests-2026-12-03.txt](runs/bytecode-tests-2026-12-03.txt)). 로컬 대역: `scripts/ci_local.sh [program|bytecode|checks|app|app-chain]`가 CI의 묶음과 바이트코드 시험을 차례로 돌리고 단계별 통과·실패를 `runs/ci-local-<날짜>.txt`에 남긴다(CI가 돌았다는 뜻은 아니다) |
 | 실제 검증기에서 전체 흐름 | `scripts/local.sh` (검증기를 띄우고 배포한 뒤 흐름 실행, 약 2분). 기록은 [runs/](runs/) |
 | 수금 대조(관문 1, 체인 없음) | `python3 tools/reconcile.py --permits tools/samples/reconcile_permits.csv --invoices tools/samples/reconcile_invoices.csv --bank tools/samples/reconcile_bank.csv --aliases tools/samples/reconcile_aliases.csv --asof 2099-04-30` (합성 표본) |
 | 데모 화면 | `node scripts/build_web.mjs` → [web/index.html](web/index.html). 업체 화면, 선박 조회, 선지급 계산, 실행 재생, 손실 배분 |
@@ -94,12 +92,12 @@
 ## 저장소 구조
 
 ```
-programs/hangjeok/src/
+programs/alje/src/
   lib.rs       명령과 계정 검사
   logic.rs     점수, 등급, 워터폴, 손실 배분, 지분 계산(순수 함수와 단위 시험)
   state.rs     Config · Member · Vessel · PortCall · Permit · Note · SupplierReserve · Group · JuniorPosition
   errors.rs    오류 코드
-programs/hangjeok/tests/
+programs/alje/tests/
   flow.rs       전체 흐름
   reject.rs     거절 경로
   history.rs    이력과 손실, 관리자만 하는 상각, 은행 입금일로 세는 지연(감액 종결 포함), 은행 수수료 허용폭, 입금 반영 기간
@@ -126,7 +124,7 @@ web/            데모 화면
 Solana 도구 없이:
 
 ```bash
-cargo test -p hangjeok
+cargo test -p alje
 ```
 
 Solana CLI(4.1.2로 확인)가 있으면 로컬 검증기에서 전체 흐름을 돌린다:
@@ -151,11 +149,11 @@ npm run e2e     # 화면 e2e 15개 묶음(e2e 포트에 새 원장으로 검증�
 개발망에서는 SOL이 든 키 파일이 필요하다. 개발망에는 SIMD-0500이 켜져 있어 SBPF v0·v1·v2 프로그램은 올라가지 않으므로 v3로 굽는다(저장소 밖 폴더에 굽는 스크립트). 2026-12-09에 지금 코드(명령 55개)를 크기 최적화(`CARGO_PROFILE_RELEASE_OPT_LEVEL=s`)로 구워 같은 주소에 올렸다(869,296바이트, [runs/devnet-deploy-2026-12-09.txt](runs/devnet-deploy-2026-12-09.txt)). 2026-12-08에 올린 앞선 빌드(755,448바이트, [runs/devnet-deploy-2026-12-08.txt](runs/devnet-deploy-2026-12-08.txt))를 덮어썼다. 그 프로그램에 거래는 아직 보내지 않았다.
 
 ```bash
-CARGO_PROFILE_RELEASE_OPT_LEVEL=s scripts/build_devnet.sh /tmp/hangjeok-devnet-build     # 올린 것과 같은 굽기(869,296바이트). 변수를 빼면 974,624바이트. = cargo build-sbf --arch v3 ... --sbf-out-dir /tmp/hangjeok-devnet-build
+CARGO_PROFILE_RELEASE_OPT_LEVEL=s scripts/build_devnet.sh /tmp/alje-devnet-build     # 개발망에 올린 869,296바이트 파일은 프로그램 폴더 이름을 바꾸기 전에 이 명령으로 구운 것이다(배포 기록에 sha256). 지금 소스는 폴더 이름만 달라 869,288바이트로 구워진다. 변수를 빼면 더 크다. = cargo build-sbf --arch v3 ... --sbf-out-dir /tmp/alje-devnet-build
 ```
 
 ```bash
-solana program deploy --use-rpc --program-id keys/hangjeok-keypair.json /tmp/hangjeok-devnet-build/hangjeok.so -u devnet -k <SOL이 든 키 파일>
+solana program deploy --use-rpc --program-id <프로그램 키 파일> /tmp/alje-devnet-build/alje.so -u devnet -k <SOL이 든 키 파일>
 ```
 
 `--use-rpc`는 TPU 웹소켓이 프록시 인증서에서 실패하는 환경에서 썼다. 개발망에서 흐름을 돌리면 흐름 한 번에 약 0.70 SOL(로컬 실행 기록의 `solSpent`)이 든다(유추).

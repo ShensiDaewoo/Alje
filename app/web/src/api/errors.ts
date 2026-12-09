@@ -1,4 +1,4 @@
-// 프로그램 오류(programs/hangjeok/src/errors.rs)의 한국어 설명과 다음 할 일. 모의 서버와 화면이 같이 쓴다.
+// 프로그램 오류(programs/alje/src/errors.rs)의 한국어 설명과 다음 할 일. 모의 서버와 화면이 같이 쓴다.
 // 번호는 Anchor 오류 번호(6000부터)다. 이 파일은 errors.rs에서 뽑았다.
 export type ErrInfo = { number?: number; message: string; hint?: string };
 export const ERRORS: Record<string, ErrInfo> = {

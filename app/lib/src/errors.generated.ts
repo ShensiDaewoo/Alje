@@ -1,4 +1,4 @@
-// 자동 생성 파일. 고치지 말 것: app/lib/scripts/gen-errors.ts 가 programs/hangjeok/src/errors.rs 에서 만든다.
+// 자동 생성 파일. 고치지 말 것: app/lib/scripts/gen-errors.ts 가 programs/alje/src/errors.rs 에서 만든다.
 export type ProgramErrorDef = { code: string; number: number; message: string };
 export const PROGRAM_ERRORS: ProgramErrorDef[] = [
   { code: "BadImo", number: 6000, message: "IMO 번호가 올바르지 않습니다" },

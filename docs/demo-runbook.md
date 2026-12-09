@@ -12,7 +12,7 @@
 | 언제 | 할 일 | 확인 |
 |---|---|---|
 | 전날 | `cd app && npm ci` | 오류 없이 끝난다 |
-| 전날 | 프로그램 파일을 미리 둔다: `app/.data/sbf/hangjeok.so`(없으면 `npm run dev`가 `cargo build-sbf`로 약 30초 굽는다). 당일에는 `HJ_SKIP_BUILD=1`로 굽지 않는다 | 파일이 있다 |
+| 전날 | 프로그램 파일을 미리 둔다: `app/.data/sbf/alje.so`(없으면 `npm run dev`가 `cargo build-sbf`로 약 30초 굽는다). 당일에는 `HJ_SKIP_BUILD=1`로 굽지 않는다 | 파일이 있다 |
 | 전날 | 화면을 굽는다: `npm run build`(재생 화면 `web/index.html`도 이때 `/replay/`로 복사된다. 재생 화면을 다시 구웠으면 이것도 다시) | `app/web/dist/replay/index.html`이 있다 |
 | 전날 | 대체 파일: `node scripts/build_web.mjs` → `web/index.html`을 바탕화면과 USB에 복사한다. 와이파이를 끄고 파일을 연다. `node scripts/check_replay.mjs`(playwright가 있으면)로 콘솔 오류·휴대폰 폭·손실 칸 순서를 본다 | 인터넷 없이 열린다. 외부 글꼴·스크립트를 부르지 않는다 |
 | 30분 전 | 다른 검증기·서버를 끈다. 포트: 검증기 RPC 8899, faucet 8990, gossip 8001, 동적 8002–8040, HTTP 8787(`app/README.md` 포트 표의 dev 묶음). 겹치면 `HJ_PORT_BASE=<수>`로 묶음을 옮긴다(HTTP는 그 수 + 787) | `lsof -i :8899 -i :8787`이 비어 있다 |

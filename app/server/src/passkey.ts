@@ -17,7 +17,7 @@ import {
   type AuthenticationResponseJSON, type RegistrationResponseJSON,
 } from '@simplewebauthn/server';
 import { cose, decodeCredentialPublicKey, isoBase64URL } from '@simplewebauthn/server/helpers';
-import { ST, bits, callPda, secp256r1 } from '@hangjeok/lib';
+import { ST, bits, callPda, secp256r1 } from '@alje/lib';
 import { hex } from './chain.ts';
 import { HttpError, fail, failProgram, type Ctx } from './ctx.ts';
 import type { RoleId } from './keys.ts';
@@ -126,7 +126,7 @@ async function enrollOptions(ctx: Ctx, raw: IncomingMessage, fp: string) {
   const existing = activePasskey(ctx, portCall);
   const opts = await generateRegistrationOptions({
     rpName: '알제(시연)', rpID, userName: `합성 선장 ${v?.label ?? hex(n.vesselKey).slice(0, 8)}`,
-    userDisplayName: `합성 선장(${v?.label ?? '합성선'} 기항)`, userID: sha256(Buffer.from(`hangjeok-master|${portCall}`)),
+    userDisplayName: `합성 선장(${v?.label ?? '합성선'} 기항)`, userID: sha256(Buffer.from(`alje-master|${portCall}`)),
     attestationType: 'none', supportedAlgorithmIDs: [-7],
     authenticatorSelection: { residentKey: 'preferred', userVerification: 'preferred' },
     excludeCredentials: existing ? [{ id: existing.credential_id }] : [],

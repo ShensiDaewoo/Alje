@@ -1,6 +1,6 @@
 # 선장 패스키 인수 확인: 프로그램 쪽 명세 (G-033, 2026-12-08)
 
-상태: **앱·서버 쪽은 구현, 프로그램 쪽은 설계.** 지금은 서버가 WebAuthn 확인 응답을 검증한다(체인 밖 검증, `app/server/src/passkey.ts`). 이 문서는 프로그램 작업 흐름이 `programs/hangjeok`에 같은 검사를 넣을 때 쓸 명세다. 이 작업 흐름은 `programs/`를 고치지 않았다.
+상태: **앱·서버 쪽은 구현, 프로그램 쪽은 설계.** 지금은 서버가 WebAuthn 확인 응답을 검증한다(체인 밖 검증, `app/server/src/passkey.ts`). 이 문서는 프로그램 작업 흐름이 `programs/alje`에 같은 검사를 넣을 때 쓸 명세다. 이 작업 흐름은 `programs/`를 고치지 않았다.
 
 시험한 것과 하지 않은 것:
 - 시험함: 브라우저 가상 인증기(Playwright CDP `WebAuthn.addVirtualAuthenticator`, 내부 인증기·사용자 확인 켬)로 등록·서명(`app/e2e/tests/52-captain-passkey.test.mjs`), 시험 안의 소프트웨어 인증기(Node P-256 키, attestation `none`)로 서버 검증·거절(`app/server/test/signing.test.ts`), 서버가 만든 사전 컴파일 명령을 로컬 검증기에 그대로 보내기.

@@ -4,7 +4,7 @@ import { createReadStream, existsSync, statSync } from 'node:fs';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { extname, join, normalize } from 'node:path';
-import { PROGRAM_ID } from '@hangjeok/lib';
+import { PROGRAM_ID } from '@alje/lib';
 import type { Health, NoteActionPath, PoolMoveKind, QuoteQuery } from '../../shared/types.ts';
 import * as bank from './bank.ts';
 import { bootstrap } from './bootstrap.ts';

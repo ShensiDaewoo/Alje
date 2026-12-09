@@ -1,12 +1,12 @@
 [package]
-name = "hangjeok"
+name = "alje"
 version = "0.1.0"
 description = "알제: 부산항 외항선 납품 채권과 선박 결제 이력"
 edition = "2021"
 
 [lib]
 crate-type = ["cdylib", "lib"]
-name = "hangjeok"
+name = "alje"
 
 [features]
 default = []

@@ -2,8 +2,8 @@
 //! 유보금 상한(G-022), 수수료 금고 인출(G-040), 상각 뒤 회수(G-042). 모든 칸이 0이면 지금 동작이라는 것은 기존 시험이 본다.
 mod common;
 use common::*;
-use hangjeok::errors::HjError;
-use hangjeok::state::*;
+use alje::errors::HjError;
+use alje::state::*;
 use solana_keypair::Keypair;
 use solana_signer::Signer;
 

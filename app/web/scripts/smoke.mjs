@@ -15,7 +15,7 @@ const { chromium } = require('playwright');
 
 const here = fileURLToPath(new URL('.', import.meta.url));
 const root = resolve(here, '../dist-mock');
-const out = process.env.SMOKE_OUT || join(tmpdir(), 'hangjeok-smoke');
+const out = process.env.SMOKE_OUT || join(tmpdir(), 'alje-smoke');
 if (!existsSync(join(root, 'index.html'))) { console.error('dist-mock 이 없습니다. 먼저 npm -w web run build:mock'); process.exit(2); }
 await mkdir(out, { recursive: true });
 
@@ -463,7 +463,7 @@ await step('체인 밖 기록: 배 당사자·기항 줄·점수 이력, 고객�
   await w('[data-testid=kyc-record] >> text=신용조사 보고서');
   // 시연 장면의 A 줄(연체)에 일부 입금을 넣고 감액 종결 단추를 본다
   const fpA = await page.evaluate(() => {
-    const c = window.__hangjeokMock.chain;
+    const c = window.__aljeMock.chain;
     const n = c.notes.find((x) => x.status === 'overdue' && x.advance > 0 && x.repaid === 0);
     c.repay('admin', n.fp, 500_000_000, c.now(), 0);
     return n.fp;
@@ -521,7 +521,7 @@ await step('체인 밖 기록: 배 당사자·기항 줄·점수 이력, 고객�
   await w('[data-testid=account-consent-record]');
   // 송장 판본(A-059): 선지급 전 줄을 취소하고 같은 송장번호로 다시 올리면 두 판이 엮인다
   const fpV2 = await page.evaluate(() => {
-    const c = window.__hangjeokMock.chain;
+    const c = window.__aljeMock.chain;
     const n = c.notes.find((x) => x.status === 'registered' && x.advance === 0 && x.supplier === 'supplierA');
     if (!n) return null;
     const r1 = c.run('cancelUnadvanced', 'admin', n.fp);

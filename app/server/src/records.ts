@@ -25,7 +25,7 @@
 //   GET  /api/records/measures            측정 세 지표(둘째 달 등록, 보완 요청, 만기까지 대조 끝 비율)
 //   GET  /api/masters/:key · DELETE       배의 선장 이름 보기·지우기(G-047, 체인 키는 남음)
 import { createHash } from 'node:crypto';
-import { ST, groupKey, isZero, tier, type Note } from '@hangjeok/lib';
+import { ST, groupKey, isZero, tier, type Note } from '@alje/lib';
 import type {
   CallMatchView, CreditRegInput, CreditRegView, CreditRegistration, DebtorKyc, DebtorRecords, KycInput, KycSanctions, ScoreHistory, ScorePoint,
   AccountConsent, AccountConsentInput, BizCheck, CaseNo, DebtorCase, DebtorCaseInput, DocView, InvoiceVersion, InvoiceVersions, FiveNames, GroupBasis, GroupBasisInput, MasterNames, Measures, NoteParties, ShortConsent, ShortConsentInput, VesselParties, VesselRecords,

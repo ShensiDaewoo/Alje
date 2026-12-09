@@ -1,8 +1,8 @@
 //! 결제 이력이 선박에 쌓이고, 그 이력이 다음 거래 조건과 손실 배분을 바꾸는지.
 mod common;
 use common::*;
-use hangjeok::errors::HjError;
-use hangjeok::state::*;
+use alje::errors::HjError;
+use alje::state::*;
 use solana_signer::Signer;
 
 const IMO: u32 = 9074729;

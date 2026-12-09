@@ -2,8 +2,8 @@
 //! 매입 승인과 거두기(G-004·005), 금융 미사용 표시(G-009), 보류(G-007). 모든 칸이 0이면 지금 동작이라는 것은 기존 시험이 본다.
 mod common;
 use common::*;
-use hangjeok::errors::HjError;
-use hangjeok::state::*;
+use alje::errors::HjError;
+use alje::state::*;
 use solana_keypair::Keypair;
 use solana_signer::Signer;
 
@@ -174,8 +174,8 @@ async fn g004_g005_purchase_approval_expires_and_can_be_revoked() {
     assert_err(e.approve_purchase(1, 1, 0).await, HjError::BadParams);
     // 공격: 업체·외부인은 승인하지 못한다
     let i = ix(
-        hangjeok::accounts::VerifyDocument { attestor: s.pubkey(), config: config_pda(), note: note_pda(&fp(1)) },
-        hangjeok::instruction::ApprovePurchase { valid_secs: 86_400 },
+        alje::accounts::VerifyDocument { attestor: s.pubkey(), config: config_pda(), note: note_pda(&fp(1)) },
+        alje::instruction::ApprovePurchase { valid_secs: 86_400 },
     );
     assert_err(e.send(&[i], &[&s]).await, HjError::NotAttestor);
     // 첫 서명이 기한을 정하고(2일) 뒤 서명은 짧은 쪽(1일)으로 줄인다

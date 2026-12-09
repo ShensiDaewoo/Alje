@@ -12,7 +12,7 @@
 import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { ST, bits, isZero } from '@hangjeok/lib';
+import { ST, bits, isZero } from '@alje/lib';
 import {
   BERTH_CAVEAT, DEBTOR_NOTE, DEBTOR_WINDOW_DAYS, IMPORT_NOTE, OWN_NOTE, REAL_HIDDEN,
   type BerthAlertsView, type CallOrigin, type DebtorAlert, type DebtorAlertsView, type ImportInput, type ImportRefusal, type ImportResult,

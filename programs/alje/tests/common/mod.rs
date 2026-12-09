@@ -9,7 +9,7 @@ use anchor_lang::prelude::{AccountInfo, AccountMeta, ProgramError, Pubkey};
 use anchor_lang::solana_program::instruction::Instruction;
 use anchor_lang::{AccountDeserialize, InstructionData, ToAccountMetas};
 use anchor_spl::token_2022::spl_token_2022;
-use hangjeok::state::*;
+use alje::state::*;
 use solana_keypair::Keypair;
 use solana_program_test::*;
 use solana_signer::Signer;
@@ -73,18 +73,18 @@ fn entry(program_id: &Pubkey, accounts: &[AccountInfo], data: &[u8]) -> std::res
     let pid: &'static Pubkey = Box::leak(Box::new(*program_id));
     let data: &'static [u8] = Box::leak(data.to_vec().into_boxed_slice());
     let accounts = unsafe { std::mem::transmute::<&[AccountInfo<'_>], &'static [AccountInfo<'static>]>(accounts) };
-    hangjeok::entry(pid, accounts, data)
+    alje::entry(pid, accounts, data)
 }
 
 // ───────────── 주소 ─────────────
 
 pub fn pda(seeds: &[&[u8]]) -> Pubkey {
-    Pubkey::find_program_address(seeds, &hangjeok::ID).0
+    Pubkey::find_program_address(seeds, &alje::ID).0
 }
 pub fn config_pda() -> Pubkey { pda(&[SEED_CONFIG]) }
 /// 이 프로그램의 프로그램 데이터 계정 주소(업그레이드 로더가 프로그램 ID 하나로 만드는 PDA, G-015)
 pub fn program_data_pda() -> Pubkey {
-    Pubkey::find_program_address(&[hangjeok::ID.as_ref()], &anchor_lang::solana_program::bpf_loader_upgradeable::ID).0
+    Pubkey::find_program_address(&[alje::ID.as_ref()], &anchor_lang::solana_program::bpf_loader_upgradeable::ID).0
 }
 
 /// 업그레이드 로더의 프로그램 데이터 계정 머리(45바이트 중 권한까지)를 만든다. `authority`가 None이면 권한을 고정한 상태다.
@@ -122,7 +122,7 @@ pub fn junior_pda(w: &Pubkey) -> Pubkey { pda(&[SEED_JUNIOR, w.as_ref()]) }
 /// 시험용 채무자 그룹 지문
 /// 7회차 P4 G-024: 시험 전부를 수익 적립을 켠 채로 다시 돌릴 때 쓰는 환경 변수(초). 없으면 끔
 pub fn income_lock_env() -> Option<u32> {
-    std::env::var("HANGJEOK_INCOME_LOCK").ok().and_then(|v| v.parse().ok()).filter(|s| *s > 0)
+    std::env::var("ALJE_INCOME_LOCK").ok().and_then(|v| v.parse().ok()).filter(|s| *s > 0)
 }
 
 pub fn gkey(n: u8) -> [u8; 32] { [n.wrapping_mul(31).wrapping_add(1); 32] }
@@ -143,7 +143,7 @@ pub fn line_no(p: u8, line: u8) -> u8 { 128 + p * 8 + (line - 1) }
 /// 채권 지문 = sha256(허가 지문 ‖ 줄 번호). 실제 허가 지문은 등록부 비밀키로 만든 HMAC이다(tools/fingerprint.py).
 pub fn fp(n: u8) -> [u8; 32] {
     let (k, line) = permit_of(n);
-    hangjeok::logic::note_fingerprint(&k, line)
+    alje::logic::note_fingerprint(&k, line)
 }
 
 pub fn default_params() -> Params {
@@ -204,7 +204,7 @@ pub fn err_code(r: &TxResult) -> Option<u32> {
     s[i..].split(')').next()?.parse().ok()
 }
 
-pub fn assert_err(r: TxResult, e: hangjeok::errors::HjError) {
+pub fn assert_err(r: TxResult, e: alje::errors::HjError) {
     let want = 6000 + e as u32;
     assert_eq!(err_code(&r), Some(want), "기대한 오류 {want}, 실제 {r:?}");
 }
@@ -212,14 +212,14 @@ pub fn assert_err(r: TxResult, e: hangjeok::errors::HjError) {
 impl Env {
     /// 프로그램과 시험용 달러 토큰만 준비한다.
     pub async fn bare() -> Self {
-        // HANGJEOK_SBF=1이면 target/deploy/hangjeok.so(실제 바이트코드)를 가상머신에서 돌린다.
+        // ALJE_SBF=1이면 target/deploy/alje.so(실제 바이트코드)를 가상머신에서 돌린다.
         // 없으면 네이티브로 실행한다(Solana 도구 없이 cargo test만으로 돈다).
-        let pt = if std::env::var("HANGJEOK_SBF").is_ok() {
-            let mut pt = ProgramTest::new("hangjeok", hangjeok::ID, None);
+        let pt = if std::env::var("ALJE_SBF").is_ok() {
+            let mut pt = ProgramTest::new("alje", alje::ID, None);
             pt.prefer_bpf(true);
             pt
         } else {
-            let mut pt = ProgramTest::new("hangjeok", hangjeok::ID, processor!(entry));
+            let mut pt = ProgramTest::new("alje", alje::ID, processor!(entry));
             pt.prefer_bpf(false);
             pt
         };
@@ -259,7 +259,7 @@ impl Env {
     pub async fn with_params(p: Params) -> Self {
         let mut e = Self::bare().await;
         e.initialize(p).await.unwrap();
-        // 7회차 P4 G-024 켬·끔 두 벌: HANGJEOK_INCOME_LOCK=<초>면 추가 설정 없이 만드는 시험도 수익 적립을 켠 채로 돈다
+        // 7회차 P4 G-024 켬·끔 두 벌: ALJE_INCOME_LOCK=<초>면 추가 설정 없이 만드는 시험도 수익 적립을 켠 채로 돈다
         if let Some(secs) = income_lock_env() {
             e.init_config_ext(ConfigExt { income_unlock_secs: secs, ..Default::default() }).await.unwrap();
         }
@@ -277,14 +277,14 @@ impl Env {
         let admin = self.admin.insecure_clone();
         let attestors = [self.att[0].pubkey(), self.att[1].pubkey(), self.att[2].pubkey()];
         let ix = ix(
-            hangjeok::accounts::Initialize {
+            alje::accounts::Initialize {
                 admin: admin.pubkey(),
                 config: config_pda(),
                 mint,
                 system_program: anchor_lang::system_program::ID,
                 program_data: program_data_pda(),
             },
-            hangjeok::instruction::Initialize { attestors, threshold: 2, port_code: *b"KRPUS", params: p },
+            alje::instruction::Initialize { attestors, threshold: 2, port_code: *b"KRPUS", params: p },
         );
         self.send(&[ix], &[&admin]).await
     }
@@ -293,7 +293,7 @@ impl Env {
     pub async fn init_pool(&mut self) -> TxResult {
         let admin = self.admin.insecure_clone();
         let ix = ix2(
-            hangjeok::accounts::InitPool {
+            alje::accounts::InitPool {
                 admin: admin.pubkey(),
                 config: config_pda(),
                 mint: self.mint.pubkey(),
@@ -305,7 +305,7 @@ impl Env {
                 share_token_program: spl_token_2022::ID,
                 system_program: anchor_lang::system_program::ID,
             },
-            hangjeok::instruction::InitPool {},
+            alje::instruction::InitPool {},
         );
         self.send(&[ix], &[&admin]).await
     }
@@ -431,13 +431,13 @@ impl Env {
     pub async fn member(&mut self, wallet: &Pubkey, role: u8) -> TxResult {
         let admin = self.admin.insecure_clone();
         let i = ix(
-            hangjeok::accounts::RegisterMember {
+            alje::accounts::RegisterMember {
                 admin: admin.pubkey(),
                 config: config_pda(),
                 member: member_pda(wallet),
                 system_program: anchor_lang::system_program::ID,
             },
-            hangjeok::instruction::RegisterMember { wallet: *wallet, role, id_hash: [7; 32] },
+            alje::instruction::RegisterMember { wallet: *wallet, role, id_hash: [7; 32] },
         );
         self.send(&[i], &[&admin]).await
     }
@@ -449,13 +449,13 @@ impl Env {
 
     pub async fn open_vessel_by(&mut self, a: &Keypair, imo: u32) -> TxResult {
         let i = ix(
-            hangjeok::accounts::OpenVessel {
+            alje::accounts::OpenVessel {
                 attestor: a.pubkey(),
                 config: config_pda(),
                 vessel: vessel_pda(imo),
                 system_program: anchor_lang::system_program::ID,
             },
-            hangjeok::instruction::OpenVessel { vessel_key: vkey(imo) },
+            alje::instruction::OpenVessel { vessel_key: vkey(imo) },
         );
         self.send(&[i], &[a]).await
     }
@@ -480,22 +480,22 @@ impl Env {
 
     pub async fn screen_group(&mut self, a: &Keypair, imo: u32, listed: bool, as_of: i64, flag_tier: u8, group_key: [u8; 32]) -> TxResult {
         let i = ix(
-            hangjeok::accounts::AttestVessel { attestor: a.pubkey(), config: config_pda(), vessel: vessel_pda(imo) },
-            hangjeok::instruction::AttestScreening { listed, list_hash: [9; 32], as_of, flag_tier, group_key },
+            alje::accounts::AttestVessel { attestor: a.pubkey(), config: config_pda(), vessel: vessel_pda(imo) },
+            alje::instruction::AttestScreening { listed, list_hash: [9; 32], as_of, flag_tier, group_key },
         );
         self.send(&[i], &[a]).await
     }
 
     pub fn port_call_ix(&self, who: usize, imo: u32, arrival: i64) -> Instruction {
         ix(
-            hangjeok::accounts::AttestPortCall {
+            alje::accounts::AttestPortCall {
                 attestor: self.att[who].pubkey(),
                 config: config_pda(),
                 vessel: vessel_pda(imo),
                 port_call: call_pda(imo, arrival),
                 system_program: anchor_lang::system_program::ID,
             },
-            hangjeok::instruction::AttestPortCall { vessel_key: vkey(imo), arrival },
+            alje::instruction::AttestPortCall { vessel_key: vkey(imo), arrival },
         )
     }
 
@@ -508,8 +508,8 @@ impl Env {
     pub async fn depart(&mut self, who: usize, imo: u32, arrival: i64, departure: i64) -> TxResult {
         let a = self.att[who].insecure_clone();
         let i = ix(
-            hangjeok::accounts::AttestDeparture { attestor: a.pubkey(), config: config_pda(), port_call: call_pda(imo, arrival) },
-            hangjeok::instruction::AttestDeparture { departure },
+            alje::accounts::AttestDeparture { attestor: a.pubkey(), config: config_pda(), port_call: call_pda(imo, arrival) },
+            alje::instruction::AttestDeparture { departure },
         );
         self.send(&[i], &[&a]).await
     }
@@ -523,8 +523,8 @@ impl Env {
     pub async fn enroll_master_by(&mut self, who: usize, imo: u32, arrival: i64, master: &Pubkey) -> TxResult {
         let a = self.att[who].insecure_clone();
         let i = ix(
-            hangjeok::accounts::AttestDeparture { attestor: a.pubkey(), config: config_pda(), port_call: call_pda(imo, arrival) },
-            hangjeok::instruction::EnrollMasterKey { master_key: *master },
+            alje::accounts::AttestDeparture { attestor: a.pubkey(), config: config_pda(), port_call: call_pda(imo, arrival) },
+            alje::instruction::EnrollMasterKey { master_key: *master },
         );
         self.send(&[i], &[&a]).await
     }
@@ -575,7 +575,7 @@ impl Env {
     #[allow(clippy::too_many_arguments)]
     pub async fn register_raw(&mut self, sup: &Keypair, fingerprint: [u8; 32], permit_key: [u8; 32], line: u16, permit_total: u64, imo: u32, arrival: i64, face: u64, delivery: i64, due: i64, owner_ordered: bool, debtor_key: [u8; 32]) -> TxResult {
         let i = ix(
-            hangjeok::accounts::RegisterNote {
+            alje::accounts::RegisterNote {
                 supplier: sup.pubkey(),
                 member: member_pda(&sup.pubkey()),
                 config: config_pda(),
@@ -586,7 +586,7 @@ impl Env {
                 permit: permit_pda(&permit_key),
                 system_program: anchor_lang::system_program::ID,
             },
-            hangjeok::instruction::RegisterNote { fingerprint, permit_key, line, permit_total, face, delivery_ts: delivery, due_ts: due, doc_hash: [3; 32], owner_ordered, debtor_key },
+            alje::instruction::RegisterNote { fingerprint, permit_key, line, permit_total, face, delivery_ts: delivery, due_ts: due, doc_hash: [3; 32], owner_ordered, debtor_key },
         );
         self.send(&[i], &[sup]).await
     }
@@ -603,13 +603,13 @@ impl Env {
 
     pub async fn countersign_fp(&mut self, master: &Keypair, f: [u8; 32], imo: u32, arrival: i64) -> TxResult {
         let i = ix(
-            hangjeok::accounts::CountersignNote {
+            alje::accounts::CountersignNote {
                 master: master.pubkey(),
                 config: config_pda(),
                 port_call: call_pda(imo, arrival),
                 note: note_pda(&f),
             },
-            hangjeok::instruction::CountersignNote {},
+            alje::instruction::CountersignNote {},
         );
         self.send(&[i], &[master]).await
     }
@@ -628,8 +628,8 @@ impl Env {
 
     pub async fn attach_receipt_fp(&mut self, sup: &Keypair, f: [u8; 32], hash: [u8; 32]) -> TxResult {
         let i = ix(
-            hangjeok::accounts::AttachReceipt { supplier: sup.pubkey(), note: note_pda(&f) },
-            hangjeok::instruction::AttachReceipt { receipt_hash: hash },
+            alje::accounts::AttachReceipt { supplier: sup.pubkey(), note: note_pda(&f) },
+            alje::instruction::AttachReceipt { receipt_hash: hash },
         );
         self.send(&[i], &[sup]).await
     }
@@ -645,14 +645,14 @@ impl Env {
 
     pub async fn verify_doc_fp(&mut self, a: &Keypair, f: [u8; 32]) -> TxResult {
         let i = ix(
-            hangjeok::accounts::VerifyDocument { attestor: a.pubkey(), config: config_pda(), note: note_pda(&f) },
-            hangjeok::instruction::VerifyDocument {},
+            alje::accounts::VerifyDocument { attestor: a.pubkey(), config: config_pda(), note: note_pda(&f) },
+            alje::instruction::VerifyDocument {},
         );
         self.send(&[i], &[a]).await
     }
 
-    fn pool_accounts(&self, inv: &Pubkey, inv_token: &Pubkey, inv_share: &Pubkey) -> hangjeok::accounts::PoolMove {
-        hangjeok::accounts::PoolMove {
+    fn pool_accounts(&self, inv: &Pubkey, inv_token: &Pubkey, inv_share: &Pubkey) -> alje::accounts::PoolMove {
+        alje::accounts::PoolMove {
             investor: *inv,
             member: member_pda(inv),
             config: config_pda(),
@@ -670,7 +670,7 @@ impl Env {
     pub async fn set_member_active(&mut self, wallet: &Pubkey, active: bool, share: Option<Pubkey>) -> TxResult {
         let admin = self.admin.insecure_clone();
         let i = ix(
-            hangjeok::accounts::SetMemberActive {
+            alje::accounts::SetMemberActive {
                 admin: admin.pubkey(),
                 config: config_pda(),
                 member: member_pda(wallet),
@@ -678,7 +678,7 @@ impl Env {
                 investor_share: share,
                 share_token_program: share.map(|_| spl_token_2022::ID),
             },
-            hangjeok::instruction::SetMemberActive { active },
+            alje::instruction::SetMemberActive { active },
         );
         self.send(&[i], &[&admin]).await
     }
@@ -686,7 +686,7 @@ impl Env {
     pub async fn approve_investor(&mut self, inv_share: &Pubkey, owner: &Pubkey, approved: bool) -> TxResult {
         let admin = self.admin.insecure_clone();
         let i = ix2(
-            hangjeok::accounts::SetInvestorApproved {
+            alje::accounts::SetInvestorApproved {
                 admin: admin.pubkey(),
                 config: config_pda(),
                 member: member_pda(owner),
@@ -694,7 +694,7 @@ impl Env {
                 investor_share: *inv_share,
                 share_token_program: spl_token_2022::ID,
             },
-            hangjeok::instruction::SetInvestorApproved { approved },
+            alje::instruction::SetInvestorApproved { approved },
         );
         self.send(&[i], &[&admin]).await
     }
@@ -721,12 +721,12 @@ impl Env {
     }
 
     pub async fn deposit(&mut self, inv: &Keypair, inv_token: &Pubkey, inv_share: &Pubkey, amount: u64) -> TxResult {
-        let i = ix2(self.pool_accounts(&inv.pubkey(), inv_token, inv_share), hangjeok::instruction::Deposit { amount });
+        let i = ix2(self.pool_accounts(&inv.pubkey(), inv_token, inv_share), alje::instruction::Deposit { amount });
         self.send(&[i], &[inv]).await
     }
 
     pub async fn withdraw(&mut self, inv: &Keypair, inv_token: &Pubkey, inv_share: &Pubkey, shares: u64) -> TxResult {
-        let i = ix2(self.pool_accounts(&inv.pubkey(), inv_token, inv_share), hangjeok::instruction::Withdraw { shares });
+        let i = ix2(self.pool_accounts(&inv.pubkey(), inv_token, inv_share), alje::instruction::Withdraw { shares });
         self.send(&[i], &[inv]).await
     }
 
@@ -773,7 +773,7 @@ impl Env {
 
     pub async fn advance_in_group_fp(&mut self, sup: &Keypair, sup_token: &Pubkey, f: [u8; 32], imo: u32, g: &[u8; 32]) -> TxResult {
         let i = ix2(
-            hangjeok::accounts::Advance {
+            alje::accounts::Advance {
                 supplier: sup.pubkey(),
                 member: member_pda(&sup.pubkey()),
                 config: config_pda(),
@@ -789,7 +789,7 @@ impl Env {
                 token_program: token_program(),
                 system_program: anchor_lang::system_program::ID,
             },
-            hangjeok::instruction::Advance {},
+            alje::instruction::Advance {},
         );
         self.send(&[i], &[sup]).await
     }
@@ -835,7 +835,7 @@ impl Env {
         let nt = self.note_fp(f).await;
         let (note_supplier, g) = (nt.supplier, nt.group_key);
         let i = ix2(
-            hangjeok::accounts::RepayNote {
+            alje::accounts::RepayNote {
                 payer: payer.pubkey(),
                 config: config_pda(),
                 vessel: vessel_pda(imo),
@@ -851,7 +851,7 @@ impl Env {
                 supplier_token: *sup_token,
                 token_program: token_program(),
             },
-            hangjeok::instruction::RepayNote { amount, paid_on, remit_ref: [7; 32], bank_charge },
+            alje::instruction::RepayNote { amount, paid_on, remit_ref: [7; 32], bank_charge },
         );
         self.send(&[i], &[payer]).await
     }
@@ -864,7 +864,7 @@ impl Env {
         let note_supplier = self.note_fp(f).await.supplier;
         let g = self.debtor_group_fp(f, imo).await;
         let i = ix(
-            hangjeok::accounts::RecordPayment {
+            alje::accounts::RecordPayment {
                 supplier: sup.pubkey(),
                 config: config_pda(),
                 vessel: vessel_pda(imo),
@@ -873,7 +873,7 @@ impl Env {
                 pair: pair_pda(&note_supplier, &g),
                 system_program: anchor_lang::system_program::ID,
             },
-            hangjeok::instruction::RecordPayment { amount },
+            alje::instruction::RecordPayment { amount },
         );
         self.send(&[i], &[sup]).await
     }
@@ -896,13 +896,13 @@ impl Env {
         let a = self.att[who].insecure_clone();
         let nt = self.note_fp(f).await;
         let mut i = ix(
-            hangjeok::accounts::AttestPaid {
+            alje::accounts::AttestPaid {
                 attestor: a.pubkey(),
                 config: config_pda(),
                 note: note_pda(&f),
                 pair: pair_pda(&nt.supplier, &nt.group_key),
             },
-            hangjeok::instruction::AttestPaid {},
+            alje::instruction::AttestPaid {},
         );
         if let Some(v) = vessel {
             i.accounts.push(AccountMeta::new(v, false));
@@ -935,14 +935,14 @@ impl Env {
 
     async fn mark_overdue_as(&mut self, who: &Keypair, n: u8, imo: u32, group: Option<Pubkey>) -> TxResult {
         let i = ix(
-            hangjeok::accounts::MarkOverdue {
+            alje::accounts::MarkOverdue {
                 caller: who.pubkey(),
                 config: config_pda(),
                 vessel: vessel_pda(imo),
                 note: note_pda(&fp(n)),
                 group,
             },
-            hangjeok::instruction::MarkOverdue {},
+            alje::instruction::MarkOverdue {},
         );
         if who.pubkey() == self.ctx.payer.pubkey() {
             self.send(&[i], &[]).await
@@ -971,8 +971,8 @@ impl Env {
         let a = self.att[who].insecure_clone();
         let group = self.group_of_financed(n).await;
         let mut i = ix(
-            hangjeok::accounts::OpenDispute { attestor: a.pubkey(), config: config_pda(), vessel: vessel_pda(imo), note: note_pda(&fp(n)), group },
-            hangjeok::instruction::OpenDispute {},
+            alje::accounts::OpenDispute { attestor: a.pubkey(), config: config_pda(), vessel: vessel_pda(imo), note: note_pda(&fp(n)), group },
+            alje::instruction::OpenDispute {},
         );
         i.accounts[1].is_writable = config_writable;
         self.send(&[i], &[&a]).await
@@ -980,10 +980,10 @@ impl Env {
 
     /// 채권을 닫는 세 명령이 함께 쓰는 계정 묶음. 공급자 달러 계좌는 채권에서 찾지 않고 받아 온다.
     /// 허가 건 계정은 이의 판정에서만 넘긴다(취소되면 배정액이 줄어든다).
-    async fn close_accounts(&mut self, authority: &Pubkey, n: u8, imo: u32, sup_token: &Pubkey, with_permit: bool) -> hangjeok::accounts::CloseNote {
+    async fn close_accounts(&mut self, authority: &Pubkey, n: u8, imo: u32, sup_token: &Pubkey, with_permit: bool) -> alje::accounts::CloseNote {
         let nt = self.note_of(n).await;
         let (note_supplier, g) = (nt.supplier, nt.group_key);
-        hangjeok::accounts::CloseNote {
+        alje::accounts::CloseNote {
             authority: *authority,
             config: config_pda(),
             vessel: vessel_pda(imo),
@@ -1007,14 +1007,14 @@ impl Env {
 
     pub async fn resolve_dispute_by(&mut self, who: &Keypair, n: u8, imo: u32, sup_token: &Pubkey, upheld: bool) -> TxResult {
         let acc = self.close_accounts(&who.pubkey(), n, imo, sup_token, true).await;
-        self.send(&[ix2(acc, hangjeok::instruction::ResolveDispute { upheld })], &[who]).await
+        self.send(&[ix2(acc, alje::instruction::ResolveDispute { upheld })], &[who]).await
     }
 
     /// 허가 건 계정을 빼고 이의 인용을 시도한다(거절돼야 한다).
     pub async fn uphold_dispute_without_permit(&mut self, n: u8, imo: u32, sup_token: &Pubkey) -> TxResult {
         let admin = self.admin.insecure_clone();
         let acc = self.close_accounts(&admin.pubkey(), n, imo, sup_token, false).await;
-        self.send(&[ix2(acc, hangjeok::instruction::ResolveDispute { upheld: true })], &[&admin]).await
+        self.send(&[ix2(acc, alje::instruction::ResolveDispute { upheld: true })], &[&admin]).await
     }
 
     /// 관리자가 선지급 전 채권을 취소한다.
@@ -1029,12 +1029,12 @@ impl Env {
 
     pub async fn cancel_unadvanced_fp(&mut self, who: &Keypair, f: [u8; 32]) -> TxResult {
         let acc = self.unadvanced_accounts(who, f).await;
-        self.send(&[ix2(acc, hangjeok::instruction::CancelUnadvanced {})], &[who]).await
+        self.send(&[ix2(acc, alje::instruction::CancelUnadvanced {})], &[who]).await
     }
 
-    async fn unadvanced_accounts(&mut self, who: &Keypair, f: [u8; 32]) -> hangjeok::accounts::CancelUnadvanced {
+    async fn unadvanced_accounts(&mut self, who: &Keypair, f: [u8; 32]) -> alje::accounts::CancelUnadvanced {
         let nt = self.note_fp(f).await;
-        hangjeok::accounts::CancelUnadvanced {
+        alje::accounts::CancelUnadvanced {
             authority: who.pubkey(),
             config: config_pda(),
             vessel: pda(&[SEED_VESSEL, &nt.vessel_key]),
@@ -1052,7 +1052,7 @@ impl Env {
 
     pub async fn dismiss_unadvanced_dispute_by(&mut self, who: &Keypair, n: u8) -> TxResult {
         let acc = self.unadvanced_accounts(who, fp(n)).await;
-        self.send(&[ix2(acc, hangjeok::instruction::DismissUnadvancedDispute {})], &[who]).await
+        self.send(&[ix2(acc, alje::instruction::DismissUnadvancedDispute {})], &[who]).await
     }
 
     pub async fn settle_short(&mut self, n: u8, imo: u32, sup_token: &Pubkey) -> TxResult {
@@ -1062,7 +1062,7 @@ impl Env {
 
     pub async fn settle_short_by(&mut self, who: &Keypair, n: u8, imo: u32, sup_token: &Pubkey) -> TxResult {
         let acc = self.close_accounts(&who.pubkey(), n, imo, sup_token, false).await;
-        self.send(&[ix2(acc, hangjeok::instruction::SettleShort {})], &[who]).await
+        self.send(&[ix2(acc, alje::instruction::SettleShort {})], &[who]).await
     }
 
     /// 상각은 관리자가 부른다.
@@ -1073,11 +1073,11 @@ impl Env {
 
     pub async fn write_off_by(&mut self, who: &Keypair, n: u8, imo: u32, sup_token: &Pubkey) -> TxResult {
         let acc = self.close_accounts(&who.pubkey(), n, imo, sup_token, false).await;
-        self.send(&[ix2(acc, hangjeok::instruction::WriteOff {})], &[who]).await
+        self.send(&[ix2(acc, alje::instruction::WriteOff {})], &[who]).await
     }
 
     pub async fn admin_ix(&mut self, who: &Keypair, data: impl InstructionData) -> TxResult {
-        let i = ix(hangjeok::accounts::AdminOnly { admin: who.pubkey(), config: config_pda() }, data);
+        let i = ix(alje::accounts::AdminOnly { admin: who.pubkey(), config: config_pda() }, data);
         self.send(&[i], &[who]).await
     }
 
@@ -1092,7 +1092,7 @@ impl Env {
     }
 
     pub async fn junior_move(&mut self, j: &Keypair, ta: &Pubkey, amount: u64, deposit: bool) -> TxResult {
-        let acc = hangjeok::accounts::JuniorMove {
+        let acc = alje::accounts::JuniorMove {
             provider: j.pubkey(),
             member: member_pda(&j.pubkey()),
             config: config_pda(),
@@ -1104,9 +1104,9 @@ impl Env {
             system_program: anchor_lang::system_program::ID,
         };
         let i = if deposit {
-            ix2(acc, hangjeok::instruction::JuniorDeposit { amount })
+            ix2(acc, alje::instruction::JuniorDeposit { amount })
         } else {
-            ix2(acc, hangjeok::instruction::JuniorWithdraw { shares: amount })
+            ix2(acc, alje::instruction::JuniorWithdraw { shares: amount })
         };
         self.send(&[i], &[j]).await
     }
@@ -1116,26 +1116,26 @@ impl Env {
     pub async fn write_down(&mut self, junior_owner: Option<Pubkey>, holder_share: Option<Pubkey>) -> TxResult {
         let senior = holder_share.is_some();
         let i = ix2(
-            hangjeok::accounts::WriteDownWorthless {
+            alje::accounts::WriteDownWorthless {
                 config: config_pda(),
                 position: junior_owner.map(|o| junior_pda(&o)),
                 share_mint: senior.then(share_pda),
                 holder_share,
                 share_token_program: senior.then_some(spl_token_2022::ID),
             },
-            hangjeok::instruction::WriteDownWorthless {},
+            alje::instruction::WriteDownWorthless {},
         );
         self.send(&[i], &[]).await
     }
 
     pub async fn set_paused(&mut self, paused: bool) -> TxResult {
         let admin = self.admin.insecure_clone();
-        self.admin_ix(&admin, hangjeok::instruction::SetPaused { paused }).await
+        self.admin_ix(&admin, alje::instruction::SetPaused { paused }).await
     }
 }
 
 pub fn ix(accounts: impl ToAccountMetas, data: impl InstructionData) -> Instruction {
-    Instruction { program_id: hangjeok::ID, accounts: accounts.to_account_metas(None), data: data.data() }
+    Instruction { program_id: alje::ID, accounts: accounts.to_account_metas(None), data: data.data() }
 }
 
 /// 계정 구조체가 큰 명령용. `ix`와 같다.
@@ -1168,7 +1168,7 @@ pub fn transfer_sol(from: &Pubkey, to: &Pubkey, lamports: u64) -> Instruction {
 impl Env {
     pub async fn release_hold(&mut self, sup: &Keypair, sup_token: &Pubkey) -> TxResult {
         let i = ix2(
-            hangjeok::accounts::ReleaseSupplierReserve {
+            alje::accounts::ReleaseSupplierReserve {
                 supplier: sup.pubkey(),
                 config: config_pda(),
                 supplier_reserve: sres_pda(&sup.pubkey()),
@@ -1177,7 +1177,7 @@ impl Env {
                 supplier_token: *sup_token,
                 token_program: token_program(),
             },
-            hangjeok::instruction::ReleaseSupplierReserve {},
+            alje::instruction::ReleaseSupplierReserve {},
         );
         self.send(&[i], &[sup]).await
     }
@@ -1216,14 +1216,14 @@ impl Env {
     }
 
     pub async fn init_config_ext_by(&mut self, who: &Keypair, ext: ConfigExt) -> TxResult {
-        self.admin_ix(who, hangjeok::instruction::InitConfigExt { ext }).await
+        self.admin_ix(who, alje::instruction::InitConfigExt { ext }).await
     }
 
     /// 검증 키 한 곳이 발주 회사 지문을 넣는다(G-013).
     pub async fn set_debtor_key(&mut self, who: &Keypair, n: u8, debtor_key: [u8; 32]) -> TxResult {
         let i = ix(
-            hangjeok::accounts::VerifyDocument { attestor: who.pubkey(), config: config_pda(), note: note_pda(&fp(n)) },
-            hangjeok::instruction::SetDebtorKey { debtor_key },
+            alje::accounts::VerifyDocument { attestor: who.pubkey(), config: config_pda(), note: note_pda(&fp(n)) },
+            alje::instruction::SetDebtorKey { debtor_key },
         );
         self.send(&[i], &[who]).await
     }
@@ -1234,13 +1234,13 @@ impl Env {
         let f = fp(n);
         let nt = self.note_fp(f).await;
         let mut i = ix(
-            hangjeok::accounts::AttestPaid {
+            alje::accounts::AttestPaid {
                 attestor: a.pubkey(),
                 config: config_pda(),
                 note: note_pda(&f),
                 pair: pair_pda(&nt.supplier, &nt.group_key),
             },
-            hangjeok::instruction::AttestPaidOn { paid_on, remit_ref },
+            alje::instruction::AttestPaidOn { paid_on, remit_ref },
         );
         if let Some(imo) = vessel {
             i.accounts.push(AccountMeta::new(vessel_pda(imo), false));
@@ -1251,8 +1251,8 @@ impl Env {
     /// 업체가 감액 종결에 동의한다(G-018).
     pub async fn consent_settle_short(&mut self, who: &Keypair, n: u8, min_repaid: u64) -> TxResult {
         let i = ix(
-            hangjeok::accounts::ConsentSettleShort { supplier: who.pubkey(), config: config_pda(), note: note_pda(&fp(n)) },
-            hangjeok::instruction::ConsentSettleShort { min_repaid },
+            alje::accounts::ConsentSettleShort { supplier: who.pubkey(), config: config_pda(), note: note_pda(&fp(n)) },
+            alje::instruction::ConsentSettleShort { min_repaid },
         );
         self.send(&[i], &[who]).await
     }
@@ -1264,8 +1264,8 @@ impl Env {
     /// 업체가 질문별 서류 해시를 붙인다(G-003). q 0은 양도 통지서.
     pub async fn attach_question_doc(&mut self, who: &Keypair, n: u8, q: u8, hash: [u8; 32]) -> TxResult {
         let i = ix(
-            hangjeok::accounts::ConsentSettleShort { supplier: who.pubkey(), config: config_pda(), note: note_pda(&fp(n)) },
-            hangjeok::instruction::AttachQuestionDoc { q, hash },
+            alje::accounts::ConsentSettleShort { supplier: who.pubkey(), config: config_pda(), note: note_pda(&fp(n)) },
+            alje::instruction::AttachQuestionDoc { q, hash },
         );
         self.send(&[i], &[who]).await
     }
@@ -1274,8 +1274,8 @@ impl Env {
     pub async fn attest_question(&mut self, who: usize, n: u8, q: u8) -> TxResult {
         let a = self.att[who].insecure_clone();
         let i = ix(
-            hangjeok::accounts::VerifyDocument { attestor: a.pubkey(), config: config_pda(), note: note_pda(&fp(n)) },
-            hangjeok::instruction::AttestQuestion { q },
+            alje::accounts::VerifyDocument { attestor: a.pubkey(), config: config_pda(), note: note_pda(&fp(n)) },
+            alje::instruction::AttestQuestion { q },
         );
         self.send(&[i], &[&a]).await
     }
@@ -1284,31 +1284,31 @@ impl Env {
     pub async fn approve_purchase(&mut self, who: usize, n: u8, valid_secs: u32) -> TxResult {
         let a = self.att[who].insecure_clone();
         let i = ix(
-            hangjeok::accounts::VerifyDocument { attestor: a.pubkey(), config: config_pda(), note: note_pda(&fp(n)) },
-            hangjeok::instruction::ApprovePurchase { valid_secs },
+            alje::accounts::VerifyDocument { attestor: a.pubkey(), config: config_pda(), note: note_pda(&fp(n)) },
+            alje::instruction::ApprovePurchase { valid_secs },
         );
         self.send(&[i], &[&a]).await
     }
 
     async fn note_by_key(&mut self, who: &Keypair, n: u8, data: impl InstructionData) -> TxResult {
-        let i = ix(hangjeok::accounts::NoteByKey { authority: who.pubkey(), config: config_pda(), note: note_pda(&fp(n)) }, data);
+        let i = ix(alje::accounts::NoteByKey { authority: who.pubkey(), config: config_pda(), note: note_pda(&fp(n)) }, data);
         self.send(&[i], &[who]).await
     }
 
     pub async fn revoke_approval(&mut self, who: &Keypair, n: u8) -> TxResult {
-        self.note_by_key(who, n, hangjeok::instruction::RevokePurchaseApproval {}).await
+        self.note_by_key(who, n, alje::instruction::RevokePurchaseApproval {}).await
     }
 
     pub async fn mark_no_finance(&mut self, who: &Keypair, n: u8) -> TxResult {
-        self.note_by_key(who, n, hangjeok::instruction::MarkNoFinance {}).await
+        self.note_by_key(who, n, alje::instruction::MarkNoFinance {}).await
     }
 
     pub async fn set_hold(&mut self, who: &Keypair, n: u8, kind: u8) -> TxResult {
-        self.note_by_key(who, n, hangjeok::instruction::SetHold { kind }).await
+        self.note_by_key(who, n, alje::instruction::SetHold { kind }).await
     }
 
     pub async fn clear_hold(&mut self, who: &Keypair, n: u8, new_due_ts: Option<i64>) -> TxResult {
-        self.note_by_key(who, n, hangjeok::instruction::ClearHold { new_due_ts }).await
+        self.note_by_key(who, n, alje::instruction::ClearHold { new_due_ts }).await
     }
 }
 
@@ -1319,7 +1319,7 @@ impl Env {
     pub async fn advance_rw(&mut self, sup: &Keypair, sup_token: &Pubkey, n: u8, imo: u32) -> TxResult {
         let g = self.debtor_group_fp(fp(n), imo).await;
         let mut i = ix2(
-            hangjeok::accounts::Advance {
+            alje::accounts::Advance {
                 supplier: sup.pubkey(),
                 member: member_pda(&sup.pubkey()),
                 config: config_pda(),
@@ -1335,7 +1335,7 @@ impl Env {
                 token_program: token_program(),
                 system_program: anchor_lang::system_program::ID,
             },
-            hangjeok::instruction::Advance {},
+            alje::instruction::Advance {},
         );
         for m in i.accounts.iter_mut() {
             if m.pubkey == reserve_pda() {
@@ -1348,7 +1348,7 @@ impl Env {
     /// 되사기 대금(G-010): 업체와 `admin`이 함께 서명한다.
     pub async fn receive_buyback(&mut self, sup: &Keypair, sup_token: &Pubkey, admin: &Keypair, n: u8, amount: u64) -> TxResult {
         let i = ix2(
-            hangjeok::accounts::ReceiveBuyback {
+            alje::accounts::ReceiveBuyback {
                 supplier: sup.pubkey(),
                 admin: admin.pubkey(),
                 config: config_pda(),
@@ -1360,7 +1360,7 @@ impl Env {
                 reserve_vault: reserve_pda(),
                 token_program: token_program(),
             },
-            hangjeok::instruction::ReceiveBuyback { amount, ref_hash: [8; 32] },
+            alje::instruction::ReceiveBuyback { amount, ref_hash: [8; 32] },
         );
         self.send(&[i], &[sup, admin]).await
     }
@@ -1369,13 +1369,13 @@ impl Env {
     pub async fn book_supplier_debt(&mut self, who: &Keypair, n: u8) -> TxResult {
         let nt = self.note(n).await;
         let i = ix(
-            hangjeok::accounts::BookSupplierDebt {
+            alje::accounts::BookSupplierDebt {
                 admin: who.pubkey(),
                 config: config_pda(),
                 note: note_pda(&fp(n)),
                 supplier_reserve: sres_pda(&nt.supplier),
             },
-            hangjeok::instruction::BookSupplierDebt {},
+            alje::instruction::BookSupplierDebt {},
         );
         self.send(&[i], &[who]).await
     }
@@ -1383,7 +1383,7 @@ impl Env {
     /// 수수료 금고 인출(G-040).
     pub async fn withdraw_fees(&mut self, who: &Keypair, to: &Pubkey, amount: u64) -> TxResult {
         let i = ix(
-            hangjeok::accounts::WithdrawFees {
+            alje::accounts::WithdrawFees {
                 admin: who.pubkey(),
                 config: config_pda(),
                 mint: self.mint.pubkey(),
@@ -1391,7 +1391,7 @@ impl Env {
                 recipient_token: *to,
                 token_program: token_program(),
             },
-            hangjeok::instruction::WithdrawFees { amount },
+            alje::instruction::WithdrawFees { amount },
         );
         self.send(&[i], &[who]).await
     }
@@ -1401,7 +1401,7 @@ impl Env {
         let nt = self.note(n).await;
         let paid_on = self.now;
         let i = ix2(
-            hangjeok::accounts::RecoverWrittenOff {
+            alje::accounts::RecoverWrittenOff {
                 payer: payer.pubkey(),
                 config: config_pda(),
                 note: note_pda(&fp(n)),
@@ -1414,7 +1414,7 @@ impl Env {
                 supplier_token: *sup_token,
                 token_program: token_program(),
             },
-            hangjeok::instruction::RecoverWrittenOff { amount, paid_on, remit_ref: [6; 32] },
+            alje::instruction::RecoverWrittenOff { amount, paid_on, remit_ref: [6; 32] },
         );
         self.send(&[i], &[payer]).await
     }
@@ -1424,13 +1424,13 @@ impl Env {
     /// 쌍별 약정 한도(G-019)
     pub async fn set_pair_limit(&mut self, who: &Keypair, supplier: &Pubkey, g: [u8; 32], limit: u64) -> TxResult {
         let i = ix2(
-            hangjeok::accounts::SetPairLimit {
+            alje::accounts::SetPairLimit {
                 admin: who.pubkey(),
                 config: config_pda(),
                 pair: pair_pda(supplier, &g),
                 system_program: anchor_lang::system_program::ID,
             },
-            hangjeok::instruction::SetPairLimit { supplier: *supplier, group_key: g, limit },
+            alje::instruction::SetPairLimit { supplier: *supplier, group_key: g, limit },
         );
         self.send(&[i], &[who]).await
     }
@@ -1441,9 +1441,9 @@ impl Env {
         let nt = self.note_of(n).await;
         let acc = self.close_accounts(&admin.pubkey(), n, imo, sup_token, kind == 2).await;
         let mut i = match kind {
-            0 => ix2(acc, hangjeok::instruction::SettleShort {}),
-            1 => ix2(acc, hangjeok::instruction::WriteOff {}),
-            _ => ix2(acc, hangjeok::instruction::ResolveDispute { upheld: true }),
+            0 => ix2(acc, alje::instruction::SettleShort {}),
+            1 => ix2(acc, alje::instruction::WriteOff {}),
+            _ => ix2(acc, alje::instruction::ResolveDispute { upheld: true }),
         };
         i.accounts.push(AccountMeta::new(pair_pda(&nt.supplier, &nt.group_key), false));
         self.send(&[i], &[&admin]).await
@@ -1452,8 +1452,8 @@ impl Env {
     /// 새 매입 멈춤 사유 검사(G-021). 누구나
     pub async fn check_stop(&mut self, who: &Keypair) -> TxResult {
         let i = ix2(
-            hangjeok::accounts::CheckStop { caller: who.pubkey(), config: config_pda() },
-            hangjeok::instruction::CheckStop {},
+            alje::accounts::CheckStop { caller: who.pubkey(), config: config_pda() },
+            alje::instruction::CheckStop {},
         );
         self.send(&[i], &[who]).await
     }
@@ -1461,8 +1461,8 @@ impl Env {
     /// 새 매입 멈춤 풀기(G-021). 관리자
     pub async fn clear_stop(&mut self, who: &Keypair) -> TxResult {
         let i = ix2(
-            hangjeok::accounts::AdminOnly { admin: who.pubkey(), config: config_pda() },
-            hangjeok::instruction::ClearStop { evidence_hash: [9u8; 32] },
+            alje::accounts::AdminOnly { admin: who.pubkey(), config: config_pda() },
+            alje::instruction::ClearStop { evidence_hash: [9u8; 32] },
         );
         self.send(&[i], &[who]).await
     }
@@ -1478,13 +1478,13 @@ impl Env {
     /// 대형 채무자 표시(G-020). 관리자
     pub async fn set_group_large(&mut self, who: &Keypair, g: [u8; 32], large: bool, rating_hash: [u8; 32]) -> TxResult {
         let i = ix2(
-            hangjeok::accounts::SetGroupLarge {
+            alje::accounts::SetGroupLarge {
                 admin: who.pubkey(),
                 config: config_pda(),
                 group: group_pda(&g),
                 system_program: anchor_lang::system_program::ID,
             },
-            hangjeok::instruction::SetGroupLarge { group_key: g, large, rating_hash },
+            alje::instruction::SetGroupLarge { group_key: g, large, rating_hash },
         );
         self.send(&[i], &[who]).await
     }
@@ -1492,8 +1492,8 @@ impl Env {
     /// 상위 캐시 다시 세기(G-020). 누구나. 그룹 계정을 `remaining_accounts`로 붙인다
     pub async fn recompute_top(&mut self, who: &Keypair, groups: &[[u8; 32]]) -> TxResult {
         let mut i = ix2(
-            hangjeok::accounts::CheckStop { caller: who.pubkey(), config: config_pda() },
-            hangjeok::instruction::RecomputeTop {},
+            alje::accounts::CheckStop { caller: who.pubkey(), config: config_pda() },
+            alje::instruction::RecomputeTop {},
         );
         for g in groups {
             i.accounts.push(AccountMeta::new_readonly(group_pda(g), false));

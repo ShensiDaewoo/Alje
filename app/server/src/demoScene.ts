@@ -5,7 +5,7 @@
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { ST, bits, groupKey, noteFingerprint, permitKey } from '@hangjeok/lib';
+import { ST, bits, groupKey, noteFingerprint, permitKey } from '@alje/lib';
 import type { DemoScene, DemoSceneStep } from '../../shared/types.ts';
 import * as bank from './bank.ts';
 import { bootstrap, vesselKeyOf, vesselSyntheticId } from './bootstrap.ts';

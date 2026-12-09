@@ -1,4 +1,4 @@
-// 계정 해독. 배치는 programs/hangjeok/src/state.rs 의 필드 순서(Borsh, 8바이트 구분자 뒤)다.
+// 계정 해독. 배치는 programs/alje/src/state.rs 의 필드 순서(Borsh, 8바이트 구분자 뒤)다.
 import { PublicKey } from '@solana/web3.js';
 import { accountDisc } from './encode.ts';
 

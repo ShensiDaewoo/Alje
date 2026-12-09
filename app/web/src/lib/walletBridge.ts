@@ -4,7 +4,7 @@
 // 그래서 기존 화면 코드(api/http.ts 등)는 고치지 않는다. 시연 키 모드(기본)에서는 아무것도 하지 않는다.
 //
 // 지갑은 Wallet Standard(@wallet-standard/app)로 찾는다. 이 앱이 시험한 지갑은 둘뿐이다:
-//   모의 지갑(Playwright 시험이 넣은 것, 'hangjeok:mock' 기능) · 대역 키(이 브라우저가 만든 키, standInWallet.ts)
+//   모의 지갑(Playwright 시험이 넣은 것, 'alje:mock' 기능) · 대역 키(이 브라우저가 만든 키, standInWallet.ts)
 // 그 밖의 지갑(브라우저 확장 등)도 목록에 보이지만 이 앱에서 시험하지 않았다.
 import { useSyncExternalStore } from 'react';
 import { getWallets } from '@wallet-standard/app';
@@ -41,8 +41,8 @@ export function useWalletState(): WalletState {
 
 export const kindOf = (w: Wallet | null): WalletKind | null => {
   if (!w) return null;
-  if (w.name === STANDIN_NAME || 'hangjeok:standin' in w.features) return 'standin';
-  if ('hangjeok:mock' in w.features) return 'mock';
+  if (w.name === STANDIN_NAME || 'alje:standin' in w.features) return 'standin';
+  if ('alje:mock' in w.features) return 'mock';
   return 'wallet';
 };
 export const KIND_LABEL: Record<WalletKind, string> = { mock: '모의 지갑', standin: '대역 키', wallet: '브라우저 지갑(이 앱에서 시험하지 않음)' };

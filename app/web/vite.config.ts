@@ -10,7 +10,7 @@ const replayFile = resolve(here, '../../web/index.html');
 
 function replay(): Plugin {
   return {
-    name: 'hangjeok-replay',
+    name: 'alje-replay',
     configureServer(server) {
       server.middlewares.use((req, res, next) => {
         const url = (req.url || '').split('?')[0];
@@ -34,7 +34,7 @@ function replay(): Plugin {
 // 글꼴: 요즘 브라우저는 모두 woff2 를 읽으므로 woff 대체 파일을 빼서 CSS 와 산출물을 줄인다
 function woff2Only(): Plugin {
   return {
-    name: 'hangjeok-woff2-only',
+    name: 'alje-woff2-only',
     enforce: 'pre',
     transform(code, id) {
       if (!/@fontsource[\\/].*\.css$/.test(id.split('?')[0])) return null;

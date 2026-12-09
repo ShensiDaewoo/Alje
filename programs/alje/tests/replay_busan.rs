@@ -17,9 +17,9 @@
 //!   첫해 조건(B등급 수수료 1.2%, 준비금 0.5%, 수신인이 발주 법인이라 70%). 상환은 관리자가 은행 입금일을 적어 넣는다.
 mod common;
 use common::*;
-use hangjeok::errors::HjError;
-use hangjeok::logic::{note_fingerprint, sha256, EVIDENCE_DOC};
-use hangjeok::state::*;
+use alje::errors::HjError;
+use alje::logic::{note_fingerprint, sha256, EVIDENCE_DOC};
+use alje::state::*;
 use solana_keypair::Keypair;
 use solana_signer::Signer;
 

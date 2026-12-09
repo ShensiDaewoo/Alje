@@ -2,8 +2,8 @@
 mod common;
 use anchor_spl::token_2022::spl_token_2022;
 use common::*;
-use hangjeok::errors::HjError;
-use hangjeok::state::*;
+use alje::errors::HjError;
+use alje::state::*;
 use solana_signer::Signer;
 
 /// Token-2022의 "계좌가 동결됨" 오류 코드

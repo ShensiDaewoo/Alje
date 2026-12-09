@@ -2,8 +2,8 @@
 //! 대형 채무자와 상위 5개(G-020). 모든 칸이 0이면 지금 동작이라는 것은 기존 시험이 본다.
 mod common;
 use common::*;
-use hangjeok::errors::HjError;
-use hangjeok::state::*;
+use alje::errors::HjError;
+use alje::state::*;
 use solana_signer::Signer;
 use solana_keypair::Keypair;
 use anchor_lang::prelude::Pubkey;

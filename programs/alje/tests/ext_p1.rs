@@ -2,8 +2,8 @@
 //! 모든 칸이 0(부르지 않음)이면 지금 동작이라는 것은 기존 시험 전부가 그대로 통과하는 것으로 본다.
 mod common;
 use common::*;
-use hangjeok::errors::HjError;
-use hangjeok::state::*;
+use alje::errors::HjError;
+use alje::state::*;
 use solana_keypair::Keypair;
 use anchor_lang::prelude::Pubkey;
 use solana_signer::Signer;
@@ -127,22 +127,22 @@ async fn g049_a_retired_key_cannot_come_back_in_another_seat() {
     let old = e.att[1].pubkey();
     // 공격: 관리자가 자리 1을 새 키로 바꾸고 옛 키를 자리 2에 올려 같은 사람이 둘째 표를 넣는다
     let fresh = Keypair::new();
-    e.admin_ix(&admin, hangjeok::instruction::SetAttestor { index: 1, attestor: fresh.pubkey() }).await.unwrap();
+    e.admin_ix(&admin, alje::instruction::SetAttestor { index: 1, attestor: fresh.pubkey() }).await.unwrap();
     assert_eq!(e.config().await.ext.retired_attestors[5], old);
-    assert_err(e.admin_ix(&admin, hangjeok::instruction::SetAttestor { index: 2, attestor: old }).await, HjError::AttestorRetired);
+    assert_err(e.admin_ix(&admin, alje::instruction::SetAttestor { index: 2, attestor: old }).await, HjError::AttestorRetired);
     // 옛 자리로 되돌리는 것도 막힌다(키를 잃었다며 바꾼 뒤 되살리지 못한다)
-    assert_err(e.admin_ix(&admin, hangjeok::instruction::SetAttestor { index: 1, attestor: old }).await, HjError::AttestorRetired);
+    assert_err(e.admin_ix(&admin, alje::instruction::SetAttestor { index: 1, attestor: old }).await, HjError::AttestorRetired);
     let n = e.note(1).await;
     assert_eq!((n.doc_votes, n.evidence), (0b010, 0));
     // 빈 자리(기본 키)는 목록에 막히지 않는다
-    e.admin_ix(&admin, hangjeok::instruction::SetAttestor { index: 0, attestor: Pubkey::default() }).await.unwrap();
+    e.admin_ix(&admin, alje::instruction::SetAttestor { index: 0, attestor: Pubkey::default() }).await.unwrap();
     // 한계: 목록은 최근 6개만 둔다. 자리 0을 여섯 번 더 바꾸면 처음 물러난 키가 목록에서 빠진다
     for _ in 0..6 {
         let k = Keypair::new().pubkey();
-        e.admin_ix(&admin, hangjeok::instruction::SetAttestor { index: 0, attestor: k }).await.unwrap();
+        e.admin_ix(&admin, alje::instruction::SetAttestor { index: 0, attestor: k }).await.unwrap();
     }
     assert!(!e.config().await.ext.retired_attestors.contains(&old));
-    e.admin_ix(&admin, hangjeok::instruction::SetAttestor { index: 2, attestor: old }).await.unwrap();
+    e.admin_ix(&admin, alje::instruction::SetAttestor { index: 2, attestor: old }).await.unwrap();
 }
 
 // ───────────── G-008 입금 확인의 은행 입금일 ─────────────
@@ -431,14 +431,14 @@ async fn g015_only_the_upgrade_authority_initializes() {
     let attestors = [e.att[0].pubkey(), e.att[1].pubkey(), e.att[2].pubkey()];
     let init = |who: Pubkey, program_data: Pubkey| {
         ix(
-            hangjeok::accounts::Initialize {
+            alje::accounts::Initialize {
                 admin: who,
                 config: config_pda(),
                 mint,
                 system_program: anchor_lang::system_program::ID,
                 program_data,
             },
-            hangjeok::instruction::Initialize { attestors, threshold: 2, port_code: *b"KRPUS", params: default_params() },
+            alje::instruction::Initialize { attestors, threshold: 2, port_code: *b"KRPUS", params: default_params() },
         )
     };
     // 공격: 배포를 보고 남이 먼저 초기화해 관리자 자리를 차지한다(설정 계정 선점)

@@ -1,8 +1,8 @@
 //! 회수 수단이 약한 것을 덮는 심사 규칙: 다시 오는 배만, 소유자 명의, 선적국 등급, 공급업체별 유보금.
 mod common;
 use common::*;
-use hangjeok::errors::HjError;
-use hangjeok::state::*;
+use alje::errors::HjError;
+use alje::state::*;
 use solana_signer::Signer;
 
 const IMO: u32 = 9074729;
@@ -239,14 +239,14 @@ async fn tier_fees_and_the_reserve_rate_come_from_the_settings() {
     let attestors = [e.att[0].pubkey(), e.att[1].pubkey(), e.att[2].pubkey()];
     let init = |p: Params| {
         ix(
-            hangjeok::accounts::Initialize {
+            alje::accounts::Initialize {
                 admin: admin.pubkey(),
                 config: config_pda(),
                 mint: e.mint.pubkey(),
                 system_program: anchor_lang::system_program::ID,
                 program_data: program_data_pda(),
             },
-            hangjeok::instruction::Initialize { attestors, threshold: 2, port_code: *b"KRPUS", params: p },
+            alje::instruction::Initialize { attestors, threshold: 2, port_code: *b"KRPUS", params: p },
         )
     };
     let (too_dear, no_port_slot) = (params(|p| p.fee_tier_bps = [80, 120, 2_001, 0]), params(|p| p.port_attestor_mask = 0));

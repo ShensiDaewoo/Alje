@@ -5,7 +5,7 @@ import { LAMPORTS_PER_SOL, SystemProgram, type TransactionInstruction } from '@s
 import {
   MINT_SIZE, createAssociatedTokenAccountIdempotentInstruction, createInitializeMint2Instruction, createMintToCheckedInstruction,
 } from '@solana/spl-token';
-import { CONFIG, EVIDENCE, PROGRAM_ID, SHARE, ST, TOKEN, USD, bits, confirmSignature, groupKey, ix, noteFingerprint, permitKey, vesselKey } from '@hangjeok/lib';
+import { CONFIG, EVIDENCE, PROGRAM_ID, SHARE, ST, TOKEN, USD, bits, confirmSignature, groupKey, ix, noteFingerprint, permitKey, vesselKey } from '@alje/lib';
 import { hex } from './chain.ts';
 import type { Ctx } from './ctx.ts';
 import type { RoleId } from './keys.ts';

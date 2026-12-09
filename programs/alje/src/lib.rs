@@ -759,7 +759,7 @@ fn paid_vote<'r>(a: &mut AttestPaid<'_>, rest: &'r [AccountInfo<'r>], paid_at: i
 }
 
 #[program]
-pub mod hangjeok {
+pub mod alje {
     use super::*;
 
     // ───────────────────────── 설정 ─────────────────────────

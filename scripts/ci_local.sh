@@ -47,18 +47,18 @@ sims() {
 }
 econ() { python3 sim/unit_economics.py > /dev/null && git diff --exit-code sim/results/unit_economics.md sim/results/unit_economics.json; }
 replay() { node scripts/build_web.mjs && git diff --exit-code web/index.html; }
-sbf() { mkdir -p app/.data/sbf && cargo build-sbf --arch v3 --manifest-path programs/hangjeok/Cargo.toml --sbf-out-dir app/.data/sbf; }
+sbf() { mkdir -p app/.data/sbf && cargo build-sbf --arch v3 --manifest-path programs/alje/Cargo.toml --sbf-out-dir app/.data/sbf; }
 mock() { (cd app && npm -w web run build:mock && npm -w web run smoke); }
 
 for job in "${JOBS[@]}"; do
   case "$job" in
     program)
-      step "프로그램 시험(네이티브)" cargo test -p hangjeok
+      step "프로그램 시험(네이티브)" cargo test -p alje
       step "공용 등록부 시험" cargo test -p registry ;;
     bytecode)  # README의 바이트코드 명령과 같다. 통합 시험이 실제 .so를 부른다
       if ! have cargo-build-sbf; then skip "bytecode(cargo-build-sbf 없음)"; continue; fi
-      step "프로그램 굽기(바이트코드 시험용, target/deploy)" cargo build-sbf --manifest-path programs/hangjeok/Cargo.toml --sbf-out-dir target/deploy
-      step "바이트코드 시험" env HANGJEOK_SBF=1 "SBF_OUT_DIR=$ROOT/target/deploy" cargo test -p hangjeok --tests ;;
+      step "프로그램 굽기(바이트코드 시험용, target/deploy)" cargo build-sbf --manifest-path programs/alje/Cargo.toml --sbf-out-dir target/deploy
+      step "바이트코드 시험" env ALJE_SBF=1 "SBF_OUT_DIR=$ROOT/target/deploy" cargo test -p alje --tests ;;
     checks)
       step "도구 시험" python3 -m unittest tools/test_tools.py tools/test_bundles.py
       step "공개 원천 도구 시험" python3 -m unittest tools/test_sources.py

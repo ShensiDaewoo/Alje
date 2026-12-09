@@ -13,7 +13,7 @@
 //
 // 대상: README.md, docs/*.md(옛 판 보관본 docs/plan-internal.md는 뺀다), web/template.html, app/README.md(4번).
 //       기획서 사본 docs/plan.md가 있으면 그것도 본다.
-//       코드 주석도 옛 말을 되풀이하지 않게 programs/hangjeok/src/*.rs, programs/hangjeok/tests/*.rs, tools/*.py에서는
+//       코드 주석도 옛 말을 되풀이하지 않게 programs/alje/src/*.rs, programs/alje/tests/*.rs, tools/*.py에서는
 //       2번(옛 주장)만 검사한다(코드의 숫자는 문서의 개수 표현이 아니다). 앱 화면 코드(app/web/src, app/server/src)도 같다(4번).
 // 4. 앱: app/README.md와 docs/app-design.md는 개수(1번의 프로그램 개수. 실행 기록의 거래 수는 앱 문서와 상관없어 빼고 보는데,
 //    docs/app-design.md는 docs/라 원래대로 다 본다)와 2번을 본다. 앱 화면 문구(app/web/src, 화면에 나가는 서버 문구 app/server/src)는
@@ -32,7 +32,7 @@ import { fileURLToPath } from 'node:url';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const read = (p) => readFileSync(join(ROOT, p), 'utf8');
-const prog = 'programs/hangjeok';
+const prog = 'programs/alje';
 
 const lib = read(`${prog}/src/lib.rs`);
 const instructions = (lib.match(/^    pub fn \w+/gm) ?? []).length;

@@ -6,10 +6,10 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 RPC=http://127.0.0.1:8899
-LEDGER="${LEDGER:-/tmp/hangjeok-ledger}"
-KEY="${PROGRAM_KEYPAIR:-keys/hangjeok-keypair.json}"
+LEDGER="${LEDGER:-/tmp/alje-ledger}"
+KEY="${PROGRAM_KEYPAIR:-keys/alje-keypair.json}"
 
-cargo build-sbf --arch v3 --manifest-path programs/hangjeok/Cargo.toml
+cargo build-sbf --arch v3 --manifest-path programs/alje/Cargo.toml
 mkdir -p "$LEDGER"
 solana-test-validator --reset --quiet --ledger "$LEDGER/ledger" > "$LEDGER/validator.log" 2>&1 &
 VPID=$!
@@ -17,6 +17,6 @@ trap 'kill $VPID 2>/dev/null || true' EXIT
 for _ in $(seq 1 60); do solana cluster-version -u $RPC >/dev/null 2>&1 && break; sleep 1; done
 [ -f "$LEDGER/deployer.json" ] || solana-keygen new --no-bip39-passphrase -s -o "$LEDGER/deployer.json" >/dev/null
 solana airdrop 50 -u $RPC -k "$LEDGER/deployer.json" >/dev/null
-solana program deploy --program-id "$KEY" target/deploy/hangjeok.so -u $RPC -k "$LEDGER/deployer.json"
+solana program deploy --program-id "$KEY" target/deploy/alje.so -u $RPC -k "$LEDGER/deployer.json"
 # 초기화는 업그레이드 권한자만 한다(G-015). 배포한 키가 업그레이드 권한자이므로 그 키를 흐름의 관리자로 쓴다
 (cd scripts && npm ci --no-audit --no-fund >/dev/null 2>&1 || npm install --no-audit --no-fund >/dev/null && ADMIN_KEYPAIR="$LEDGER/deployer.json" node flow.mjs $RPC)

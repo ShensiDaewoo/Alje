@@ -8,7 +8,7 @@ import { rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { Keypair, PublicKey, SystemProgram, Transaction } from '@solana/web3.js';
 import { isoCBOR } from '@simplewebauthn/server/helpers';
-import { PROGRAM_ID, secp256r1 } from '@hangjeok/lib';
+import { PROGRAM_ID, secp256r1 } from '@alje/lib';
 import { createApp, type App } from '../src/app.ts';
 import { APP_ROOT, loadConfig } from '../src/config.ts';
 
@@ -73,7 +73,7 @@ test('지갑: 서버가 수수료 키로 먼저 서명한 거래를 돌려주고
   assert.equal(need.feePayer, info.feePayer);
   // 지갑 계정에 SOL 이 없으니 임대료 보충 이체가 앞에 붙는다(서버 수수료 키가 낸다)
   assert.ok(need.topUpLamports > 0);
-  assert.deepEqual(need.instructions.map((i: any) => `${i.program}:${i.name}`), ['system:transfer', 'hangjeok:register_note']);
+  assert.deepEqual(need.instructions.map((i: any) => `${i.program}:${i.name}`), ['system:transfer', 'alje:register_note']);
   const t = Transaction.from(Buffer.from(need.tx, 'base64'));
   assert.equal(t.feePayer!.toBase58(), info.feePayer);
   const sigs = new Map(t.signatures.map((s) => [s.publicKey.toBase58(), s.signature]));

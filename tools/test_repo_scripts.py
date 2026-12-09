@@ -16,7 +16,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 
 # check_docs.mjs 가 읽는 것만 임시 폴더에 옮긴다
-CHECK_DOCS_PATHS = ["scripts/check_docs.mjs", "programs/hangjeok/src", "programs/hangjeok/tests", "tools", "runs", "docs", "README.md",
+CHECK_DOCS_PATHS = ["scripts/check_docs.mjs", "programs/alje/src", "programs/alje/tests", "tools", "runs", "docs", "README.md",
                     "web/template.html", "app/README.md", "app/web/src", "app/server/src", "sim/results"]
 
 
@@ -51,7 +51,7 @@ class BuildDevnet(unittest.TestCase):
         r = subprocess.run(["bash", str(ROOT / "scripts" / "build_devnet.sh"), str(ROOT / "target" / "devnet-x")], capture_output=True, text=True)
         self.assertEqual(r.returncode, 2, r.stdout + r.stderr)
         self.assertIn("저장소 안 폴더에는 굽지 않는다", r.stderr)
-        self.assertFalse((ROOT / "target" / "devnet-x" / "hangjeok.so").exists())
+        self.assertFalse((ROOT / "target" / "devnet-x" / "alje.so").exists())
 
 
 if __name__ == "__main__":

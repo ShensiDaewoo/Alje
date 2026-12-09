@@ -11,7 +11,7 @@ if (!rec.snapshots || !rec.lossSplit) throw new Error(`${file}에 스냅샷이 �
 // 서명과 주소는 화면에 쓰지 않으므로 뺀다.
 // 화면에 쓰는 개수는 손으로 적지 않고 코드에서 센다(문서와 코드가 어긋나지 않게).
 const root = join(HERE, '..');
-const prog = join(root, 'programs', 'hangjeok');
+const prog = join(root, 'programs', 'alje');
 const lib = readFileSync(join(prog, 'src', 'lib.rs'), 'utf8');
 const instructions = (lib.match(/^    pub fn \w+/gm) ?? []).length;
 const unitTests = (readFileSync(join(prog, 'src', 'logic.rs'), 'utf8').match(/#\[test\]/g) ?? []).length;

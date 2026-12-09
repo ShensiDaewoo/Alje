@@ -24,7 +24,7 @@ test('IMO 검사 규칙: logic.rs 와 같다', () => {
 });
 
 test('허가 지문·채권 지문: tools/fingerprint.py 와 같은 값', () => {
-  const keyHex = Buffer.from('hangjeok-demo-registry-key').toString('hex');
+  const keyHex = Buffer.from('68616e676a656f6b2d64656d6f2d72656769737472792d6b6579', 'hex') /* 시연용 고정 키. 기록된 실행과 같은 바이트 */.toString('hex');
   // 합성 입력(실제 허가번호·배가 아니다). IMO 자리는 검사 숫자만 맞춘 1234567
   const cases: [string, string][] = [['SYN-26-0001', '1234567'], ['syn 26 0001', 'IMO 1234567'], ['2026-030C0123-01-00042', '9074729']];
   for (const [permitNo, imo] of cases) {

@@ -104,7 +104,7 @@ function http(roleId: string): RecordsApi {
 }
 
 function mock(roleId: string): RecordsApi {
-  const c = (window as unknown as { __hangjeokMock?: { chain?: MockChain } }).__hangjeokMock?.chain;
+  const c = (window as unknown as { __aljeMock?: { chain?: MockChain } }).__aljeMock?.chain;
   if (!c) throw new ApiFailure({ code: 'MockMissing', message: '오프라인 모의가 아직 준비되지 않았습니다.' });
   return c.rec.client(c, roleId);
 }

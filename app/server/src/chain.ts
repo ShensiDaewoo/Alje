@@ -6,7 +6,7 @@ import {
   ACCOUNT_DISC, CONFIG, FEE, PROGRAM_ID, RESERVE, SHARE, TOKEN, VAULT, decodeAccount, sendTx,
   type AccountTypes, type Config, type Group, type JuniorPosition, type Member, type Note, type PairRecord, type Permit,
   type PortCall, type SendResult, type SupplierReserve, type Vessel,
-} from '@hangjeok/lib';
+} from '@alje/lib';
 
 export type Snapshot = {
   at: number;

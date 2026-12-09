@@ -1,4 +1,4 @@
-// programs/hangjeok/src/logic.rs 와 같은 순수 계산. 화면의 미리보기(지금 사면 몇 %)와 행동 예측에만 쓴다.
+// programs/alje/src/logic.rs 와 같은 순수 계산. 화면의 미리보기(지금 사면 몇 %)와 행동 예측에만 쓴다.
 // 규칙의 원본은 프로그램이다. 여기 값이 프로그램과 다르면 프로그램이 맞다.
 export const BPS = 10_000n;
 

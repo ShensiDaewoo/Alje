@@ -1,5 +1,5 @@
 {
-  "name": "hangjeok-scripts",
+  "name": "alje-scripts",
   "private": true,
   "type": "module",
   "scripts": { "flow": "node flow.mjs" },

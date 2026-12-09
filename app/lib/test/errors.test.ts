@@ -30,7 +30,7 @@ test('Anchor 오류 로그를 이름·번호·한국어로 푼다', () => {
   const logs = [
     'Program BvgX3pdT45NXarWoRuEomSrrheWHjq5h8bVoAWcbVD2t invoke [1]',
     'Program log: Instruction: Advance',
-    'Program log: AnchorError thrown in programs/hangjeok/src/lib.rs:1004. Error Code: NoEvidence. Error Number: 6016. Error Message: 증빙이 없어 선지급할 수 없습니다.',
+    'Program log: AnchorError thrown in programs/alje/src/lib.rs:1004. Error Code: NoEvidence. Error Number: 6016. Error Message: 증빙이 없어 선지급할 수 없습니다.',
     'Program BvgX3pdT45NXarWoRuEomSrrheWHjq5h8bVoAWcbVD2t failed: custom program error: 0x1780',
   ];
   const e = decodeTxError(new Error('Simulation failed'), logs);

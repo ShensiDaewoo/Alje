@@ -2,8 +2,8 @@
 //! 금고에 돈 던져 넣기, 연체 뒤 먼저 빠져나가기, 한 공급업체 몰아주기.
 mod common;
 use common::*;
-use hangjeok::errors::HjError;
-use hangjeok::state::*;
+use alje::errors::HjError;
+use alje::state::*;
 use solana_keypair::Keypair;
 use solana_signer::Signer;
 
@@ -369,7 +369,7 @@ async fn pause_blocks_new_risk_but_never_traps_money() {
     e.receipt(&s, 2).await.unwrap();
 
     // 관리자가 아닌 사람은 멈출 수 없다
-    assert_err(e.admin_ix(&s, hangjeok::instruction::SetPaused { paused: true }).await, HjError::Unauthorized);
+    assert_err(e.admin_ix(&s, alje::instruction::SetPaused { paused: true }).await, HjError::Unauthorized);
     e.set_paused(true).await.unwrap();
     assert_err(e.register60(&s, 3, IMO, arrival, USDC).await, HjError::Paused);
     assert_err(e.advance(&s, &s_token, 2, IMO).await, HjError::Paused);
@@ -389,26 +389,26 @@ async fn admin_handover_takes_two_steps_and_attestors_can_be_rotated() {
     let admin = e.admin.insecure_clone();
     let (next, _) = e.wallet(0).await;
     let (thief, _) = e.wallet(0).await;
-    e.admin_ix(&admin, hangjeok::instruction::ProposeAdmin { new_admin: next.pubkey() }).await.unwrap();
+    e.admin_ix(&admin, alje::instruction::ProposeAdmin { new_admin: next.pubkey() }).await.unwrap();
     // 지명받지 않은 키는 수락할 수 없다
     let accept = |k: &Keypair| ix(
-        hangjeok::accounts::AcceptAdmin { new_admin: k.pubkey(), config: config_pda() },
-        hangjeok::instruction::AcceptAdmin {},
+        alje::accounts::AcceptAdmin { new_admin: k.pubkey(), config: config_pda() },
+        alje::instruction::AcceptAdmin {},
     );
     assert_err(e.send(&[accept(&thief)], &[&thief]).await, HjError::Unauthorized);
     assert_eq!(e.config().await.admin, admin.pubkey(), "수락 전에는 바뀌지 않는다");
     e.send(&[accept(&next)], &[&next]).await.unwrap();
     assert_eq!(e.config().await.admin, next.pubkey());
     // 옛 관리자는 더는 아무것도 못 한다
-    assert_err(e.admin_ix(&admin, hangjeok::instruction::SetPaused { paused: true }).await, HjError::Unauthorized);
+    assert_err(e.admin_ix(&admin, alje::instruction::SetPaused { paused: true }).await, HjError::Unauthorized);
 
     // 검증자 한 자리를 바꾼다: 옛 키는 증명할 수 없고 새 키는 할 수 있다
     let (fresh, _) = e.wallet(0).await;
     let old = e.att[2].insecure_clone();
     // 이미 있는 검증자를 다른 자리에 또 넣을 수는 없다
     let dup = e.att[0].pubkey();
-    assert_err(e.admin_ix(&next, hangjeok::instruction::SetAttestor { index: 2, attestor: dup }).await, HjError::BadParams);
-    e.admin_ix(&next, hangjeok::instruction::SetAttestor { index: 2, attestor: fresh.pubkey() }).await.unwrap();
+    assert_err(e.admin_ix(&next, alje::instruction::SetAttestor { index: 2, attestor: dup }).await, HjError::BadParams);
+    e.admin_ix(&next, alje::instruction::SetAttestor { index: 2, attestor: fresh.pubkey() }).await.unwrap();
     e.open_vessel(IMO).await.unwrap();
     let now = e.now;
     assert_err(e.screen_by(&old, IMO, false, now).await, HjError::NotAttestor);

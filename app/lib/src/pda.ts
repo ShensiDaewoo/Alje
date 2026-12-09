@@ -1,4 +1,4 @@
-// 프로그램 주소(PDA). 시드는 programs/hangjeok/src/state.rs 의 SEED_* 와 같다.
+// 프로그램 주소(PDA). 시드는 programs/alje/src/state.rs 의 SEED_* 와 같다.
 import { PublicKey } from '@solana/web3.js';
 import { BPF_LOADER_UPGRADEABLE, PROGRAM_ID } from './constants.ts';
 import { bytes32, i64 } from './encode.ts';

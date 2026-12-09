@@ -1,4 +1,4 @@
-// 프로그램(programs/hangjeok/src/logic.rs)의 순수 계산을 옮긴 것. 모의 서버와 "화면 계산" 미리보기만 쓴다.
+// 프로그램(programs/alje/src/logic.rs)의 순수 계산을 옮긴 것. 모의 서버와 "화면 계산" 미리보기만 쓴다.
 // 실제 규칙은 프로그램에 있다. 서버 모드에서는 서버가 준 값을 그대로 보인다.
 import type { Grade } from '@shared/types';
 

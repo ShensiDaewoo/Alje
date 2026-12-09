@@ -3,9 +3,9 @@
 //! 붙은 채권의 액면 합은 허가서 금액합계를 넘지 못한다.
 mod common;
 use common::*;
-use hangjeok::errors::HjError;
-use hangjeok::logic;
-use hangjeok::state::*;
+use alje::errors::HjError;
+use alje::logic;
+use alje::state::*;
 use solana_signer::Signer;
 
 const IMO: u32 = 9074729;

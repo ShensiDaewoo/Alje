@@ -11,7 +11,7 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { readFileSync, rmSync, statSync } from 'node:fs';
 import { join } from 'node:path';
-import { groupKey, ST } from '@hangjeok/lib';
+import { groupKey, ST } from '@alje/lib';
 import { createApp, type App } from '../src/app.ts';
 import { APP_ROOT, loadConfig } from '../src/config.ts';
 import { DEBTORS } from '../src/bootstrap.ts';

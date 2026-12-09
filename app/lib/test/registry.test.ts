@@ -54,7 +54,7 @@ test('등록부: 계정 해독', () => {
 });
 
 test('입항 경보 이벤트: events.rs 배치로 해독', () => {
-  const src = readFileSync(join(PROGRAMS, 'hangjeok', 'src', 'events.rs'), 'utf8');
+  const src = readFileSync(join(PROGRAMS, 'alje', 'src', 'events.rs'), 'utf8');
   const ev = /pub struct ArrivalAlert \{([^}]*)\}/.exec(src)![1];
   assert.deepEqual([...ev.matchAll(/pub (\w+):/g)].map((m) => m[1]), ['vessel_key', 'arrival', 'overdue_open', 'outstanding', 'overdue_unconfirmed']);
   const e = { vesselKey: Buffer.alloc(32, 3), arrival: 1_700_000_000n, overdueOpen: 2, outstanding: 6_000_000_000n, overdueUnconfirmed: 1 };

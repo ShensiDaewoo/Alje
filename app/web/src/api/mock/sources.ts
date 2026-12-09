@@ -24,7 +24,7 @@ const IMPORT_SOURCE = 'PORT-MIS 가져오기(합성 행)';
 const ORIGINS: CallOrigin[] = ['실제', '합성'];
 
 function chain(): MockChain {
-  const m = (window as unknown as { __hangjeokMock?: { chain: MockChain } }).__hangjeokMock;
+  const m = (window as unknown as { __aljeMock?: { chain: MockChain } }).__aljeMock;
   if (!m) throw new ApiFailure({ code: 'NotReady', message: '모의 체인이 아직 없습니다.' });
   return m.chain;
 }

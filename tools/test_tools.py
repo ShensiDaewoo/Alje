@@ -43,7 +43,7 @@ class Fingerprint(unittest.TestCase):
             fp.permit_key(KEY, "--", "9074729", "1234567890")
 
     def test_note_fingerprint_depends_on_permit_and_line(self):
-        # programs/hangjeok/src/logic.rs의 같은 이름 시험과 같은 값이어야 한다(프로그램이 체인에서 다시 계산해 대조한다)
+        # programs/alje/src/logic.rs의 같은 이름 시험과 같은 값이어야 한다(프로그램이 체인에서 다시 계산해 대조한다)
         pk = bytes(range(32))
         self.assertEqual(fp.note_fingerprint(pk, 1).hex(), "f111dba7ff399b0ec0f076b0859a035b8286d233517602d41a2dab7c7d1bbbca")
         self.assertEqual(fp.note_fingerprint(pk, 258).hex(), "6f8f8aa9199ab9d6304d9eccef549d5cbb3a4dcbc129331879bb8f8739097457")

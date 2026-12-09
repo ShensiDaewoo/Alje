@@ -338,6 +338,25 @@ dependencies = [
 ]
 
 [[package]]
+name = "alje"
+version = "0.1.0"
+dependencies = [
+ "anchor-lang",
+ "anchor-spl",
+ "solana-account",
+ "solana-clock 4.0.0",
+ "solana-instruction 4.0.0",
+ "solana-keypair",
+ "solana-program-test",
+ "solana-rent 3.1.0",
+ "solana-signer 4.0.0",
+ "solana-sysvar 3.1.1",
+ "solana-sysvar 5.0.0",
+ "solana-transaction",
+ "tokio",
+]
+
+[[package]]
 name = "alloc-no-stdlib"
 version = "2.0.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2304,25 +2323,6 @@ dependencies = [
  "rand_core 0.6.4",
  "rand_xorshift",
  "subtle",
-]
-
-[[package]]
-name = "hangjeok"
-version = "0.1.0"
-dependencies = [
- "anchor-lang",
- "anchor-spl",
- "solana-account",
- "solana-clock 4.0.0",
- "solana-instruction 4.0.0",
- "solana-keypair",
- "solana-program-test",
- "solana-rent 3.1.0",
- "solana-signer 4.0.0",
- "solana-sysvar 3.1.1",
- "solana-sysvar 5.0.0",
- "solana-transaction",
- "tokio",
 ]
 
 [[package]]

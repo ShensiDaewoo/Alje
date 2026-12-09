@@ -4,7 +4,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { PublicKey, type Keypair, type VersionedTransactionResponse } from '@solana/web3.js';
-import { PROGRAM_ID, RESERVE, SHARE, arrivalAlertsFromLogs, callPda, disc, ix } from '@hangjeok/lib';
+import { PROGRAM_ID, RESERVE, SHARE, arrivalAlertsFromLogs, callPda, disc, ix } from '@alje/lib';
 import type { ArrivalAlertView, PoolExtra, PublicCallInput, RealRecord, TxResult, WriteDownInput } from '../../shared/types.ts';
 import { hex } from './chain.ts';
 import { REPO_ROOT } from './config.ts';

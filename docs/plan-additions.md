@@ -1,6 +1,6 @@
 # 알제 추가 기획 (7회차, 2026-12-07)
 
-기획서 6판(`HANGJEOK_V7.md`)에서 "설계"로 남긴 것을 코드로 옮기기 위한 보충 기획이다. 6판의 규칙을 바꾸지 않고, 6판이 목표만 적은 곳에 계정 칸·명령·서명자·오류 이름·화면 문구를 채운다. 모두 **설계 제안**이고, 구현해 시험이 통과한 항목만 기획서 8절의 "구현"으로 옮긴다. 근거 감사: `검토/7회차_구현_갭.md`(G-001~G-055).
+기획서 6판에서 "설계"로 남긴 것을 코드로 옮기기 위한 보충 기획이다. 6판의 규칙을 바꾸지 않고, 6판이 목표만 적은 곳에 계정 칸·명령·서명자·오류 이름·화면 문구를 채운다. 모두 **설계 제안**이고, 구현해 시험이 통과한 항목만 기획서 8절의 "구현"으로 옮긴다. 근거 감사: `검토/7회차_구현_갭.md`(G-001~G-055).
 
 ## 0. 이번에 정한 것
 
@@ -19,7 +19,7 @@
 - 새 설정은 `Params`를 늘리지 않는다. `Params`는 `Config` 가운데 있어 늘리면 뒤 칸이 모두 밀리고 `app/lib/src/accounts.ts`, `scripts/flow.mjs`의 해독기가 깨진다. 대신 `Config` 끝에 `ext: ConfigExt`를 붙인다.
 - `init_config_ext(ext: ConfigExt)`: 관리자 서명. `init_pool` 전(`config.vault == Pubkey::default()`)에 한 번만. 두 번째는 `ExtAlreadySet`. 부르지 않으면 모든 칸이 0이고 0은 지금 동작이다. 그래서 기존 126개 시험, 흐름, 실행 기록이 그대로 남는다. 바꾸는 길은 G-041뿐이다(10절 "설정값 바꾸기는 관리자도 못 한다"를 지킨다).
 - 계정 칸과 이벤트 칸은 끝에 덧붙인다. 기존 명령의 인자와 계정 목록은 바꾸지 않고, 바꿔야 하면 새 명령을 만든다. 켜는 칸이 0인데 새 명령을 부르면 `FeatureOff`.
-- 묶음마다: 기존 126개 통과(네이티브와 바이트코드), 새 시험 파일 `programs/hangjeok/tests/ext_<묶음>.rs`, `npm run gen`으로 오류 표 재생성, `app/lib` 해독기·명령 추가, lib 단위 시험의 명령·오류 수 갱신.
+- 묶음마다: 기존 126개 통과(네이티브와 바이트코드), 새 시험 파일 `programs/alje/tests/ext_<묶음>.rs`, `npm run gen`으로 오류 표 재생성, `app/lib` 해독기·명령 추가, lib 단위 시험의 명령·오류 수 갱신.
 
 ```rust
 // state.rs 끝, Config 맨 끝 칸 `pub ext: ConfigExt`
@@ -71,7 +71,7 @@ pub struct ConfigExt {
 
 **G-013 지문 키를 매입 금융회사만.** 프로그램: `ext.debtor_key_by_financier`면 `register_note`의 `debtor_key`는 0이어야 한다(`DebtorKeyBySupplier`). 새 명령 `set_debtor_key(debtor_key: [u8; 32])`: 자리 1·2 검증 키, 등록 상태이고 `doc_votes == 0`일 때만. 앱 서버: 키 파일 `.data/keys/financier-hmac.key`(0600)를 매입 금융회사 역할 경로만 읽는다. 업체 마법사는 발주 회사 이름·사업자번호를 체인 밖으로 보내고 지문은 받지 않는다. `tools/fingerprint.py`에 `--role financier` 표시. 남는 것: 선박 지문 키는 그대로 회원 공유(10절).
 
-**G-015 초기화 검사.** `Initialize`에 `program: Program<Hangjeok>`과 `program_data: Account<ProgramData>`를 더하고 `program_data.upgrade_authority_address == Some(admin.key())`가 아니면 `NotUpgradeAuthority`. 계정 목록이 바뀌므로 초기화를 부르는 곳(시험 공용, `app/lib`, `flow.mjs`, 서버)을 함께 고친다. 네이티브 시험은 ProgramData 계정을 직접 넣는다. 앱 검증기는 `--upgradeable-program <id> <so> <관리자 키>`로 바꿔야 할 수 있다(확인 필요). 권한 고정은 `scripts/finalize_upgrade.sh`(`solana program set-upgrade-authority --final`)로 두고, 로컬 검증기에서만 시험한다. 화면: 설정 화면에 "업그레이드 권한: 배포 키(시연) / 고정됨".
+**G-015 초기화 검사.** `Initialize`에 `program: Program<Alje>`과 `program_data: Account<ProgramData>`를 더하고 `program_data.upgrade_authority_address == Some(admin.key())`가 아니면 `NotUpgradeAuthority`. 계정 목록이 바뀌므로 초기화를 부르는 곳(시험 공용, `app/lib`, `flow.mjs`, 서버)을 함께 고친다. 네이티브 시험은 ProgramData 계정을 직접 넣는다. 앱 검증기는 `--upgradeable-program <id> <so> <관리자 키>`로 바꿔야 할 수 있다(확인 필요). 권한 고정은 `scripts/finalize_upgrade.sh`(`solana program set-upgrade-authority --final`)로 두고, 로컬 검증기에서만 시험한다. 화면: 설정 화면에 "업그레이드 권한: 배포 키(시연) / 고정됨".
 
 **G-018 업체 감액 동의.** 새 명령 `consent_settle_short(min_repaid: u64)`: 업체(채권 주인) 서명. Note 끝에 `short_consent: u64`(동의한 최소 회수액, 0=없음). `ext.require_supplier_consent`면 `settle_short`는 `short_consent > 0 && note.repaid >= short_consent`일 때만, 아니면 `SupplierConsentMissing`. 화면: 업체 채권 화면 "감액 종결에 동의(받은 돈이 $x 이상일 때)". 금지어 98번은 그대로(되사기는 여전히 체인 밖).
 
@@ -179,7 +179,7 @@ pub hold: u8, pub hold_since: i64,               // G-007. 0 없음, 1 입금 �
 | S1 앱 잔여 화면 | 병렬, 바로 | B-014 15번, A-127, A-108(http 합성 자료), B-034, B-051, B-007, A-041, B-088(체인 밖), A-025, A-023, A-202, A-010, A-047, A-059, A-104, B-029, B-037, B-038, G-044, G-047, 측정 세 지표 | `app/server/src/{bootstrap,views,store,ops}.ts`, `app/shared/types.ts`, `app/web/src/pages/{NoteDetail,public/VesselPage,public/DebtorPage,attestor/Review,supplier/PermitWizard,operator/*}.tsx`, `app/web/src/components/{DemoParts,NoteList,ActionBar,Wake}.tsx`, `app/web/src/api/mock/*`, e2e 새 파일 `51-*.test.mjs` | 됨직함. 위험 낮음 |
 | S2 체인 밖 묶음과 장부 | 병렬, 바로 | G-034, G-035(체인 밖 부분), G-036, G-037, G-038, G-050, G-051, G-052, B-035 | 새 파일만: `tools/{overdue_bundle,policy_bundle,precheck,export_party}.py`, `tools/test_bundles.py`, `app/server/src/{bundles,notices,unallocated}.ts`, `app/shared/bundles.ts`, `app/web/src/pages/supplier/Receivables.tsx`, `app/web/src/pages/operator/Notices.tsx`. 한 줄씩: `app/server/src/app.ts`(경로 등록), `app/web/src/App.tsx`(화면 경로). `App.tsx`·`app.ts`는 S2가 주인, S1·S3은 S2 병합 뒤 한 줄 추가 | 일부(G-037, G-038, G-051) |
 | S3 공개 원천 대역·경보·모의실험 | 병렬, 바로 | G-030, G-032, G-029, G-027, G-028, G-031, G-026(모의), G-021(모의), G-054 | `tools/{portmis_import,portcall_match,own_alerts,berth_alert,ais_check}.py`, `tools/test_sources.py`, `data/portis/berth_schedule_synth.csv`, `data/ais/positions_synth.csv`, `app/server/src/sources.ts`, `app/web/src/pages/attestor/Vessels.tsx`, `sim/{pilot_v6,stop_triggers}.py`, `sim/results/*`, `scripts/ci_local.sh`, `scripts/check_docs.mjs`(모의 숫자 대조) | 일부(G-030, G-032) |
-| S4 프로그램 P1 작은 검사 | 프로그램 1번 | ConfigExt 바탕, G-006, G-008, G-011, G-013(프로그램+서버), G-015, G-018, G-023, G-046, G-049 | `programs/hangjeok/src/{lib,state,errors,events}.rs`, `programs/hangjeok/tests/{common/mod.rs, ext_p1.rs}`, `app/lib/src/{accounts,instructions,constants,errors.generated}.ts`, `app/lib/test/*`, `app/server/src/{params,validator,keys}.ts`, `tools/fingerprint.py`, `scripts/finalize_upgrade.sh`. G-015만 `flow.mjs`·시험 공용의 초기화 계정을 바꾼다 | 가지에서만. 병합은 12/9 뒤 권장 |
+| S4 프로그램 P1 작은 검사 | 프로그램 1번 | ConfigExt 바탕, G-006, G-008, G-011, G-013(프로그램+서버), G-015, G-018, G-023, G-046, G-049 | `programs/alje/src/{lib,state,errors,events}.rs`, `programs/alje/tests/{common/mod.rs, ext_p1.rs}`, `app/lib/src/{accounts,instructions,constants,errors.generated}.ts`, `app/lib/test/*`, `app/server/src/{params,validator,keys}.ts`, `tools/fingerprint.py`, `scripts/finalize_upgrade.sh`. G-015만 `flow.mjs`·시험 공용의 초기화 계정을 바꾼다 | 가지에서만. 병합은 12/9 뒤 권장 |
 | S5 프로그램 P2 심사 칸 | 프로그램 2번 | G-003, G-001, G-002, G-004, G-005, G-009, G-007 + 앱 연결(`review.ts`의 ⑦ 체크를 체인 서명으로, 선지급 대기열) | 위 프로그램 파일, `tests/ext_p2.rs`, `app/lib/src/*`, `app/server/src/{review,ops}.ts`, `app/web/src/pages/{attestor/Review,operator/AdvanceQueue}.tsx`(S1 병합 뒤) | 아니오 |
 | S6 프로그램 P3 돈의 길 | 프로그램 3번 | G-043, G-010, G-017, G-022, G-040, G-042 + 앱 단추 | 프로그램 파일, `tests/ext_p3.rs`, `app/lib/src/*`, `app/server/src/ops.ts`, `app/web/src/pages/investor/*`, 업체 대시보드 | 아니오 |
 | S7 프로그램 P4 한도·멈춤·수익 | 프로그램 4번 | G-019, G-020, G-021, G-024, G-045 | 프로그램 파일, `tests/ext_p4.rs`, `app/lib/src/*`, `app/server/src/views.ts`, 풀·공개 화면 | 아니오 |

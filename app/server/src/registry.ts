@@ -2,7 +2,7 @@
 // 같은 송장 지문을 잡아 보인다. 먼저 잡은 쪽만 되고(둘째는 계정이 이미 있어 거절), 목록에 없는 키는 NotFinancier 로 거절된다.
 // 이 등록부는 알제의 선지급과 이어져 있지 않다(알제의 advance 는 등록부를 부르지 않는다. 연결은 설계).
 import { LAMPORTS_PER_SOL, SystemProgram, type Keypair } from '@solana/web3.js';
-import { registry as R } from '@hangjeok/lib';
+import { registry as R } from '@alje/lib';
 import type { RegistryActorId, RegistryInput, RegistryView, TxResult } from '../../shared/types.ts';
 import { hex } from './chain.ts';
 import { fail, type Ctx } from './ctx.ts';

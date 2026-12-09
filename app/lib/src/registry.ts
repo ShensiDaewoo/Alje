@@ -1,5 +1,5 @@
 // 공용 등록부(programs/registry, 설계 시연) 클라이언트: 프로그램 주소, PDA, 명령 셋, 계정 해독, 오류 표.
-// 등록부는 알제(hangjeok)과 이어져 있지 않다. 알제의 선지급은 등록부를 부르지 않는다(연결은 설계).
+// 등록부는 알제 프로그램과 이어져 있지 않다. 알제의 선지급은 등록부를 부르지 않는다(연결은 설계).
 import { PublicKey, SystemProgram, TransactionInstruction, type AccountMeta } from '@solana/web3.js';
 import { accountDisc, bytes32, disc, pk, u32 } from './encode.ts';
 

@@ -1,6 +1,6 @@
 mod common;
 use common::*;
-use hangjeok::state::*;
+use alje::state::*;
 use solana_signer::Signer;
 
 const IMO: u32 = 9074729;

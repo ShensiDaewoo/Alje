@@ -4,7 +4,7 @@ import { PublicKey } from '@solana/web3.js';
 import {
   EVIDENCE, HINTS, ST, advanceBps, apiErrorFor, bankChargeAllow, bits, callsWithin, isZero, lockedIncomeAt, mulBps, score as scoreOf, tier,
   type Config, type Group, type Note, type Vessel,
-} from '@hangjeok/lib';
+} from '@alje/lib';
 import {
   STATUS_CODE, type ActionId, type ActionState, type DebtorX, type FileRef, type Grade, type Money, type NoteDetail, type NoteX,
   type PermitFields, type PoolView, type PortCallView, type Quote, type QuoteQuery, type Recipient, type RoleX, type TimelineItem, type VesselX,

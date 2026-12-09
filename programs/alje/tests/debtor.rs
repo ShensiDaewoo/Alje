@@ -2,9 +2,9 @@
 //! 채무자를 알면 채무자 그룹의 이력으로, 모르면 배의 이력으로 정한다. 배의 기록은 그대로 남는다.
 mod common;
 use common::*;
-use hangjeok::errors::HjError;
-use hangjeok::logic::{self, EVIDENCE_DOC, EVIDENCE_MASTER};
-use hangjeok::state::*;
+use alje::errors::HjError;
+use alje::logic::{self, EVIDENCE_DOC, EVIDENCE_MASTER};
+use alje::state::*;
 use solana_signer::Signer;
 
 const IMO: u32 = 9074729;

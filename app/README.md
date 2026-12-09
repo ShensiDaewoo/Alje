@@ -1,6 +1,6 @@
 # 알제 앱 (로컬 시연)
 
-부산 선용품 업체의 송장을 풀이 사 주고(선지급) 돈 낼 회사가 갚으면 닫는 흐름을, 로컬 Solana 검증기 위의 `hangjeok` 프로그램으로 돌린다.
+부산 선용품 업체의 송장을 풀이 사 주고(선지급) 돈 낼 회사가 갚으면 닫는 흐름을, 로컬 Solana 검증기 위의 `alje` 프로그램으로 돌린다.
 모든 자료는 **합성**이다. 실제 배·회사·허가번호를 넣지 않는다.
 
 ```
@@ -17,8 +17,8 @@ app/
 
 - Node 22.5 이상(`node:sqlite`). 실행하면 `ExperimentalWarning: SQLite` 경고가 한 줄 나온다. 무시해도 된다.
 - Solana CLI(`solana-test-validator`). `PATH`, `SOLANA_BIN`, `/root/solana-dl/solana-release/bin`, `~/.local/share/solana/install/active_release/bin` 순서로 찾는다.
-- `cargo build-sbf`(Solana 플랫폼 도구). 프로그램 소스(`programs/hangjeok/src/*.rs`, `Cargo.toml`)가 `.data/sbf/hangjeok.so` 보다 새로우면 시작할 때 v3로 다시 굽는다(약 30초).
-  - 굽기에 실패하면 남아 있는 `.data/sbf/hangjeok.so`, 그다음 `target/deploy/hangjeok.so` 를 쓰고 `/api/health` 의 `programStale` 을 `true` 로 둔다.
+- `cargo build-sbf`(Solana 플랫폼 도구). 프로그램 소스(`programs/alje/src/*.rs`, `Cargo.toml`)가 `.data/sbf/alje.so` 보다 새로우면 시작할 때 v3로 다시 굽는다(약 30초).
+  - 굽기에 실패하면 남아 있는 `.data/sbf/alje.so`, 그다음 `target/deploy/alje.so` 를 쓰고 `/api/health` 의 `programStale` 을 `true` 로 둔다.
   - `HJ_SKIP_BUILD=1` 이면 굽지 않는다.
 - python3. 은행 내역 대조(`tools/reconcile.py`)와 양식 7(`tools/form7.py`)을 `python3 -I -B` 로 부른다.
 
@@ -43,7 +43,7 @@ npm run dev        # 검증기 + 프로그램 적재 + 초기화 + 합성 자료
 | `npm test` | 오류 표 생성 → lib 단위 시험 → API 시험(실제 검증기, 시험 포트) |
 | `npm run test:lib` · `npm run test:api` | 따로 돌린다 |
 | `npm run typecheck` | lib·server 형 검사 |
-| `npm run gen` | `programs/hangjeok/src/errors.rs` 에서 `lib/src/errors.generated.ts` 를 다시 만든다(dev·start·test 가 먼저 부른다) |
+| `npm run gen` | `programs/alje/src/errors.rs` 에서 `lib/src/errors.generated.ts` 를 다시 만든다(dev·start·test 가 먼저 부른다) |
 
 처음 뜰 때 합성 자료 넣기에 30초~1분 걸린다(지연 상환 한 건을 만들려고 만기+유예를 기다린다). 그동안 GET은 되고 POST는 `503 Seeding` 이다. `/api/health` 의 `seeding` 에 지금 단계가 나온다.
 
@@ -189,7 +189,7 @@ npm run dev        # 검증기 + 프로그램 적재 + 초기화 + 합성 자료
 
 ### 진짜인 것과 시연인 것
 
-| 진짜(로컬 검증기의 `hangjeok` 프로그램) | 시연 |
+| 진짜(로컬 검증기의 `alje` 프로그램) | 시연 |
 |---|---|
 | 등록·대조 서명·선지급·상환·연체·분쟁·예치·환매가 모두 거래로 들어가고, 거절도 프로그램이 한다 | 서명: 기본은 서버가 역할마다 시험 키로 대신 서명한다. 지갑 서명 모드는 모의 지갑·대역 키로만 시험했다. `X-Role` 은 인증이 아니다 |
 | 점수·등급·선지급 비율·한도·풀 값은 체인 계정에서 읽는다 | 돈: 시험용 달러 토큰. 은행 입금은 관리자 계좌에 같은 금액을 발행해 흉내 낸다 |

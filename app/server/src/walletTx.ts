@@ -17,7 +17,7 @@ import {
   Connection, LAMPORTS_PER_SOL, Message, PublicKey, SystemProgram, Transaction, SendTransactionError,
   type Keypair, type TransactionInstruction,
 } from '@solana/web3.js';
-import { INSTRUCTION_NAMES, PROGRAM_ID, confirmSignature, decodeTxError, disc, ix, type SendResult } from '@hangjeok/lib';
+import { INSTRUCTION_NAMES, PROGRAM_ID, confirmSignature, decodeTxError, disc, ix, type SendResult } from '@alje/lib';
 import { fail, type Ctx } from './ctx.ts';
 import type { RoleId } from './keys.ts';
 import { run } from './ops.ts';
@@ -39,7 +39,7 @@ export const clusterOf = (url: string) => (isLocal(url) ? 'solana:localnet' : /d
 const NAMES = new Map<string, string>(INSTRUCTION_NAMES.map((n) => [disc(n).toString('hex'), n]));
 function describe(ixs: TransactionInstruction[]): PendingView['instructions'] {
   return ixs.map((i) => {
-    if (i.programId.equals(PROGRAM_ID)) return { program: 'hangjeok', name: NAMES.get(i.data.subarray(0, 8).toString('hex')) ?? '?' };
+    if (i.programId.equals(PROGRAM_ID)) return { program: 'alje', name: NAMES.get(i.data.subarray(0, 8).toString('hex')) ?? '?' };
     if (i.programId.equals(SystemProgram.programId)) return { program: 'system', name: i.data.readUInt32LE(0) === 2 ? 'transfer' : 'system' };
     return { program: i.programId.toBase58(), name: '?' };
   });

@@ -1,9 +1,9 @@
-// 시험용: programs/hangjeok/src/{lib.rs,state.rs} 에서 명령의 계정 목록·인자, 계정 배치를 읽는다.
+// 시험용: programs/alje/src/{lib.rs,state.rs} 에서 명령의 계정 목록·인자, 계정 배치를 읽는다.
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-export const PROGRAM_SRC = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..', 'programs', 'hangjeok', 'src');
+export const PROGRAM_SRC = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..', 'programs', 'alje', 'src');
 export const read = (f: string) => readFileSync(join(PROGRAM_SRC, f), 'utf8');
 
 function block(src: string, from: number): string {
@@ -59,7 +59,7 @@ const SIZES: Record<string, number> = {
 /** 명령마다 (계정 구조체 이름, 인자 바이트 수) */
 export function instructionSigs(src = read('lib.rs'), paramsSize: number, extSize = 0): Record<string, { accounts: string; argBytes: number }> {
   const out: Record<string, { accounts: string; argBytes: number }> = {};
-  const mod = src.slice(src.indexOf('pub mod hangjeok'));
+  const mod = src.slice(src.indexOf('pub mod alje'));
   const re = /pub fn (\w+)\(\s*ctx: Context<(\w+)>([^)]*)\)/g;
   let m: RegExpExecArray | null;
   while ((m = re.exec(mod))) {

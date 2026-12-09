@@ -1,7 +1,7 @@
 // 서버 한 벌의 상태: 설정, 체인, 저장소, 키, 알림. 경로 처리와 합성 자료 넣기가 같이 쓴다.
 import { EventEmitter } from 'node:events';
 import { PublicKey, type Keypair } from '@solana/web3.js';
-import { apiErrorFor, type ApiErrorShape } from '@hangjeok/lib';
+import { apiErrorFor, type ApiErrorShape } from '@alje/lib';
 import type { AppConfig } from './config.ts';
 import { Chain } from './chain.ts';
 import { Store } from './store.ts';

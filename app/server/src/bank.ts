@@ -2,7 +2,7 @@
 // 고른 것마다 repay_note(paid_on, remit_ref = sha256(은행 참조), bank_charge)를 보낸다.
 import { spawnSync } from 'node:child_process';
 import { join } from 'node:path';
-import { ST, sha256 } from '@hangjeok/lib';
+import { ST, sha256 } from '@alje/lib';
 import type { BankApplyResult, BankLine, BankStatementResult, MatchProposal } from '../../shared/types.ts';
 import { SERVER_DIR } from './config.ts';
 import { fail, type Ctx } from './ctx.ts';

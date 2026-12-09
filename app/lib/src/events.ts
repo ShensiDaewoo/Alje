@@ -1,5 +1,5 @@
 // 프로그램 이벤트(emit!) 해독. Anchor 는 거래 로그에 "Program data: <base64>" 한 줄로 남긴다(앞 8바이트 = sha256("event:이름")).
-// 배치는 programs/hangjeok/src/events.rs 의 필드 순서(Borsh)다. 지금은 화면이 쓰는 입항 경보 하나만 푼다.
+// 배치는 programs/alje/src/events.rs 의 필드 순서(Borsh)다. 지금은 화면이 쓰는 입항 경보 하나만 푼다.
 import { createHash } from 'node:crypto';
 
 export const eventDisc = (name: string): Buffer => createHash('sha256').update(`event:${name}`).digest().subarray(0, 8);

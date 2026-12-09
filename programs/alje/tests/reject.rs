@@ -1,8 +1,8 @@
 //! 거절되어야 하는 것들이 실제로 거절되는지.
 mod common;
 use common::*;
-use hangjeok::errors::HjError;
-use hangjeok::state::*;
+use alje::errors::HjError;
+use alje::state::*;
 use solana_keypair::Keypair;
 use solana_signer::Signer;
 
@@ -205,13 +205,13 @@ async fn only_admin_and_only_owner() {
     // 관리자가 아닌 사람은 회원을 등록할 수 없다
     let stranger = Keypair::new();
     let i = ix(
-        hangjeok::accounts::RegisterMember {
+        alje::accounts::RegisterMember {
             admin: other.pubkey(),
             config: config_pda(),
             member: member_pda(&stranger.pubkey()),
             system_program: anchor_lang::system_program::ID,
         },
-        hangjeok::instruction::RegisterMember { wallet: stranger.pubkey(), role: ROLE_SUPPLIER, id_hash: [0; 32] },
+        alje::instruction::RegisterMember { wallet: stranger.pubkey(), role: ROLE_SUPPLIER, id_hash: [0; 32] },
     );
     assert_err(e.send(&[i], &[&other]).await, HjError::Unauthorized);
 }

@@ -5,12 +5,12 @@ import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, openSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync, closeSync } from 'node:fs';
 import { join } from 'node:path';
 import { Connection } from '@solana/web3.js';
-import { PROGRAM_ID, registry as reg } from '@hangjeok/lib';
+import { PROGRAM_ID, registry as reg } from '@alje/lib';
 import { REPO_ROOT, type AppConfig } from './config.ts';
 import { Keys } from './keys.ts';
 
 export type Log = (msg: string) => void;
-const PROGRAM_DIR = join(REPO_ROOT, 'programs', 'hangjeok');
+const PROGRAM_DIR = join(REPO_ROOT, 'programs', 'alje');
 
 export type ProgramSo = { path: string; sha256: string; built: boolean; stale: boolean; note?: string };
 
@@ -27,13 +27,13 @@ function envWithSolana(cfg: AppConfig): NodeJS.ProcessEnv {
 const sha256File = (p: string) => createHash('sha256').update(readFileSync(p)).digest('hex');
 
 /**
- * 프로그램 .so 를 준비한다. app/.data/sbf/hangjeok.so 가 없거나 programs/hangjeok 소스보다 낡았으면 cargo build-sbf --arch v3 로 다시 굽는다.
- * 굽기가 실패하면(다른 작업자가 소스를 고치는 중 등) 있던 .so 를 쓰고, 그것도 없으면 target/deploy/hangjeok.so 를 쓴다.
+ * 프로그램 .so 를 준비한다. app/.data/sbf/alje.so 가 없거나 programs/alje 소스보다 낡았으면 cargo build-sbf --arch v3 로 다시 굽는다.
+ * 굽기가 실패하면(다른 작업자가 소스를 고치는 중 등) 있던 .so 를 쓰고, 그것도 없으면 target/deploy/alje.so 를 쓴다.
  * HJ_SKIP_BUILD=1 이면 굽지 않는다.
  */
 export function ensureProgramSo(cfg: AppConfig, log: Log): ProgramSo {
-  const out = join(cfg.sbfDir, 'hangjeok.so');
-  const fallback = join(REPO_ROOT, 'target', 'deploy', 'hangjeok.so');
+  const out = join(cfg.sbfDir, 'alje.so');
+  const fallback = join(REPO_ROOT, 'target', 'deploy', 'alje.so');
   mkdirSync(cfg.sbfDir, { recursive: true });
   const haveOut = existsSync(out);
   const stale = !haveOut || statSync(out).mtimeMs < newestSourceMtime();

@@ -7,7 +7,7 @@ import { PublicKey, type Keypair, type TransactionInstruction } from '@solana/we
 import { createMintToCheckedInstruction } from '@solana/spl-token';
 import {
   SHARE, ST, TOKEN, bits, callPda, groupKey, isZero, ix, maskPermitNo, normalizePermitNo, permitKey as permitKeyOf, sha256, type Note,
-} from '@hangjeok/lib';
+} from '@alje/lib';
 import type { FileInput, MemberOp, NoteActionPath, NoteInput, PermitInput, PermitResult, PoolMoveInput, PoolMoveKind, TxResult } from '../../shared/types.ts';
 import { hex, type Snapshot } from './chain.ts';
 import { HttpError, fail, failProgram, type Ctx } from './ctx.ts';

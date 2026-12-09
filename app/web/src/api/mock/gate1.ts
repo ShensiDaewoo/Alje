@@ -149,7 +149,7 @@ function reconcile(inp: { permits: string; invoices: string; bank: string; alias
 }
 
 function chain(): MockChain {
-  const m = (window as unknown as { __hangjeokMock?: { chain: MockChain } }).__hangjeokMock;
+  const m = (window as unknown as { __aljeMock?: { chain: MockChain } }).__aljeMock;
   if (!m) throw new ApiFailure({ code: 'NotReady', message: '모의 체인이 아직 없습니다.' });
   return m.chain;
 }

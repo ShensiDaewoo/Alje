@@ -6,10 +6,10 @@ resolution = true
 skip-lint = false
 
 [programs.localnet]
-hangjeok = "BvgX3pdT45NXarWoRuEomSrrheWHjq5h8bVoAWcbVD2t"
+alje = "BvgX3pdT45NXarWoRuEomSrrheWHjq5h8bVoAWcbVD2t"
 
 [programs.devnet]
-hangjeok = "BvgX3pdT45NXarWoRuEomSrrheWHjq5h8bVoAWcbVD2t"
+alje = "BvgX3pdT45NXarWoRuEomSrrheWHjq5h8bVoAWcbVD2t"
 
 [provider]
 cluster = "devnet"

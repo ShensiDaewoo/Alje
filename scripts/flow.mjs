@@ -46,7 +46,7 @@ const pk = (k) => k.toBuffer();
 const pda = (...seeds) => PublicKey.findProgramAddressSync(seeds, PROGRAM_ID)[0];
 
 // 선박 지문: 체인에는 IMO가 아니라 HMAC만 올라간다(tools/fingerprint.py --vessel과 같은 방식).
-const MEMBER_KEY = Buffer.from('hangjeok-demo-member-key');
+const MEMBER_KEY = Buffer.from('68616e676a656f6b2d64656d6f2d6d656d6265722d6b6579', 'hex') /* 시연용 고정 키. 기록된 실행과 같은 바이트 */;
 const vesselKey = (imo) => createHmac('sha256', MEMBER_KEY).update(`VESSEL|${imo}`).digest();
 
 const CONFIG = pda(Buffer.from('config'));
@@ -65,7 +65,7 @@ const permitPda = (k) => pda(Buffer.from('permit'), k);
 const pairPda = (w, g) => pda(Buffer.from('pair'), pk(w), g);
 // 허가 지문: 등록부 비밀키로 만든 HMAC(tools/fingerprint.py의 permit_key와 같은 방식). 시연용 키다.
 // 실제로는 매입 금융회사가 원본 허가서의 허가번호와 IMO로 계산해 업체에 건네거나, 업체가 낸 값을 다시 계산해 대조한다.
-const REGISTRY_KEY = Buffer.from('hangjeok-demo-registry-key');
+const REGISTRY_KEY = Buffer.from('68616e676a656f6b2d64656d6f2d72656769737472792d6b6579', 'hex') /* 시연용 고정 키. 기록된 실행과 같은 바이트 */;
 const permitKey = (permitNo, imo) => createHmac('sha256', REGISTRY_KEY).update(`${permitNo.toUpperCase().replace(/[^0-9A-Z]/g, '')}|${imo}`).digest();
 // 채권 지문 = sha256(허가 지문 ‖ 줄 번호). 프로그램이 같은 값을 다시 계산해 대조한다.
 const noteFingerprint = (permit, line) => createHash('sha256').update(Buffer.concat([permit, u16(line)])).digest();

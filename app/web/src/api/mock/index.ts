@@ -43,7 +43,7 @@ export class MockApi implements Api {
     seed(this.c);
     this.x = new MockExtra(this.c, (t) => this.emit(t));
     // 시험 도구용: 체인 시각을 건너뛴다(화면에는 없는 기능. 오프라인 모의에서만)
-    (window as unknown as { __hangjeokMock?: unknown }).__hangjeokMock = {
+    (window as unknown as { __aljeMock?: unknown }).__aljeMock = {
       skipDays: (n: number) => { this.c.offset += Math.round(n * D); this.emit('time'); },
       chain: this.c,
       extra: this.x,
@@ -659,8 +659,8 @@ export class MockApi implements Api {
   async demoReset() {
     await sleep(200);
     this.c = new MockChain(); seed(this.c); this.seededImages.clear();
-    (window as unknown as { __hangjeokMock: { chain: MockChain } }).__hangjeokMock.chain = this.c;
-    this.x = new MockExtra(this.c, (t) => this.emit(t)); (window as unknown as { __hangjeokMock: { extra: MockExtra } }).__hangjeokMock.extra = this.x;
+    (window as unknown as { __aljeMock: { chain: MockChain } }).__aljeMock.chain = this.c;
+    this.x = new MockExtra(this.c, (t) => this.emit(t)); (window as unknown as { __aljeMock: { extra: MockExtra } }).__aljeMock.extra = this.x;
     this.emit('reset');
     return { ok: true };
   }

@@ -1,5 +1,5 @@
 {
-  "name": "@hangjeok/server",
+  "name": "@alje/server",
   "version": "0.1.0",
   "private": true,
   "type": "module",
@@ -10,7 +10,7 @@
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "dependencies": {
-    "@hangjeok/lib": "*",
+    "@alje/lib": "*",
     "@simplewebauthn/server": "13.2.2",
     "@solana/spl-token": "^0.4.9",
     "@solana/web3.js": "^1.98.0"

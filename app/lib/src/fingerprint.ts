@@ -1,4 +1,4 @@
-// 지문(HMAC·SHA-256). scripts/flow.mjs, tools/fingerprint.py, programs/hangjeok/src/logic.rs 와 같은 계산.
+// 지문(HMAC·SHA-256). scripts/flow.mjs, tools/fingerprint.py, programs/alje/src/logic.rs 와 같은 계산.
 //   허가 지문 = HMAC-SHA256(등록부 키, 정규화한 "적재허가번호|선박 식별자")
 //   채권 지문 = SHA-256(허가 지문 ‖ 줄 번호(u16 리틀엔디언))
 //   선박 지문 = HMAC-SHA256(회원 공유 키, "VESSEL|선박 식별자")
@@ -7,8 +7,8 @@
 import { createHash, createHmac } from 'node:crypto';
 import { u16 } from './encode.ts';
 
-export const DEMO_MEMBER_KEY = Buffer.from('hangjeok-demo-member-key');
-export const DEMO_REGISTRY_KEY = Buffer.from('hangjeok-demo-registry-key');
+export const DEMO_MEMBER_KEY = Buffer.from('68616e676a656f6b2d64656d6f2d6d656d6265722d6b6579', 'hex') /* 시연용 고정 키. 기록된 실행과 같은 바이트 */;
+export const DEMO_REGISTRY_KEY = Buffer.from('68616e676a656f6b2d64656d6f2d72656769737472792d6b6579', 'hex') /* 시연용 고정 키. 기록된 실행과 같은 바이트 */;
 
 /** 온체인 logic::imo_valid, tools/fingerprint.py imo_valid 와 같은 규칙 */
 export function imoValid(imo: number | string): boolean {

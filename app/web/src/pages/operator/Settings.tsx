@@ -31,7 +31,7 @@ export function Settings() {
     setBusy(false);
   };
   const skip = (days: number) => {
-    const m = (window as unknown as { __hangjeokMock?: { skipDays(n: number): void } }).__hangjeokMock;
+    const m = (window as unknown as { __aljeMock?: { skipDays(n: number): void } }).__aljeMock;
     if (m) { m.skipDays(days); toast({ kind: 'info', title: `체인 시계를 ${days}일 앞으로 돌렸습니다(모의 전용)` }); bump(); }
   };
   const groups = new Map<string, ParamItem[]>();

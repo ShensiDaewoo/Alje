@@ -73,7 +73,7 @@ function http(roleId: string): ExtraApi {
 }
 
 function mock(roleId: string): ExtraApi {
-  const m = (window as unknown as { __hangjeokMock?: { extra?: MockExtra } }).__hangjeokMock?.extra;
+  const m = (window as unknown as { __aljeMock?: { extra?: MockExtra } }).__aljeMock?.extra;
   if (!m) throw new ApiFailure({ code: 'MockMissing', message: '오프라인 모의가 아직 준비되지 않았습니다.' });
   return m.client(roleId);
 }

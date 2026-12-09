@@ -3,7 +3,7 @@
 //   start  : 합성선 S-07(제재 심사, 기항 두 번) → 업체 B–합성 선사 D 첫 거래(금융 없음) → 곧 만기가 되는 선지급 한 건
 //   finish : 만기와 유예가 지나면 매입 금융회사가 연체 표시 → 합성 공개 입항 기록 한 줄 → 운영자(자리 0)·심사 담당 1 입항 서명 → 경보
 // 상각까지는 하지 않는다(상각 기한이 만기 뒤 90일이라 시드 시간 안에 오지 않는다). 모두 합성이고, 실제 배(V-01)에는 경보를 만들지 않는다.
-import { ST, bits, noteFingerprint, permitKey } from '@hangjeok/lib';
+import { ST, bits, noteFingerprint, permitKey } from '@alje/lib';
 import { drive, vesselKeyOf, vesselSyntheticId, type NoteSpec } from './bootstrap.ts';
 import { hex } from './chain.ts';
 import type { Ctx } from './ctx.ts';

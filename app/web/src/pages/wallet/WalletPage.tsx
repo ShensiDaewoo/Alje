@@ -73,7 +73,7 @@ export function WalletPage() {
     if (!t) return;
     const a = document.createElement('a');
     a.href = URL.createObjectURL(new Blob([t], { type: 'application/json' }));
-    a.download = 'hangjeok-standin-key(대역).json';
+    a.download = 'alje-standin-key(대역).json';
     a.click();
     URL.revokeObjectURL(a.href);
   };

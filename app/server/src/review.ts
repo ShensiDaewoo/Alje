@@ -2,7 +2,7 @@
 // 모두 앱 서버 저장소(node:sqlite)의 운영 기록이다. 프로그램의 ⑦ 칸·보류는 7회차 추가 설정(기본 꺼짐)으로 생겼지만 시연 원장은 켜지 않는다.
 // 켠 원장에서는 행동 'attest-question'(q 7)·'hold' 가 체인에 남긴다(ops.ts). 이 점검표를 그 서명으로 바꾸는 연결은 아직 없다.
 // 그래서 "매입 보류"는 화면이 선지급 단추를 막는 체인 밖 규칙이고, 프로그램이 거절하는 것이 아니다.
-import { ST, bits, permitKey as permitKeyOf, type Note } from '@hangjeok/lib';
+import { ST, bits, permitKey as permitKeyOf, type Note } from '@alje/lib';
 import type { TransactionInstruction, Keypair } from '@solana/web3.js';
 import type {
   PermitCheckResult, ReviewChecks, ReviewInput, ReviewMetrics, ReviewRecord, ReviewView, SupplementDoc, SupplementInput, SupplementView, TxResult,
