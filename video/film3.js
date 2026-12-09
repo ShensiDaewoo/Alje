@@ -7,6 +7,8 @@ const ease = (x) => { x = cl(x); return x * x * (3 - 2 * x); };
 const io = (x) => { x = cl(x); return x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2; };
 const out = (x) => 1 - Math.pow(1 - cl(x), 3);
 const out5 = (x) => 1 - Math.pow(1 - cl(x), 5);
+// cubic-bezier(.2,.7,.2,1): 앱 화면 전환의 감속 곡선(법칙 6)
+const bz = (x) => { x = cl(x); let u = x; for (let i = 0; i < 6; i++) { const xu = 3 * (1 - u) * (1 - u) * u * 0.2 + 3 * (1 - u) * u * u * 0.2 + u * u * u - x, dx = 3 * (1 - u) * (1 - u) * 0.2 + 6 * (1 - u) * u * (0.2 - 0.2) + 3 * u * u * (1 - 0.2); if (Math.abs(dx) < 1e-6) break; u = cl(u - xu / dx); } return 3 * (1 - u) * (1 - u) * u * 0.7 + 3 * (1 - u) * u * u + u * u * u; };
 const M = window.META || {}, IMG = window.IMGS || {}, CRED = window.CRED || {};
 const S = window.SCENES, G = window.GULLS || [], CUES = [];
 const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;');
@@ -34,7 +36,10 @@ S.forEach((s, i) => { const d = document.createElement('div'); d.className = 'sc
     <div id="col"><div id="no"></div><div id="vb"></div><div id="hl"></div><div id="sb"></div></div><div id="crop"><img></div>
     <div id="rail"><div class="ln"></div><div class="fl"></div>${s.ch.map((c, j) => `<div class="st" style="left:${(j / (s.ch.length - 1)) * 1580}px"><i></i><span>${j + 1} ${esc(c.v)}</span></div>`).join('')}${SHIP}</div>
     <div id="disc">${br(s.disc)}</div><div id="say"><div class="mid"><div class="l"></div><div class="s"></div></div></div>`;
-    const ph = $('#phone', d); [...new Set(s.kf.map((k) => k[1]))].forEach((n) => { const im = document.createElement('img'); im.id = 'im_' + n; im.src = 'caps/' + n + '.jpg'; ph.appendChild(im); }); }
+    const ph = $('#phone', d); [...new Set(s.kf.map((k) => k[1]))].forEach((n) => { const im = document.createElement('img'); im.id = 'im_' + n; im.src = 'caps/' + n + '.jpg'; ph.appendChild(im); });
+    const pr = document.createElement('div'); pr.id = 'press'; pr.style.cssText = 'position:absolute;display:none;overflow:hidden;z-index:4;border-radius:14px;transform-origin:50% 50%';
+    pr.innerHTML = '<img style="position:absolute;left:0;top:0;width:390px;height:844px;display:block"><b style="position:absolute;inset:0;background:#0B2A33;opacity:0"></b><i style="position:absolute;border-radius:50%;background:rgba(255,255,255,.4)"></i>'; ph.appendChild(pr);
+    const tp = $('#tap', d); tp.style.width = '50px'; tp.style.height = '50px'; tp.style.margin = '-25px 0 0 -25px'; tp.style.background = 'rgba(255,255,255,.42)'; tp.style.border = '2px solid rgba(255,255,255,.95)'; tp.style.boxShadow = '0 8px 20px rgba(11,42,51,.28)'; }
   root.appendChild(d);
   if (i > 0) CUES.push([s.a, 'wipe']);
   if (s.big) CUES.push([s.a + 0.5, 'count']);
@@ -100,15 +105,26 @@ window.seek = (t) => {
 function seekApp(s, t) {
   const d = s.el, ch = s.ch.find((c) => t >= c.a && t < c.b) || (t < s.ch[0].a ? s.ch[0] : [...s.ch].reverse().find((c) => t >= c.a)), ci = s.ch.indexOf(ch), u = t - s.a;
   d.style.setProperty('--acc', ch.acc || '#1F9C8A');
-  // 화면: 다음 화면이 옆에서 밀고 들어온다
+  // 화면 전환(법칙 9, 17, 19): 실제 앱처럼 0.3초 안에 끝난다. 다음 단계는 옆에서 밀고(앞 화면은 30%만 물러나며 어두워짐),
+  // 결과는 아래에서 올라오고, 같은 화면의 값 바뀜은 짧게 바뀌고, 탭 이동은 거의 바로 바뀐다(법칙 20)
   let k = 0; s.kf.forEach((x, i) => { if (t >= x[0]) k = i; });
-  const [kt, kn] = s.kf[k], pn = k > 0 ? s.kf[k - 1][1] : null, e = out5((t - kt) / 0.5), mv = pn && pn !== kn && e < 1;
-  $$('#phone img', d).forEach((im) => { im.style.display = 'none'; });
-  const cur = $('#im_' + kn, d); cur.style.display = 'block'; cur.style.zIndex = 2; cur.style.opacity = 1; cur.style.transform = mv ? `translateX(${((1 - e) * 390).toFixed(1)}px)` : '';
-  if (mv) { const pv = $('#im_' + pn, d); pv.style.display = 'block'; pv.style.zIndex = 1; pv.style.opacity = (1 - e * 0.5).toFixed(3); pv.style.transform = `translateX(${(-e * 110).toFixed(1)}px)`; }
+  const [kt, kn, ty0] = s.kf[k], pn = k > 0 ? s.kf[k - 1][1] : null, ty = ty0 || 'push', TD = { push: 0.3, up: 0.34, scroll: 0.48, in: 0.16, cut: 0.1 }[ty], e = bz((t - kt) / TD), mv = pn && pn !== kn && t - kt < TD;
+  $$('#phone > img', d).forEach((im) => { im.style.display = 'none'; im.style.boxShadow = ''; im.style.filter = ''; });
+  const cur = $('#im_' + kn, d); cur.style.display = 'block'; cur.style.zIndex = 2; cur.style.opacity = 1; cur.style.transform = '';
+  if (mv) { const pv = $('#im_' + pn, d); pv.style.display = 'block'; pv.style.zIndex = 1; pv.style.opacity = 1; pv.style.transform = '';
+    if (ty === 'push') { cur.style.transform = `translateX(${((1 - e) * 390).toFixed(1)}px)`; cur.style.boxShadow = `-14px 0 34px rgba(11,42,51,${(0.24 * (1 - e)).toFixed(3)})`; pv.style.transform = `translateX(${(-e * 117).toFixed(1)}px)`; pv.style.filter = `brightness(${(1 - 0.14 * e).toFixed(3)})`; }
+    if (ty === 'up') { cur.style.transform = `translateY(${((1 - e) * 844).toFixed(1)}px)`; cur.style.boxShadow = `0 -16px 40px rgba(11,42,51,${(0.26 * (1 - e)).toFixed(3)})`; pv.style.transform = `scale(${(1 - 0.05 * e).toFixed(4)})`; pv.style.filter = `brightness(${(1 - 0.3 * e).toFixed(3)})`; }
+    if (ty === 'scroll') { cur.style.transform = `translateY(${((1 - e) * 260).toFixed(1)}px)`; cur.style.opacity = cl(e * 1.5).toFixed(3); pv.style.transform = `translateY(${(-e * 260).toFixed(1)}px)`; pv.style.opacity = (1 - e).toFixed(3); }
+    if (ty === 'in' || ty === 'cut') cur.style.opacity = cl((t - kt) / TD).toFixed(3); }
   // 휴대폰: 비스듬히 떠 있다. 가운데 큰 글이 지나갈 때 자리를 옮긴다
   const sy = s.say[0], side = sy ? io((t - sy.a) / (sy.b - sy.a)) : 0, en = out5(u / 1.2), sx = lerp(236, 1286, side), ry = lerp(9, -9, side) + Math.sin(t * 0.7) * 1.4, SC = 1.03;
-  const st = $('#stage', d); st.style.left = sx + 'px'; st.style.transform = `translateY(${((1 - en) * 300 + Math.sin(t * 0.9) * 5).toFixed(2)}px) rotateY(${(ry + (1 - en) * 22).toFixed(2)}deg) rotateX(${((1 - en) * 10 + 1.5).toFixed(2)}deg) scale(${SC})`; st.style.opacity = ease(u / 0.5);
+  const st = $('#stage', d); st.style.left = sx + 'px'; // 누르면 휴대폰이 살짝 눌렸다 튀고(법칙 1, 5), 등록은 초록으로 커졌다 서고 거절은 옆으로 흔들린다(법칙 10)
+  let bump = 0, shx = 0, glow = '';
+  s.taps.forEach(([tp]) => { const x = t - tp; if (x >= 0 && x < 0.5) bump -= 0.007 * Math.exp(-x * 9) * Math.cos(x * 22); });
+  (s.ok || []).forEach((tp) => { const x = t - tp; if (x >= 0 && x < 0.9) { bump += 0.018 * Math.exp(-x * 6) * Math.sin(x * 16 + 0.4); glow = `,0 0 0 ${(4 + 10 * out(x / 0.3)).toFixed(1)}px rgba(14,124,76,${(0.5 * (1 - ease(x / 0.9))).toFixed(3)})`; } });
+  (s.no || []).forEach((tp) => { const x = t - tp; if (x >= 0 && x < 0.7) { shx = Math.sin(x * 52) * 16 * Math.exp(-x * 6.5); glow = `,0 0 0 ${(4 + 10 * out(x / 0.3)).toFixed(1)}px rgba(194,53,43,${(0.55 * (1 - ease(x / 0.7))).toFixed(3)})`; } });
+  st.style.transform = `translate(${shx.toFixed(2)}px,${((1 - en) * 300 + Math.sin(t * 0.9) * 5).toFixed(2)}px) rotateY(${(ry + (1 - en) * 22).toFixed(2)}deg) rotateX(${((1 - en) * 10 + 1.5).toFixed(2)}deg) scale(${(SC * (1 + bump)).toFixed(4)})`;
+  $('#bezel', d).style.boxShadow = '0 60px 110px rgba(11,42,51,.34),0 0 0 1.5px rgba(255,255,255,.5)' + glow; st.style.opacity = ease(u / 0.5);
   const col = $('#col', d), cx = side < 0.5 ? 800 : 150; col.style.left = cx + 'px'; const dc = $('#disc', d); dc.style.right = side < 0.5 ? '56px' : 'auto'; dc.style.left = side < 0.5 ? 'auto' : '150px'; dc.style.textAlign = side < 0.5 ? 'right' : 'left';
   // 글
   const hlN = Array.isArray(ch.h) ? ch.h.length : 1, sbN = ch.s ? (Array.isArray(ch.s) ? ch.s.length : 1) : 0, cb = ch.b;
@@ -127,11 +143,20 @@ function seekApp(s, t) {
     crop.style.display = 'block'; crop.style.width = r[2] + 'px'; crop.style.height = r[3] + 'px'; crop.style.opacity = a.toFixed(3); crop.style.transform = `translate(${x.toFixed(1)}px,${y.toFixed(1)}px) scale(${sc.toFixed(4)})`; crop.style.borderRadius = (20 / sc * 1.4).toFixed(1) + 'px';
     const ci2 = $('#crop img', d); if (ci2.dataset.s !== im) { ci2.dataset.s = im; ci2.src = 'caps/' + im + '.jpg'; } ci2.style.transform = `translate(${-r[0]}px,${-r[1]}px)`;
     ring.style.display = 'block'; ring.style.left = r[0] - 3 + 'px'; ring.style.top = r[1] - 3 + 'px'; ring.style.width = r[2] + 'px'; ring.style.height = r[3] + 'px'; ring.style.opacity = a.toFixed(3); }
-  // 누름
-  const tap = $('#tap', d); tap.style.display = 'none';
-  s.taps.forEach(([tp, im, key]) => { const dd = t - tp; if (dd < -0.5 || dd > 0.4) return; const r = T(im, key);
-    tap.style.display = 'block'; tap.style.left = r[0] + r[2] / 2 + 'px'; tap.style.top = r[1] + r[3] / 2 + 'px';
-    tap.style.opacity = (dd < 0 ? ease((dd + 0.5) / 0.3) : 1 - ease(dd / 0.4)).toFixed(3); tap.style.transform = `scale(${(dd < 0 ? 1.25 - 0.25 * ease((dd + 0.5) / 0.4) : 1 - 0.2 * Math.sin(Math.PI * cl(dd / 0.25)) + dd * 0.9).toFixed(3)})`; });
+  // 누름(법칙 2, 6, 7, 13): 손가락은 앞 자리에서 곡선으로 와서, 누르기 전 살짝 들렸다가 눌린다.
+  // 눌린 단추는 찌그러졌다 넘쳐 돌아오고(법칙 1, 5), 물결이 번진다(법칙 8). 화면은 0.2초 안에 답한다(법칙 17)
+  const tap = $('#tap', d), pr = $('#press', d); tap.style.display = 'none'; pr.style.display = 'none';
+  s.taps.forEach(([tp, im, key], ti) => { const dd = t - tp; if (dd < -0.5 || dd > 0.42) return; const r = T(im, key), ex = r[0] + r[2] / 2, ey = r[1] + r[3] / 2;
+    const pv = ti > 0 && tp - s.taps[ti - 1][0] < 4 ? T(s.taps[ti - 1][1], s.taps[ti - 1][2]) : null, sx0 = pv ? pv[0] + pv[2] / 2 : ex + 110, sy0 = pv ? pv[1] + pv[3] / 2 : Math.min(900, ey + 230);
+    const q = io((dd + 0.46) / 0.38), cx2 = (sx0 + ex) / 2 + (pv ? 0 : 40), cy2 = Math.min(sy0, ey) - 90, x = (1 - q) * (1 - q) * sx0 + 2 * q * (1 - q) * cx2 + q * q * ex, y = (1 - q) * (1 - q) * sy0 + 2 * q * (1 - q) * cy2 + q * q * ey;
+    const lift = dd < 0 ? 1 + 0.12 * ease((dd + 0.14) / 0.12) : 0.8 + 0.2 * out(dd / 0.16);
+    tap.style.display = 'block'; tap.style.left = x.toFixed(1) + 'px'; tap.style.top = y.toFixed(1) + 'px'; tap.style.opacity = (ease((dd + 0.5) / 0.14) * (1 - ease((dd - 0.14) / 0.26))).toFixed(3); tap.style.transform = `scale(${lift.toFixed(3)})`;
+    const nk = s.kf.find((f) => f[0] > tp), lim = nk ? nk[0] - tp : 0.42; if (dd < 0 || dd >= lim) return;
+    const p = dd < 0.07 ? out(dd / 0.07) : 0, rel = dd - 0.07, sc = dd < 0.07 ? 1 - 0.045 * p : 1 - 0.045 * Math.exp(-rel * 11) * Math.cos(rel * 24);
+    pr.style.display = 'block'; pr.style.left = r[0] + 'px'; pr.style.top = r[1] + 'px'; pr.style.width = r[2] + 'px'; pr.style.height = r[3] + 'px'; pr.style.transform = `scale(${(sc * (dd < 0.07 ? 1 + 0.012 * p : 1)).toFixed(4)},${sc.toFixed(4)})`;
+    const pim = $('img', pr); if (pim.dataset.s !== im) { pim.dataset.s = im; pim.src = 'caps/' + im + '.jpg'; } pim.style.display = 'block'; pim.style.transform = `translate(${-r[0]}px,${-r[1]}px)`;
+    $('b', pr).style.opacity = (0.1 * (dd < 0.07 ? p : Math.exp(-rel * 9))).toFixed(3);
+    const rr = Math.hypot(r[2], r[3]) * out(dd / 0.3), ri = $('i', pr); ri.style.left = (ex - r[0] - rr) + 'px'; ri.style.top = (ey - r[1] - rr) + 'px'; ri.style.width = ri.style.height = 2 * rr + 'px'; ri.style.opacity = (1 - ease(dd / 0.32)).toFixed(3); });
   // 가운데 큰 글: 분홍 판이 아래에서 올라와 화면을 덮고 위로 빠진다
   const say = $('#say', d), on = sy && t >= sy.a - 0.45 && t < sy.b + 0.45; say.style.display = on ? 'block' : 'none';
   if (on) { const i1 = io((t - (sy.a - 0.45)) / 0.55), o1 = io((t - (sy.b - 0.1)) / 0.55); say.style.transform = `translateY(${((1 - i1) * 100 - o1 * 100).toFixed(2)}%)`; put($('.l', say), 'y', mk(sy.l)); put($('.s', say), 'z', esc(sy.s || ''));

@@ -1,9 +1,12 @@
 # 영상 두 편
 
 지금 쓰는 판
-- 데모 영상(5판, 앱 광고 톤, 밝은 물빛 바탕): 틀 `film3.js`, 장면 `demo4.js`, 화면 `film3.html`, 소리 `sound3.py`(100BPM). `FILM=film3 SOUND=sound3.py OUT=alje-demo-v5 node video/render2.cjs full 30`
-  색 띠가 쓸며 장면을 넘기고, 글은 줄마다 밀려 올라오고, 갈매기와 배, 서류, 뱃길이 차례로 들어온다. 흔들림, 번쩍임, 튀는 자막은 없다.
-- 피칭 영상(4판, 같은 틀과 색): 장면 `pitch3.js`, 화면 `film3p.html`. `FILM=film3p SOUND=sound3.py OUT=alje-pitch-v4 node video/render2.cjs full 30`
+- 데모 영상(6판, 앱 광고 톤, 밝은 물빛 바탕): 틀 `film3.js`, 장면 `demo4.js`, 화면 `film3.html`, 소리 `sound3.py`(100BPM). `FILM=film3 SOUND=sound3.py OUT=alje-demo-v6 node video/render2.cjs full 30`
+  색 띠가 쓸며 장면을 넘기고, 글은 줄마다 밀려 올라오고, 갈매기와 배, 서류, 뱃길이 차례로 들어온다. 번쩍임과 튀는 자막은 없다.
+  6판부터 폰 화면이 실제 앱처럼 움직인다. 손끝은 앞 누름 자리에서 곡선으로 와서 누르기 전 살짝 들리고, 누른 단추는 눌렸다가 스프링으로 돌아오며 물결이 번진다.
+  화면 전환은 종류마다 다르다. 다음 화면은 오른쪽에서 밀려 들어오고(0.3초), 시트는 아래에서 올라오며 뒤 화면이 물러나고(0.34초), 같은 화면 안 이동은 스크롤로, 탭 전환은 짧은 페이드로 바꾼다.
+  성공하면 폰 테두리에 초록 빛이 한 번 돌고, 거절되면 폰이 한 번 흔들리며 붉은 빛이 돈다. 이 손끝과 누름은 자동 녹화를 꾸민 것이다(사람이 누른 녹화가 아니다).
+- 피칭 영상(5판, 같은 틀과 색, 같은 앱 움직임): 장면 `pitch3.js`, 화면 `film3p.html`. `FILM=film3p SOUND=sound3.py OUT=alje-pitch-v5 node video/render2.cjs full 30`
 - 진한 청록 바탕의 앞 판(데모 4판, 피칭 3판)은 화면 틀 `film3-dark.html.bak`으로 남겨 두었다
 - 피칭 영상 2판(차분한 톤, 쓰지 않음): 틀 `film2.js`, 장면 `pitch.js`, 화면 `film2p.html`
 - 데모 영상 3판(차분한 톤, 쓰지 않음): 장면 `demo.js`, 화면 `film2.html`. `FILM=film2 SOUND=sound2.py OUT=alje-demo-v3 node video/render2.cjs full 30`
