@@ -448,7 +448,7 @@ document.getElementById('statusRows').innerHTML=[
 // 이 화면은 시연용 키로 브라우저 안에서 계산하고 아무것도 보내지 않는다
 const firstLabel=String((DATA.snapshots.vessels[0]||{}).label||'');
 document.getElementById('sImo').value=firstLabel?'합성선 '+firstLabel:'';
-const DEMO_REGISTRY_KEY=enc.encode('hangjeok-demo-registry-key');
+const DEMO_REGISTRY_KEY=Uint8Array.from('68616e676a656f6b2d64656d6f2d72656769737472792d6b6579'.match(/../g),h=>parseInt(h,16)); // 시연용 고정 키. 기록된 실행과 같은 바이트
 async function fileHash(f){ if(!f) return null; const b=new Uint8Array(await f.arrayBuffer()); return hex(sha256(b)); }
 document.getElementById('supForm').onsubmit=async e=>{
   e.preventDefault();
