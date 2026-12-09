@@ -1,0 +1,9 @@
+web/index.html ← /home/runner/work/Alje/Alje/runs/local-2026-12-08T04-48-16-166Z.json (73KB) {
+  instructions: 55,
+  unitTests: 16,
+  integrationTests: 151,
+  attackTests: 46,
+  toolTests: 83,
+  run: 'local-2026-12-08T04-48-16-166Z.json'
+}
+재생 화면: 콘솔 오류 없음, 390px에서 넘치지 않음, 손실 칸은 시범 풀 모의 줄부터, 장면 7은 접힘, 실제 기록은 체류 시간만.

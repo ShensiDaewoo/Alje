@@ -1,0 +1,9 @@
+(node:9001) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+[알제] 검증기 시작(pid 9022, rpc 28899, 원장 새로)
+[알제] API http://127.0.0.1:28787
+[알제] 공용 등록부: 회원 금융회사 목록(합성 금융회사 1, 2)
+[알제] 준비됨: API http://127.0.0.1:28787
+[알제] 시연 장면: A의 만기+유예를 기다린다(22초)
+[알제] 시연 장면 준비 끝(32.4초)
+[알제] 끄는 중…

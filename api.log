@@ -1,0 +1,225 @@
+
+> alje-app@0.1.0 test
+> npm run gen && npm -w lib test && npm -w server test
+
+
+> alje-app@0.1.0 gen
+> npm -w lib run gen
+
+
+> @alje/lib@0.1.0 gen
+> tsx scripts/gen-errors.ts
+
+오류 표가 최신이다
+
+> @alje/lib@0.1.0 test
+> node --import tsx --test --test-reporter=spec test/*.test.ts
+
+✔ Config: 필드 형식 순서가 state.rs 와 같다 (5.900368ms)
+✔ Vessel: 필드 형식 순서가 state.rs 와 같다 (7.087441ms)
+✔ PortCall: 필드 형식 순서가 state.rs 와 같다 (1.06245ms)
+✔ Note: 필드 형식 순서가 state.rs 와 같다 (1.005393ms)
+✔ Permit: 필드 형식 순서가 state.rs 와 같다 (1.013849ms)
+✔ SupplierReserve: 필드 형식 순서가 state.rs 와 같다 (0.964396ms)
+✔ Group: 필드 형식 순서가 state.rs 와 같다 (0.995424ms)
+✔ JuniorPosition: 필드 형식 순서가 state.rs 와 같다 (0.877563ms)
+✔ PairRecord: 필드 형식 순서가 state.rs 와 같다 (1.171484ms)
+✔ Member: 필드 형식 순서가 state.rs 와 같다 (1.171784ms)
+✔ MonthStat(G-021): state.rs 필드 형식 순서가 해독기와 같다(44바이트) (1.367842ms)
+✔ 구분자 = sha256("account:이름")의 앞 8바이트 (0.333996ms)
+✔ Note: 인코딩 → 해독이 되돌아온다 (87.394654ms)
+✔ Config: 설정값과 장부가 제자리에 해독된다 (2.373905ms)
+✔ Config: 추가 설정(273바이트)과 멈춤 통계·상위 캐시·잠긴 수익은 맨 끝이고 앞 칸의 자리는 그대로다 (11.82557ms)
+✔ Note: 7회차 칸(P1 입금일·감액 동의, P2 심사 칸, P3 손실 내역)은 맨 끝에 차례로 붙는다 (1.870382ms)
+✔ 다른 계정의 데이터는 거절한다 (0.408866ms)
+✔ SupplierReserve·Group: P3 칸(업체 부채, 열린 액면, 회수 건수)은 맨 끝에 붙는다 (0.621524ms)
+✔ Vessel·PortCall: 7회차 P4 G-045 미확인 연체 칸은 맨 끝에 붙는다 (0.616955ms)
+✔ 오류 표가 errors.rs 와 같다(다르면 app/ 에서 npm run gen) (5.63969ms)
+✔ 번호는 6000 + enum 순서, 처음 50개는 이름이 고정이다 (1.175782ms)
+✔ 오류마다 한국어 힌트가 있다 (1.010271ms)
+✔ Anchor 오류 로그를 이름·번호·한국어로 푼다 (0.586268ms)
+✔ 계정 검사 오류(ConstraintSeeds) (0.411251ms)
+✔ 같은 줄 두 번 등록(시스템 프로그램 "already in use") (0.227946ms)
+✔ 토큰 프로그램 오류: 동결된 지분 계좌(0x11) (0.45939ms)
+✔ 로그 없이 메시지에 번호만 있을 때 (0.712675ms)
+✔ 토큰 오류가 CPI 로 올라오면 안쪽(토큰 프로그램) 번호로 푼다 (0.492062ms)
+✔ 채권 지문: logic.rs 의 시험 벡터와 같다 (1.423496ms)
+✔ IMO 검사 규칙: logic.rs 와 같다 (0.374722ms)
+✔ 허가 지문·채권 지문: tools/fingerprint.py 와 같은 값 (116.407167ms)
+✔ 선박 지문: tools/fingerprint.py --vessel 과 같은 값 (133.313959ms)
+✔ 합성 식별자는 flow.mjs 처럼 원문 그대로 HMAC 한다 (0.644938ms)
+✔ 허가번호 정규화와 가림 (0.513401ms)
+✔ 명령은 55개이고 lib.rs 의 #[program] 함수와 같다 (5.278043ms)
+✔ 추가 설정 인코딩은 273바이트이고 프로그램이 적는 칸(set, 물러난 키)은 0으로 보낸다 (1.523884ms)
+✔ 상위 캐시 다시 세기: 그룹 계정을 remaining_accounts 로 읽기 전용으로 붙인다(G-020) (1.378632ms)
+✔ 닫는 명령: pair 를 주면 쌍 기록을 remaining_accounts 첫 자리(쓰기 가능)로 붙인다(G-019) (4.61957ms)
+✔ 보류 풀기: 새 만기가 없으면 Option 꼬리 1바이트, 있으면 9바이트 (2.496985ms)
+✔ 설정값 인코딩은 88바이트(Params 필드 28개) (0.271959ms)
+✔ initialize: 구분자, 계정 목록(서명·쓰기), 인자 길이 (8.732701ms)
+✔ init_pool: 구분자, 계정 목록(서명·쓰기), 인자 길이 (4.629729ms)
+✔ register_member: 구분자, 계정 목록(서명·쓰기), 인자 길이 (4.995825ms)
+✔ set_member_active: 구분자, 계정 목록(서명·쓰기), 인자 길이 (4.556882ms)
+✔ set_investor_approved: 구분자, 계정 목록(서명·쓰기), 인자 길이 (4.190176ms)
+✔ set_paused: 구분자, 계정 목록(서명·쓰기), 인자 길이 (4.852396ms)
+✔ set_attestor: 구분자, 계정 목록(서명·쓰기), 인자 길이 (3.961067ms)
+✔ propose_admin: 구분자, 계정 목록(서명·쓰기), 인자 길이 (3.997174ms)
+✔ accept_admin: 구분자, 계정 목록(서명·쓰기), 인자 길이 (3.627222ms)
+✔ open_vessel: 구분자, 계정 목록(서명·쓰기), 인자 길이 (3.729894ms)
+✔ attest_screening: 구분자, 계정 목록(서명·쓰기), 인자 길이 (3.691372ms)
+✔ attest_port_call: 구분자, 계정 목록(서명·쓰기), 인자 길이 (17.011123ms)
+✔ attest_departure: 구분자, 계정 목록(서명·쓰기), 인자 길이 (6.873611ms)
+✔ enroll_master_key: 구분자, 계정 목록(서명·쓰기), 인자 길이 (6.791436ms)
+✔ register_note: 구분자, 계정 목록(서명·쓰기), 인자 길이 (9.154752ms)
+✔ countersign_note: 구분자, 계정 목록(서명·쓰기), 인자 길이 (3.536812ms)
+✔ attach_receipt: 구분자, 계정 목록(서명·쓰기), 인자 길이 (3.46059ms)
+✔ verify_document: 구분자, 계정 목록(서명·쓰기), 인자 길이 (3.456723ms)
+✔ record_payment: 구분자, 계정 목록(서명·쓰기), 인자 길이 (3.464758ms)
+✔ attest_paid: 구분자, 계정 목록(서명·쓰기), 인자 길이 (3.480588ms)
+✔ mark_overdue: 구분자, 계정 목록(서명·쓰기), 인자 길이 (4.92924ms)
+✔ open_dispute: 구분자, 계정 목록(서명·쓰기), 인자 길이 (3.291524ms)
+✔ resolve_dispute: 구분자, 계정 목록(서명·쓰기), 인자 길이 (8.988871ms)
+✔ cancel_unadvanced: 구분자, 계정 목록(서명·쓰기), 인자 길이 (7.942141ms)
+✔ dismiss_unadvanced_dispute: 구분자, 계정 목록(서명·쓰기), 인자 길이 (3.529709ms)
+✔ deposit: 구분자, 계정 목록(서명·쓰기), 인자 길이 (3.558523ms)
+✔ withdraw: 구분자, 계정 목록(서명·쓰기), 인자 길이 (3.57285ms)
+✔ advance: 구분자, 계정 목록(서명·쓰기), 인자 길이 (5.186802ms)
+✔ repay_note: 구분자, 계정 목록(서명·쓰기), 인자 길이 (3.807229ms)
+✔ settle_short: 구분자, 계정 목록(서명·쓰기), 인자 길이 (3.980704ms)
+✔ write_off: 구분자, 계정 목록(서명·쓰기), 인자 길이 (2.959011ms)
+✔ junior_deposit: 구분자, 계정 목록(서명·쓰기), 인자 길이 (3.603658ms)
+✔ junior_withdraw: 구분자, 계정 목록(서명·쓰기), 인자 길이 (3.739612ms)
+✔ write_down_worthless: 구분자, 계정 목록(서명·쓰기), 인자 길이 (4.728423ms)
+✔ release_supplier_reserve: 구분자, 계정 목록(서명·쓰기), 인자 길이 (3.384297ms)
+✔ init_config_ext: 구분자, 계정 목록(서명·쓰기), 인자 길이 (3.544267ms)
+✔ attest_paid_on: 구분자, 계정 목록(서명·쓰기), 인자 길이 (3.477251ms)
+✔ set_debtor_key: 구분자, 계정 목록(서명·쓰기), 인자 길이 (3.596504ms)
+✔ consent_settle_short: 구분자, 계정 목록(서명·쓰기), 인자 길이 (7.752106ms)
+✔ attach_question_doc: 구분자, 계정 목록(서명·쓰기), 인자 길이 (4.883499ms)
+✔ attest_question: 구분자, 계정 목록(서명·쓰기), 인자 길이 (2.769576ms)
+✔ approve_purchase: 구분자, 계정 목록(서명·쓰기), 인자 길이 (2.046842ms)
+✔ revoke_purchase_approval: 구분자, 계정 목록(서명·쓰기), 인자 길이 (2.028979ms)
+✔ mark_no_finance: 구분자, 계정 목록(서명·쓰기), 인자 길이 (2.806576ms)
+✔ set_hold: 구분자, 계정 목록(서명·쓰기), 인자 길이 (3.550298ms)
+✔ clear_hold: 구분자, 계정 목록(서명·쓰기), 인자 길이 (2.157399ms)
+✔ receive_buyback: 구분자, 계정 목록(서명·쓰기), 인자 길이 (2.209067ms)
+✔ book_supplier_debt: 구분자, 계정 목록(서명·쓰기), 인자 길이 (2.168259ms)
+✔ withdraw_fees: 구분자, 계정 목록(서명·쓰기), 인자 길이 (2.000716ms)
+✔ recover_written_off: 구분자, 계정 목록(서명·쓰기), 인자 길이 (2.154975ms)
+✔ set_pair_limit: 구분자, 계정 목록(서명·쓰기), 인자 길이 (2.112124ms)
+✔ check_stop: 구분자, 계정 목록(서명·쓰기), 인자 길이 (2.008431ms)
+✔ clear_stop: 구분자, 계정 목록(서명·쓰기), 인자 길이 (2.033588ms)
+✔ set_group_large: 구분자, 계정 목록(서명·쓰기), 인자 길이 (2.239012ms)
+✔ recompute_top: 구분자, 계정 목록(서명·쓰기), 인자 길이 (2.051431ms)
+✔ register_note 데이터: 지문 = sha256(허가 지문 ‖ 줄), 순서대로 들어간다 (3.436064ms)
+✔ repay_note 데이터: 금액, 입금일, 송금 참조, 은행 수수료 (2.967546ms)
+✔ 선택 계정을 비우면 프로그램 주소로 채운다 (1.560553ms)
+✔ attest_paid: 배 PDA 를 붙이면 다섯째 계정(쓰기)으로 들어간다 (1.160413ms)
+✔ 점수와 등급 (0.931735ms)
+✔ 선지급 비율 (0.220222ms)
+✔ 워터폴: 전액 상환은 돈을 만들지도 잃지도 않는다 (0.179216ms)
+✔ 은행 수수료 허용폭, 수수료 기간, 최근 기항 (0.909343ms)
+✔ 잠긴 수익(G-024): 적립 기간에 걸쳐 고르게 풀리고, 끝나면 0 (0.737691ms)
+✔ 등록부: 프로그램 주소가 declare_id! 와 같다 (1.542268ms)
+✔ 등록부: 명령 셋이 lib.rs 의 pub fn 과 같다 (2.227972ms)
+✔ 등록부: 계정 수와 서명·쓰기 표시 (120.891784ms)
+✔ 등록부: 오류 이름·문장이 lib.rs 의 RegistryError 와 같다 (0.821839ms)
+✔ 등록부: 계정 해독 (1.491232ms)
+✔ 입항 경보 이벤트: events.rs 배치로 해독 (0.947995ms)
+✔ RFC 6979 값: 원래 서명이 검증되고, 높은 S 는 n − s 로 바뀌어도 검증된다 (2.313632ms)
+✔ 압축 공개 키: RFC 키(y 홀수 → 0x03)와 Node ECDH 의 압축 결과가 같다 (1.168368ms)
+✔ 명령 데이터 배치: 머리 16바이트, 공개 키 16, 서명 49, 내용 113, 번호 칸 u16::MAX (0.817701ms)
+✔ WebAuthn 모양의 확인 응답으로 명령을 만들면 내용 = authenticatorData ‖ sha256(clientDataJSON) 이고 서명이 검증된다 (7.312522ms)
+✔ 도전값: sha256(영수 내용 해시 ‖ 기항 주소 ‖ 채권 지문), 하나만 달라도 바뀐다 (0.36342ms)
+ℹ tests 115
+ℹ suites 0
+ℹ pass 115
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 3445.220862
+
+> @alje/server@0.1.0 test
+> node --import tsx --test --test-concurrency=1 --test-reporter=spec test/*.test.ts
+
+(node:4050) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+✔ 상태·역할·설정·풀 (20530.631235ms)
+✔ 흐름: 허가서 → 송장 줄 → 대조 두 사람 → 선지급 → 은행 내역 대조·반영 → 닫힘 (2538.420191ms)
+✔ 거절: 승인 전 투자자의 예치(지분 계좌 동결, 0x11) (42.222624ms)
+✔ 미리보기와 역할 검사 (20.854828ms)
+✔ 거절: 반영 기간 전 남의 연체 표시 (27127.953002ms)
+✔ 역할 분리: 관리자 키(매입 금융회사)와 운영자 자리 0 키는 다르다 (66.502123ms)
+✔ 보완 요청: 심사 담당 → 업체 회신, 열려 있는 동안 서명 막힘, 지표 (1258.461985ms)
+(node:4645) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+✔ G-034 외상 장부: 문구, ①~⑦ 칩(④는 늘 미확인), 입금 상태, 역할 (24773.856208ms)
+✔ G-036 영세율 첨부 목록(CSV)과 묶음(zip): 원본 위치 칸 (155.421073ms)
+✔ G-037 연체 등록 신청 묶음: 만기 전 송장은 담지 않는다, 문구 (100.26271ms)
+✔ G-038 일곱 질문 묶음: 머리말, 질문마다 서류·해시·자리·시각, ④ 미확인, 역할 (118.719578ms)
+✔ G-050 당사자 기록 내보내기: 서버 없이 tools/export_party.py 가 잔액을 다시 센다 (106.833778ms)
+✔ G-051 양도 통지서: 달 × 공급업체–채무자 쌍마다 한 장, 확정일자 빈칸, 종전 계좌 문장 (12.818521ms)
+✔ G-035 입금 미배분: 합이 같을 때만 송장마다 상환, 나누는 동안 화면 보류, 같은 송금 참조는 한 번 (1233.302282ms)
+(node:5253) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+✔ 추가 설정이 풀 전에 한 번 들어갔고, 합성 첫 거래는 매입 금융회사가 지문을 넣은 뒤 닫혔다 (21259.194676ms)
+✔ G-013·G-006: 업체는 지문을 보내지 못하고, 지문은 심사 자리 1·2가, 대조 서명은 자리 1·2만 (2141.223563ms)
+✔ P2: 보류는 선지급을 막고 풀면 된다, 금융 미사용 표시는 되돌리지 않는다, 꺼진 질문별 서명·매입 승인은 FeatureOff (3437.878325ms)
+✔ P3: 업체 부채·수수료 인출은 켜지 않으면 FeatureOff, 손실 없는 채권의 되사기·정상 상환 채권의 회수는 거절 (125.136597ms)
+(node:5842) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+✔ 장부 대조: 합성 표본 → 입금됨 2 · 늦게 입금 1 · 만기 지남 2 · 입금 대기 1 (98.793279ms)
+✔ 장부 대조는 업체만, 잘못된 CSV 는 400 (80.064445ms)
+✔ 장부 → 양식 7: 허가 번호마다 한 행, 장부의 원화 칸과 원본 위치 (55.221155ms)
+✔ 제재 대조: 합성 명단 해시와 결과(tools/screen.py) (116.877197ms)
+✔ 합성 IMO 는 검사 숫자가 틀려 실제 IMO 가 될 수 없다 (0.340477ms)
+✔ 시연 측정: 등록 시간·첫 완성 출력(같은 줄은 한 번)·내려받기 (9.08056ms)
+(node:5869) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+✔ 점수 이력: 배와 채무자에 시작 점수와 연체 뒤 점수가 남는다 (48364.498674ms)
+✔ 감액 종결: 업체 동의가 없으면 단추가 막히고, 받은 돈이 바뀌면 다시 막힌다 (805.528151ms)
+✔ 고객확인: 매입 금융회사만 적고, 다른 역할에는 날짜만 (19.586849ms)
+✔ 등록 연체정보: 만기 뒤 90일 전에는 적을 수 없다 (49.902579ms)
+✔ 배의 당사자와 기항 줄: 대리점은 채무자와 따로, 줄마다 출처·기준 시각·식별자·까닭 (4.093063ms)
+✔ 다섯 이름(G-044): 기본값, 고치기, 은행 대조의 지급 대리인 확인 (220.363031ms)
+✔ 그룹 근거(A-010): 매입 금융회사 쪽만 보고 적는다 (8.82861ms)
+✔ 선장 이름 지우기(G-047): 화면의 허가서 칸에서 이름이 빠지고 체인 키는 남는다 (24.585327ms)
+✔ 측정 세 지표: 둘째 달 등록, 보완 요청, 만기까지 대조 끝 (28.722515ms)
+✔ 서류 열람(B-038): 역할마다 처음 연 시각 한 번 (78.020935ms)
+✔ ⑥ 사업자등록번호 ↔ 회원 등록 해시(A-023) (23.614081ms)
+✔ 채무자 여섯 경우(A-104): 매입 금융회사 쪽만 나누고 본다 (8.353791ms)
+✔ 수납 계좌 조회 동의(A-047): 업체는 자기 것, 관리자는 동의서를 보고 적는다 (14.178904ms)
+✔ 송장 판본 장부(A-059): 취소 뒤 같은 송장번호로 다시 올리면 두 판본이 엮인다 (1204.690054ms)
+✔ 합성 자료의 입항 경보(A-108): S-07 재입항이 ArrivalAlert 를 남긴다 (30604.69365ms)
+(node:6475) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+✔ 공용 등록부(설계 시연): 먼저 잡은 쪽만, 목록에 없는 키는 거절 (21591.79756ms)
+✔ 값 0인 지분 정리: 값이 남아 있으면 BadStatus (72.085013ms)
+✔ 입항 경보: 연체가 남은 배의 입항 확정 → ArrivalAlert, 그리고 출항 서명 (24670.146248ms)
+✔ 공개 조회: 실제 기록 한 줄은 체류 시간만, 채무자 화면은 그룹 한도 설정값 (165.345864ms)
+(node:7071) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+✔ 시연 장면: 준비하고 발표 숫자를 확인 (48490.406362ms)
+(node:7661) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+✔ 지갑: 서버가 수수료 키로 먼저 서명한 거래를 돌려주고, 회원이 아닌 지갑의 등록은 프로그램이 거절한다 (20759.566168ms)
+✔ 지갑: 관리자가 회원으로 등록한 뒤 서명한 등록이 들어가고, 바꾼 거래·빈 서명·두 번 보내기·모르는 요청은 받지 않는다 (882.052259ms)
+✔ 지갑: 서명하지 않음(cancel)은 거래 없이 거절로 끝나고, 인수증 해시 붙이기도 지갑 서명으로 들어간다 (420.706664ms)
+✔ 패스키: IP 주소에서는 쓰지 않고, 등록하면 기항에 P-256 공개 키(압축)가 묶인다 (69.24775ms)
+✔ 패스키: 다른 도전값에 서명하면 거절, 맞는 확인은 서버가 검증해 해시 셋을 남기고, 같은 확인 응답을 다시 보내면 거절한다 (162.316733ms)
+(node:8249) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+✔ 선석 표 파일과 화면 모의의 글이 같다, 경로의 역할 검사 (20417.319713ms)
+✔ PORT-MIS 가져오기: 실제 줄은 체류 시간만, 실제 배와 합성 배를 서로 잇지 않는다(RealVesselSynthetic) (829.65998ms)
+✔ 대조 후보: 1건 match → 창 안 다른 선명 줄로 many, 선명 불일치는 이유로. 서명은 하지 않는다 (408.650079ms)
+✔ 자기 채권 경보: 업체 장부의 만기 지난 송장 + 그 배 입항 → 송장마다 한 줄 (129.949537ms)
+✔ 채무자 단위 경보(매입 금융회사만)와 선석 배정 단계 경보(합성 선석 표) (25234.382891ms)
+✔ 실제 줄의 출처: 키 없음 → 파일 갱신, 합성 견본 응답 → 실시간 경로, 실패하면 파일로 돌아감, 출항 시각 채우기 (1160.487289ms)
+ℹ tests 55
+ℹ suites 0
+ℹ pass 55
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 361561.892425
