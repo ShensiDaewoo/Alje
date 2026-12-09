@@ -259,6 +259,7 @@ node e2e/run.mjs --keep     # 시험 뒤에도 서버를 띄워 둔다(Ctrl-C �
   - `GET /api/notes/:fp/bundle?format=md|zip|json`(G-038): 일곱 질문 묶음(그 업체·매입 금융회사). 질문마다 서류 이름·해시·대조자 자리·시각, 없으면 「미확인」. 머리말 「정족수는 매입 금융회사 안의 두 사람 확인 기록이고 독립 확인이 아닙니다.」
   - `GET /api/export/party`(G-050): 내 채권·파일 해시·거래 서명 JSON. 서버 없이 `python3 tools/export_party.py --in 파일 [--bank 은행내역.csv]` 가 sha256 과 잔액을 다시 센다. 운영 종료 절차 전체는 시험하지 않았다.
   - `GET /api/notices`, `GET /api/notices/:YYYY-MM[?format=md]`(G-051): 양도(선지급)한 채권을 달 × 공급업체–채무자 쌍으로 묶어 쌍마다 통지서 한 장. 확정일자 칸은 비우고(공증인이 채움) 종전 계좌가 기본이다. 통지서 sha256 은 체인 밖(`notice_hash` 는 설계).
+  - `POST /api/notices/sent { ids }`: 보낸 날 적기(체인 밖, 매입 금융회사). 내용증명은 앱 밖에서 보내고, 앱은 그날(시연 날짜)만 적는다. 한 번 적은 날은 바꾸지 않는다.
   - `GET|POST /api/unallocated`, `POST /api/unallocated/:id/split|apply|cancel`(G-035, 매입 금융회사): 은행 내역 줄을 미배분으로 묶고 송장별로 나눈다. 합이 입금액과 같을 때만 송장마다 같은 입금일·같은 송금 참조로 상환한다. 같은 송금 참조는 한 번만(은행 내역 대조와 같은 표). 나누는 동안의 보류는 앱 화면 표시이고 프로그램 상태가 아니다(`set_hold` 는 설계).
 - **시연 측정**(체인 밖, 같은 sqlite): `POST /api/metrics/registration` `{ ms, permitKey?, lines, fps, pastedFields, typedFields, synthetic }`(업체, 브라우저가 잰 첫 입력~등록 성공 시간. 이 업체의 채권 지문만 첫 완성 출력으로 센다), `POST /api/metrics/output` `{ kind: 'form7'|'ledger-csv'|'ledger-md'|'ledger-form7' }`, `GET /api/metrics/supplier?supplier=`(그 업체, 운영자·심사 담당), `GET /api/metrics/summary`(운영자·심사 담당). 줄인 시간을 뜻하지 않는다.
 - **이벤트**: `GET /api/events`(SSE). 거래가 들어가면 `data: {"type":"note"|"pool"|"vessel"|"tx","fp":...}` 를 보낸다.

@@ -87,6 +87,7 @@ app/
 | POST | /api/pool/junior-deposit · /junior-withdraw | 후순위 | `junior_deposit` · `junior_withdraw` |
 | POST | /api/pool/write-down | 누구나 | 값 0인 지분 정리 `write_down_worthless` |
 | POST | /api/suppliers/:pubkey/release-reserve | 매입 금융회사·그 업체 | `release_supplier_reserve` |
+| POST | /api/notices/sent | 매입 금융회사 | 양도 통지서 보낸 날 적기(체인 밖, 내용증명은 앱 밖) |
 | POST | /api/members | 매입 금융회사 | `register_member` · `set_member_active` · `set_investor_approved` |
 | GET · POST | /api/wallet/info · /api/wallet/members | 누구나 · 매입 금융회사 | 지갑 서명 정보와 지갑으로 등록한 회원 목록, 지갑 공개 키 회원 등록(회원 추가, `register_member`) |
 | POST | /api/admin/pause | 매입 금융회사 | `set_paused` |
@@ -99,7 +100,7 @@ app/
 | POST | /api/gate1/ledger · /api/gate1/ledger/form7 | 업체 | 업체 자신의 장부 맞춰 보기(`tools/reconcile.py`), 장부에서 양식 7 초안(`tools/form7.py`). 체인 밖, 점수에 안 들어감 |
 | GET·POST | /api/gate1/screen · GET /api/gate1/screen/list | 누구나 | 배 제재 명단 확인(`tools/screen.py`, 합성 명단, 명단 해시) |
 | POST | /api/metrics/registration · /api/metrics/output | 업체 | 시연 측정(등록 시간, 첫 완성 출력). 체인 밖 |
-| GET | /api/metrics/supplier · /api/metrics/summary | 업체·심사 담당·매입 금융회사 | 시연 측정 모음 |
+| GET | /api/metrics/supplier · /api/metrics/summary | 업체·심사 담당·매입 금융회사 | 시연 측정 모음(합계에 올린 채권과 거절한 등록 포함) |
 | GET | /api/public/real-record | 누구나 | 실제 기록 한 줄(시연선 V-01, 체류 시간만) |
 | GET | /api/registry | 누구나 | 공용 등록부(설계 시연) 상태 |
 | POST | /api/registry/claim · /release | 누구나(합성 금융회사 키) | 등록부 잡기·놓기. 알제의 선지급과 이어져 있지 않다 |
@@ -172,8 +173,8 @@ app/
 - 시안의 금액 일부는 만 원으로 적혀 있고 실제 앱은 자료 단위인 USD로 보인다.
 - 시안의 「회원 추가」는 회원 화면의 주 버튼이다. 지갑 공개 키를 업체, 선순위, 후순위 자리로 등록한다(`register_member`, 매입 금융회사 서명, `POST /api/wallet/members`).
 - 시안의 「선지급 비율」은 설정 첫 줄에 프로그램 상수(A 90%, B 85%, C 80%, D 사지 않음)로 보인다. 실제로 사는 비율은 여기서 서류 대조, 수신인, 선적국 삭감을 뺀 값이다.
-- 시안의 통지서 「보냄, 안 보냄」 표시는 넣지 않았다. 내용증명 발송은 매입 금융회사가 앱 밖에서 하고, 기획에 발송 기록이 없다. 앱은 통지서를 만들어 내려받게 한다.
-- 시안의 측정 카드(등록 시간, 수수료, 올린 채권, 거절한 송장, 프로그램 시험)는 기획의 측정(등록, 등록 시간 가운데 값, 첫 완성 출력, 둘째 달에 쓴 업체)으로 바꿨다. 첫 완성 출력은 과금 단위이고, 둘째 달 사용은 실증 통과 조건이다(`docs/plan.md` 7.3절).
+- 시안의 통지서 「보냄, 안 보냄」 표시는 보낸 날 기록(체인 밖)으로 넣었다. 내용증명은 매입 금융회사가 앱 밖에서 보내고, 보낸 뒤 「보냄으로 적기」로 그날(시연 날짜)을 적는다(`POST /api/notices/sent`). 앱은 통지서를 보내지 않는다. 시안의 「받음 확인, 답 없음」은 도달 기록이 없어 넣지 않았다.
+- 시안의 측정 카드 다섯 줄은 등록 시간(가운데 값), 올린 채권, 거절한 등록, 첫 완성 출력, 둘째 달에 쓴 업체다. 올린 채권과 거절한 등록은 서버의 거래 기록(audit)에서 센다. 시안의 「수수료 한 건」과 「프로그램 시험」 자리에는 기획의 측정(첫 완성 출력은 과금 단위, 둘째 달 사용은 실증 통과 조건, `docs/plan.md` 7.3절)을 두었다.
 
 ## 5. 완료 기준
 

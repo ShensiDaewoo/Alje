@@ -245,9 +245,15 @@ export class Gate1 {
       total: {
         registrations: allMs.length, medianMs: median(allMs), outputs: suppliers.reduce((a, s) => a + s.outputs, 0), downloads: suppliers.reduce((a, s) => a + s.downloads, 0),
         suppliersInSecondMonth: suppliers.filter((s) => (s.secondMonthOutputs ?? 0) > 0).length,
+        ...this.registerCounts(),
       },
       note: METRICS_NOTE,
     };
+  }
+  /** 거래 기록(audit)의 채권 등록: 받은 것과 프로그램이 거절한 것 */
+  private registerCounts() {
+    const rows = this.ctx.store.db.prepare("SELECT ok, COUNT(*) AS n FROM audit WHERE action = 'register_note' GROUP BY ok").all() as { ok: number; n: number }[];
+    return { notesRegistered: rows.find((r) => r.ok === 1)?.n ?? 0, registrationsRejected: rows.find((r) => r.ok === 0)?.n ?? 0 };
   }
 }
 

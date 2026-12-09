@@ -294,6 +294,12 @@ await step('운영자: 설정·회원 화면', async () => {
   await page.waitForSelector('text=지갑으로 등록한 회원');
   await go(page, '/o/settings');
   await page.waitForSelector('text=기본 선지급 비율(A, B, C)');
+  // 양도 통지서: 보낸 날 적기(체인 밖, 모의)
+  await go(page, '/o/notices');
+  await page.waitForSelector('[data-testid=notice-list] [data-sent=no]');
+  await page.click('[data-testid=notice-sent-one]');
+  await page.click('[data-confirm=notice-sent]');
+  await page.waitForSelector('[data-testid=notice-list] [data-sent=yes]', { timeout: 10000 });
   await go(page, '/o/settings');
   await page.waitForSelector('[data-testid=pause-state]');
   await role(page, 'att0');
@@ -365,6 +371,10 @@ await step('운영자: 시연 측정 모음', async () => {
   await page.waitForSelector('[data-testid=measure-table]');
   await page.waitForSelector('[data-testid=measures] [data-m=supplements]');
   await page.waitForSelector('[data-testid=measures] [data-m=verified]');
+  // 올린 채권(받은 등록)과 거절한 등록
+  const notes = await page.textContent('[data-testid=measure-notes]');
+  if (!/^[1-9]\d*건$/.test(notes ?? '')) throw new Error('올린 채권 수가 이상합니다: ' + notes);
+  await page.waitForSelector('[data-testid=measure-rejected]');
 });
 // 공개 원천과 경보(체인 밖, S3): 운영자 가져오기·대조 후보 → 실제 줄은 체류 시간만 → 금융회사 경보 → 업체 자기 채권 경보
 await step('공개 원천(모의): 가져오기·대조 후보·경보', async () => {

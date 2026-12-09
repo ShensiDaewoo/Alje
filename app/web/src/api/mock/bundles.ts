@@ -26,6 +26,8 @@ const invOf = (n: NoteX) => n.invoiceNo ?? `HJ-${n.fp.slice(0, 8).toUpperCase()}
 type MSplit = { fp: string; micro: bigint; applied: boolean; tx?: string; error?: { code: string; message: string } };
 type MItem = { id: number; paidOn: string; remitter: string; micro: bigint; memo: string; ref: string; remitRef: string; status: UnallocItem['status']; splits: MSplit[]; createdTs: number };
 const U = { items: [] as MItem[], next: 1, remits: new Set<string>() };
+// 이 탭 안의 통지서 보낸 날(체인 밖 기록)
+const NS = new Map<string, { on: string; ts: number }>();
 
 export class MockBundles implements BundlesApi {
   constructor(private api: Api, private roleId: string) {}
@@ -167,8 +169,20 @@ export class MockBundles implements BundlesApi {
     const xs = await this.allNotices();
     const sel = xs.filter((x) => x.batch === batch);
     if (!sel.length) fail(404, 'NotFound', `${batch} 묶음에 양도한 채권이 없습니다.`, '선지급(양도)이 끝난 채권만 통지서에 들어갑니다.');
-    const notices: Notice[] = await Promise.all(sel.map(async (x) => { const markdown = renderNoticeMd(x); return { ...x, markdown, sha256: await sha(markdown) }; }));
+    const notices: Notice[] = await Promise.all(sel.map(async (x) => { const markdown = renderNoticeMd(x); return { ...x, markdown, sha256: await sha(markdown), sent: NS.get(x.id) ?? null }; }));
     return { batch, notices, note: NOTICE_AFTER_NOTE, pairYear: pairYear(xs) };
+  }
+  async noticeSent(ids: string[]): Promise<{ ok: boolean; sent: number; on: string }> {
+    const me = await this.me();
+    if (me.kind !== 'admin') fail(403, 'RoleNotAllowed', '보낸 날은 매입 금융회사(관리자)가 적습니다.', '역할을 매입 금융회사로 바꾸세요.');
+    if (!ids.length) fail(400, 'BadInput', 'ids(통지서 id 목록)가 필요합니다.');
+    const known = new Set((await this.allNotices()).map((x) => x.id));
+    if (ids.some((i) => !known.has(i))) fail(404, 'NotFound', '없는 통지서입니다.');
+    const d = await this.dating();
+    const on = d.dateOf(d.now);
+    let n = 0;
+    for (const id of ids) if (!NS.has(id)) { NS.set(id, { on, ts: Math.floor(Date.now() / 1000) }); n++; }
+    return { ok: true, sent: n, on };
   }
   async noticeMd(batch: string): Promise<Dl> {
     const v = await this.noticeBatch(batch);

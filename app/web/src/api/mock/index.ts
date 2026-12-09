@@ -286,7 +286,12 @@ export class MockApi implements Api {
     this.emit('permit');
     return { ok: true, permitKey: pk, permitNoMasked: masked, vesselKey: v.key, existingLines: 0, allocated: money(0), totalFace: money(total) };
   }
-  registerNote(input: NoteInput): Promise<TxResult> {
+  async registerNote(input: NoteInput): Promise<TxResult> {
+    const r = await this.registerNote0(input);
+    if (!r.ok) this.c.rejectedRegistrations++;
+    return r;
+  }
+  private registerNote0(input: NoteInput): Promise<TxResult> {
     return this.write(() => this.c.registerNote(this.roleId, {
       permitKey: input.permitKey, line: input.line ?? this.c.notes.filter((n) => n.permitKey === input.permitKey).reduce((m, n) => Math.max(m, n.line), 0) + 1, debtorName: input.debtorName, face: usdToMicro(input.faceUsd), dueDays: input.dueDays,
       recipient: input.recipient, invoiceNo: input.invoiceNo, deliveryTs: input.deliveryTs,

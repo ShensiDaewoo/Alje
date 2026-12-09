@@ -67,12 +67,12 @@ export function MeasurePage() {
   const allowed = role?.kind === 'admin' || role?.kind === 'operator' || role?.kind === 'attestor';
   const { data, error } = useLoad<MetricsSummary | undefined>(() => (allowed ? g.metricsSummary() : Promise.resolve(undefined)), [g, allowed]);
   if (role && !allowed) return <div className="page"><RoleHint kinds={['admin', 'attestor']} label="운영자" /></div>;
-  // 휴대폰 간단 화면: 잰 값 네 줄과 다시 재기
+  // 휴대폰 간단 화면: 잰 값 다섯 줄과 다시 재기
   const brief = !mobile ? null : (
     <>
       {error && <p className="o-err">{error.message}</p>}
       {!data && !error && <Loading what="측정" />}
-      {data && <BKv rows={[['등록', `${data.total.registrations}건`], ['등록 시간, 가운데 값', msLabel(data.total.medianMs)], ['첫 완성 출력', `${data.total.outputs}건`], ['둘째 달에 쓴 업체', `${data.total.suppliersInSecondMonth}곳`]]} />}
+      {data && <BKv rows={[['등록 시간, 가운데 값', msLabel(data.total.medianMs)], ['올린 채권', `${data.total.notesRegistered ?? 0}건`], ['거절한 등록', `${data.total.registrationsRejected ?? 0}건`], ['첫 완성 출력', `${data.total.outputs}건`], ['둘째 달에 쓴 업체', `${data.total.suppliersInSecondMonth}곳`]]} />}
       <div className="o-acts"><button type="button" className="btn route" onClick={bump}>다시 재기</button></div>
     </>
   );
@@ -92,6 +92,10 @@ export function MeasurePage() {
             <Fig k="등록 시간(가운데 값)" v={msLabel(data.total.medianMs)} d="첫 입력부터 등록 성공까지, 브라우저가 잼" />
             <Fig k="첫 완성 출력" v={`${data.total.outputs}건`} d={`내려받기 ${data.total.downloads}번`} />
             <Fig k="둘째 달에 쓴 업체" v={`${data.total.suppliersInSecondMonth}곳`} d="첫 달 다음 달력 달에 출력이 있는 업체" />
+          </Ledger>
+          <Ledger cols={2}>
+            <Fig k="올린 채권" v={<span data-testid="measure-notes">{data.total.notesRegistered ?? 0}건</span>} d="프로그램이 받은 채권 등록" />
+            <Fig k="거절한 등록" v={<span data-testid="measure-rejected">{data.total.registrationsRejected ?? 0}건</span>} d="같은 줄 두 번, 기간 밖 같은 이유로 프로그램이 거절" />
           </Ledger>
           <Panel title="업체별" className="flush">
             {data.suppliers.length === 0 ? <div className="pb"><Empty title="아직 잰 값이 없습니다">업체가 허가서를 등록하면 여기에 값이 생깁니다.</Empty></div> : (

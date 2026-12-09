@@ -301,6 +301,8 @@ export type Notice = {
   invoices: NoticeInvoice[]; total: Money;
   issueDate: string;                                    // 마지막 양도(선지급) 날짜 이후
   markdown: string; sha256: string;
+  /** 보낸 날(체인 밖 기록). 매입 금융회사가 내용증명을 앱 밖에서 보낸 뒤 적는다. 앱은 보내지 않는다 */
+  sent?: { on: string; ts: number } | null;
 };
 export type NoticeBatch = { batch: string; notices: number; invoices: number; total: Money; pairs: { assignor: string; debtor: string; count: number }[] };
 export type NoticeBatchView = { batch: string; notices: Notice[]; note: string; pairYear: { assignor: string; debtor: string; batches: number }[] };

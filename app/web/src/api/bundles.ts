@@ -25,6 +25,8 @@ export interface BundlesApi {
   notices(): Promise<{ batches: NoticeBatch[]; note: string }>;
   noticeBatch(batch: string): Promise<NoticeBatchView>;
   noticeMd(batch: string): Promise<Dl>;
+  /** 보낸 날 적기(체인 밖). 내용증명은 앱 밖에서 보낸다 */
+  noticeSent(ids: string[]): Promise<{ ok: boolean; sent: number; on: string }>;
   unallocated(): Promise<UnallocView>;
   park(input: UnallocParkInput): Promise<UnallocParkResult>;
   split(id: number, input: UnallocSplitInput): Promise<UnallocView>;
@@ -78,6 +80,7 @@ class HttpBundles implements BundlesApi {
   notices() { return this.json<{ batches: NoticeBatch[]; note: string }>('GET', '/notices'); }
   noticeBatch(batch: string) { return this.json<NoticeBatchView>('GET', `/notices/${encodeURIComponent(batch)}`); }
   noticeMd(batch: string) { return this.file(`/notices/${encodeURIComponent(batch)}?format=md`, `양도통지서_${batch}.md`); }
+  noticeSent(ids: string[]) { return this.json<{ ok: boolean; sent: number; on: string }>('POST', '/notices/sent', { ids }); }
   unallocated() { return this.json<UnallocView>('GET', '/unallocated'); }
   park(input: UnallocParkInput) { return this.json<UnallocParkResult>('POST', '/unallocated', input); }
   split(id: number, input: UnallocSplitInput) { return this.json<UnallocView>('POST', `/unallocated/${id}/split`, input); }

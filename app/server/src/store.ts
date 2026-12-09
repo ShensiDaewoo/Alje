@@ -52,6 +52,7 @@ CREATE TABLE IF NOT EXISTS audit (
 CREATE INDEX IF NOT EXISTS audit_fp ON audit(fp);
 CREATE TABLE IF NOT EXISTS bank_statements (id INTEGER PRIMARY KEY AUTOINCREMENT, ts INTEGER NOT NULL, csv TEXT NOT NULL, result TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS remits (ref_hash TEXT PRIMARY KEY, fp TEXT NOT NULL, row INTEGER, statement_id INTEGER, tx TEXT, ts INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS notice_sent (id TEXT PRIMARY KEY, sent_on TEXT NOT NULL, role TEXT NOT NULL, ts INTEGER NOT NULL);
 `;
 
 export class Store {
@@ -72,7 +73,7 @@ export class Store {
 
   /** 원장이 새로 시작되면 체인 밖 기록도 비운다(키는 남긴다) */
   wipe() {
-    for (const t of ['meta', 'vessels', 'public_calls', 'debtors', 'aliases', 'permits', 'notes', 'files', 'audit', 'bank_statements', 'remits']) {
+    for (const t of ['meta', 'vessels', 'public_calls', 'debtors', 'aliases', 'permits', 'notes', 'files', 'audit', 'bank_statements', 'remits', 'notice_sent']) {
       this.db.exec(`DELETE FROM ${t};`);
     }
     for (const h of this.wipeHooks) h();

@@ -88,7 +88,11 @@ export type SupplierMetrics = {
 };
 export type MetricsSummary = {
   suppliers: SupplierMetrics[];
-  total: { registrations: number; medianMs: number | null; outputs: number; downloads: number; suppliersInSecondMonth: number };
+  total: {
+    registrations: number; medianMs: number | null; outputs: number; downloads: number; suppliersInSecondMonth: number;
+    /** 프로그램이 받은 채권 등록과 거절한 등록(같은 줄 두 번, 기간 밖 등). 서버는 거래 기록(audit), 모의는 이 탭 안에서 센다 */
+    notesRegistered?: number; registrationsRejected?: number;
+  };
   note: string;
 };
 

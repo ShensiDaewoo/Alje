@@ -310,6 +310,7 @@ export class MockGate1 implements Gate1Api {
       total: {
         registrations: M.regs.length, medianMs: median(M.regs.map((r) => r.ms)), outputs: M.outputs.size, downloads: M.downloads.length,
         suppliersInSecondMonth: suppliers.filter((s) => (s.secondMonthOutputs ?? 0) > 0).length,
+        notesRegistered: c.notes.length, registrationsRejected: c.rejectedRegistrations,
       },
       note: METRICS_NOTE,
     };

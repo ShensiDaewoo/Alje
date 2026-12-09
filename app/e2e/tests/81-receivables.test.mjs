@@ -163,6 +163,12 @@ test('81. 외상 장부(390px) · 양도 통지서 · 입금 미배분(합이 �
       assert.ok(text.includes(SECOND_PATH));
       assert.match(text, /확정일자: _{5,}/);
       assert.match(text, /sha256 [0-9a-f]{64}/);
+      // 보낸 날 적기(체인 밖): 안 보냄 → 보냄으로 적기 → 보냄 날짜
+      assert.equal(await card.locator('[data-sent]').getAttribute('data-sent'), 'no');
+      await card.locator('[data-testid="notice-sent-one"]').click();
+      await adm.locator('[data-confirm="notice-sent"]').click();
+      await card.locator('[data-sent="yes"]').waitFor({ timeout: 20_000 });
+      assert.match(await card.locator('[data-sent]').innerText(), /^보냄 \d{4}-\d{2}-\d{2}$/);
       await E.shot(adm, '81b-notices');
     });
 
