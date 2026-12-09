@@ -40,7 +40,7 @@ test('21. 허가 지문 불일치·보완 요청·매입 보류·빈 발주 회�
       await sup.getByRole('button', { name: '다음: 확인' }).click();
       await sup.locator('[data-testid="submit"]').click();
       await sup.waitForFunction(() => document.querySelectorAll('[data-line-result="ok"]').length === 2, null, { timeout: 60_000 });
-      const links = sup.locator('[data-line-result="ok"]').getByRole('link', { name: '채권 항적 보기' });
+      const links = sup.locator('[data-line-result="ok"]').getByRole('link', { name: '채권 기록 보기' });
       fp1 = fpOf(await links.nth(0).getAttribute('href'));
       fp2 = fpOf(await links.nth(1).getAttribute('href'));
       assert.ok(fp1 && fp2 && fp1 !== fp2, '두 줄의 채권 지문');

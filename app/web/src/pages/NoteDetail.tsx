@@ -163,7 +163,7 @@ export function NoteDetailPage({ fp }: { fp: string }) {
       <LinkTable n={n} now={now} hideUnpaid={!seesUnpaid(role?.kind, mine)} />
 
       <div className="grid-2">
-        <Panel title="항적" meta="지나온 길(실선)과 남은 길(점선). 거절도 기록합니다.">
+        <Panel title="기록" meta="지나온 길(실선)과 남은 길(점선). 거절도 기록합니다.">
           <Wake items={n.timeline} plan={open ? plan : []} now={now} spd={spd} txHref={txHref} />
         </Panel>
         <div className="stack">

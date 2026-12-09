@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "항적 앱: 로컬 검증기 + 서버(app/server) + 화면(app/web)",
+  "description": "알제 앱: 로컬 검증기 + 서버(app/server) + 화면(app/web)",
   "workspaces": ["lib", "server", "web"],
   "engines": { "node": ">=22.5" },
   "scripts": {

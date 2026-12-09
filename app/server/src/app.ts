@@ -45,7 +45,7 @@ export type App = {
 };
 
 export function createApp(cfg: AppConfig, opts: { log?: Log; seed?: boolean; serveWeb?: boolean } = {}): App {
-  const log: Log = opts.log ?? ((m) => console.log(`[항적] ${m}`));
+  const log: Log = opts.log ?? ((m) => console.log(`[알제] ${m}`));
   const ctx = new Ctx(cfg);
   const routes: { method: string; re: RegExp; keys: string[]; h: Handler }[] = [];
   const route = (method: string, pattern: string, h: Handler) => {

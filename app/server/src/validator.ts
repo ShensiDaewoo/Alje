@@ -63,9 +63,9 @@ export function ensureProgramSo(cfg: AppConfig, log: Log): ProgramSo {
 const REGISTRY_DIR = join(REPO_ROOT, 'programs', 'registry');
 
 /**
- * 공용 등록부(설계 시연) .so 를 준비한다. 항적과 같은 규칙으로 app/.data/sbf/registry.so 가 없거나 낡았으면 굽는다.
+ * 공용 등록부(설계 시연) .so 를 준비한다. 알제과 같은 규칙으로 app/.data/sbf/registry.so 가 없거나 낡았으면 굽는다.
  * 굽지 못하면 target/deploy 나 target/sbpfv3-solana-solana/release 의 것을 쓰고, 그것도 없으면 등록부 없이 뜬다(null).
- * 등록부는 항적과 이어져 있지 않다. 화면의 "공용 등록부" 시연에만 쓴다.
+ * 등록부는 알제과 이어져 있지 않다. 화면의 "공용 등록부" 시연에만 쓴다.
  */
 export function ensureRegistrySo(cfg: AppConfig, log: Log): ProgramSo | null {
   const out = join(cfg.sbfDir, 'registry.so');
@@ -153,8 +153,8 @@ export async function startValidator(cfg: AppConfig, log: Log, opts: { reset?: b
   if (!cfg.solanaBin) throw new Error('solana-test-validator 를 찾지 못했다. SOLANA_BIN 에 Solana CLI 의 bin 폴더를 주세요');
   const program = ensureProgramSo(cfg, log);
   const registrySo = ensureRegistrySo(cfg, log);
-  // 원장 표시: 항적 .so 의 해시(등록부를 올렸으면 그 해시도). 바뀌면 원장을 새로 시작한다(올린 프로그램은 원장 처음에만 들어간다)
-  // 항적은 업그레이드 로더로 올리고 업그레이드 권한을 관리자 시험 키에 둔다. 초기화는 업그레이드 권한자만 한다(G-015).
+  // 원장 표시: 알제 .so 의 해시(등록부를 올렸으면 그 해시도). 바뀌면 원장을 새로 시작한다(올린 프로그램은 원장 처음에만 들어간다)
+  // 알제은 업그레이드 로더로 올리고 업그레이드 권한을 관리자 시험 키에 둔다. 초기화는 업그레이드 권한자만 한다(G-015).
   // 권한이 바뀌면(데이터 폴더의 관리자 키가 다르면) 원장도 새로 시작한다
   const upgradeAuthority = new Keys(cfg.dataDir).admin.publicKey.toBase58();
   const ledgerMark = `${registrySo ? `${program.sha256}+registry:${registrySo.sha256}` : program.sha256}+upgradeable:${upgradeAuthority}`;

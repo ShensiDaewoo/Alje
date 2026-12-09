@@ -180,7 +180,7 @@ export async function partyExport(ctx: Ctx, role: RoleId, who: string | null): P
     .map((n) => partyNoteOf(noteDetail(ctx, s, n, role)));
   const d = ctx.role(role);
   return {
-    kind: '항적 당사자 기록 내보내기', version: 1, exportedAt: new Date().toISOString(), chainTime: s.now,
+    kind: '알제 당사자 기록 내보내기', version: 1, exportedAt: new Date().toISOString(), chainTime: s.now,
     party: { role: d.kind === 'supplier' ? role : `${role}(업체 ${ctx.label(sup) ?? sup})`, label: ctx.label(sup) ?? sup, pubkey: sup },
     notes, totals: partyTotals(notes),
     notesSha256: createHash('sha256').update(JSON.stringify(notes)).digest('hex'),

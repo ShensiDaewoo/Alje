@@ -63,11 +63,11 @@ export function nextStepText(n: NoteX): string {
   return '';
 }
 
-/** 항적: 지나온 길은 자홍 실선과 위치 표시(⊙), 거절은 항로 밖의 ✕, 남은 길은 점선 */
+/** 기록: 지나온 길은 자홍 실선과 위치 표시(⊙), 거절은 항로 밖의 ✕, 남은 길은 점선 */
 export function Wake({ items, plan, now, spd, txHref }: { items: TimelineItem[]; plan: Planned[]; now: number; spd: number; txHref?: (tx: string) => string | undefined }) {
   const lastOk = items.map((x) => x.ok).lastIndexOf(true);
   return (
-    <ol className="wake" aria-label="채권의 항적">
+    <ol className="wake" aria-label="채권의 기록">
       {items.map((it, i) => (
         <li key={i} className={`${it.ok ? '' : 'rej'} ${i === lastOk && plan.length ? 'last-done' : ''} ${i === lastOk ? 'now' : ''}`}>
           <div className="wt">{chainTime(it.ts)}<span>{relDays(it.ts, now, spd)}</span></div>

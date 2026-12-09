@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# 개발망(devnet)에 올린 항적 프로그램과 같은 방식으로 .so 를 굽는다(저장소 밖 폴더에). 배포는 하지 않는다.
+# 개발망(devnet)에 올린 알제 프로그램과 같은 방식으로 .so 를 굽는다(저장소 밖 폴더에). 배포는 하지 않는다.
 #
 #   scripts/build_devnet.sh                 → ${TMPDIR:-/tmp}/hangjeok-devnet-build/hangjeok.so
 #   scripts/build_devnet.sh <out-dir>       → <out-dir>/hangjeok.so (저장소 안 폴더는 거절한다)

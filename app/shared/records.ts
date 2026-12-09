@@ -26,7 +26,7 @@ export type ShortConsent = {
 /** POST /api/records/consent/:fp (그 채권의 업체) */
 export type ShortConsentInput = { memo?: string };
 
-/** 등록 연체정보: 업체가 기존 조회회사에 직접 등록했다고 적어 둔 기록(체인 밖). 항적은 등록하지 않는다 */
+/** 등록 연체정보: 업체가 기존 조회회사에 직접 등록했다고 적어 둔 기록(체인 밖). 알제은 등록하지 않는다 */
 export type CreditRegistration = { fp: Hex32; by: string; ts: number; bureau: string; memo?: string };
 /** GET /api/records/credit/:fp — 등록 조건(만기 뒤 90일·분쟁 아님)과 적어 둔 기록 */
 export type CreditRegView = {

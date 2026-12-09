@@ -162,7 +162,7 @@ test('G-050 당사자 기록 내보내기: 서버 없이 tools/export_party.py �
   const r = await get('/api/export/party', 'supplierA');
   assert.equal(r.status, 200);
   const doc = JSON.parse(r.text);
-  assert.equal(doc.kind, '항적 당사자 기록 내보내기');
+  assert.equal(doc.kind, '알제 당사자 기록 내보내기');
   assert.equal(doc.notesSha256, createHash('sha256').update(JSON.stringify(doc.notes)).digest('hex'));
   assert.ok(doc.notes.some((n: any) => n.invoiceNo === 'BND-1' && n.files.some((f: any) => f.sha256 === pngSha) && n.txs.some((t: any) => t.action === 'advance' && t.tx)));
   const dir = join(DATA, 'party');

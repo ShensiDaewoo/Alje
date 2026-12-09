@@ -127,8 +127,8 @@ test('51. 모의 지갑: 관리자 회원 등록 → 업체 A 가 지갑으로 �
       await E.shot(page, '51b-registered');
     });
 
-    await T.step('채권 항적: 업체 이름표가 모의 지갑', async () => {
-      await page.locator('[data-line-result="ok"] a', { hasText: '채권 항적 보기' }).first().click();
+    await T.step('채권 기록: 업체 이름표가 모의 지갑', async () => {
+      await page.locator('[data-line-result="ok"] a', { hasText: '채권 기록 보기' }).first().click();
       await page.locator('main .page').first().waitFor();
       await page.waitForFunction(() => !document.querySelector('main [aria-busy="true"]'));
       await page.locator('main', { hasText: '모의 지갑' }).first().waitFor({ timeout: 20_000 });

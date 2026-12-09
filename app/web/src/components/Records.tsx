@@ -243,7 +243,7 @@ export function NoteStates({ n, mine, now }: { n: NoteX; mine: boolean; now: num
         </dd>
       </dl>
       <p className="small sub" style={{ marginTop: 6 }}>
-        등록 연체정보는 만기 뒤 90일, 증빙, 사전 통지, 이의 기간 끝, 분쟁 없음이 모두 맞을 때 업체가 신용정보 조회회사에 직접 등록합니다. 항적은 등록하지 않고 적어 두기만 합니다.
+        등록 연체정보는 만기 뒤 90일, 증빙, 사전 통지, 이의 기간 끝, 분쟁 없음이 모두 맞을 때 업체가 신용정보 조회회사에 직접 등록합니다. 알제은 등록하지 않고 적어 두기만 합니다.
       </p>
       {mine && cv?.eligible && !cv.record && (
         <form className="stack" style={{ gap: 6, marginTop: 8 }} data-testid="credit-form"

@@ -146,7 +146,7 @@ export class MockBundles implements BundlesApi {
     const notes = await Promise.all(views.map(async (n) => partyNoteOf(await this.api.note(n.fp))));
     const h = await this.api.health();
     const doc: PartyExport = {
-      kind: '항적 당사자 기록 내보내기', version: 1, exportedAt: new Date().toISOString(), chainTime: h.chainTime,
+      kind: '알제 당사자 기록 내보내기', version: 1, exportedAt: new Date().toISOString(), chainTime: h.chainTime,
       party: { role: this.roleId === sup.id ? sup.id : `${this.roleId}(업체 ${sup.label})`, label: sup.label, pubkey: sup.pubkey },
       notes, totals: partyTotals(notes), notesSha256: await sha(JSON.stringify(notes)), note: PARTY_EXPORT_NOTE + ' (모의)',
     };

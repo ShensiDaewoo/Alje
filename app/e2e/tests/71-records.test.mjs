@@ -40,7 +40,7 @@ test('7a. 감액 종결 업체 동의 · 세 상태 · 배와 채무자의 체�
       await sup.locator('[data-testid="submit"]').click();
       const ok = sup.locator('[data-line-result="ok"]').first();
       await Promise.race([ok.waitFor({ timeout: 30_000 }), sup.locator('[data-line-result="bad"]').first().waitFor({ timeout: 30_000 }).then(async () => { throw new Error(await sup.locator('#results').innerText()); })]);
-      await ok.getByRole('link', { name: '채권 항적 보기' }).click();
+      await ok.getByRole('link', { name: '채권 기록 보기' }).click();
       await sup.waitForURL(/#\/notes\/[0-9a-f]{64}/);
       fp = sup.url().split('/notes/')[1];
       const [fc] = await Promise.all([sup.waitForEvent('filechooser'), sup.locator('[data-action="attachReceipt"]').click()]);

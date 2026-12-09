@@ -248,7 +248,7 @@ function Toasts() {
           {(t.tx || t.fp) && (
             <div className="m">
               {t.tx && <span className="mono" title={t.tx}>서명 {short(t.tx, 8, 6)}</span>}
-              {t.fp && <Link href={`/notes/${t.fp}`} onClick={() => dismiss(t.id)}>채권 항적 보기</Link>}
+              {t.fp && <Link href={`/notes/${t.fp}`} onClick={() => dismiss(t.id)}>채권 기록 보기</Link>}
             </div>
           )}
         </div>

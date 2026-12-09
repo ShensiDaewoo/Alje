@@ -1,5 +1,5 @@
 // 공용 등록부(programs/registry, 설계 시연) 클라이언트: 프로그램 주소, PDA, 명령 셋, 계정 해독, 오류 표.
-// 등록부는 항적(hangjeok)과 이어져 있지 않다. 항적의 선지급은 등록부를 부르지 않는다(연결은 설계).
+// 등록부는 알제(hangjeok)과 이어져 있지 않다. 알제의 선지급은 등록부를 부르지 않는다(연결은 설계).
 import { PublicKey, SystemProgram, TransactionInstruction, type AccountMeta } from '@solana/web3.js';
 import { accountDisc, bytes32, disc, pk, u32 } from './encode.ts';
 
@@ -53,7 +53,7 @@ export function decodeRegistryClaim(data: Uint8Array): RegistryClaim {
   return { financier: new PublicKey(b.subarray(8, 40)), claimedTs: b.readBigInt64LE(40), bump: b[48] };
 }
 
-/** programs/registry/src/lib.rs 의 RegistryError(번호는 6000부터. 항적 오류 번호와 겹치므로 이름으로 찾는다) */
+/** programs/registry/src/lib.rs 의 RegistryError(번호는 6000부터. 알제 오류 번호와 겹치므로 이름으로 찾는다) */
 export const REGISTRY_ERRORS = [
   { code: 'NotClaimant', number: 6000, message: '이 송장을 잡은 매입 금융회사만 놓을 수 있습니다', hint: '잡은 금융회사의 키로 놓으세요.' },
   { code: 'NotFinancier', number: 6001, message: '등록부의 회원 금융회사 목록에 없는 키는 송장을 잡을 수 없습니다', hint: '등록부 관리자가 목록에 넣은 금융회사만 송장을 잡습니다.' },

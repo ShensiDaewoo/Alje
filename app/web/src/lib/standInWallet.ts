@@ -6,7 +6,7 @@ import type { Wallet, WalletAccount } from '@wallet-standard/base';
 import { registerWallet } from '@wallet-standard/wallet';
 import { base58 } from './base58';
 
-export const STANDIN_NAME = '항적 대역 키(이 브라우저)';
+export const STANDIN_NAME = '알제 대역 키(이 브라우저)';
 const DB = 'hj-standin';
 const STORE = 'keys';
 // btoa 는 Latin1 만 받는다: 한글이 든 SVG 는 UTF-8 바이트로 바꿔 base64 로
@@ -44,7 +44,7 @@ export async function exportStandIn(): Promise<string | null> {
   const s = await loadStandIn();
   if (!s) return null;
   const pub = ed25519.getPublicKey(s.secret);
-  return JSON.stringify({ note: '대역 키(합성). 항적 시연의 브라우저가 만든 시험 키입니다. 실제 자금을 넣지 마세요.', publicKey: base58(pub), secretKey: [...s.secret, ...pub] });
+  return JSON.stringify({ note: '대역 키(합성). 알제 시연의 브라우저가 만든 시험 키입니다. 실제 자금을 넣지 마세요.', publicKey: base58(pub), secretKey: [...s.secret, ...pub] });
 }
 
 const shortvec = (b: Uint8Array, at: number): [number, number] => {

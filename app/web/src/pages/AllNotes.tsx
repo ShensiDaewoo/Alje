@@ -26,7 +26,7 @@ export function AllNotes({ title, operator = false }: { title: string; operator?
           <p className="lead">
             {operator
               ? '연체 표시, 분쟁 판정, 선지급 전 취소, 감액 종결, 상각을 여기서 합니다. 단추를 누르면 돈이 어떻게 움직이는지 먼저 보여 줍니다.'
-              : '모든 업체의 채권입니다. 줄을 누르면 항적과 서명 자리가 보입니다.'}
+              : '모든 업체의 채권입니다. 줄을 누르면 기록과 서명 자리가 보입니다.'}
           </p>
         </div>
       </div>

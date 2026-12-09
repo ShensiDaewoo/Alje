@@ -1,6 +1,6 @@
-/* 항적 앱 디자인 토큰.
+/* 알제 앱 디자인 토큰.
    해도(海圖)의 말을 빌린다: 종이는 해도 용지, 체인 위의 값은 물(얕은 물 색), 체인 밖의 값은 뭍(모래 색),
-   채권이 지나온 길(항적)은 해도의 자홍색 항로선이다. 상태색은 현등(우현 녹색 · 좌현 적색)과 부표 황색. */
+   채권이 지나온 길은 해도의 자홍색 항로선이다. 상태색은 현등(우현 녹색 · 좌현 적색)과 부표 황색. */
 
 :root {
   --paper: #f2f5f4;
@@ -303,7 +303,7 @@ dl.kv { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 8
 dl.kv dt { color: var(--sub); }
 dl.kv dd { margin: 0; min-width: 0; }
 
-/* ───────── 작은 항적(목록용) ───────── */
+/* ───────── 작은 기록(목록용) ───────── */
 .track { display: flex; align-items: center; gap: 0; min-width: 120px; }
 .track i { flex: 1 1 0; height: 2px; background: var(--line-strong); }
 .track b { width: 9px; height: 9px; border-radius: 50%; border: 2px solid var(--line-strong); background: var(--surface); flex: 0 0 auto; }
@@ -313,7 +313,7 @@ dl.kv dd { margin: 0; min-width: 0; }
 .track b.bad { border-color: var(--bad); background: var(--bad); border-radius: 1px; transform: rotate(45deg); }
 .track b.end { border-color: var(--ok); background: var(--ok); }
 
-/* ───────── 항적(시간선): 이 앱의 한 가지 큰 그림 ───────── */
+/* ───────── 알제(시간선): 이 앱의 한 가지 큰 그림 ───────── */
 .wake { list-style: none; margin: 0; padding: 4px 0 0; position: relative; }
 .wake li { display: grid; grid-template-columns: 112px 28px minmax(0, 1fr); gap: 0 12px; position: relative; padding-bottom: 18px; }
 .wake li:last-child { padding-bottom: 0; }

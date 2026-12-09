@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "항적 프로그램 클라이언트: 명령 인코더, PDA, 계정 해독, 오류 표, 지문",
+  "description": "알제 프로그램 클라이언트: 명령 인코더, PDA, 계정 해독, 오류 표, 지문",
   "main": "src/index.ts",
   "exports": { ".": "./src/index.ts" },
   "scripts": {

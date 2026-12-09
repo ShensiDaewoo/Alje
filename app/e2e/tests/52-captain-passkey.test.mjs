@@ -32,7 +32,7 @@ test('52. 가상 인증기: 선장 패스키 등록 → 물품 인수 확인 →
       await page.locator('[data-testid="submit"]').click();
       await page.locator('[data-line-result]').first().waitFor({ timeout: 30_000 });
       if (await page.locator('[data-line-result="bad"]').count()) assert.fail(await page.locator('#results').innerText());
-      const href = await page.locator('[data-line-result="ok"] a', { hasText: '채권 항적 보기' }).first().getAttribute('href');
+      const href = await page.locator('[data-line-result="ok"] a', { hasText: '채권 기록 보기' }).first().getAttribute('href');
       fp = href.split('/notes/')[1];
       assert.match(fp, HEX64);
     });

@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "항적 앱 화면(React + Vite). VITE_API=mock|http",
+  "description": "알제 앱 화면(React + Vite). VITE_API=mock|http",
   "scripts": {
     "dev": "vite",
     "dev:mock": "vite --mode mock",

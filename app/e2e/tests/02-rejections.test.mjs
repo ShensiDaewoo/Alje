@@ -53,7 +53,7 @@ test('b. 거절이 화면에 한국어로 보임(같은 줄 두 번, 대조 전 
 
     let fp = '';
     await T.step('업체: 채권 화면으로', async () => {
-      await sup.locator('[data-line-result="ok"]').first().getByRole('link', { name: '채권 항적 보기' }).click();
+      await sup.locator('[data-line-result="ok"]').first().getByRole('link', { name: '채권 기록 보기' }).click();
       await sup.waitForURL(/#\/notes\/[0-9a-f]{64}/);
       fp = sup.url().split('/notes/')[1];
       await sup.locator('h1', { hasText: '합성선 S-03' }).waitFor();
@@ -71,7 +71,7 @@ test('b. 거절이 화면에 한국어로 보임(같은 줄 두 번, 대조 전 
       assert.match(await box.innerText(), /선지급 실행 거절: 증빙이 없어/);
       assert.match(await box.locator('code').innerText(), /NoEvidence/);
       assert.match(await box.innerText(), /[가-힣]/);
-      // 항적에도 거절이 남는다
+      // 기록에도 거절이 남는다
       await adm.locator('.wake li.rej', { hasText: '거절' }).first().waitFor();
     });
 

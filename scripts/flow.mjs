@@ -1,4 +1,4 @@
-// 항적 전체 흐름을 실제 검증기에서 돌린다.
+// 알제 전체 흐름을 실제 검증기에서 돌린다.
 //
 //   node flow.mjs [RPC 주소]        기본값 http://127.0.0.1:8899
 //
@@ -310,7 +310,7 @@ const P = { minTenor: 20, maxTenor: 3600, grace: 5, writeoff: 15, screeningMaxAg
 const tierOf = (score) => (score >= 700 ? 'A' : score >= 500 ? 'B' : score >= 300 ? 'C' : 'D');
 
 async function main() {
-  console.log(`항적 전체 흐름 @ ${RPC}`);
+  console.log(`알제 전체 흐름 @ ${RPC}`);
   const info = await conn.getAccountInfo(PROGRAM_ID);
   if (!info?.executable) throw new Error('프로그램이 배포돼 있지 않다');
 

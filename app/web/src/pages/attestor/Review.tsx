@@ -206,7 +206,7 @@ export function Review({ fp }: { fp: string }) {
           <h1 className="nd-title">{n.vessel.label} 송장 {n.line} 대조 <StatusChip status={n.status} />{n.review && <span className="chip plain" data-testid="review-stage">{n.review.stageLabel}</span>}</h1>
           <p className="lead">{n.supplier.label} → {n.debtor.label ?? '발주 회사 칸 비움'}, <span className="num">{usd(n.face)}</span> <Tag kind="synthetic" /></p>
         </div>
-        <Link href={`/notes/${n.fp}`} className="btn secondary">채권 항적 보기</Link>
+        <Link href={`/notes/${n.fp}`} className="btn secondary">채권 기록 보기</Link>
       </div>
 
       <div className="compare">

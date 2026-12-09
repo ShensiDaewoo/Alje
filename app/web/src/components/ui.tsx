@@ -84,7 +84,7 @@ export function Fig({ k, v, d }: { k: ReactNode; v: ReactNode; d?: ReactNode }) 
   );
 }
 
-/** 채권의 작은 항적: 등록 → 대조 → 선지급 → 상환 → 닫힘 */
+/** 채권의 작은 기록: 등록 → 대조 → 선지급 → 상환 → 닫힘 */
 export function MiniTrack({ n }: { n: NoteX }) {
   const verified = n.docVotes.length >= 2;
   const stops = ['등록', '대조', '선지급', '닫힘'];

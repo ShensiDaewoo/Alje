@@ -17,7 +17,7 @@ from decimal import Decimal
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import reconcile as R  # noqa: E402
 
-KIND = "항적 당사자 기록 내보내기"
+KIND = "알제 당사자 기록 내보내기"
 MICRO = Decimal(1_000_000)
 
 
@@ -31,7 +31,7 @@ def canonical(notes):
 
 def recompute(doc, bank=None):
     if doc.get("kind") != KIND or doc.get("version") != 1:
-        raise ValueError("항적 당사자 기록 내보내기(version 1) 파일이 아니다")
+        raise ValueError("알제 당사자 기록 내보내기(version 1) 파일이 아니다")
     notes = doc["notes"]
     digest = hashlib.sha256(canonical(notes).encode("utf-8")).hexdigest()
     rows, by_debtor = [], {}

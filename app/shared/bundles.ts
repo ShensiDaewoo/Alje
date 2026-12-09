@@ -405,7 +405,7 @@ export type PartyNote = {
   txs: { ts: number; action: string; label: string; tx: string | null }[];
 };
 export type PartyExport = {
-  kind: '항적 당사자 기록 내보내기'; version: 1; exportedAt: string; chainTime: number;
+  kind: '알제 당사자 기록 내보내기'; version: 1; exportedAt: string; chainTime: number;
   party: { role: string; label: string; pubkey: string | null };
   notes: PartyNote[];
   totals: { count: number; face: string; repaid: string; remaining: string };

@@ -246,7 +246,7 @@ a.nrow:hover { background: var(--surface-2); }
 .nrow-head .amt { color: var(--blue); }
 .list-foot { color: var(--sub); font-size: var(--fs-body); padding: 10px 28px 8px; }
 
-/* 시간선(항적) 색 */
+/* 시간선 색 */
 .wake .wm::before { background: var(--blue); }
 .wake .wm b { border-color: var(--blue); }
 .wake .wm b::after { background: var(--blue); }

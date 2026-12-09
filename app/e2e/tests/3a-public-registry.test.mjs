@@ -39,7 +39,7 @@ test('3a. 공개 화면 단서·업체 이름 가림, 공용 등록부 이중 �
       await sup.getByRole('button', { name: '다음: 확인' }).click();
       await sup.locator('[data-testid="submit"]').click();
       await sup.locator('[data-line-result="ok"]').first().waitFor({ timeout: 30_000 });
-      await sup.locator('[data-line-result="ok"]').first().getByRole('link', { name: '채권 항적 보기' }).click();
+      await sup.locator('[data-line-result="ok"]').first().getByRole('link', { name: '채권 기록 보기' }).click();
       await sup.waitForURL(/#\/notes\/[0-9a-f]{64}/);
       fp = sup.url().split('/notes/')[1];
     });

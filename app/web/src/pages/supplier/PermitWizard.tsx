@@ -466,7 +466,7 @@ export function PermitWizard() {
               {results.map((x, i) => (
                 <li key={i} style={{ padding: '10px 0' }} data-line-result={x.r.ok ? 'ok' : 'bad'}>
                   {x.r.ok
-                    ? <span className="row"><span className="chip registered">등록됨</span><b>송장 {x.line}</b>{x.r.note && <Link href={`/notes/${x.r.note.fp}`}>채권 항적 보기</Link>}<span className="small sub">다음: 인수증을 붙입니다</span></span>
+                    ? <span className="row"><span className="chip registered">등록됨</span><b>송장 {x.line}</b>{x.r.note && <Link href={`/notes/${x.r.note.fp}`}>채권 기록 보기</Link>}<span className="small sub">다음: 인수증을 붙입니다</span></span>
                     : <div><b>송장 {x.line}</b><ErrorBox error={x.r.error as ApiError} title="등록 거절" /></div>}
                 </li>
               ))}

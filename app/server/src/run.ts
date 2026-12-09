@@ -12,7 +12,7 @@ import { APP_ROOT, loadConfig } from './config.ts';
 import { killStale, startValidator } from './validator.ts';
 
 const mode = process.argv[2] ?? 'dev';
-const log = (m: string) => console.log(`[항적] ${m}`);
+const log = (m: string) => console.log(`[알제] ${m}`);
 const cfg = loadConfig();
 
 async function main() {
@@ -65,4 +65,4 @@ async function main() {
   log(app.ctx.seedError ? `시연 준비 실패: ${app.ctx.seedError}` : `준비됨: API ${app.url}`);
 }
 
-main().catch((e) => { console.error(`[항적] ${e instanceof Error ? e.stack : e}`); process.exit(1); });
+main().catch((e) => { console.error(`[알제] ${e instanceof Error ? e.stack : e}`); process.exit(1); });

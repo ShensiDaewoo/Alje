@@ -1,4 +1,4 @@
-// 항적 앱의 서버–화면 계약. 서버(app/server)와 화면(app/web)이 같은 파일을 쓴다.
+// 알제 앱의 서버–화면 계약. 서버(app/server)와 화면(app/web)이 같은 파일을 쓴다.
 // 금액은 두 가지로 준다: micro(달러 × 10^6, 문자열, 체인 값 그대로)와 usd(표시용 숫자).
 // 시각은 체인 시각(unix 초). 시연 배포는 하루를 짧은 초로 줄여 돌리므로 days 값도 함께 준다.
 
@@ -354,7 +354,7 @@ export type RegistryView = {
   admin?: string | null;
   actors: { id: RegistryActorId; label: string; pubkey: string; listed: boolean }[];
   claims: { fingerprint: Hex32; financier: string; financierLabel?: string; claimedTs: number; noteLabel?: string }[];
-  candidates: { fingerprint: Hex32; label: string }[];   // 고를 수 있는 송장 지문(항적 체인의 채권 지문, 합성)
+  candidates: { fingerprint: Hex32; label: string }[];   // 고를 수 있는 송장 지문(알제 체인의 채권 지문, 합성)
 };
 export type RegistryInput = { actor: RegistryActorId; fingerprint: Hex32 };
 

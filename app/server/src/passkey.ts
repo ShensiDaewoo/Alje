@@ -125,7 +125,7 @@ async function enrollOptions(ctx: Ctx, raw: IncomingMessage, fp: string) {
   const v = ctx.store.vessel(hex(n.vesselKey));
   const existing = activePasskey(ctx, portCall);
   const opts = await generateRegistrationOptions({
-    rpName: '항적(시연)', rpID, userName: `합성 선장 ${v?.label ?? hex(n.vesselKey).slice(0, 8)}`,
+    rpName: '알제(시연)', rpID, userName: `합성 선장 ${v?.label ?? hex(n.vesselKey).slice(0, 8)}`,
     userDisplayName: `합성 선장(${v?.label ?? '합성선'} 기항)`, userID: sha256(Buffer.from(`hangjeok-master|${portCall}`)),
     attestationType: 'none', supportedAlgorithmIDs: [-7],
     authenticatorSelection: { residentKey: 'preferred', userVerification: 'preferred' },

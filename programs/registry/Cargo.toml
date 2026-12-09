@@ -1,7 +1,7 @@
 [package]
 name = "registry"
 version = "0.1.0"
-description = "항적 공용 등록부(설계 시연): 한 송장을 먼저 잡은 매입 금융회사만 그 송장을 산다"
+description = "알제 공용 등록부(설계 시연): 한 송장을 먼저 잡은 매입 금융회사만 그 송장을 산다"
 edition = "2021"
 
 [lib]

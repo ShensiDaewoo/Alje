@@ -68,7 +68,7 @@ test('a. 허가서에서 닫힘까지(업체 → 심사 두 사람 → 운영자
       await sup.locator('[data-testid="submit"]').click();
       const ok = sup.locator('[data-line-result="ok"]').first();
       await Promise.race([ok.waitFor({ timeout: 30_000 }), sup.locator('[data-line-result="bad"]').first().waitFor({ timeout: 30_000 }).then(async () => { throw new Error(await sup.locator('#results').innerText()); })]);
-      await ok.getByRole('link', { name: '채권 항적 보기' }).click();
+      await ok.getByRole('link', { name: '채권 기록 보기' }).click();
       await sup.waitForURL(/#\/notes\/[0-9a-f]{64}/);
       fp = sup.url().split('/notes/')[1];
       await sup.locator('h1', { hasText: '합성선 S-01' }).waitFor();

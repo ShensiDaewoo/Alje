@@ -1,6 +1,6 @@
 //! 공용 등록부 경합 시험: 두 매입 금융회사가 같은 송장을 거의 같이 잡으면 하나만 된다.
 //! 회원 금융회사 목록에 없는 키는 잡지 못한다(6회차 G8).
-//! 프로그램을 네이티브로 실행한다(항적 시험과 같은 방식, solana-sysvar 3.x → 5.x 시스템 호출 다리).
+//! 프로그램을 네이티브로 실행한다(알제 시험과 같은 방식, solana-sysvar 3.x → 5.x 시스템 호출 다리).
 use anchor_lang::prelude::{AccountInfo, ProgramError, Pubkey};
 use anchor_lang::solana_program::instruction::Instruction;
 use anchor_lang::{AccountDeserialize, InstructionData, ToAccountMetas};

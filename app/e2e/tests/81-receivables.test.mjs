@@ -55,7 +55,7 @@ test('81. 외상 장부(390px) · 양도 통지서 · 입금 미배분(합이 �
       await sup.locator('[data-testid="submit"]').click();
       await sup.locator('[data-line-result]').nth(1).waitFor({ timeout: 40_000 });
       if (await sup.locator('[data-line-result="bad"]').count()) throw new Error(await sup.locator('#results').innerText());
-      for (const a of await sup.locator('[data-line-result="ok"] a', { hasText: '채권 항적 보기' }).all()) fps.push((await a.getAttribute('href')).split('/notes/')[1]);
+      for (const a of await sup.locator('[data-line-result="ok"] a', { hasText: '채권 기록 보기' }).all()) fps.push((await a.getAttribute('href')).split('/notes/')[1]);
       assert.equal(fps.length, 2);
     });
     await T.step('업체: 인수증 두 장', async () => {
