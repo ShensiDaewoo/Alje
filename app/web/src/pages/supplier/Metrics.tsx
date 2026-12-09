@@ -72,7 +72,7 @@ export function MeasurePage() {
     <>
       {error && <p className="o-err">{error.message}</p>}
       {!data && !error && <Loading what="측정" />}
-      {data && <BKv rows={[['등록 시간, 가운데 값', msLabel(data.total.medianMs)], ['올린 채권', `${data.total.notesRegistered ?? 0}건`], ['거절한 등록', `${data.total.registrationsRejected ?? 0}건`], ['첫 완성 출력', `${data.total.outputs}건`], ['둘째 달에 쓴 업체', `${data.total.suppliersInSecondMonth}곳`]]} />}
+      {data && <BKv rows={[['등록 시간, 가운데 값', msLabel(data.total.medianMs)], ['첫 완성 출력', `${data.total.outputs}건`], ['올린 채권', `${data.total.notesRegistered ?? 0}건`], ['거절한 등록', `${data.total.registrationsRejected ?? 0}건`], ['둘째 달에 쓴 업체', `${data.total.suppliersInSecondMonth}곳`]]} />}
       <div className="o-acts"><button type="button" className="btn route" onClick={bump}>다시 재기</button></div>
     </>
   );

@@ -43,7 +43,7 @@ export function Settings() {
   const all = params ?? [];
   const top = [...PICK.map((k) => all.find((p) => p.key === k)).filter((p): p is ParamItem => !!p), ...all.filter((p) => !PICK.includes(p.key))].slice(0, 5);
   const shown = (p: ParamItem) => (p.key === 'baseAdvanceBps' ? (p.display ?? '').replace(/, D 사지 않음$/, '')
-    : p.key === 'threshold' || !p.display ? `${p.value}${p.unit ? ' ' + p.unit : ''}` : p.display);
+    : p.key === 'threshold' ? `3자리 중 ${p.value}` : !p.display ? `${p.value}${p.unit ? ' ' + p.unit : ''}` : p.display);
   const lab = (p: ParamItem) => (p.key === 'baseAdvanceBps' ? '선지급 비율' : p.label);
   const e0 = error ?? err;
   const brief = !mobile ? null : (
