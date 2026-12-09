@@ -1,0 +1,30 @@
+알제(항적) 프로그램 개발망(devnet) 배포 기록, 2026-12-09 (지금 코드로 다시 올렸다. 개발망 프로그램에 보낸 거래는 아직 없다)
+기록: 2026-12-09 01:30 UTC 무렵. 아래 값은 배포한 작업에서 `solana program show`로 다시 읽어 확인한 것을 옮겼다.
+
+프로그램 주소: BvgX3pdT45NXarWoRuEomSrrheWHjq5h8bVoAWcbVD2t (2026-12-08 배포와 같은 주소. 앞선 빌드를 덮어썼다)
+프로그램 데이터 주소: 4hYpeJwnaBEbXdr7SE6tecRHQgjtz95DSuzfrRREGu5m
+업그레이드 권한: FWWTG8XG2ex94bEpSscMYXvrgqKBfU9tCBGDZy3RCQJ8 (고정하지 않았다. --final 을 하지 않았다)
+배포 거래 서명: 5jwpSeSRAag9fHfW7xATTWNtYgr24R8USoy6C3UmiFUtHMRJdR5XoQuvwu9RprBRFSzsKkd1KcBjF4X5d2XfS56C (solana confirm: Finalized)
+마지막 배포 슬롯: 531017932
+프로그램 데이터 길이: 869296바이트, 계정 잔액 2.238882675 SOL
+
+소스: 커밋 f5b3932 의 programs/hangjeok (작업 가지 design-v3 의 6da488d 에서 구웠고 programs/ 는 f5b3932 와 같다). 명령 55개, 오류 코드 76개
+굽기: CARGO_PROFILE_RELEASE_OPT_LEVEL=s scripts/build_devnet.sh <저장소 밖 폴더>  (= cargo build-sbf --arch v3, 크기 최적화)
+  결과: hangjeok.so 869296바이트, sha256 600142f4393e8d3c36e5039b3cb95f862c06acf9dcfe5df19a1732f8f8338468
+  크기 최적화를 쓴 까닭: 최적화 없이 구운 v3 .so 는 974624바이트(sha256 153a6403...f73d37)였고, 프로그램 계정 늘리기(0.5644 SOL)와 배포 버퍼(2.5101 SOL)를 합치면
+    배포 키의 잔액 3.046 SOL 을 0.03 SOL 쯤 넘었다. 수도꼭지(solana airdrop)는 여러 번 모두 한도 오류였다. 크기를 줄여 가진 SOL 안에서 올렸다.
+  도구: solana-cli 4.1.2, cargo-build-sbf 4.1.0, platform-tools v1.54, rustc 1.89.0
+시험: 올린 .so 그대로 HANGJEOK_SBF=1 SBF_OUT_DIR=<그 폴더> cargo test -p hangjeok --tests → 167개 통과, 실패 0
+  (runs/bytecode-tests-devnet-2026-12-09.txt. solana-program-test 의 가상머신이며 개발망이 아니다)
+순서: solana program extend <주소> 113848 (755448 → 869296바이트) 다음에 solana program deploy --use-rpc --program-id <주소> --buffer <버퍼 키> --upgrade-authority <권한 키> hangjeok.so -u devnet
+  --use-rpc 인 까닭: TPU 쪽 웹소켓 연결이 이 작업 환경의 프록시 인증서에서 실패한다. 쓰기 거래를 RPC로 보냈다.
+대조: solana program dump 로 개발망에서 내려받은 바이트의 앞 869296바이트 sha256 이 위 값과 같았다.
+비용: 배포 키 잔액 3.046078625 → 2.748605025 SOL (계정 늘리기 약 0.293 SOL 과 거래 수수료. 버퍼는 배포가 끝나며 돌려받았다. 남은 버퍼 없음). 개발망 SOL 은 시험용이고 돈이 아니다.
+
+하지 않은 것
+- 개발망 프로그램에 거래를 보내지 않았다. 초기화(init_config)도, 흐름(scripts/flow.mjs)도 개발망에서 돌리지 않았다.
+- 공용 등록부(programs/registry)는 개발망에 올리지 않았다.
+- 앱(app/)은 로컬 검증기에서만 돈다. 개발망에 붙지 않는다.
+- 업그레이드 권한을 고정하지 않았다(관문 2에서는 매입 금융회사가 직접 배포해 권한을 쥐거나 배포 뒤 고정한다).
+- 크기 최적화 빌드의 명령별 계산 단위(CU)는 따로 재지 않았다(시험 167개가 기본 한도 안에서 통과한 것만 확인했다).
+- 키 파일(프로그램 키, 권한 키, 버퍼 키)은 저장소에 넣지 않았다.
