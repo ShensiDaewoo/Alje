@@ -25,11 +25,11 @@ const open = async (b) => { const p = await b.newPage({ viewport: { width: 1920,
     const spans = process.argv.slice(4).map((s) => s.split(',').map(Number)); const want = (i) => !part || spans.some(([a, z]) => i / FPS >= a - 0.05 && i / FPS <= z + 0.05);
     const t0 = Date.now();
     await Promise.all(Array.from({ length: N }, async (_, w) => { const p = await open(b);
-      for (let i = w; i < total; i += N) { if (!want(i)) continue; await p.evaluate((x) => seek(x), i / FPS); await p.screenshot({ path: out + String(i).padStart(5, '0') + '.jpg', type: 'jpeg', quality: 92 });
+      for (let i = w; i < total; i += N) { if (!want(i)) continue; await p.evaluate((x) => seek(x), i / FPS); await p.screenshot({ path: out + String(i).padStart(5, '0') + '.jpg', type: 'jpeg', quality: 96 });
         if (w === 0 && i % 600 === 0) console.log(i, '/', total, ((Date.now() - t0) / 1000).toFixed(0) + 's'); } }));
     console.log('프레임', total);
     execFileSync('python3', [D + '/' + (process.env.SOUND || 'sound.py')], { stdio: 'inherit' });
-    execFileSync('ffmpeg', ['-v', 'error', '-y', '-framerate', String(FPS), '-i', out + '%05d.jpg', '-i', D + '/sound.wav', '-c:v', 'libx264', '-preset', 'medium', '-crf', '18', '-pix_fmt', 'yuv420p', '-af', 'loudnorm=I=-18:TP=-2:LRA=11', '-ar', '48000', '-c:a', 'aac', '-b:a', '192k', '-shortest', '-movflags', '+faststart', D + '/' + (process.env.OUT || 'alje-demo') + '.mp4'], { stdio: 'inherit' });
+    execFileSync('ffmpeg', ['-v', 'error', '-y', '-framerate', String(FPS), '-i', out + '%05d.jpg', '-i', D + '/sound.wav', '-c:v', 'libx264', '-preset', 'medium', '-crf', '16', '-pix_fmt', 'yuv420p', '-af', 'loudnorm=I=-18:TP=-2:LRA=11', '-ar', '48000', '-c:a', 'aac', '-b:a', '192k', '-shortest', '-movflags', '+faststart', D + '/' + (process.env.OUT || 'alje-demo') + '.mp4'], { stdio: 'inherit' });
     console.log('묶음', D + '/' + (process.env.OUT || 'alje-demo') + '.mp4');
   }
   await b.close();
