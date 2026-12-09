@@ -188,6 +188,7 @@ export class MockApi implements Api {
       { key: 'writeoff', label: '상각까지', value: P.writeoffDays, unit: '일', display: '만기 뒤 ' + d(P.writeoffDays), group: '시간' },
       { key: 'registerWindow', label: '등록 가능 기간', value: P.registerWindowDays, unit: '일', display: '인수 뒤 ' + d(P.registerWindowDays), group: '시간' },
       { key: 'screeningMaxAge', label: '제재 심사 유효 기간', value: P.screeningMaxAgeDays, unit: '일', display: d(P.screeningMaxAgeDays), group: '시간' },
+      { key: 'baseAdvanceBps', label: '기본 선지급 비율(A, B, C)', value: `${R.BASE_BPS.A},${R.BASE_BPS.B},${R.BASE_BPS.C}`, unit: 'bps', display: `A ${pct(R.BASE_BPS.A!)}, B ${pct(R.BASE_BPS.B!)}, C ${pct(R.BASE_BPS.C!)}, D 사지 않음`, group: '값 매기기', note: '프로그램 상수. 아래 삭감을 빼고 삽니다' },
       { key: 'docOnlyHaircutBps', label: '서류 대조(선장 서명 없음) 삭감', value: rules.docOnlyHaircutBps, unit: 'bps', display: `${rules.docOnlyHaircutBps / 100}%p`, group: '값 매기기' },
       { key: 'ownerHaircutBps', label: '수신인이 "선장 및 선주"가 아닐 때 삭감', value: rules.ownerHaircutBps, unit: 'bps', display: `${rules.ownerHaircutBps / 100}%p`, group: '값 매기기' },
       { key: 'flagHaircutBps', label: '우선특권 인정 선적국이 아닐 때 삭감', value: rules.flagHaircutBps, unit: 'bps', display: `${rules.flagHaircutBps / 100}%p`, group: '값 매기기' },
@@ -600,6 +601,24 @@ export class MockApi implements Api {
       else r.active = true;
       return { ok: true, tx: this.sig() };
     });
+  }
+  addMember(input: { wallet: string; roleId: string }): Promise<TxResult> {
+    return this.write(() => {
+      const c = this.c; const me = c.role(this.roleId);
+      if (!me || me.kind !== 'admin') return fail('Unauthorized');
+      const wallet = String(input.wallet ?? '').trim();
+      if (!/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(wallet)) return { ok: false, error: { code: 'BadInput', message: '지갑 공개 키가 이상합니다.', hint: 'base58 공개 키(32~44자)를 넣으세요.' } };
+      const seat = c.role(input.roleId);
+      if (!seat || !['supplier', 'investor', 'junior'].includes(seat.kind)) return { ok: false, error: { code: 'BadInput', message: '업체, 투자자, 후순위 자리로만 등록합니다.' } };
+      if (c.roles.some((r) => r.pubkey === wallet) || c.walletMembers.some((m) => m.pubkey === wallet)) {
+        return { ok: false, error: { code: 'BadInput', message: '이미 회원인 지갑입니다.', hint: '회원 계정은 지갑마다 하나입니다.' } };
+      }
+      c.walletMembers.push({ pubkey: wallet, roleId: seat.id, label: `${seat.label.replace(/\(합성[^)]*\)/, '')}, 지갑 ${wallet.slice(0, 4)}…`, active: true });
+      return { ok: true, tx: this.sig() };
+    });
+  }
+  walletMembers() {
+    return this.read(() => this.c.walletMembers.map((m) => ({ ...m, onChain: true })));
   }
   pause(paused: boolean): Promise<TxResult> {
     return this.write(() => {

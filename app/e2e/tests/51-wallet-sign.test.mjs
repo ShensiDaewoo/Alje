@@ -80,6 +80,20 @@ test('51. 모의 지갑: 관리자 회원 등록 → 업체 A 가 지갑으로 �
       assert.equal(signed.length, 0, '회원 등록은 관리자 시연 키로 서명한다(모의 지갑은 서명하지 않음)');
     });
 
+    await T.step('관리자: 회원 화면에 그 지갑이 보이고, 회원 추가로 다른 지갑을 후순위 자리에 등록', async () => {
+      const k2 = Keypair.generate().publicKey.toBase58();
+      await E.go(page, '/o/members');
+      await page.locator('td .mono', { hasText: addr.slice(0, 4) }).first().waitFor({ timeout: 20_000 });
+      await page.locator('[data-testid="member-add"]').click();
+      await page.locator('dialog label', { hasText: '후순위' }).click();
+      await page.fill('#add-wallet', k2);
+      await E.clearToasts(page);
+      await page.locator('[data-confirm="member-add"]').click();
+      await E.expectToastOk(page, '회원 추가');
+      await page.locator('tr', { hasText: '후순위 투자자, 지갑 ' + k2.slice(0, 4) }).first().waitFor({ timeout: 20_000 });
+      assert.equal(signed.length, 0, '회원 추가도 관리자 시연 키로 서명한다');
+    });
+
     await T.step('업체 A: 지갑으로 서명 모드, 위 띠에 모의 지갑과 주소', async () => {
       await E.switchRole(page, 'supplierA');
       await E.go(page, '/wallet');

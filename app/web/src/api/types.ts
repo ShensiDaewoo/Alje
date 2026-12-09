@@ -9,6 +9,7 @@ import type {
 import type { DemoScene } from '@shared/types';
 
 export type FileRefX = FileRef;
+export type WalletMember = { pubkey: string; roleId: string; label: string; active: boolean; onChain: boolean };
 export type HealthX = Health & { demo: Health['demo'] & { mock?: boolean } };
 
 /** 화면이 부르는 API 하나. http(서버)와 mock(이 브라우저 안의 가짜 서버) 둘이 같은 모양이다 */
@@ -37,6 +38,10 @@ export interface Api {
   poolMove(kind: PoolMoveKind, body: PoolMoveInput): Promise<TxResult>;
   releaseReserve(pubkey: string): Promise<TxResult>;
   members(op: MemberOp): Promise<TxResult>;
+  /** 회원 추가: 지갑 공개 키를 업체, 투자자, 후순위 자리로 등록(register_member, 관리자 서명) */
+  addMember(input: { wallet: string; roleId: string }): Promise<TxResult>;
+  /** 지갑 공개 키로 등록한 회원(역할 목록 밖) */
+  walletMembers(): Promise<WalletMember[]>;
   pause(paused: boolean): Promise<TxResult>;
   form7(supplierPubkey: string): Promise<{ filename: string; csv: string }>;
   subscribe(cb: (ev: { type: string; fp?: string }) => void): () => void;

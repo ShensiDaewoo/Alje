@@ -10,13 +10,25 @@ import { BriefWrap } from '../../components/Brief';
 import { useIsMobile } from '../../lib/useIsMobile';
 import { OIco, ORows, type ORowT } from './mobile';
 
+// 회원 추가: 지갑 공개 키를 업체, 투자자, 후순위 자리로 등록한다(register_member, 관리자 서명). #/wallet 과 같은 자리 목록
+const SEATS = [
+  { id: 'supplierA', label: '업체 A' },
+  { id: 'supplierB', label: '업체 B' },
+  { id: 'investor', label: '선순위' },
+  { id: 'junior', label: '후순위' },
+];
+
 type Ask = { title: string; body: React.ReactNode; rows?: [React.ReactNode, React.ReactNode][]; go: () => Promise<TxResult>; label: string; cta?: string; danger?: boolean } | null;
 
 /** 회원(업체)과 투자자 승인, 업체 유보금 돌려주기 */
 export function Members() {
   const { api, txToast, bump } = useSession();
   const { data: roles, error } = useData((a) => a.roles());
+  const { data: wmembers } = useData((a) => a.walletMembers());
   const [ask, setAsk] = useState<Ask>(null);
+  const [adding, setAdding] = useState(false);
+  const [addKey, setAddKey] = useState('');
+  const [addSeat, setAddSeat] = useState('supplierA');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<ApiError | null>(null);
   const run = async (a: NonNullable<Ask>) => {
@@ -27,6 +39,9 @@ export function Members() {
     if (!r.ok) setErr(r.error); else bump();
   };
   const op = (o: MemberOp) => () => api.members(o);
+  const openAdd = () => { setAddKey(''); setAddSeat('supplierA'); setAdding(true); };
+  const doAdd = () => { setAdding(false); void run({ title: '', body: '', label: '회원 추가', go: () => api.addMember({ wallet: addKey.trim(), roleId: addSeat }) }); };
+  const wlist = wmembers ?? [];
   const list = (roles ?? []) as RoleX[];
   const suppliers = list.filter((r) => r.kind === 'supplier');
   const investors = list.filter((r) => r.kind === 'investor' || r.kind === 'junior');
@@ -53,6 +68,7 @@ export function Members() {
       const m = r.member;
       return { key: r.id, ico: <OIco kind="user" tone={m ? (m.active ? 'ok' : 'bad') : 'warn'} />, title: name(r), sub: '선용품 업체', value: m ? (m.active ? '켜짐' : '꺼짐') : '미등록', valueTone: m ? (m.active ? 'ok' : 'bad') : 'warn', onClick: busy ? undefined : m ? () => askActive(r) : () => register(r) };
     }),
+    ...wlist.map((m): ORowT => ({ key: m.pubkey, ico: <OIco kind="user" tone={m.active ? 'ok' : 'bad'} />, title: m.label, sub: '지갑으로 등록', value: m.active ? '켜짐' : '꺼짐', valueTone: m.active ? 'ok' : 'bad' })),
     ...investors.map((r): ORowT => {
       const ok = r.member?.investorApproved ?? false;
       return r.kind === 'junior'
@@ -61,19 +77,14 @@ export function Members() {
     }),
     ...staff.map((r): ORowT => ({ key: r.id, ico: <OIco kind="user" />, title: name(r), sub: r.kind === 'admin' ? '관리자 키' : '서명 권한', value: r.attestorIndex !== undefined ? `자리 ${r.attestorIndex}` : '-', valueTone: 'sub' })),
   ];
-  const todoSup = suppliers.find((r) => !r.member);
-  const todoInv = investors.find((r) => r.kind !== 'junior' && !(r.member?.investorApproved ?? false));
   const e0 = error ?? err;
   const brief = !mobile ? null : (
     <>
       {e0 && <p className="o-err">{e0.message}</p>}
       {!roles ? <Loading /> : <ORows rows={mrows.length > 6 ? mrows.slice(0, 5) : mrows} />}
-      {(todoSup || todoInv) && (
-        <div className="o-acts">
-          {todoSup ? <button type="button" className="btn route" disabled={busy} onClick={() => register(todoSup)}>{busy && <Spinner />}회원 등록</button>
-            : <button type="button" className="btn route" disabled={busy} onClick={() => askApprove(todoInv!)}>{busy && <Spinner />}투자자 승인</button>}
-        </div>
-      )}
+      <div className="o-acts">
+        <button type="button" className="btn route" disabled={busy} onClick={openAdd} data-testid="member-add">{busy && <Spinner />}회원 추가</button>
+      </div>
     </>
   );
 
@@ -83,6 +94,7 @@ export function Members() {
         <div>
           <p className="lead">업체 회원을 켜고 끄고, 투자자의 예치를 승인합니다. 업체의 열린 채권이 모두 닫히면 쌓아 둔 유보금을 돌려줍니다.</p>
         </div>
+        {!mobile && <button type="button" className="btn route" disabled={busy} onClick={openAdd} data-testid="member-add">회원 추가</button>}
       </div>
       <ErrorBox error={error} />
       <ErrorBox error={err} title="거절" />
@@ -126,6 +138,24 @@ export function Members() {
           </table>
         </div>
       </Panel>
+      {wlist.length > 0 && (
+        <Panel title="지갑으로 등록한 회원" meta="회원 추가로 지갑 공개 키를 등록했습니다. 그 지갑이 자기 서명으로 업무를 봅니다." className="flush">
+          <div className="tbl-wrap">
+            <table className="tbl">
+              <thead><tr><th>회원</th><th>자리</th><th>상태</th></tr></thead>
+              <tbody>
+                {wlist.map((m) => (
+                  <tr key={m.pubkey}>
+                    <td><b>{m.label}</b><div className="small sub mono">{short(m.pubkey)}</div></td>
+                    <td>{SEATS.find((x) => x.id === m.roleId)?.label ?? m.roleId}</td>
+                    <td>{m.active ? <span className="chip ok">켜짐</span> : <span className="chip bad">꺼짐</span>}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </Panel>
+      )}
       <Panel title="투자자" meta="승인한 투자자만 예치합니다. 승인을 거두면 환매만 됩니다." className="flush">
         <div className="tbl-wrap">
           <table className="tbl">
@@ -170,6 +200,19 @@ export function Members() {
         footer={<><button type="button" className="btn secondary" onClick={() => setAsk(null)}>그만두기</button>{ask && <button type="button" className={`btn ${ask.danger ? 'danger' : 'route'}`} onClick={() => run(ask)}>{ask.cta ?? ask.label}</button>}</>}>
         <p>{ask?.body}</p>
         {ask?.rows && <MoneyMove rows={ask.rows} />}
+      </Dialog>
+      <Dialog open={adding} title="회원 추가" onClose={() => setAdding(false)}
+        footer={<><button type="button" className="btn secondary" onClick={() => setAdding(false)}>그만두기</button><button type="button" className="btn route" disabled={!addKey.trim()} onClick={doAdd} data-confirm="member-add">회원 추가</button></>}>
+        <fieldset className="seg" style={{ border: 0, padding: 0, margin: '0 0 12px' }}>
+          <legend className="sr-only">자리</legend>
+          {SEATS.map((x) => <label key={x.id}><input type="radio" name="seat" checked={addSeat === x.id} onChange={() => setAddSeat(x.id)} />{x.label}</label>)}
+        </fieldset>
+        <div className="field">
+          <label htmlFor="add-wallet">지갑 공개 키</label>
+          <input id="add-wallet" className="input mono" value={addKey} onChange={(e) => setAddKey(e.target.value)} placeholder="base58 공개 키" autoComplete="off" spellCheck={false} />
+        </div>
+        <MoneyMove rows={[['서명', '매입 금융회사'], ['돈', '움직이지 않음']]} />
+        <p>지갑 공개 키를 회원 계정으로 등록합니다. 그 지갑이 자기 서명으로 채권을 등록하거나 예치합니다. 투자자는 등록 뒤 예치 승인을 따로 합니다.</p>
       </Dialog>
     </div>
   );

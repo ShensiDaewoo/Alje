@@ -4,7 +4,7 @@ import {
   type Api, type ApiError, type BankApplyResult, type BankStatementResult, type DebtorX, type HealthX, type MatchProposal,
   type MemberOp, type NoteActionPath, type NoteDetail, type NoteInput, type NoteQuery, type NoteX, type ParamItem,
   type PermitInput, type PermitResult, type PoolMoveKind, type PoolView, type Quote, type QuoteQuery, type RoleX, type TxResult,
-  type VesselX, type PermitCheckResult, type ReviewInput, type ReviewMetrics, type SupplementInput,
+  type VesselX, type PermitCheckResult, type ReviewInput, type ReviewMetrics, type SupplementInput, type WalletMember,
 } from './types';
 import type { DemoScene } from './types';
 import { localQuote } from './quoteLocal';
@@ -156,6 +156,28 @@ export class HttpApi implements Api {
   poolMove(kind: PoolMoveKind, body: { amountUsd?: number; shares?: string }) { return this.tx('/pool/' + kind, body); }
   releaseReserve(pubkey: string) { return this.tx(`/suppliers/${encodeURIComponent(pubkey)}/release-reserve`, {}); }
   members(op: MemberOp) { return this.tx('/members', op); }
+  // 관리자 시연 키로 서명한다. 이어 둔 지갑이 있어도 지갑 서명으로 돌리지 않는다(X-Sign-Mode: demo, #/wallet 과 같음)
+  async addMember(input: { wallet: string; roleId: string }): Promise<TxResult> {
+    try {
+      const res = await fetch(BASE + '/wallet/members', {
+        method: 'POST', headers: { 'X-Role': this.role, 'X-Sign-Mode': 'demo', 'Content-Type': 'application/json', Accept: 'application/json' },
+        body: JSON.stringify({ wallet: input.wallet.trim(), roleId: input.roleId, kind: 'wallet' }),
+      });
+      const text = await res.text();
+      let j: Record<string, unknown> = {};
+      try { j = text ? JSON.parse(text) : {}; } catch { j = {}; }
+      if (!res.ok || j.ok === false) return { ok: false, error: asError(j, res.status) };
+      return { ok: true, tx: String(j.tx ?? j.signature ?? '') };
+    } catch (e) {
+      return { ok: false, error: unreachable('/wallet/members', String(e)) };
+    }
+  }
+  async walletMembers(): Promise<WalletMember[]> {
+    const res = await fetch(BASE + '/wallet/info', { headers: { 'X-Role': this.role, 'X-Sign-Mode': 'demo', Accept: 'application/json' } }).catch(() => null);
+    if (!res || !res.ok) return [];
+    const j = await res.json().catch(() => null) as { members?: WalletMember[] } | null;
+    return (j?.members ?? []).map((m) => ({ pubkey: m.pubkey, roleId: m.roleId, label: m.label, active: m.active, onChain: m.onChain }));
+  }
   pause(paused: boolean) { return this.tx('/admin/pause', { paused }); }
   async form7(supplierPubkey: string) {
     let res: Response;

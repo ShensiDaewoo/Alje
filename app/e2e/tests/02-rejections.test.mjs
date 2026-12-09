@@ -109,7 +109,7 @@ test('b. 거절이 화면에 한국어로 보임(같은 줄 두 번, 대조 전 
       await box.waitFor({ timeout: 30_000 });
       assert.match(await box.innerText(), /지분 계좌가 동결돼 있습니다/);
       assert.match(await box.locator('code').innerText(), /AccountFrozen/);
-      await inv.locator('.toast.bad', { hasText: '예치 거절' }).waitFor();
+      await inv.locator('.toast.bad', { hasText: '예치: 거절' }).waitFor();
     });
 
     // ── 공개 조회 역할: 만기+유예가 지나면 연체 표시 두 번 ──

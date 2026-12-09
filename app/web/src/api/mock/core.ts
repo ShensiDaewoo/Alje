@@ -72,6 +72,8 @@ const usdStr = (micro: number) => '$' + (micro / 1e6).toLocaleString('en-US', { 
 export class MockChain {
   offset = 0;
   roles: MRole[] = [];
+  /** 지갑 공개 키로 등록한 회원(회원 추가). 역할 목록 밖이다(서버 wallet_members 와 같음) */
+  walletMembers: { pubkey: string; roleId: string; label: string; active: boolean }[] = [];
   vessels: MVessel[] = [];
   groups: MGroup[] = [];
   permits: MPermit[] = [];

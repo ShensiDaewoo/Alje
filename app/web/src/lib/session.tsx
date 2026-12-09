@@ -108,7 +108,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   }, [dismiss]);
   const txToast = useCallback((title: string, r: TxResult, fp?: string) => {
     if (r.ok) toast({ kind: 'ok', title: `${title}: 보냈습니다`, tx: r.tx || undefined, fp: fp ?? r.note?.fp });
-    else toast({ kind: 'bad', title: `${title}: 거절`, body: `${r.error.message}${r.error.code ? ` (${r.error.code})` : ''}`, fp });
+    // 부르는 쪽이 「… 거절」로 넘겨도 「… 거절: 거절」로 겹치지 않게 한다
+    else toast({ kind: 'bad', title: `${title.replace(/ 거절$/, '')}: 거절`, body: `${r.error.message}${r.error.code ? ` (${r.error.code})` : ''}`, fp });
   }, [toast]);
 
   const toMock = useCallback(() => { store.sset('hj-mode', 'mock'); setMockReason('fallback'); setMode('mock'); setVersion((v) => v + 1); }, []);

@@ -283,8 +283,17 @@ await step('운영자: 은행 내역 대조 → 상환 → 채권 닫힘', async
   await final(page, '3-note-wake', '.ledger');
 });
 await step('운영자: 설정·회원 화면', async () => {
+  await role(page, 'admin');
   await go(page, '/o/members');
   await page.waitForSelector('text=유보금 돌려주기');
+  // 회원 추가: 합성 지갑 공개 키를 업체 A 자리로 등록(모의)
+  await page.click('[data-testid=member-add]');
+  await page.fill('#add-wallet', 'ESXmvZoHBVMo6bEtwvXci8EKtzaPEi59t9awS6J7kwds');
+  await page.click('[data-confirm=member-add]');
+  await page.waitForSelector('.toast >> text=회원 추가: 보냈습니다', { timeout: 10000 });
+  await page.waitForSelector('text=지갑으로 등록한 회원');
+  await go(page, '/o/settings');
+  await page.waitForSelector('text=기본 선지급 비율(A, B, C)');
   await go(page, '/o/settings');
   await page.waitForSelector('[data-testid=pause-state]');
   await role(page, 'att0');

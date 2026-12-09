@@ -61,6 +61,9 @@ export function paramItems(c: Config, spd: number): ParamItem[] {
     R('screeningMaxAge', '제재 심사 유효 기간', c.screeningMaxAge, '시간'),
     R('recurrenceWindow', '기항을 세는 기간', c.recurrenceWindow, '시간'),
     R('minCallGap', '기항 사이 최소 간격', c.minCallGap, '시간'),
+    // 등급 기본 선지급 비율은 설정 계정이 아니라 프로그램 상수다(programs/hangjeok/src/logic.rs advance_bps)
+    { key: 'baseAdvanceBps', label: '기본 선지급 비율(A, B, C)', value: '9000,8500,8000', unit: 'bps', display: 'A 90%, B 85%, C 80%, D 사지 않음', group: '값 매기기',
+      note: '프로그램 상수. 아래 삭감을 빼고 삽니다' },
     B('docOnlyHaircutBps', '서류 대조(선장 서명 없음) 삭감', c.docOnlyHaircutBps, '값 매기기', `${c.docOnlyHaircutBps / 100}%p`),
     B('ownerHaircutBps', '수신인이 "선장 및 선주"가 아닐 때 삭감', c.ownerHaircutBps, '값 매기기', `${c.ownerHaircutBps / 100}%p`),
     B('flagHaircutBps', '우선특권 인정 선적국이 아닐 때 삭감', c.flagHaircutBps, '값 매기기', `${c.flagHaircutBps / 100}%p`),

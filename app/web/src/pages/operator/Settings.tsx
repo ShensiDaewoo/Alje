@@ -38,15 +38,17 @@ export function Settings() {
   for (const p of params ?? []) { const g = p.group ?? '그 밖'; groups.set(g, [...(groups.get(g) ?? []), p]); }
 
   const mobile = useIsMobile();
-  // 휴대폰 간단 화면: 설정값 다섯 줄, 지금 상태, 멈춤 단추 하나
-  const PICK = ['tenor', 'grace', 'vesselCapBps', 'reserveBps', 'threshold'];
+  // 휴대폰 간단 화면: 설정값 다섯 줄(선지급 비율, 만기, 배 한도, 유예, 정족수), 지금 상태, 멈춤 단추 하나
+  const PICK = ['baseAdvanceBps', 'tenor', 'maxTenor', 'vesselCapBps', 'grace', 'threshold'];
   const all = params ?? [];
   const top = [...PICK.map((k) => all.find((p) => p.key === k)).filter((p): p is ParamItem => !!p), ...all.filter((p) => !PICK.includes(p.key))].slice(0, 5);
-  const shown = (p: ParamItem) => (p.key === 'threshold' || !p.display ? `${p.value}${p.unit ? ' ' + p.unit : ''}` : p.display);
+  const shown = (p: ParamItem) => (p.key === 'baseAdvanceBps' ? (p.display ?? '').replace(/, D 사지 않음$/, '')
+    : p.key === 'threshold' || !p.display ? `${p.value}${p.unit ? ' ' + p.unit : ''}` : p.display);
+  const lab = (p: ParamItem) => (p.key === 'baseAdvanceBps' ? '선지급 비율' : p.label);
   const e0 = error ?? err;
   const brief = !mobile ? null : (
     <>
-      {!params && !error ? <Loading what="설정값" /> : top.length > 0 && <BKv rows={top.map((p) => [p.label, shown(p)])} />}
+      {!params && !error ? <Loading what="설정값" /> : top.length > 0 && <BKv rows={top.map((p) => [lab(p), shown(p)])} />}
       <div className="b-card o-state">
         <div><b>{paused ? '멈춤' : '돌아가는 중'}</b><span className="b-sub">새 등록과 선지급</span></div>
         <i className={`o-dot${paused ? ' bad' : ''}`} aria-hidden="true" />
