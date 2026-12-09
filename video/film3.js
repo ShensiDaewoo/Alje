@@ -140,7 +140,7 @@ window.seek = (t) => {
 
 function seekApp(s, t) {
   const d = s.el, ch = s.ch.find((c) => t >= c.a && t < c.b) || (t < s.ch[0].a ? s.ch[0] : [...s.ch].reverse().find((c) => t >= c.a)), ci = s.ch.indexOf(ch), u = t - s.a;
-  d.style.setProperty('--acc', ch.acc || '#1F9C8A');
+  d.style.setProperty('--acc', BUSAN ? '#0A63E8' : (ch.acc || '#1F9C8A'));
   // 화면 전환(법칙 9, 17, 19): 실제 앱처럼 0.3초 안에 끝난다. 다음 단계는 옆에서 밀고(앞 화면은 30%만 물러나며 어두워짐),
   // 결과는 아래에서 올라오고, 같은 화면의 값 바뀜은 짧게 바뀌고, 탭 이동은 거의 바로 바뀐다(법칙 20)
   let k = 0; s.kf.forEach((x, i) => { if (t >= x[0]) k = i; });
