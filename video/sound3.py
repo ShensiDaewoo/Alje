@@ -5,7 +5,7 @@ import numpy as np
 SR = 48000; BT = 0.6; BAR = 2.4
 D = __file__.rsplit('/', 1)[0]
 J = json.load(open(D + '/cues.json')); DUR = float(J['dur']); CUES = J['cues']; MK = J['marks']
-A0, A1 = MK['app']; SAY = MK['say'][0] if MK['say'] else [-9, -9]; END = MK['end']; LAST = MK['last']
+A0, A1 = MK['app']; LV1 = MK.get('lv1', 9.6); LV2 = MK.get('lv2', A0); SAY = MK['say'][0] if MK['say'] else [-9, -9]; END = MK['end']; LAST = MK['last']
 N = int(DUR * SR) + 2 * SR
 rng = np.random.default_rng(7)
 bus = {k: [np.zeros(N), np.zeros(N)] for k in ('mus', 'drm', 'fx')}
@@ -55,8 +55,8 @@ CH = [[38, 57, 62, 66, 69], [35, 54, 59, 62, 66], [31, 55, 59, 62, 67], [33, 57,
 MEL = [74, 78, 81, 78, 73, 78, 74, 71, 71, 74, 79, 74, 73, 76, 81, 76]
 def level(t):   # 0 고요, 1 가벼운 박, 2 온 박
     if SAY[0] - 0.3 <= t < SAY[1] - 0.05: return 0
-    if A0 <= t < LAST: return 2
-    if 9.6 <= t < A0: return 1
+    if LV2 <= t < LAST: return 2
+    if LV1 <= t < LV2: return 1
     return 0
 duck = np.ones(N)
 nb = int(np.ceil(DUR / BAR))
@@ -95,7 +95,7 @@ for tc, kind in CUES:
     elif kind == 'count':
         for q in range(6): put('fx', tc + q * 0.11, TICK, 0.03 + q * 0.004)
 # 큰 글 앞: 올라가는 소리
-n = int(2.6 * SR); e = np.linspace(0, 1, n) ** 2.4; put('fx', A0 - 2.6, lp(rng.standard_normal(n), 2600) * e, 0.035); put('fx', SAY[1] - 2.6, lp(rng.standard_normal(n), 2600) * e, 0.04)
+n = int(2.6 * SR); e = np.linspace(0, 1, n) ** 2.4; put('fx', LV2 - 2.6, lp(rng.standard_normal(n), 2600) * e, 0.035); put('fx', SAY[1] - 2.6, lp(rng.standard_normal(n), 2600) * e, 0.04)
 L = sum(b[0] for b in bus.values()); R = sum(b[1] for b in bus.values())
 wet = [bus['mus'][i] * 0.5 + bus['fx'][i] for i in (0, 1)]
 for i, buf in enumerate((L, R)):

@@ -3,7 +3,8 @@
 지금 쓰는 판
 - 데모 영상(4판, 앱 광고 톤): 틀 `film3.js`, 장면 `demo4.js`, 화면 `film3.html`, 소리 `sound3.py`(100BPM). `FILM=film3 SOUND=sound3.py OUT=alje-demo-v4 node video/render2.cjs full 30`
   색 띠가 쓸며 장면을 넘기고, 글은 줄마다 밀려 올라오고, 갈매기와 배, 서류, 뱃길이 차례로 들어온다. 흔들림, 번쩍임, 튀는 자막은 없다.
-- 피칭 영상(차분한 톤): 틀 `film2.js`(장면을 겹쳐 녹이고 글을 천천히 띄운다)
+- 피칭 영상(3판, 같은 틀): 장면 `pitch3.js`, 화면 `film3p.html`. `FILM=film3p SOUND=sound3.py OUT=alje-pitch-v3 node video/render2.cjs full 30`
+- 피칭 영상 2판(차분한 톤, 쓰지 않음): 틀 `film2.js`, 장면 `pitch.js`, 화면 `film2p.html`
 - 데모 영상 3판(차분한 톤, 쓰지 않음): 장면 `demo.js`, 화면 `film2.html`. `FILM=film2 SOUND=sound2.py OUT=alje-demo-v3 node video/render2.cjs full 30`
 - 피칭 영상: 장면 `pitch.js`, 화면 `film2p.html`. `FILM=film2p SOUND=sound2.py OUT=alje-pitch-v2 node video/render2.cjs full 30`
 - 대표 장면만 보기: `FILM=film2 node video/render2.cjs sheet 3,30,80`

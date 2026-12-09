@@ -17,7 +17,8 @@ const SHIP = '<svg viewBox="0 0 120 54"><path d="M4 32h112l-12 18H16z" fill="#F2
 const WAVES = '<svg class="wv" viewBox="0 0 1920 1080"><path class="w1" fill="none" stroke="rgba(143,220,203,.22)" stroke-width="2"/><path class="w2" fill="none" stroke="rgba(140,205,235,.16)" stroke-width="2"/><path class="w3" fill="none" stroke="rgba(242,247,247,.1)" stroke-width="2"/></svg>';
 const BLOBS = '<div class="bl b1" style="background:#2A8C96"></div><div class="bl b2" style="background:#B25E7C"></div>';
 const tlHtml = (tl) => `<div class="tl">${tl.mid ? `<div class="md">${esc(tl.mid)}</div>` : ''}<div class="ln${tl.dash ? ' ds' : ''}"></div><div class="fl"></div>${tl.nodes.map((n, i) => `<div class="nd${i === tl.nodes.length - 1 ? ' last' : ''}" style="left:${n[1] * 900}px"><i></i><span>${esc(n[0])}</span></div>`).join('')}${tl.ship ? SHIP : ''}</div>`;
-const KIND = { photo: 'ph', ask: 'ph aq', sum: 'dk sm', brand: 'dk bd', app: 'ap', nums: 'dk nm', end: 'dk en' };
+const KIND = { photo: 'ph', ask: 'ph aq', sum: 'dk sm', brand: 'dk bd', app: 'ap', nums: 'dk nm', end: 'dk en', card: 'dk cx', list: 'dk ls' };
+const nsz = (v, un) => Math.round(Math.min(190, 760 / (v.length + 0.45 * un.length)));
 
 S.forEach((s, i) => { const d = document.createElement('div'); d.className = 'sc ' + KIND[s.type]; d.id = 'sc' + i; s.el = d; const cr = `<div class="tg">자료 사진</div><div class="cr">${CRED[s.art] ? '사진: ' + esc(CRED[s.art]) : ''}</div>`;
   if (s.type === 'photo') d.innerHTML = `<div class="kb"><img src="${IMG[s.art]}"></div><div class="gr"></div><div class="tx">${s.k ? `<div class="k fd">${esc(s.k)}</div>` : ''}${s.big ? `<div class="big fd"><b>0</b><i>${esc(s.big[1])}</i></div>` : ''}${mk(s.lines, 'l')}${s.tl ? tlHtml(s.tl) : ''}${s.n ? `<div class="n fd2">${esc(s.n)}</div>` : ''}</div>${cr}`;
@@ -25,8 +26,10 @@ S.forEach((s, i) => { const d = document.createElement('div'); d.className = 'sc
   if (s.type === 'sum') d.innerHTML = `${BLOBS}${WAVES}${s.papers.map((p, j) => `<div class="pp" data-j="${j}"><b>${esc(p)}</b>${j === 1 ? '<img src="img/permit-sample.png">' : '<u></u>'}${j === 1 ? '<em></em>' : ''}</div>`).join('')}<div class="op" style="left:488px;top:400px">+</div><div class="op" style="left:848px;top:400px">+</div><div class="op" style="left:1238px;top:400px">=</div>
     <div class="rc"><h5>채권 기록<small>솔라나</small></h5>${s.rec.map((r, j) => `<p>${esc(r)}<i style="width:${[210, 150, 180, 120][j]}px"></i></p>`).join('')}</div><div class="hl">${mk(s.lines)}</div>`;
   if (s.type === 'brand') d.innerHTML = `${BLOBS}${WAVES}<img class="wm" src="${WM}"><div class="hl">${mk(s.l)}</div><div class="vs">${s.vs.map((v, j) => `<span class="${j > 3 ? 'r' : ''}"><i>${j + 1}</i>${esc(v)}</span>`).join('')}</div><div class="sb fd2">${esc(s.s)}</div>`;
-  if (s.type === 'nums') d.innerHTML = `${BLOBS}${WAVES}<div class="h">${mk(s.h)}</div><div class="cs">${s.rows.map((r) => `<div class="c"><b><span>0</span><small>${esc(r[2])}</small></b><u></u><span>${esc(r[0])}</span></div>`).join('')}</div><div class="f fd2">${esc(s.f || '')}</div>`;
-  if (s.type === 'end') d.innerHTML = `${BLOBS}${WAVES}<img class="wm" src="${WM}"><div class="l">${mk(s.l)}</div><div class="p fd2">${esc(s.p)}</div><div class="d fd2">${br(s.d)}</div>`;
+  if (s.type === 'nums') d.innerHTML = `${BLOBS}${WAVES}<div class="h">${mk(s.h)}</div><div class="cs">${s.rows.map((r) => `<div class="c"><b style="font-size:${nsz(r[1], r[2])}px"><span>0</span><small>${esc(r[2])}</small></b><u></u><span>${esc(r[0])}</span></div>`).join('')}</div><div class="f fd2">${esc(s.f || '')}</div>`;
+  if (s.type === 'card') { if (s.pink) d.classList.add('pk'); d.innerHTML = `${s.pink ? '' : BLOBS + WAVES}<div class="mid">${s.wm ? `<img class="wm2 fd" src="${WM}">` : ''}${s.chip ? `<div class="chip fd">${esc(s.chip)}</div>` : ''}<div class="l">${mk(s.lines)}</div>${s.s ? `<div class="s fd2">${br(s.s)}</div>` : ''}${s.q ? `<div class="q fd2">${br(s.q)}</div>` : ''}</div>`; }
+  if (s.type === 'list') d.innerHTML = `${BLOBS}${WAVES}<div class="h">${mk(s.h)}</div><div class="rows">${s.rows.map((r, j) => `<div class="r"><i>${j + 1}</i><b>${br(r[0])}</b><span>${br(r[1])}</span></div>`).join('')}</div><div class="f fd2">${esc(s.f || '')}</div>`;
+  if (s.type === 'end') d.innerHTML = `${BLOBS}${WAVES}<img class="wm" src="${WM}"><div class="l">${mk(s.l)}</div><div class="p fd2">${esc(s.p || '')}</div><div class="d fd2">${br(s.d)}</div>`;
   if (s.type === 'app') { d.innerHTML = `${BLOBS}${WAVES}<div id="persp"><div id="stage"><div id="phone"></div><div id="ringclip"><div id="ring"></div></div><div id="bezel"></div><div id="tap"></div></div></div>
     <div id="col"><div id="no"></div><div id="vb"></div><div id="hl"></div><div id="sb"></div></div><div id="crop"><img></div>
     <div id="rail"><div class="ln"></div><div class="fl"></div>${s.ch.map((c, j) => `<div class="st" style="left:${(j / (s.ch.length - 1)) * 1580}px"><i></i><span>${j + 1} ${esc(c.v)}</span></div>`).join('')}${SHIP}</div>
@@ -38,11 +41,12 @@ S.forEach((s, i) => { const d = document.createElement('div'); d.className = 'sc
   if (s.type === 'ask') s.qs.forEach((q, j) => { CUES.push([s.a + 0.9 + j * 1.1, 'pop']); CUES.push([s.a + 1.4 + j * 1.1, 'ok']); });
   if (s.type === 'sum') { [0.3, 0.5, 0.7].forEach((x) => CUES.push([s.a + x, 'pop'])); CUES.push([s.a + 1.9, 'ok']); }
   if (s.type === 'nums') s.rows.forEach((r, j) => CUES.push([s.a + 0.5 + j * 0.35, 'count']));
+  if (s.type === 'list') s.rows.forEach((r, j) => CUES.push([s.a + 0.7 + j * 0.5, 'pop']));
   if (s.type === 'app') { s.ch.forEach((c, j) => { if (j) CUES.push([c.a, 'step']); }); s.taps.forEach((x) => CUES.push([x[0], 'tap'])); s.foc.forEach((x) => CUES.push([x[0], 'pop'])); s.say.forEach((x) => { CUES.push([x.a, 'wipe']); CUES.push([x.b, 'wipe']); }); s.ok.forEach((x) => CUES.push([x, 'ok'])); s.no.forEach((x) => CUES.push([x, 'no'])); } });
 window.CUES = CUES.sort((a, b) => a[0] - b[0]);
 window.DUR = S[S.length - 1].b;
 const app = S.find((s) => s.type === 'app');
-window.MARKS = { app: [app.a, app.b], say: app.say.map((x) => [x.a, x.b]), starts: S.map((s) => s.a), end: S[S.length - 1].a, last: S[S.length - 2].a };
+window.MARKS = { app: [app.a, app.b], say: app.say.map((x) => [x.a, x.b]), starts: S.map((s) => s.a), end: S[S.length - 1].a, last: S[S.length - 2].a, lv1: window.LV1 === undefined ? 9.6 : window.LV1, lv2: window.LV2 === undefined ? app.a : window.LV2 };
 const T = (img, k) => { const r = M[img] && M[img].t[k]; if (!r) throw new Error('좌표 없음 ' + img + '.' + k); return r; };
 const put = (el, key, html) => { if (el.dataset.s !== key) { el.dataset.s = key; el.innerHTML = html; } return el; };
 // 줄이 가림막 아래에서 밀려 올라온다. 나갈 때는 짧게 사라진다
@@ -51,7 +55,7 @@ const rise = (el, t, a, b, d0, dy = 22) => { const i = out((t - a - d0) / 0.55),
 const wave = (el, t, y0, amp, len, sp) => { let d = ''; for (let x = 0; x <= 1920; x += 48) d += (x ? 'L' : 'M') + x + ' ' + (y0 + Math.sin(x / len + t * sp) * amp + Math.sin(x / (len * 0.37) - t * sp * 1.6) * amp * 0.3).toFixed(1); el.setAttribute('d', d); };
 const bg = (d, t) => { const w = $('.wv', d); if (w) { wave($('.w1', w), t, 880, 16, 170, 0.9); wave($('.w2', w), t, 925, 12, 130, -0.7); wave($('.w3', w), t, 965, 9, 100, 1.2); }
   const b1 = $('.b1', d), b2 = $('.b2', d); if (b1) { b1.style.left = 150 + Math.sin(t * 0.21) * 240 + 'px'; b1.style.top = -260 + Math.cos(t * 0.17) * 160 + 'px'; b2.style.left = 1100 + Math.cos(t * 0.19) * 260 + 'px'; b2.style.top = 420 + Math.sin(t * 0.23) * 180 + 'px'; } };
-const count = (el, to, p) => { const v = Math.round(to * out(p)); if (el.textContent !== String(v)) el.textContent = v; };
+const count = (el, to, p) => { const s = String(to), dec = (s.split('.')[1] || '').length, n = parseFloat(s.replace(/,/g, '')) * out(p); let v = n.toFixed(dec); if (s.includes(',')) v = v.replace(/\B(?=(\d{3})+(?!\d))/g, ','); if (el.textContent !== v) el.textContent = v; };
 const NS = 'http://www.w3.org/2000/svg', gl = $('#gulls');
 const gp = G.map((g) => Array.from({ length: g[6] }, () => { const p = document.createElementNS(NS, 'path'); p.setAttribute('fill', 'none'); p.setAttribute('stroke', '#F2F7F7'); p.setAttribute('stroke-linecap', 'round'); p.setAttribute('stroke-linejoin', 'round'); gl.appendChild(p); return p; }));
 const gulls = (t) => G.forEach((g, gi) => { const [a, b, x0, y0, x1, y1, n, sz] = g, on = t >= a && t <= b; gp[gi].forEach((p, k) => { p.style.display = on ? 'block' : 'none'; if (!on) return;
@@ -70,7 +74,7 @@ window.seek = (t) => {
     $$('.fd', d).forEach((el, j) => rise(el, t, s.a, b, 0.2 + j * 0.12)); $$('.fd2', d).forEach((el, j) => rise(el, t, s.a, b, 1.3 + j * 0.2, 14));
     bg(d, t);
     if (s.type === 'photo' || s.type === 'ask') { const q = u / (s.b - s.a + PUSH), kb = $('.kb', d), dir = s.dir || 1; kb.style.transform = `scale(${(1.08 + 0.1 * q).toFixed(4)}) translate(${(dir * (q - 0.5) * 60).toFixed(2)}px,${((q - 0.5) * -18).toFixed(2)}px)`; if (s.pos) $('img', kb).style.objectPosition = s.pos; }
-    if (s.big) count($('.big b', d), Number(s.big[0]), (u - 0.5) / 1.1);
+    if (s.big) count($('.big b', d), s.big[0], (u - 0.5) / 1.1);
     if (s.tl) { const tl = s.tl, el = $('.tl', d), p = io((u - tl.d0) / tl.dur), o = ease((t - (b - 0.3)) / 0.3); el.style.opacity = (ease((u - tl.d0 + 0.5) / 0.4) * (1 - o)).toFixed(3); $('.fl', el).style.transform = `scaleX(${p.toFixed(4)})`;
       $$('.nd', el).forEach((n, j) => { const g = out((p - tl.nodes[j][1] + 0.04) / 0.1); n.style.opacity = g.toFixed(3); n.style.transform = `scale(${(0.6 + 0.4 * g).toFixed(3)})`; }); const sh = $('svg', el); if (sh) sh.style.transform = `translate(${(p * 900).toFixed(1)}px,${(Math.sin(t * 2.6) * 2).toFixed(1)}px)`; const md = $('.md', el); if (md) md.style.opacity = ease((p - 0.35) / 0.2).toFixed(3); }
     if (s.type === 'ask') $$('.rw', d).forEach((r, j) => { const o = 1 - ease((t - (b - 0.3)) / 0.3), g = out((u - 0.9 - j * 1.1) / 0.5), h = out((u - 1.4 - j * 1.1) / 0.5), q = $('.q', r), an = $('.an', r);
@@ -83,7 +87,8 @@ window.seek = (t) => {
     if (s.type === 'brand' || s.type === 'end') { const wm = $('.wm', d), g = out5((u - 0.15) / 0.9), o = s.type === 'brand' ? 1 - ease((t - (b - 0.3)) / 0.3) : 1; wm.style.opacity = (ease((u - 0.1) / 0.4) * o).toFixed(3); wm.style.transform = `translateX(-50%) scale(${(1.18 - 0.18 * g + u * 0.004).toFixed(4)})`;
       lines($$('.mk', d), t, s.a, b, 0.8);
       $$('.vs span', d).forEach((el, j) => { const h = out((u - 1.3 - j * 0.14) / 0.45); el.style.opacity = (h * o).toFixed(3); el.style.transform = `translateY(${((1 - h) * 26).toFixed(1)}px)`; }); }
-    if (s.type === 'nums') $$('.c', d).forEach((c, j) => { const o = 1 - ease((t - (b - 0.3)) / 0.3), g = out((u - 0.4 - j * 0.35) / 0.6); c.style.opacity = (g * o).toFixed(3); c.style.transform = `translateY(${((1 - g) * 60).toFixed(1)}px)`; count($('b span', c), Number(s.rows[j][1]), (u - 0.5 - j * 0.35) / 1.2); $('u', c).style.transform = `scaleX(${out((u - 0.7 - j * 0.35) / 1.3).toFixed(3)})`; });
+    if (s.type === 'nums') $$('.c', d).forEach((c, j) => { const o = 1 - ease((t - (b - 0.3)) / 0.3), g = out((u - 0.4 - j * 0.35) / 0.6); c.style.opacity = (g * o).toFixed(3); c.style.transform = `translateY(${((1 - g) * 60).toFixed(1)}px)`; count($('b span', c), s.rows[j][1], (u - 0.5 - j * 0.35) / 1.2); $('u', c).style.transform = `scaleX(${out((u - 0.7 - j * 0.35) / 1.3).toFixed(3)})`; });
+    if (s.type === 'list') $$('.r', d).forEach((r, j) => { const o = 1 - ease((t - (b - 0.3)) / 0.3), g = out5((u - 0.7 - j * 0.5) / 0.8); r.style.opacity = (cl((u - 0.7 - j * 0.5) / 0.25) * o).toFixed(3); r.style.transform = `translateX(${((1 - g) * 260).toFixed(1)}px)`; });
     if (s.type === 'app') seekApp(s, t); });
   // 색 띠가 쓸고 지나가며 장면을 바꾼다
   const wp = $('#wipe'); let w = -1, dir = 1; S.forEach((s, i) => { if (i && s.tr !== 'push' && Math.abs(t - s.a) < WIPE) { w = (t - s.a + WIPE) / (2 * WIPE); dir = i % 2 ? 1 : -1; } });
